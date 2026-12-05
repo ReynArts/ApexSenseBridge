@@ -3,6 +3,9 @@
 #endif
 
 #include "dualsense/Apex6HapticBridge.h"
+#include "dualsense/FeedbackRouter.h"
+
+#include <atomic>
 #include "dualsense/Apex6HapticShaping.h"
 #include "dualsense/Apex6PcmGain.h"
 #include "dualsense/Apex6TriggerEffect.h"
@@ -1213,7 +1216,11 @@ public:
     const asb::HidDeviceInfo& info() const noexcept override { return info_; }
 
     bool writeOutputReport(std::span<const std::uint8_t> report,
-                           std::string&) override {
+                           std::string& error) override {
+        if (disconnected.load()) {
+            error = "simulated receiver power loss";
+            return false;
+        }
         writes.emplace_back(report.begin(), report.end());
         if (report.size() == 33 &&
             report[3] == asb::flydigi::apex6::kCmdGetInfo) {
@@ -1247,6 +1254,7 @@ public:
 
     asb::HidDeviceInfo info_{};
     std::deque<std::vector<std::uint8_t>> replies;
+    std::atomic<bool> disconnected{false};
     std::vector<std::vector<std::uint8_t>> writes;
 };
 
@@ -2278,7 +2286,53 @@ void testLiveTriggerEffectsOffKeepsGrips() {
     assert(half.second > 0 && half.second < reference.second);
 }
 
+// A failed motor writer must be retired; reconnecting must not replay its output.
+void testApex6PowerCycleFeedback() {
+    using namespace asb::dualsense;
+    using namespace asb::flydigi;
+    auto* transport = new FakeApex6Transport();
+    Apex5Device device{TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    FeedbackRouter router;
+    auto writer = std::make_unique<Apex6HapticBridge>(device, asb::haptics::HapticConfig{}, true);
+    assert(writer->start(error));
+    auto sink = [&writer](const DualSenseFeedback& feedback) { writer->handle(feedback); };
+    router.attach(sink);
+    DualSenseFeedback rumble{};
+    rumble.enableBits1 = 1;
+    rumble.rumbleLeft = 170;
+    auto waitUntil = [](auto done) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (!done() && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(done());
+    };
+    router.route(rumble);
+    waitUntil([&] { return writer->stats().gripRumbleFrames > 0; });
+    transport->disconnected = true;
+    waitUntil([&] { return writer->failed(); });
+    router.detach();
+    writer.reset(); // joins failed worker while the old transport is still owned
+    DualSenseFeedback trigger{};
+    trigger.enableBits1 = 0x04;
+    trigger.rightTriggerEffect = {0x26, 0xFF, 3, 0, 0, 0, 0, 0, 0, 90, 0};
+    router.route(trigger);
+    router.route(rumble);
+    transport->disconnected = false;
+    writer = std::make_unique<Apex6HapticBridge>(device, asb::haptics::HapticConfig{}, true);
+    assert(writer->start(error));
+    router.attach(sink, false);
+    assert(writer->stats().triggerActiveUpdates == 0 && writer->stats().gripRumbleFrames == 0);
+    router.route(rumble);
+    waitUntil([&] { return writer->stats().gripRumbleFrames > 0; });
+    router.detach();
+    assert(writer->stop(error));
+}
+
 int main() {
+    testApex6PowerCycleFeedback();
     using namespace asb::dualsense;
     using namespace asb::flydigi;
 
