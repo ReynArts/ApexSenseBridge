@@ -132,12 +132,25 @@ int main() {
     rest.gyro = {3, -2, 1};
     rest.accel = {0, 0, 4500};
     const auto converted = convertMotion(rest);
-    assert(converted.gyroX == -2);
-    assert(converted.gyroY == -3);
-    assert(converted.gyroZ == -1);
+    assert(converted.gyroX == 3);
+    assert(converted.gyroY == 1);
+    assert(converted.gyroZ == 2);
     assert(converted.accelX == 0);
     assert(converted.accelY == 9459);
     assert(converted.accelZ == 0);
+
+    // Check isolated movements through the same report parser used at runtime.
+    const auto checkMotion = [](const std::array<std::int16_t, 3>& gyro,
+                                const MotionSample& expectedMotion) {
+        RawMotion input{};
+        input.gyro = gyro;
+        RawMotion parsed{};
+        assert(parseOperatorReport(operatorReport(input), parsed) == OperatorParse::Motion);
+        assert(convertMotion(parsed) == expectedMotion);
+    };
+    checkMotion({700, 0, 0}, MotionSample{700, 0, 0});   // Front-edge tilt: pitch (X).
+    checkMotion({0, 0, -900}, MotionSample{0, -900, 0}); // Flat turn: yaw (Y).
+    checkMotion({0, 500, 0}, MotionSample{0, 0, -500});  // One grip raised: roll (Z).
 
     RawMotion lying{};
     lying.accel = {0, -4500, 0};
@@ -153,7 +166,7 @@ int main() {
     saturated.accel = {32767, -32768, -32768};
     const auto clamped = convertMotion(saturated);
     assert(clamped.gyroX == -32768);
-    assert(clamped.gyroY == 32767);
+    assert(clamped.gyroY == -32768);
     assert(clamped.gyroZ == 32767);
     assert(clamped.accelX == 32767);
     assert(clamped.accelY == -32768);
@@ -176,7 +189,7 @@ int main() {
     outOfRange.gyroSource = {9, 4, 5};
     const auto wrapped = convertMotion(sample, outOfRange);
     assert(wrapped.gyroX == sample.gyro[0]);
-    assert(wrapped.gyroY == -sample.gyro[1]);
+    assert(wrapped.gyroY == sample.gyro[1]);
     assert(wrapped.gyroZ == -sample.gyro[2]);
 
     return 0;
