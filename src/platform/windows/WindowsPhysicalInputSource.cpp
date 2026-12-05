@@ -618,6 +618,10 @@ public:
         return latest_;
     }
 
+    bool stalled(std::chrono::steady_clock::time_point now) const noexcept {
+        return lastAt_ && now - *lastAt_ >= std::chrono::seconds(3);
+    }
+
     void addStats(PhysicalInputSourceStats& stats) const noexcept {
         stats.vendorReports = reports_;
         stats.vendorStates = states_;
@@ -720,6 +724,10 @@ public:
             }
 
             const auto observedAt = std::chrono::steady_clock::now();
+            if (motionStream_ && motionStream_->stalled(observedAt)) {
+                error = "The Apex 6 receiver is present but its previously active operator stream stopped.";
+                return PhysicalInputStatus::Disconnected;
+            }
             const auto fused = fusion_.observe(
                 mappedStatus == PhysicalInputStatus::State
                     ? std::optional<dualsense::DualSenseInputState>(mappedState)

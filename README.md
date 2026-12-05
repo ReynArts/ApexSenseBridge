@@ -114,7 +114,7 @@ Native game haptics now reach the grip voice coils at the full 2000 samples per 
 - **APEX 6 Pro:** the 2 kHz haptics mode is on by default. Turn it off with the **2 kHz grip haptics** switch in the Tray settings, or pass `--apex6-rate 1000`, if you prefer the previous 1 kHz stream.
 - **APEX 4:** `ASB_APEX4_RUMBLE_MS=25` restores the previous rumble spacing without rebuilding.
 - **Known limitation (APEX 6 Pro):** the firmware drives both triggers from a single signal, so when a game plays two different effects on the two triggers at the same time, the bridge plays the sum of both effects on both triggers (each trigger feels a blend). One effect on one trigger, or the same effect on both, is unaffected. A better solution is on the [roadmap](ROADMAP.md).
-- **Not covered yet:** the APEX 6 Pro does not ride out a power cycle (the bridge stops and the voluntary recovery applies). See the [roadmap](ROADMAP.md).
+- **APEX 6 Pro:** the upstream 1.1.0 release stops the bridge after a power cycle. Builds from this fork can reattach the same controller while keeping the virtual DualSense connected. See [Disconnection Recovery](#disconnection-recovery).
 
 ---
 
@@ -177,7 +177,7 @@ See the [changelog](CHANGELOG.md) for the development history and the
 | **Flydigi APEX 5** | 2.4 GHz Dongle / Wired USB | ✅ Fully Verified in Hardware & Gameplay | Full FORCEADAPT Trigger Resistance with per-zone & rhythmic emulation, Audio Haptics, 0–200% Grip Rumble Gain, Onboard Profiles 1–4 switching, survives a controller power cycle |
 | **Flydigi APEX 4** | 2.4 GHz Dongle / Wired USB (DInput) | ✅ Fully Verified in Hardware & Gameplay | Direct 16-bit Native Gyroscope with 25–400% sensitivity & yaw correction, FORCEADAPT Resistance, 0–200% Grip Rumble Gain, 32-byte/64-byte interface auto-detection |
 
-The APEX 6 Pro does not yet ride out a controller power cycle.
+APEX 6 Pro power-cycle recovery in this fork has been tested with the 2.4 GHz receiver left connected.
 
 ---
 
@@ -379,7 +379,7 @@ settings.
 
 ### Disconnection Recovery
 
-**Switching the controller off and on.** On an APEX 4 or APEX 5, turning the
+**Switching the controller off and on.** On an APEX 4, APEX 5, or (in this fork) APEX 6 Pro, turning the
 controller off, letting it fall asleep or unplugging it during a session does
 not end the session. The virtual DualSense stays connected with neutral input,
 so the game never sees a controller disappear, does not need to be restarted
@@ -387,10 +387,12 @@ and does not change its button prompts. The bridge waits up to 10 minutes (the
 `--reattach-seconds` option of `bridge-triggers`; `0` turns it off) for the same
 controller, then re-checks it, hides it again if Windows gave it new device
 identifiers (another USB port, cable instead of receiver), restores the profile
-and input routing the session needs, and replays the game's last trigger effect
-and RGB colour. Rumble is deliberately not replayed. The Tray shows
+and input routing the session needs. On APEX 4/5, it replays the game's last
+trigger effect and RGB colour. On the APEX 6 Pro, it verifies the returning
+model and input stream, then restarts the voice-coil output with the current
+trigger positions. Only fresh trigger and vibration effects are delivered. The Tray shows
 "Waiting for controller" meanwhile. If the controller does not return in time,
-is lost more than six times within 10 minutes, or is an APEX 6 Pro, the bridge
+or is lost more than six times within 10 minutes, the bridge
 stops as before and the voluntary recovery below applies.
 
 After a confirmed runtime disconnection that the bridge cannot ride out, Tray pauses automatic activation for
