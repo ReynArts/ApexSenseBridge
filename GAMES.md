@@ -3,11 +3,11 @@
 
 [← Project overview](README.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Catalogue data](data/supported_games.json)
 
-**Catalogue refreshed:** 2026-12-03 03:29 UTC. Updated automatically by the daily GitHub refresh.
+**Catalogue refreshed:** 2026-12-05 12:59 UTC. Updated automatically by the daily GitHub refresh.
 
 | Games in catalogue | Adaptive triggers | Haptic feedback | Manual fix needed |
 | :---: | :---: | :---: | :---: |
-| **227** | **183** | **155** | **29** |
+| **228** | **183** | **156** | **29** |
 
 Feature totals include both native support and manual fixes. This catalogue tracks DualSense support from PCGamingWiki; it does not certify every effect on every APEX model.
 
@@ -21,14 +21,14 @@ Dates show when a game entered the catalogue, not its release date.
 
 <table>
 <tr>
+<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Rayman_Origins%3A_Enhanced_Edition">🎮<br><strong>Rayman Origins: Enhanced Edition</strong></a><br><sub>Added 2026-12-05</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Godbreakers"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2687400/56c27c5a5d207e79742f605711b5d0d2d1f50b7c/library_capsule_2x.jpg?t=1770803947" width="100" height="150" alt="Godbreakers cover"><br><strong>Godbreakers</strong></a><br><sub>Added 2026-11-20</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Mistfall_Hunter"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3282300/7553f09e7d3c58c51a69fde80a2040b93bf2bf7b/library_capsule_2x.jpg?t=1795002765" width="100" height="150" alt="Mistfall Hunter cover"><br><strong>Mistfall Hunter</strong></a><br><sub>Added 2026-11-20</sub></td>
-<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Metro_2033_Redux"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/286690/7c276efe09b88ba437ab80331c5ca3095e6f936d/library_capsule_2x.jpg?t=1792681167" width="100" height="150" alt="Metro 2033 Redux cover"><br><strong>Metro 2033 Redux</strong></a><br><sub>Added 2026-11-07</sub></td>
 </tr>
 <tr>
+<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Metro_2033_Redux"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/286690/7c276efe09b88ba437ab80331c5ca3095e6f936d/library_capsule_2x.jpg?t=1792681167" width="100" height="150" alt="Metro 2033 Redux cover"><br><strong>Metro 2033 Redux</strong></a><br><sub>Added 2026-11-07</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/A_Quiet_Place%3A_The_Road_Ahead"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2233120/library_600x900.jpg?t=1790864553" width="100" height="150" alt="A Quiet Place: The Road Ahead cover"><br><strong>A Quiet Place: The Road Ahead</strong></a><br><sub>Added 2026-11-04</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Phantom_Blade_Zero"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4115450/471e77854910665c03eb9a53ad06f2ac12903acd/library_capsule_2x.jpg?t=1793261976" width="100" height="150" alt="Phantom Blade Zero cover"><br><strong>Phantom Blade Zero</strong></a><br><sub>Added 2026-10-30</sub></td>
-<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Delta_Force_%282024%29">🎮<br><strong>Delta Force (2024)</strong></a><br><sub>Added 2026-10-22</sub></td>
 </tr>
 </table>
 
@@ -281,6 +281,7 @@ Use **Ctrl+F** (or **Cmd+F**) to find a game. Click its title to open PCGamingWi
 | Game | Adaptive triggers | Haptic feedback | Manual fix / instructions |
 | :--- | :---: | :---: | :--- |
 | [Ratchet &amp; Clank: Rift Apart](https://www.pcgamingwiki.com/wiki/Ratchet_%26_Clank%3A_Rift_Apart) · [Steam](https://store.steampowered.com/app/1895880/) | ✅ Native | ✅ Native | — |
+| [Rayman Origins: Enhanced Edition](https://www.pcgamingwiki.com/wiki/Rayman_Origins%3A_Enhanced_Edition) | — | ✅ Native | — |
 | [Ready or Not](https://www.pcgamingwiki.com/wiki/Ready_or_Not) · [Steam](https://store.steampowered.com/app/1144200/) | ✅ Native | — | — |
 | [Red Dead Redemption 2](https://www.pcgamingwiki.com/wiki/Red_Dead_Redemption_2) · [Steam](https://store.steampowered.com/app/1174180/) | 🛠️ Manual fix | — | [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Red_Dead_Redemption_2) · [Custom config](https://www.nexusmods.com/reddeadredemption2/mods/2187) · [DSX](https://www.pcgamingwiki.com/wiki/Controller:DualSense#DSX) |
 | [Resident Evil 5](https://www.pcgamingwiki.com/wiki/Resident_Evil_5) · [Steam](https://store.steampowered.com/app/21690/) | 🛠️ Manual fix | — | [PCGamingWiki](https://www.pcgamingwiki.com/wiki/Resident_Evil_5) · [Custom config](https://github.com/josealissonbr/DualSenseAT) · [DSX](https://www.pcgamingwiki.com/wiki/Controller:DualSense#DSX) |
