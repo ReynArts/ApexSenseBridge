@@ -3,11 +3,11 @@
 
 [← Project overview](README.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Catalogue data](data/supported_games.json)
 
-**Catalogue refreshed:** 2026-12-05 12:59 UTC. Updated automatically by the daily GitHub refresh.
+**Catalogue refreshed:** 2026-12-06 12:56 UTC. Updated automatically by the daily GitHub refresh.
 
 | Games in catalogue | Adaptive triggers | Haptic feedback | Manual fix needed |
 | :---: | :---: | :---: | :---: |
-| **228** | **183** | **156** | **29** |
+| **229** | **183** | **157** | **29** |
 
 Feature totals include both native support and manual fixes. This catalogue tracks DualSense support from PCGamingWiki; it does not certify every effect on every APEX model.
 
@@ -21,14 +21,14 @@ Dates show when a game entered the catalogue, not its release date.
 
 <table>
 <tr>
+<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Aeterna_Lucis"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2710920/daceef4a0415e1cc7da9f50670ed1c8868dc8512/library_capsule_2x.jpg?t=1796320603" width="100" height="150" alt="Aeterna Lucis cover"><br><strong>Aeterna Lucis</strong></a><br><sub>Added 2026-12-06</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Rayman_Origins%3A_Enhanced_Edition">🎮<br><strong>Rayman Origins: Enhanced Edition</strong></a><br><sub>Added 2026-12-05</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Godbreakers"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2687400/56c27c5a5d207e79742f605711b5d0d2d1f50b7c/library_capsule_2x.jpg?t=1770803947" width="100" height="150" alt="Godbreakers cover"><br><strong>Godbreakers</strong></a><br><sub>Added 2026-11-20</sub></td>
-<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Mistfall_Hunter"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3282300/7553f09e7d3c58c51a69fde80a2040b93bf2bf7b/library_capsule_2x.jpg?t=1795002765" width="100" height="150" alt="Mistfall Hunter cover"><br><strong>Mistfall Hunter</strong></a><br><sub>Added 2026-11-20</sub></td>
 </tr>
 <tr>
+<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Mistfall_Hunter"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3282300/7553f09e7d3c58c51a69fde80a2040b93bf2bf7b/library_capsule_2x.jpg?t=1795002765" width="100" height="150" alt="Mistfall Hunter cover"><br><strong>Mistfall Hunter</strong></a><br><sub>Added 2026-11-20</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Metro_2033_Redux"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/286690/7c276efe09b88ba437ab80331c5ca3095e6f936d/library_capsule_2x.jpg?t=1792681167" width="100" height="150" alt="Metro 2033 Redux cover"><br><strong>Metro 2033 Redux</strong></a><br><sub>Added 2026-11-07</sub></td>
 <td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/A_Quiet_Place%3A_The_Road_Ahead"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2233120/library_600x900.jpg?t=1790864553" width="100" height="150" alt="A Quiet Place: The Road Ahead cover"><br><strong>A Quiet Place: The Road Ahead</strong></a><br><sub>Added 2026-11-04</sub></td>
-<td align="center" width="230"><a href="https://www.pcgamingwiki.com/wiki/Phantom_Blade_Zero"><img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4115450/471e77854910665c03eb9a53ad06f2ac12903acd/library_capsule_2x.jpg?t=1793261976" width="100" height="150" alt="Phantom Blade Zero cover"><br><strong>Phantom Blade Zero</strong></a><br><sub>Added 2026-10-30</sub></td>
 </tr>
 </table>
 
@@ -52,6 +52,7 @@ Use **Ctrl+F** (or **Cmd+F**) to find a game. Click its title to open PCGamingWi
 | [A Quiet Place: The Road Ahead](https://www.pcgamingwiki.com/wiki/A_Quiet_Place%3A_The_Road_Ahead) · [Steam](https://store.steampowered.com/app/2233120/) | ✅ Native | — | — |
 | [Ace Combat 8: Wings of Theve](https://www.pcgamingwiki.com/wiki/Ace_Combat_8%3A_Wings_of_Theve) · [Steam](https://store.steampowered.com/app/2288340/) | ✅ Native | ✅ Native | — |
 | [Active Matter](https://www.pcgamingwiki.com/wiki/Active_Matter) · [Steam](https://store.steampowered.com/app/2887580/) | ✅ Native | — | — |
+| [Aeterna Lucis](https://www.pcgamingwiki.com/wiki/Aeterna_Lucis) · [Steam](https://store.steampowered.com/app/2710920/) | — | ✅ Native | — |
 | [Alan Wake II](https://www.pcgamingwiki.com/wiki/Alan_Wake_II) | ✅ Native | ✅ Native | — |
 | [Animal Well](https://www.pcgamingwiki.com/wiki/Animal_Well) · [Steam](https://store.steampowered.com/app/813230/) | — | ✅ Native | — |
 | [Apex Legends](https://www.pcgamingwiki.com/wiki/Apex_Legends) · [Steam](https://store.steampowered.com/app/1172470/) | ✅ Native | ✅ Native | — |

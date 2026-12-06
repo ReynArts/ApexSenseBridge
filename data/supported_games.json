@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-05T12:59:22.583814+00:00",
-  "totalGames": 228,
+  "updatedAt": "2026-12-06T12:56:23.282853+00:00",
+  "totalGames": 229,
   "discordExecutableGames": 137,
   "games": [
     {
@@ -64,6 +64,17 @@
       "steamAppIdVerified": true,
       "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2887580/f856133f6f7d33f8a38d892a140171fe4c5698d4/library_capsule_2x.jpg?t=1792058040",
       "addedAt": "2026-10-16"
+    },
+    {
+      "title": "Aeterna Lucis",
+      "normalized": "aeternalucis",
+      "adaptiveTriggers": false,
+      "hapticFeedback": true,
+      "profile": "standard",
+      "steamAppId": 2710920,
+      "steamAppIdVerified": true,
+      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2710920/daceef4a0415e1cc7da9f50670ed1c8868dc8512/library_capsule_2x.jpg?t=1796320603",
+      "addedAt": "2026-12-06"
     },
     {
       "title": "Alan Wake II",
