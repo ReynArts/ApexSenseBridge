@@ -336,5 +336,15 @@ int main() {
     assert(!mergeMissingIsolationTargets(hidden, {}));
     assert(!mergeMissingIsolationTargets({}, {}));
     assert(!mergeMissingIsolationTargets(hidden, {L""}));
+
+    assert(!asb::platform::detail::upperFiltersContainHidHide({}));
+    assert(!asb::platform::detail::upperFiltersContainHidHide({L"kbdclass", L"mouclass"}));
+    assert(asb::platform::detail::upperFiltersContainHidHide({L"HidHide"}));
+    assert(asb::platform::detail::upperFiltersContainHidHide({L"OtherFilter", L"hidhide"}));
+    assert(asb::platform::detail::upperFiltersContainHidHide({L"HIDHIDE"}));
+    const auto missingMsg = asb::platform::detail::describeMissingHidHideUpperFilters(
+        {"HIDClass", "XnaComposite"});
+    assert(missingMsg.find("HIDClass, XnaComposite") != std::string::npos);
+    assert(missingMsg.find("Repair HidHide") != std::string::npos);
     return 0;
 }
