@@ -21,10 +21,14 @@ public:
         if (sink_) sink_(feedback);
     }
 
-    void attach(Sink sink) {
+    void attach(Sink sink, bool replayTriggers = true) {
         std::lock_guard lock(mutex_);
         sink_ = std::move(sink);
         if (!sink_) return;
+        if (!replayTriggers) {
+            rightTrigger_.reset();
+            leftTrigger_.reset();
+        }
         replayLocked();
     }
 
