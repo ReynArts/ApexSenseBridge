@@ -49,6 +49,17 @@ struct MotionCalibration {
 
 inline constexpr MotionCalibration kDefaultMotionCalibration{};
 
+[[nodiscard]] constexpr MotionCalibration calibrationForDeviceType(
+    std::uint8_t deviceType) noexcept {
+    if (deviceType == kCustomEditionDeviceType) {
+        MotionCalibration calibration = kDefaultMotionCalibration;
+        calibration.gyroSource = {0, 2, 1};
+        calibration.gyroSign = {1, 1, -1};
+        return calibration;
+    }
+    return kDefaultMotionCalibration;
+}
+
 enum class OperatorParse {
     NotOperatorFrame,
     InvalidChecksum,
