@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-06T12:56:48.397603+00:00",
+  "updatedAt": "2026-12-07T14:45:52.114948+00:00",
   "totalGames": 229,
   "discordExecutableGames": 137,
   "games": [
@@ -68,7 +68,7 @@
     {
       "title": "Aeterna Lucis",
       "normalized": "aeternalucis",
-      "adaptiveTriggers": false,
+      "adaptiveTriggers": true,
       "hapticFeedback": true,
       "profile": "standard",
       "steamAppId": 2710920,
