@@ -185,8 +185,8 @@ int main() {
     const auto customCal = calibrationForDeviceType(kCustomEditionDeviceType);
     const auto customConverted = convertMotion(sample, customCal);
     assert(customConverted.gyroX == 10);
-    assert(customConverted.gyroY == 20);
-    assert(customConverted.gyroZ == -30);
+    assert(customConverted.gyroY == -30);
+    assert(customConverted.gyroZ == -20);
 
     return 0;
 }

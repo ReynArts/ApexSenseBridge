@@ -53,8 +53,8 @@ inline constexpr MotionCalibration kDefaultMotionCalibration{};
     std::uint8_t deviceType) noexcept {
     if (deviceType == kCustomEditionDeviceType) {
         MotionCalibration calibration = kDefaultMotionCalibration;
-        calibration.gyroSource = {0, 1, 2};
-        calibration.gyroSign = {1, 1, -1};
+        calibration.gyroSource = {0, 2, 1};
+        calibration.gyroSign = {1, -1, -1};
         return calibration;
     }
     return kDefaultMotionCalibration;
