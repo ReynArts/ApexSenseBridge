@@ -3,11 +3,11 @@
 
 [← Project overview](README.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Catalogue data](data/supported_games.json)
 
-**Catalogue refreshed:** 2026-12-06 12:56 UTC. Updated automatically by the daily GitHub refresh.
+**Catalogue refreshed:** 2026-12-07 14:45 UTC. Updated automatically by the daily GitHub refresh.
 
 | Games in catalogue | Adaptive triggers | Haptic feedback | Manual fix needed |
 | :---: | :---: | :---: | :---: |
-| **229** | **183** | **157** | **29** |
+| **229** | **184** | **157** | **29** |
 
 Feature totals include both native support and manual fixes. This catalogue tracks DualSense support from PCGamingWiki; it does not certify every effect on every APEX model.
 
@@ -52,7 +52,7 @@ Use **Ctrl+F** (or **Cmd+F**) to find a game. Click its title to open PCGamingWi
 | [A Quiet Place: The Road Ahead](https://www.pcgamingwiki.com/wiki/A_Quiet_Place%3A_The_Road_Ahead) · [Steam](https://store.steampowered.com/app/2233120/) | ✅ Native | — | — |
 | [Ace Combat 8: Wings of Theve](https://www.pcgamingwiki.com/wiki/Ace_Combat_8%3A_Wings_of_Theve) · [Steam](https://store.steampowered.com/app/2288340/) | ✅ Native | ✅ Native | — |
 | [Active Matter](https://www.pcgamingwiki.com/wiki/Active_Matter) · [Steam](https://store.steampowered.com/app/2887580/) | ✅ Native | — | — |
-| [Aeterna Lucis](https://www.pcgamingwiki.com/wiki/Aeterna_Lucis) · [Steam](https://store.steampowered.com/app/2710920/) | — | ✅ Native | — |
+| [Aeterna Lucis](https://www.pcgamingwiki.com/wiki/Aeterna_Lucis) · [Steam](https://store.steampowered.com/app/2710920/) | ✅ Native | ✅ Native | — |
 | [Alan Wake II](https://www.pcgamingwiki.com/wiki/Alan_Wake_II) | ✅ Native | ✅ Native | — |
 | [Animal Well](https://www.pcgamingwiki.com/wiki/Animal_Well) · [Steam](https://store.steampowered.com/app/813230/) | — | ✅ Native | — |
 | [Apex Legends](https://www.pcgamingwiki.com/wiki/Apex_Legends) · [Steam](https://store.steampowered.com/app/1172470/) | ✅ Native | ✅ Native | — |
