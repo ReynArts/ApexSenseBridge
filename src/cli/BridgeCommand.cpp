@@ -437,12 +437,17 @@ int commandBridgeTriggers(int argc, char** argv) {
     auto adaptiveBridge = !apex6Pro
         ? makeAdaptiveBridge()
         : std::unique_ptr<asb::dualsense::AdaptiveTriggerBridge>{};
-    auto apex6Bridge = apex6Pro
-        ? std::make_unique<asb::dualsense::Apex6HapticBridge>(
+    const auto makeApex6Bridge = [&]() {
+        auto bridge = std::make_unique<asb::dualsense::Apex6HapticBridge>(
               *device, hapticConfig, options.routeRumble, options.triggerStrengthPercent,
               options.vibrationStrengthPercent, options.apex6HapticGainPercent,
               options.apex6GripDuckPercent, options.apex6TriggerCeilingPercent,
-              options.routeRumble ? options.apex6SampleRateHz : 1000U)
+              options.routeRumble ? options.apex6SampleRateHz : 1000U);
+        bridge->setGripMute(liveGripMute);
+        bridge->setTriggerEffectsOff(liveTriggerEffectsOff);
+        return bridge;
+    };
+    auto apex6Bridge = apex6Pro ? makeApex6Bridge()
         : std::unique_ptr<asb::dualsense::Apex6HapticBridge>{};
     if (apex6Bridge) {
         apex6Bridge->updateTriggerPositions(initialInput.l2, initialInput.r2);
@@ -1104,7 +1109,7 @@ int commandBridgeTriggers(int argc, char** argv) {
 
     enum class LossOutcome { Resumed, Stopped, GaveUp };
     const bool reattachSupported =
-        !apex6Pro && options.reattachWindow.count() > 0 && device->identity().has_value();
+        options.reattachWindow.count() > 0 && device->identity().has_value();
     const bool singleControllerSession = candidateSelection.candidates <= 1;
     std::optional<asb::flydigi::Apex5Identity> lastIdentity = device->identity();
     asb::cli::PhysicalReattachBudget reattachBudget;
@@ -1117,17 +1122,30 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::string findError;
         const auto candidates = asb::flydigi::Apex5Device::findCandidates(findError);
         const auto selected = asb::cli::selectReturningController(
-            lostInterface, candidates, singleControllerSession);
+            lostInterface, candidates, singleControllerSession && !apex6Pro);
         if (!selected) {
             attachError = findError.empty() ? "the controller is not visible yet" : findError;
             return false;
         }
-        if (!device->reopen(candidates[*selected], attachError)) return false;
+        const auto& candidate = candidates[*selected];
+        if (apex6Pro && !lostInterface.serial.empty() && !candidate.serial.empty() &&
+            lostInterface.serial != candidate.serial) {
+            attachError = "the returning controller has a different serial number";
+            return false;
+        }
+        if (!device->reopen(candidate, attachError)) return false;
         if (!device->verifyIdentity(attachError, stopRequested)) {
             device->closeTransport();
             return false;
         }
         const auto& returned = *device->identity();
+        if (apex6Pro && (!lastIdentity || !returned.isApex6() ||
+                         returned.deviceType() != lastIdentity->deviceType() ||
+                         !returned.supportsRealtimeHaptics())) {
+            attachError = "the returning device does not match the original Apex 6 haptics model";
+            device->closeTransport();
+            return false;
+        }
         if (lastIdentity &&
             !asb::cli::sameControllerFamily(lastIdentity->isApex4(), lastIdentity->isApex5(),
                                             returned.isApex4(), returned.isApex5())) {
@@ -1186,8 +1204,37 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (!device->setInputTransport(true, true, bringUpError)) return false;
             }
         }
-        if (!device->clearAll(bringUpError)) return false;
-        if (options.routeRumble && !device->stopRumble(bringUpError)) return false;
+        if (apex6Pro) {
+            if (options.apexProfileSlot) {
+                asb::flydigi::ProfileStatus current{};
+                if (!device->readProfileStatus(current, bringUpError)) return false;
+                if (current.switchBank) {
+                    bringUpError = "the Apex 6 is using its Switch profile bank";
+                    return false;
+                }
+                if (current.slot != *options.apexProfileSlot) {
+                    // Only switch a slot if startup already armed rollback for it.
+                    if (!profileRestoreOnExit) {
+                        bringUpError = "restore the requested Apex 6 onboard slot to resume";
+                        return false;
+                    }
+                    if (!device->applyProfile(*options.apexProfileSlot, bringUpError)) return false;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+                    if (!device->readProfileStatus(current, bringUpError) || current.switchBank ||
+                        current.slot != *options.apexProfileSlot) {
+                        bringUpError = "the requested Apex 6 onboard slot was not retained";
+                        return false;
+                    }
+                }
+            }
+            if (kApex6MotionRouting && asb::flydigi::apex6::hasImu(device->identity()->features())) {
+                apex6MotionRouting = std::make_unique<asb::ApexMotionDiagnosticGuard>(*device);
+                if (!apex6MotionRouting->enable(bringUpError)) return false;
+            }
+        } else {
+            if (!device->clearAll(bringUpError)) return false;
+            if (options.routeRumble && !device->stopRumble(bringUpError)) return false;
+        }
 
         std::unique_ptr<asb::platform::PhysicalInputSource> reopened;
         const auto reopenDeadline =
@@ -1204,11 +1251,17 @@ int commandBridgeTriggers(int argc, char** argv) {
             reopened->setBatteryState(device->identity()->batteryPercent(),
                                       device->identity()->chargeState());
         }
+        if (apex6Pro && !asb::cli::compatibleApex6ReattachBackend(inputBackend, reopened->backendName())) {
+            bringUpError = "waiting for the original Apex 6 input backend";
+            return false;
+        }
+        const bool requireImu = apex6Pro && asb::cli::hasApex6VendorImu(reopened->backendName()) &&
+                                asb::flydigi::apex6::hasImu(device->identity()->features());
         constexpr unsigned int kRequiredFreshReports = 3;
         unsigned int freshReports = 0;
         const auto validationDeadline =
             std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
-        while (freshReports < kRequiredFreshReports &&
+        while ((freshReports < kRequiredFreshReports || (requireImu && !reopened->stats().vendorStates)) &&
                std::chrono::steady_clock::now() < validationDeadline && !stopRequested()) {
             asb::dualsense::DualSenseInputState sample{};
             std::string sampleError;
@@ -1228,6 +1281,10 @@ int commandBridgeTriggers(int argc, char** argv) {
             bringUpError = "the input stream produced fewer than three reports";
             return false;
         }
+        if (requireImu && !reopened->stats().vendorStates) {
+            bringUpError = "no fresh Apex 6 vendor IMU report arrived after reconnection";
+            return false;
+        }
         inputSource = std::move(reopened);
         if (apex5 && inputSource->requiresIndependentTriggers()) {
             std::string triggerError;
@@ -1240,6 +1297,12 @@ int commandBridgeTriggers(int argc, char** argv) {
         }
         inputBackend = std::string(inputSource->backendName());
         if (!device->startAsyncWrites(bringUpError)) return false;
+        if (apex6Pro) {
+            auto writer = makeApex6Bridge();
+            writer->updateTriggerPositions(fresh.l2, fresh.r2);
+            if (!writer->start(bringUpError)) return false;
+            apex6Bridge = std::move(writer);
+        }
         return true;
     };
 
@@ -1270,6 +1333,10 @@ int commandBridgeTriggers(int argc, char** argv) {
         const asb::HidDeviceInfo lostInterface = device->info();
         feedbackRouter.detach();
         if (lightbarBridge) lightbarBridge->suspend();
+        // detach() drains callbacks before destroying their captured pointers.
+        // The old voice-coil worker must join before its HID transport is closed.
+        apex6Bridge.reset();
+        apex6MotionRouting.reset();
         adaptiveBridge.reset();
         rumbleBridge.reset();
         device->stopAsyncWrites();
@@ -1316,6 +1383,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (attached) {
                     attached = bringUpReturnedController(fresh, bringUpError, fatal);
                     if (!attached) {
+                        apex6MotionRouting.reset(); // undo a partially enabled vendor route while open
                         if (inputSource) {
                             accumulatePhysicalInputStats(retiredInputStats, inputSource->stats());
                             inputSource.reset();
@@ -1330,9 +1398,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (attached) {
                     adaptiveBridge = !apex6Pro ? makeAdaptiveBridge()
                                                : std::unique_ptr<asb::dualsense::AdaptiveTriggerBridge>{};
-                    if (options.routeRumble) rumbleBridge = makeRumbleBridge();
+                    if (!apex6Pro && options.routeRumble) rumbleBridge = makeRumbleBridge();
                     if (lightbarBridge) (void)lightbarBridge->resume();
-                    feedbackRouter.attach(makeFeedbackSink());
+                    feedbackRouter.attach(makeFeedbackSink(), /*replayTriggers=*/!apex6Pro);
                     if (!virtualDualSense->updateInput(fresh, neutralError)) {
                         if (sessionControl) sessionControl->markInterrupted(
                             asb::platform::SessionInterruption::VirtualDisconnected);
@@ -1345,6 +1413,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     lastInputForwardedAt = resumedAt;
                     lastBatteryRefreshAt = resumedAt;
                     apex6BatteryRefresher.reset(resumedAt);
+                    apex6BatteryRefreshDisableReported = false;
                     inputFreshness.observeFreshState(resumedAt);
                     independentTriggerLoss.streamReady();
                     lastIdentity = device->identity();
