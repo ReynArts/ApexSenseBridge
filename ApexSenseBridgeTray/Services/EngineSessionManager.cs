@@ -600,7 +600,14 @@ namespace ApexSenseBridgeTray.Services
                 microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
+            // A manual bridge is commonly started after the game already opened
+            // the physical controller. Let the engine release those handles once
+            // isolation is active; the auto-game path starts before the game and
+            // does not need the elevated reconnect.
+            var releasePhysicalController = settings != null &&
+                string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
             return arguments +
+                (releasePhysicalController ? " --release-physical-controller" : string.Empty) +
                 " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
                 " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
                 (settings == null || settings.DockProfileSyncEnabled

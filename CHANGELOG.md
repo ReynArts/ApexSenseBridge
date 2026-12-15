@@ -209,6 +209,25 @@
 
 ### Fixes
 
+- **A running game no longer keeps a second physical controller layout after
+  the bridge starts.** The Tray can be started in **Force continuous
+  activation** after a game and Steam have already opened the physical Apex;
+  before this change the game kept both the physical Xbox pad and the virtual
+  DualSense, showing two controller layouts. HidHide now hides every physical
+  HID collection of the selected controller for the session (DirectInput
+  gamepad, auxiliary keyboard/mouse, and vendor `MI_02`/`MI_03` collections),
+  not only the gamepad and XInput nodes, so Steam's SDL/Steam Input cannot
+  enumerate the vendor collections. After the session is ready, the engine
+  launches a hidden elevated helper through UAC that restarts the physical HID
+  and XInput nodes (`release-physical-controller --container <guid>`); an
+  already-running game or Steam then releases the handles it opened before
+  isolation. The bridge keeps the virtual DualSense connected and reattaches
+  the physical controller; isolation refresh retries now cover the roughly
+  30 seconds a full node rebuild can take. Verified live on an APEX 6 Pro in
+  *Avatar: Frontiers of Pandora* with the game and Steam already running:
+  after the bridge started and one controller input, only PlayStation prompts
+  remained. Detection/prepared-launch sessions continue to start isolation
+  before or as the game starts and do not request the elevated helper.
 - **APEX 6 Pro with RGB sync no longer fails to start**
   ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)). The Tray sends the
   RGB setting in the APEX 6 calibration since 1.1.0, but the engine still refused

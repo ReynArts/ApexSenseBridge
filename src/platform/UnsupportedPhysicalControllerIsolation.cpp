@@ -48,4 +48,16 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
     return 1;
 }
 
+bool restartPhysicalControllerInputs(
+    std::wstring_view, std::string& error, const std::function<bool()>&) {
+    error = "Releasing an already-open physical controller is only available on Windows.";
+    return false;
+}
+
+bool requestPhysicalControllerRelease(
+    std::wstring_view, std::string& error) {
+    error = "Releasing an already-open physical controller is only available on Windows.";
+    return false;
+}
+
 } // namespace asb::platform

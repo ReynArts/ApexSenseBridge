@@ -11,6 +11,8 @@
 #include <cfgmgr32.h>
 #include <initguid.h>
 #include <devpkey.h>
+#include <combaseapi.h>
+#include <shellapi.h>
 #include <tlhelp32.h>
 
 #include "platform/PhysicalControllerIsolation.h"
@@ -1434,13 +1436,16 @@ bool apexGameDevicePaths(const HidDeviceInfo& apexInterface,
         if (normalized.find(expectedId) == std::wstring::npos) continue;
         const bool apex4Gamepad = apex4DInput &&
                                   normalized.find(L"&MI_00") != std::wstring::npos;
-        // APEX 4 DInput also exposes MI_01 as a standard HID mouse. Leaving
-        // that collection visible lets mapped trigger/mouse input reach a game
-        // beside the virtual DualSense, producing mixed input and sticky aim.
-        // MI_02/MI_03 remain visible so the bridge can keep using the vendor
-        // input, FORCEADAPT and rumble transports.
+        // Hide every physical HID collection in the selected controller's
+        // container, not only the DirectInput gamepad. Steam's SDL and other
+        // HID enumerators also bind the vendor MI_02/MI_03 collections and the
+        // auxiliary MI_01 collections, which would otherwise remain visible as
+        // a second physical controller beside the virtual DualSense. The
+        // bridge executable is whitelisted in HidHide, so its own vendor
+        // input, FORCEADAPT and rumble transports keep working.
         const bool apex4AuxiliaryInput = apex4DInput &&
                                          normalized.find(L"&MI_01") != std::wstring::npos;
+        const bool hidApexNode = normalized.starts_with(L"HID\\");
         const bool hidGamepad = normalized.starts_with(L"HID\\") &&
             (apex4DInput
                  ? apex4Gamepad || apex4AuxiliaryInput
@@ -1448,7 +1453,7 @@ bool apexGameDevicePaths(const HidDeviceInfo& apexInterface,
         const bool usbGameInterface = normalized.starts_with(L"USB\\") &&
             (normalized.find(L"&MI_00") != std::wstring::npos ||
              apex4AuxiliaryInput);
-        if (hidGamepad || usbGameInterface) {
+        if (hidApexNode || usbGameInterface) {
             if (!containsCaseInsensitive(paths, instance)) paths.push_back(instance);
             foundHidGamepad = foundHidGamepad ||
                               (hidGamepad && (!apex4DInput || apex4Gamepad));
@@ -1466,8 +1471,151 @@ bool apexGameDevicePaths(const HidDeviceInfo& apexInterface,
         error = apex4DInput
             ? "Could not identify the complete APEX 4 MI_00 gamepad and MI_01 "
               "auxiliary-input HID/USB set; refusing to start with partial isolation."
-            : "Could not identify both HID and USB game interfaces of the selected "
-              "APEX; refusing to hide a broader device group.";
+            : "Could not identify the HID gamepad and USB game interfaces of the "
+              "selected APEX; refusing to hide a partial controller group.";
+        return false;
+    }
+    return true;
+}
+
+bool isAsciiHexDigit(wchar_t character) noexcept {
+    return (character >= L'0' && character <= L'9') ||
+           (character >= L'a' && character <= L'f') ||
+           (character >= L'A' && character <= L'F');
+}
+
+std::wstring normalizedContainerId(std::wstring_view value) {
+    std::wstring normalized;
+    normalized.reserve(value.size());
+    for (const wchar_t character : value) {
+        if (isAsciiHexDigit(character)) {
+            normalized.push_back(static_cast<wchar_t>(std::towupper(character)));
+        }
+    }
+    return normalized;
+}
+
+std::wstring normalizedContainerId(const GUID& container) {
+    wchar_t text[40]{};
+    if (StringFromGUID2(container, text, 40) == 0) {
+        return {};
+    }
+    return normalizedContainerId(text);
+}
+
+bool restartDeviceNodeByInstanceId(const std::wstring& instanceId,
+                                   std::string& error) {
+    const ScopedDeviceInfoSet devices(SetupDiGetClassDevsW(
+        nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT));
+    if (devices.get() == INVALID_HANDLE_VALUE) {
+        error = windowsError("Enumerating devices for the controller restart",
+                             GetLastError());
+        return false;
+    }
+    for (DWORD index = 0;; ++index) {
+        SP_DEVINFO_DATA info{};
+        info.cbSize = sizeof(info);
+        if (!SetupDiEnumDeviceInfo(devices.get(), index, &info)) {
+            if (GetLastError() == ERROR_NO_MORE_ITEMS) break;
+            error = windowsError("Enumerating devices for the controller restart",
+                                 GetLastError());
+            return false;
+        }
+        const auto current = deviceInstanceId(devices.get(), info);
+        if (_wcsicmp(current.c_str(), instanceId.c_str()) != 0) continue;
+
+        SP_PROPCHANGE_PARAMS parameters{};
+        parameters.ClassInstallHeader.cbSize = sizeof(SP_CLASSINSTALL_HEADER);
+        parameters.ClassInstallHeader.InstallFunction = DIF_PROPERTYCHANGE;
+        parameters.StateChange = DICS_PROPCHANGE;
+        parameters.Scope = DICS_FLAG_GLOBAL;
+        if (!SetupDiSetClassInstallParamsW(
+                devices.get(), &info, &parameters.ClassInstallHeader,
+                sizeof(parameters))) {
+            error = windowsError("Preparing a physical controller node restart",
+                                 GetLastError());
+            return false;
+        }
+        if (!SetupDiCallClassInstaller(DIF_PROPERTYCHANGE, devices.get(), &info)) {
+            error = windowsError("Restarting a physical controller node",
+                                 GetLastError());
+            return false;
+        }
+        return true;
+    }
+    error = "A physical controller node disappeared before it could be restarted.";
+    return false;
+}
+
+bool physicalControllerReleaseTargets(const std::wstring& containerId,
+                                      std::vector<std::wstring>& targets,
+                                      std::string& error) {
+    const auto expectedContainer = normalizedContainerId(containerId);
+    if (expectedContainer.size() != 32) {
+        error = "The selected physical controller has no valid Windows container ID.";
+        return false;
+    }
+    struct Target {
+        std::wstring instanceId;
+        int rank = 0;
+    };
+    std::vector<Target> found;
+    const ScopedDeviceInfoSet devices(SetupDiGetClassDevsW(
+        nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT));
+    if (devices.get() == INVALID_HANDLE_VALUE) {
+        error = windowsError("Enumerating physical controller nodes", GetLastError());
+        return false;
+    }
+    for (DWORD index = 0;; ++index) {
+        SP_DEVINFO_DATA info{};
+        info.cbSize = sizeof(info);
+        if (!SetupDiEnumDeviceInfo(devices.get(), index, &info)) {
+            if (GetLastError() == ERROR_NO_MORE_ITEMS) break;
+            error = windowsError("Enumerating physical controller nodes",
+                                 GetLastError());
+            return false;
+        }
+        GUID container{};
+        if (!deviceContainerId(devices.get(), info, container) ||
+            normalizedContainerId(container) != expectedContainer) {
+            continue;
+        }
+        const auto instance = deviceInstanceId(devices.get(), info);
+        if (instance.empty()) continue;
+        const auto normalized = upper(instance);
+        int rank = -1;
+        if (normalized.starts_with(L"HID\\")) {
+            if (normalized.find(L"&IG_") != std::wstring::npos) {
+                rank = 0;
+            } else if (normalized.find(L"&MI_02") != std::wstring::npos) {
+                rank = 2;
+            } else if (normalized.find(L"&MI_03") != std::wstring::npos) {
+                rank = 3;
+            } else {
+                rank = 4;
+            }
+        } else if (normalized.starts_with(L"USB\\")) {
+            const auto service = deviceNodeStringProperty(
+                info.DevInst, DEVPKEY_Device_Service);
+            if (_wcsicmp(service.c_str(), L"xusb22") == 0) {
+                rank = 1;
+            }
+        }
+        if (rank < 0) continue;
+        const bool duplicate = std::any_of(
+            found.begin(), found.end(), [&instance](const Target& target) {
+                return _wcsicmp(target.instanceId.c_str(), instance.c_str()) == 0;
+            });
+        if (!duplicate) found.push_back(Target{instance, rank});
+    }
+    std::sort(found.begin(), found.end(), [](const Target& left, const Target& right) {
+        if (left.rank != right.rank) return left.rank < right.rank;
+        return _wcsicmp(left.instanceId.c_str(), right.instanceId.c_str()) < 0;
+    });
+    targets.clear();
+    for (const auto& target : found) targets.push_back(target.instanceId);
+    if (targets.empty()) {
+        error = "No physical APEX HID or XInput nodes were found for the selected controller.";
         return false;
     }
     return true;
@@ -1826,6 +1974,91 @@ bool recoverPendingImpl(detail::ApexRecoveryMode mode,
 }
 
 } // namespace
+
+bool restartPhysicalControllerInputs(
+    std::wstring_view containerId,
+    std::string& error,
+    const std::function<bool()>& stopRequested) {
+    try {
+        std::vector<std::wstring> targets;
+        if (!physicalControllerReleaseTargets(
+                std::wstring(containerId), targets, error)) {
+            return false;
+        }
+        unsigned int restarted = 0;
+        std::string failures;
+        for (const auto& target : targets) {
+            if (stopRequested && stopRequested()) {
+                error = "Physical controller release was cancelled.";
+                return false;
+            }
+            std::string targetError;
+            if (restartDeviceNodeByInstanceId(target, targetError)) {
+                ++restarted;
+            } else {
+                if (!failures.empty()) failures += "; ";
+                failures += targetError;
+            }
+        }
+        if (restarted == 0) {
+            error = failures.empty()
+                        ? "No physical controller input nodes were restarted."
+                        : failures;
+            return false;
+        }
+        if (!failures.empty()) {
+            error = "Not all physical controller input nodes were restarted: " +
+                    failures;
+            return false;
+        }
+        return true;
+    } catch (...) {
+        error = "Unexpected failure while restarting physical controller inputs.";
+        return false;
+    }
+}
+
+bool requestPhysicalControllerRelease(
+    std::wstring_view containerId,
+    std::string& error) {
+    if (normalizedContainerId(containerId).size() != 32) {
+        error = "The selected physical controller has no valid Windows container ID.";
+        return false;
+    }
+    std::vector<wchar_t> executable(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(
+        nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    if (length == 0 || length >= executable.size()) {
+        error = windowsError("Resolving the bridge executable", GetLastError());
+        return false;
+    }
+    const std::wstring parameters =
+        L"release-physical-controller --container \"" +
+        std::wstring(containerId) + L"\"";
+    const std::wstring executablePath(executable.data());
+    const std::wstring workingDirectory =
+        std::filesystem::path(executablePath).parent_path().wstring();
+    SHELLEXECUTEINFOW launch{};
+    launch.cbSize = sizeof(launch);
+    launch.fMask = SEE_MASK_NOCLOSEPROCESS;
+    launch.lpVerb = L"runas";
+    launch.lpFile = executable.data();
+    launch.lpParameters = parameters.c_str();
+    launch.lpDirectory = workingDirectory.c_str();
+    launch.nShow = SW_HIDE;
+    if (!ShellExecuteExW(&launch)) {
+        const DWORD code = GetLastError();
+        if (code == ERROR_CANCELLED) {
+            error = "Administrator approval for the physical controller reconnect was cancelled.";
+        } else {
+            error = windowsError("Launching the elevated physical-controller helper",
+                                 code);
+        }
+        return false;
+    }
+    if (launch.hProcess) CloseHandle(launch.hProcess);
+    return true;
+}
 
 struct TemporaryPhysicalControllerIsolation::Impl {
     bool active = false;

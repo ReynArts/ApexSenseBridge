@@ -294,6 +294,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--verify-virtual-input") {
             options.verifyVirtualInput = true;
+        } else if (value == "--release-physical-controller") {
+            options.releasePhysicalController = true;
         } else if (value == "--trigger-log" || value == "--trigger-profiles" ||
                    value == "--trigger-game") {
             if (++i >= argc || argv[i][0] == '\0') {
@@ -489,7 +491,8 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--apex4-gyro-yaw-strength 25..400] "
            "[--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200] "
            "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
-           "[--verify-virtual-input] [--touchpad-profile NAME] "
+           "[--verify-virtual-input] [--release-physical-controller] "
+           "[--touchpad-profile NAME] "
            "[--touchpad-stick-mode off|center|split] "
            "[--touchpad-stick-buttons LIST|all|none] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "

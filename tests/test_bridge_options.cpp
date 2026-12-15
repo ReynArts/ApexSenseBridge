@@ -69,6 +69,7 @@ int main() {
     assert(defaults.options.triggerLogPath.empty());
     assert(defaults.options.triggerProfilesPath.empty());
     assert(defaults.options.triggerGame.empty());
+    assert(!defaults.options.releasePhysicalController);
     assert(defaults.options.lightbarBrightnessPercent == 100);
 
     const auto complete = parse({
@@ -78,6 +79,7 @@ int main() {
         "--lightbar-brightness", "40",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
+        "--release-physical-controller",
         "--trigger-log", "C:\\Logs\\trigger.jsonl",
         "--trigger-profiles", "C:\\Logs\\profiles.ini",
         "--trigger-game", "vodka.exe",
@@ -105,6 +107,7 @@ int main() {
     assert(complete.options.triggerLogPath == "C:\\Logs\\trigger.jsonl");
     assert(complete.options.triggerProfilesPath == "C:\\Logs\\profiles.ini");
     assert(complete.options.triggerGame == "vodka.exe");
+    assert(complete.options.releasePhysicalController);
     assert(complete.options.touchpadProfile == Profile::Warframe);
     assert(complete.options.touchpadStickMode == StickMode::Split);
     assert(complete.options.touchpadStickButtons ==
@@ -120,6 +123,7 @@ int main() {
     const auto usage = asb::cli::bridgeCommandUsage();
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
+    assert(usage.find("--release-physical-controller") != std::string_view::npos);
     assert(usage.find("--dock-profile-sync") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-buttons") != std::string_view::npos);
