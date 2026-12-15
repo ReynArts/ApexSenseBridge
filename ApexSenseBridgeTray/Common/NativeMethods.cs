@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 namespace ApexSenseBridgeTray.Common
 {
@@ -19,6 +20,56 @@ namespace ApexSenseBridgeTray.Common
 
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         public static extern int GetWindowTextLength(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        private const uint WM_SIZE = 0x0005;
+
+        // Games can leave DualSense haptic audio bound to an older controller
+        // instance after it is replaced. Sending a window-size minimize/restore
+        // pair makes the game reinitialize the haptic path without changing the
+        // real window state, minimizing it, or stealing focus. The activation
+        // messages are deliberately not sent: they caused a visible flicker.
+        public static bool RefreshGameWindowHaptics(IntPtr gameWindow)
+        {
+            if (gameWindow == IntPtr.Zero || !IsWindow(gameWindow) ||
+                !IsWindowVisible(gameWindow)) {
+                return false;
+            }
+            RECT rect;
+            if (!GetClientRect(gameWindow, out rect)) return false;
+            int width = Math.Max(1, rect.Right - rect.Left);
+            int height = Math.Max(1, rect.Bottom - rect.Top);
+            var restoredSize = new IntPtr(((height & 0xFFFF) << 16) | (width & 0xFFFF));
+
+            SendMessage(gameWindow, WM_SIZE, new IntPtr(1), IntPtr.Zero);
+            Thread.Sleep(350);
+            SendMessage(gameWindow, WM_SIZE, IntPtr.Zero, restoredSize);
+            Thread.Sleep(350);
+            return IsWindow(gameWindow);
+        }
 
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);

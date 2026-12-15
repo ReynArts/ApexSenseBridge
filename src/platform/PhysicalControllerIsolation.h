@@ -87,6 +87,12 @@ private:
     std::string& error,
     const std::function<bool()>& stopRequested = {});
 
+// Find the currently connected physical Apex controller and reconnect it via
+// the same USB-port path as restartPhysicalControllerInputs. Fails when no
+// controller is present or several controllers make the target ambiguous. Used
+// by the Tray's shutdown helper once a running game returns to the foreground.
+[[nodiscard]] bool reconnectConnectedPhysicalController(std::string& error);
+
 // Ask the engine executable to launch the elevated helper above for the
 // selected controller and wait for it to finish. The helper is started with
 // the "runas" verb and hidden. A failed launch (for example, UAC cancelled)

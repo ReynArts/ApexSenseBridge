@@ -33,6 +33,8 @@ namespace ApexSenseBridgeTray
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
         private RegisteredWaitHandle showDashboardWait;
+        private int manualBridgeGeneration;
+        private volatile bool manualBridgeActive;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -215,14 +217,31 @@ namespace ApexSenseBridgeTray
 
                 sessionManager.SessionStarted += (game, profile) =>
                 {
+                    bool manual = settings != null &&
+                        string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+                    int generation = Interlocked.Increment(ref manualBridgeGeneration);
+                    manualBridgeActive = manual;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try { UpdateTrayStatus(); } catch { }
                     }));
+                    if (manual)
+                    {
+                        ThreadPool.QueueUserWorkItem(_ =>
+                            RefreshGameHapticsWhenForeground(generation));
+                    }
                 };
 
                 sessionManager.SessionStopped += (reason) =>
                 {
+                    int generation = Interlocked.Increment(ref manualBridgeGeneration);
+                    bool wasManual = manualBridgeActive;
+                    manualBridgeActive = false;
+                    if (wasManual)
+                    {
+                        ThreadPool.QueueUserWorkItem(_ =>
+                            ReconnectPhysicalAfterManualStopWhenForeground(generation));
+                    }
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
@@ -364,6 +383,155 @@ namespace ApexSenseBridgeTray
                 catch { }
                 MessageBox.Show(LocalizationManager.Get("Loc_StartupError") + ex.Message, "ApexSenseBridge Tray", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
+            }
+        }
+
+        private void RefreshGameHapticsWhenForeground(int generation)
+        {
+            try
+            {
+                // Let the virtual DualSense audio endpoint settle before looking
+                // for the game window.
+                Thread.Sleep(1500);
+                IntPtr windowHandle = IntPtr.Zero;
+                string runningGame = null;
+                var findDeadline = DateTime.UtcNow.AddSeconds(15);
+                while (Volatile.Read(ref manualBridgeGeneration) == generation &&
+                       sessionManager.IsSessionActive &&
+                       DateTime.UtcNow < findDeadline)
+                {
+                    if (monitorService != null &&
+                        monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) &&
+                        windowHandle != IntPtr.Zero)
+                    {
+                        break;
+                    }
+                    windowHandle = IntPtr.Zero;
+                    Thread.Sleep(500);
+                }
+                if (windowHandle == IntPtr.Zero) return;
+
+                // Wait until the user switches to the game. Sending only the
+                // window-size pair makes the game reinitialize controller
+                // haptics without minimizing, flickering, or stealing focus.
+                while (Volatile.Read(ref manualBridgeGeneration) == generation &&
+                       sessionManager.IsSessionActive &&
+                       NativeMethods.IsWindow(windowHandle))
+                {
+                    if (NativeMethods.GetForegroundWindow() == windowHandle)
+                    {
+                        // Let the game finish processing its focus transition
+                        // before replaying the size pair. A trigger fired in the
+                        // same instant as the alt-tab is often ignored.
+                        Thread.Sleep(1200);
+                        if (NativeMethods.GetForegroundWindow() == windowHandle)
+                        {
+                            AppLog.WriteLine(
+                                "tray_detection.log",
+                                "[ManualBridge] Refreshing game haptic binding without minimizing: " +
+                                runningGame);
+                            NativeMethods.RefreshGameWindowHaptics(windowHandle);
+                            break;
+                        }
+                    }
+                    Thread.Sleep(250);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[ManualBridge] Game haptic refresh failed: " + ex.Message);
+                }
+                catch { }
+            }
+        }
+
+        private void ReconnectPhysicalAfterManualStopWhenForeground(int generation)
+        {
+            try
+            {
+                IntPtr windowHandle = IntPtr.Zero;
+                string runningGame = null;
+                if (monitorService == null ||
+                    !monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) ||
+                    windowHandle == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                // The engine already restored controller visibility and performed
+                // its shutdown reconnect. Wait until the game is active, then
+                // reconnect the USB port once more so the running game sees a
+                // fresh physical-controller arrival and picks it back up.
+                while (Volatile.Read(ref manualBridgeGeneration) == generation &&
+                       !sessionManager.IsSessionActive &&
+                       NativeMethods.IsWindow(windowHandle))
+                {
+                    if (NativeMethods.GetForegroundWindow() == windowHandle)
+                    {
+                        Thread.Sleep(350);
+                        if (NativeMethods.GetForegroundWindow() == windowHandle)
+                        {
+                            AppLog.WriteLine(
+                                "tray_detection.log",
+                                "[ManualBridge] Reconnecting physical controller after manual bridge stop: " +
+                                runningGame);
+                            bool reconnected = false;
+                            string error = null;
+                            try
+                            {
+                                reconnected = RunPhysicalReconnectHelper();
+                            }
+                            catch (Exception ex)
+                            {
+                                error = ex.Message;
+                            }
+                            AppLog.WriteLine(
+                                "tray_detection.log",
+                                reconnected
+                                    ? "[ManualBridge] Physical controller reconnect completed."
+                                    : "[ManualBridge] Physical controller reconnect failed: " +
+                                      (error ?? "helper did not complete."));
+                            break;
+                        }
+                    }
+                    Thread.Sleep(250);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[ManualBridge] Deferred physical reconnect failed: " + ex.Message);
+                }
+                catch { }
+            }
+        }
+
+        private bool RunPhysicalReconnectHelper()
+        {
+            string enginePath = InstallLocator.ResolveEngine();
+            if (string.IsNullOrWhiteSpace(enginePath) || !File.Exists(enginePath))
+            {
+                return false;
+            }
+            var startInfo = new ProcessStartInfo(enginePath, "reconnect-physical-controller")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                WorkingDirectory = Path.GetDirectoryName(enginePath)
+            };
+            using (var process = Process.Start(startInfo))
+            {
+                if (process == null) return false;
+                if (!process.WaitForExit(15000)) return false;
+                return process.ExitCode == 0;
             }
         }
 
