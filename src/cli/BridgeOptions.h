@@ -59,6 +59,14 @@ struct BridgeCommandOptions {
     unsigned int apex4GyroStrengthPercent = 100;
     unsigned int apex4GyroYawStrengthPercent = 100;
     bool hapticThresholdExplicit = false;
+    bool speakerAudioRouting = false;
+    std::string speakerAudioOutputDeviceId;
+    bool speakerAudioOutputExplicit = false;
+    unsigned speakerAudioGainPercent = 50;
+    bool speakerAudioGainExplicit = false;
+    bool microphoneAudioRouting = false;
+    std::string microphoneAudioDeviceId;
+    bool microphoneAudioDeviceExplicit = false;
     std::optional<unsigned int> xinputIndex;
     std::optional<std::string> sessionToken;
     std::optional<std::uint32_t> sessionOwnerProcessId;

@@ -470,5 +470,21 @@
   "Loc_ReportAnonymousConfirm": "Enviar este relatório anonimamente? Ele será publicado como uma issue pública do GitHub por uma conta bot, sem seu nome. As imagens ficam acessíveis por links públicos; os logs completos, se anexados, só são visíveis para o mantenedor.",
   "Loc_ReportSending": "Enviando o relatório…",
   "Loc_ReportRelayFailed": "Não foi possível enviar o relatório ({0}). Salvá-lo em um arquivo?",
-  "Loc_ReportRelaySkipped": "Alguns anexos eram grandes demais (imagens acima de 8 MB, logs acima de 10 MB) e não foram enviados."
+  "Loc_ReportRelaySkipped": "Alguns anexos eram grandes demais (imagens acima de 8 MB, logs acima de 10 MB) e não foram enviados.",
+  "Loc_SectionAudioRouting": "Roteamento de áudio",
+  "Loc_SpeakerAudioRouting": "Roteamento do alto-falante",
+  "Loc_EnableAudioRouting": "Ativar roteamento de áudio",
+  "Loc_AudioOutputDevice": "Dispositivo de saída",
+  "Loc_AudioFollowDefault": "Seguir o padrão do Windows",
+  "Loc_AudioRefresh": "Atualizar",
+  "Loc_AudioGain": "Ganho",
+  "Loc_SpeakerAudioRoutingHint": "Envia o som do alto-falante do DualSense virtual para o dispositivo de reprodução selecionado enquanto a ponte está em execução. 0 silencia; 2 é o ganho máximo.",
+  "Loc_AudioRoutingStopped": "Roteamento de áudio parado",
+  "Loc_AudioRoutingNextSession": "O roteamento de áudio inicia na próxima sessão da ponte.",
+  "Loc_MicrophoneRouting": "Roteamento de microfone",
+  "Loc_EnableMicrophoneRouting": "Ativar microfone",
+  "Loc_MicrophoneDevice": "Dispositivo de gravação",
+  "Loc_MicrophoneRoutingHint": "Envia o som do dispositivo de gravação selecionado para o microfone do DualSense virtual. A captura começa quando um aplicativo abre o microfone do controle.",
+  "Loc_AudioDeviceUnavailable": "O dispositivo salvo não está conectado",
+  "Loc_AudioDevicesFailed": "Não foi possível carregar os dispositivos de áudio"
 }

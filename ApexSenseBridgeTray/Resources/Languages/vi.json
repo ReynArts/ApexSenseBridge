@@ -470,5 +470,21 @@
   "Loc_ReportAnonymousConfirm": "Gửi báo cáo này ẩn danh? Nó sẽ được đăng thành issue GitHub công khai bởi một tài khoản bot, không có tên của bạn. Hình ảnh truy cập qua liên kết công khai; nhật ký đầy đủ, nếu đính kèm, chỉ người bảo trì xem được.",
   "Loc_ReportSending": "Đang gửi báo cáo…",
   "Loc_ReportRelayFailed": "Không thể gửi báo cáo ({0}). Lưu thành tệp thay thế?",
-  "Loc_ReportRelaySkipped": "Một số tệp đính kèm quá lớn (hình ảnh trên 8 MB, nhật ký trên 10 MB) nên không được gửi."
+  "Loc_ReportRelaySkipped": "Một số tệp đính kèm quá lớn (hình ảnh trên 8 MB, nhật ký trên 10 MB) nên không được gửi.",
+  "Loc_SectionAudioRouting": "Định tuyến âm thanh",
+  "Loc_SpeakerAudioRouting": "Định tuyến âm thanh loa",
+  "Loc_EnableAudioRouting": "Bật định tuyến âm thanh",
+  "Loc_AudioOutputDevice": "Thiết bị đầu ra",
+  "Loc_AudioFollowDefault": "Theo mặc định của Windows",
+  "Loc_AudioRefresh": "Làm mới",
+  "Loc_AudioGain": "Khuếch đại",
+  "Loc_SpeakerAudioRoutingHint": "Chuyển âm thanh loa của DualSense ảo tới thiết bị phát đã chọn khi cầu nối đang chạy. 0 là tắt tiếng; 2 là khuếch đại tối đa.",
+  "Loc_AudioRoutingStopped": "Định tuyến âm thanh đã dừng",
+  "Loc_AudioRoutingNextSession": "Định tuyến âm thanh sẽ bắt đầu với phiên cầu nối tiếp theo.",
+  "Loc_MicrophoneRouting": "Định tuyến micrô",
+  "Loc_EnableMicrophoneRouting": "Bật micrô",
+  "Loc_MicrophoneDevice": "Thiết bị ghi âm",
+  "Loc_MicrophoneRoutingHint": "Gửi âm thanh từ thiết bị ghi âm đã chọn vào micrô của DualSense ảo. Việc thu âm bắt đầu khi ứng dụng mở micrô của tay điều khiển.",
+  "Loc_AudioDeviceUnavailable": "Thiết bị đã lưu chưa được kết nối",
+  "Loc_AudioDevicesFailed": "Không thể tải thiết bị âm thanh"
 }

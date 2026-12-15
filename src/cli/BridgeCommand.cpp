@@ -27,6 +27,7 @@
 #include "platform/HidTransport.h"
 #include "flydigi/Apex6BatteryRefresher.h"
 #include "platform/AudioEndpointProtection.h"
+#include "platform/AudioRouting.h"
 #include "platform/CompetingHapticsEngines.h"
 #include "platform/PhysicalControllerIsolation.h"
 #include "platform/PhysicalInputFreshnessWatchdog.h"
@@ -45,7 +46,9 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -471,6 +474,37 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << message << '\n';
         return failSession(16, message);
     }
+    // Resolve "follow Windows default" before creating the virtual controller.
+    // Otherwise Windows may make the new DualSense microphone the default
+    // capture endpoint, and microphone routing would select its own virtual
+    // endpoint instead of the physical microphone that was active before.
+    std::string resolvedSpeakerAudioOutputDeviceId = options.speakerAudioOutputDeviceId;
+    std::string resolvedMicrophoneAudioDeviceId = options.microphoneAudioDeviceId;
+    if (options.speakerAudioRouting || options.microphoneAudioRouting) {
+        const auto resolveDefault = [](asb::platform::AudioRoutingDeviceDirection direction,
+                                       std::string& target) {
+            if (!target.empty()) return;
+            std::vector<asb::platform::AudioRoutingDevice> devices;
+            std::string ignored;
+            if (!asb::platform::enumerateAudioRoutingDevices(direction, devices, ignored)) {
+                return;
+            }
+            for (const auto& device : devices) {
+                if (device.isDefault) {
+                    target = device.id;
+                    return;
+                }
+            }
+        };
+        if (options.speakerAudioRouting) {
+            resolveDefault(asb::platform::AudioRoutingDeviceDirection::Playback,
+                           resolvedSpeakerAudioOutputDeviceId);
+        }
+        if (options.microphoneAudioRouting) {
+            resolveDefault(asb::platform::AudioRoutingDeviceDirection::Recording,
+                           resolvedMicrophoneAudioDeviceId);
+        }
+    }
     asb::dualsense::VirtualDualSenseOptions backendOptions{};
     backendOptions.viiperExecutable = std::move(options.viiperExecutable);
     backendOptions.backend = options.virtualBackend;
@@ -478,6 +512,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
+    std::unique_ptr<asb::platform::VirtualDualSenseAudioRouter> audioRouter;
     asb::dualsense::FeedbackRouter feedbackRouter;
     const auto makeFeedbackSink = [&]() -> asb::dualsense::FeedbackRouter::Sink {
         return [apex6 = apex6Bridge.get(),
@@ -951,12 +986,60 @@ int commandBridgeTriggers(int argc, char** argv) {
                       << options.apex6TriggerCeilingPercent << "% of full scale.\n";
         }
     }
+    if (options.speakerAudioRouting || options.microphoneAudioRouting) {
+        if (options.speakerAudioRouting && audioProtectionFuture.valid()) {
+            audioProtectionOk = audioProtectionFuture.get();
+            if (!audioProtectionOk) {
+                std::cerr << "Warning: Windows default-audio protection failed: "
+                          << audioProtectionError << '\n';
+            }
+        }
+        asb::platform::AudioRoutingConfig audioConfig;
+        audioConfig.speakerEnabled = options.speakerAudioRouting;
+        audioConfig.speakerOutputDeviceId = resolvedSpeakerAudioOutputDeviceId;
+        audioConfig.speakerGainPercent = options.speakerAudioGainPercent;
+        audioConfig.microphoneEnabled =
+            options.microphoneAudioRouting && virtualDualSense->supportsMicrophoneAudio();
+        audioConfig.microphoneDeviceId = resolvedMicrophoneAudioDeviceId;
+        if (options.microphoneAudioRouting && !virtualDualSense->supportsMicrophoneAudio()) {
+            std::cerr << "Warning: the virtual DualSense backend does not support "
+                         "microphone routing; use the integrated libVIIPER backend.\n";
+        }
+        if (audioConfig.speakerEnabled || audioConfig.microphoneEnabled) {
+            auto logMutex = std::make_shared<std::mutex>();
+            const auto audioLog = [logMutex](std::string_view message) {
+                std::lock_guard lock(*logMutex);
+                std::cerr << "[audio-routing] " << std::string(message) << '\n';
+            };
+            auto candidate = std::make_unique<asb::platform::VirtualDualSenseAudioRouter>();
+            const auto virtualSpeakerEndpointId = audioProtection.virtualRenderEndpointId();
+            if (!candidate->start(
+                    audioConfig, virtualSpeakerEndpointId,
+                    [target = virtualDualSense.get()](
+                        std::span<const std::int16_t> samples) {
+                        return target->submitMicrophoneAudio(samples);
+                    },
+                    [target = virtualDualSense.get()]() {
+                        return target->microphoneStreaming();
+                    },
+                    audioLog, error)) {
+                std::cerr << "Warning: audio routing did not start: " << error << '\n';
+            } else {
+                audioRouter = std::move(candidate);
+                std::cout << "Audio routing requested: speaker="
+                          << (audioConfig.speakerEnabled ? "on" : "off")
+                          << ", microphone="
+                          << (audioConfig.microphoneEnabled ? "on" : "off") << '\n';
+            }
+        }
+    }
     if (sessionControl) {
         const bool readyPublished = sessionControl->publish(asb::platform::SessionPhase::Ready, 0,
                                      "ASB_READY|" + device->identity()->describe(), error);
         if (readyPublished) sessionControl->markProgress(asb::platform::SessionProgress::RuntimeReady);
         if (!readyPublished ||
             !sessionControl->signalReady(error)) {
+            if (audioRouter) audioRouter->stop();
             virtualDualSense->close();
             const std::string signalError = error;
             std::string profileRollbackError;
@@ -1852,6 +1935,12 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << "Warning: virtual input neutralization during cleanup failed: "
                   << neutralizationError << '\n';
     }
+    std::optional<asb::platform::AudioRoutingStats> audioRoutingStats;
+    if (audioRouter) {
+        audioRouter->stop();
+        audioRoutingStats = audioRouter->stats();
+        audioRouter.reset();
+    }
     virtualDualSense->close(); // joins the feedback callback before touching the HID device
     if (adaptiveBridge) adaptiveBridge->quiesce();
     device->stopAsyncWrites(); // no queued effect may overtake the reset below
@@ -2194,6 +2283,20 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (virtualInputReports == 0
                       ? 0 : static_cast<unsigned>(virtualMinimumRightStickY))
               << ',' << static_cast<unsigned>(virtualMaximumRightStickY) << '\n';
+    if (audioRoutingStats) {
+        std::cout << "audio_routing_speaker_status="
+                  << audioRoutingStats->speakerStatus << '\n'
+                  << "audio_routing_speaker_frames="
+                  << audioRoutingStats->speakerFrames << '\n'
+                  << "audio_routing_speaker_overruns="
+                  << audioRoutingStats->speakerOverruns << '\n'
+                  << "audio_routing_microphone_status="
+                  << audioRoutingStats->microphoneStatus << '\n'
+                  << "audio_routing_microphone_chunks="
+                  << audioRoutingStats->microphoneChunks << '\n'
+                  << "audio_routing_microphone_frames="
+                  << audioRoutingStats->microphoneFrames << '\n';
+    }
     if (!apex6Pro) {
         std::cout << "translated_effects=" << bridgeStats.translated << '\n'
                   << "active_effects=" << bridgeStats.active << '\n'

@@ -61,6 +61,9 @@ public:
     [[nodiscard]] bool captured() const noexcept;
     [[nodiscard]] AudioDefaultProtectionStatus status() const noexcept;
     [[nodiscard]] std::size_t restoredRoles() const noexcept;
+    // Exact IMMDevice id of the unique virtual DualSense playback endpoint
+    // observed after the pre-start snapshot. Empty when it was not observed.
+    [[nodiscard]] std::wstring virtualRenderEndpointId() const;
     // Read-only inspection, requested only by the APEX 6 native PCM path.
     [[nodiscard]] HapticAudioFormat hapticFormat() const noexcept;
 

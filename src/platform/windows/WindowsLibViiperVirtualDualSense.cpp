@@ -53,6 +53,11 @@ using SetDualSenseASBRawOutputCallbackFn = ViiperBool(__cdecl*)(
     ViiperHandle,
     RawOutputCallback,
     std::uintptr_t);
+using SetDualSenseASBMicrophoneAudioFn = ViiperBool(__cdecl*)(
+    ViiperHandle,
+    const std::uint8_t*,
+    std::uint32_t);
+using GetDualSenseASBMicrophoneActiveFn = ViiperBool(__cdecl*)(ViiperHandle);
 using RemoveDualSenseDeviceFn = ViiperBool(__cdecl*)(ViiperHandle);
 using GetASBPatchVersionFn = std::uint32_t(__cdecl*)();
 
@@ -296,6 +301,28 @@ public:
         return connected_.load(std::memory_order_acquire);
     }
 
+    [[nodiscard]] bool supportsMicrophoneAudio() const noexcept override {
+        return microphoneSupported_;
+    }
+
+    bool submitMicrophoneAudio(std::span<const std::int16_t> samples) override {
+        if (!connected_.load(std::memory_order_acquire) || deviceHandle_ == 0 ||
+            !setMicrophoneAudio_ || samples.empty() ||
+            samples.size() > 4800 * 2 || (samples.size() & 1U) != 0) {
+            return false;
+        }
+        return setMicrophoneAudio_(
+                   deviceHandle_,
+                   reinterpret_cast<const std::uint8_t*>(samples.data()),
+                   static_cast<std::uint32_t>(samples.size() * sizeof(std::int16_t))) != 0;
+    }
+
+    [[nodiscard]] bool microphoneStreaming() const noexcept override {
+        return connected_.load(std::memory_order_acquire) && deviceHandle_ != 0 &&
+               getMicrophoneActive_ &&
+               getMicrophoneActive_(deviceHandle_) != 0;
+    }
+
     VirtualDualSenseStats stats() const override {
         VirtualDualSenseStats result{};
         result.connected = connected_.load(std::memory_order_relaxed);
@@ -464,16 +491,26 @@ private:
     }
 
     bool resolveFunctions(std::string& error) {
-        return resolve(library_, "NewUSBServerASBLoopback",
-                       newUSBServerASBLoopback_, error) &&
-               resolve(library_, "CloseUSBServer", closeUSBServer_, error) &&
-               resolve(library_, "CreateUSBBus", createUSBBus_, error) &&
-               resolve(library_, "RemoveUSBBus", removeUSBBus_, error) &&
-               resolve(library_, "CreateDualSenseDevice", createDualSenseDevice_, error) &&
-               resolve(library_, "SetDualSenseASBInputState", setInputState_, error) &&
-               resolve(library_, "SetDualSenseASBRawOutputCallback",
-                       setRawOutputCallback_, error) &&
-               resolve(library_, "RemoveDualSenseDevice", removeDualSenseDevice_, error);
+        if (!(resolve(library_, "NewUSBServerASBLoopback",
+                      newUSBServerASBLoopback_, error) &&
+              resolve(library_, "CloseUSBServer", closeUSBServer_, error) &&
+              resolve(library_, "CreateUSBBus", createUSBBus_, error) &&
+              resolve(library_, "RemoveUSBBus", removeUSBBus_, error) &&
+              resolve(library_, "CreateDualSenseDevice", createDualSenseDevice_, error) &&
+              resolve(library_, "SetDualSenseASBInputState", setInputState_, error) &&
+              resolve(library_, "SetDualSenseASBRawOutputCallback",
+                      setRawOutputCallback_, error) &&
+              resolve(library_, "RemoveDualSenseDevice", removeDualSenseDevice_, error))) {
+            return false;
+        }
+        // Microphone injection is optional so ASB can still use an older
+        // libVIIPER that only provides the controller and haptics extension.
+        setMicrophoneAudio_ = reinterpret_cast<SetDualSenseASBMicrophoneAudioFn>(
+            GetProcAddress(library_, "SetDualSenseASBMicrophoneAudio"));
+        getMicrophoneActive_ = reinterpret_cast<GetDualSenseASBMicrophoneActiveFn>(
+            GetProcAddress(library_, "GetDualSenseASBMicrophoneActive"));
+        microphoneSupported_ = setMicrophoneAudio_ != nullptr && getMicrophoneActive_ != nullptr;
+        return true;
     }
 
     void clearFunctions() noexcept {
@@ -484,6 +521,9 @@ private:
         createDualSenseDevice_ = nullptr;
         setInputState_ = nullptr;
         setRawOutputCallback_ = nullptr;
+        setMicrophoneAudio_ = nullptr;
+        getMicrophoneActive_ = nullptr;
+        microphoneSupported_ = false;
         removeDualSenseDevice_ = nullptr;
     }
 
@@ -522,7 +562,10 @@ private:
     CreateDualSenseDeviceFn createDualSenseDevice_ = nullptr;
     SetDualSenseASBInputStateFn setInputState_ = nullptr;
     SetDualSenseASBRawOutputCallbackFn setRawOutputCallback_ = nullptr;
+    SetDualSenseASBMicrophoneAudioFn setMicrophoneAudio_ = nullptr;
+    GetDualSenseASBMicrophoneActiveFn getMicrophoneActive_ = nullptr;
     RemoveDualSenseDeviceFn removeDualSenseDevice_ = nullptr;
+    bool microphoneSupported_ = false;
 
     FeedbackHandler handler_;
     std::string backendVersion_;

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 
 namespace asb::dualsense {
@@ -58,6 +59,15 @@ public:
     virtual bool updateInput(const DualSenseInputState& state, std::string& error) = 0;
     [[nodiscard]] virtual bool connected() const noexcept = 0;
     virtual VirtualDualSenseStats stats() const = 0;
+
+    // Optional microphone bridge used by the integrated libVIIPER backend.
+    // Samples are interleaved stereo signed 16-bit PCM at 48 kHz.
+    [[nodiscard]] virtual bool supportsMicrophoneAudio() const noexcept { return false; }
+    virtual bool submitMicrophoneAudio(std::span<const std::int16_t> samples) {
+        (void)samples;
+        return false;
+    }
+    [[nodiscard]] virtual bool microphoneStreaming() const noexcept { return false; }
 };
 
 std::unique_ptr<VirtualDualSense> createVirtualDualSense(VirtualDualSenseOptions options = {});

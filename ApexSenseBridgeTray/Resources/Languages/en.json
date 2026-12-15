@@ -470,5 +470,21 @@
   "Loc_ReportAnonymousConfirm": "Send this report anonymously? It will be published as a public GitHub issue by a bot account, without your name. Images are reachable through public links; full logs, if attached, are visible only to the maintainer.",
   "Loc_ReportSending": "Sending the report…",
   "Loc_ReportRelayFailed": "The report could not be sent ({0}). Save it as a file instead?",
-  "Loc_ReportRelaySkipped": "Some attachments were too large (images over 8 MB, logs over 10 MB) and were not sent."
+  "Loc_ReportRelaySkipped": "Some attachments were too large (images over 8 MB, logs over 10 MB) and were not sent.",
+  "Loc_SectionAudioRouting": "Audio routing",
+  "Loc_SpeakerAudioRouting": "Speaker audio routing",
+  "Loc_EnableAudioRouting": "Enable audio routing",
+  "Loc_AudioOutputDevice": "Output device",
+  "Loc_AudioFollowDefault": "Follow Windows default",
+  "Loc_AudioRefresh": "Refresh",
+  "Loc_AudioGain": "Gain",
+  "Loc_SpeakerAudioRoutingHint": "Routes the virtual DualSense speaker to the selected playback device while the bridge runs. 0 mutes the audio; 2 is the maximum gain.",
+  "Loc_AudioRoutingStopped": "Audio routing stopped",
+  "Loc_AudioRoutingNextSession": "Audio routing starts with the next bridge session.",
+  "Loc_MicrophoneRouting": "Microphone routing",
+  "Loc_EnableMicrophoneRouting": "Enable microphone",
+  "Loc_MicrophoneDevice": "Recording device",
+  "Loc_MicrophoneRoutingHint": "Sends the selected recording device to the virtual DualSense microphone. Capture starts when an app opens the controller microphone.",
+  "Loc_AudioDeviceUnavailable": "Saved device is not connected",
+  "Loc_AudioDevicesFailed": "Could not load audio devices"
 }

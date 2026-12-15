@@ -470,5 +470,21 @@
   "Loc_ReportAnonymousConfirm": "Envoyer ce rapport sans compte ? Il sera publié comme issue GitHub publique par un compte bot, sans votre nom. Les images sont accessibles par des liens publics ; les logs complets, s’ils sont joints, ne sont visibles que par le mainteneur.",
   "Loc_ReportSending": "Envoi du rapport…",
   "Loc_ReportRelayFailed": "Le rapport n’a pas pu être envoyé ({0}). L’enregistrer dans un fichier à la place ?",
-  "Loc_ReportRelaySkipped": "Certaines pièces jointes étaient trop volumineuses (images de plus de 8 Mo, logs de plus de 10 Mo) et n’ont pas été envoyées."
+  "Loc_ReportRelaySkipped": "Certaines pièces jointes étaient trop volumineuses (images de plus de 8 Mo, logs de plus de 10 Mo) et n’ont pas été envoyées.",
+  "Loc_SectionAudioRouting": "Routage audio",
+  "Loc_SpeakerAudioRouting": "Routage du haut-parleur",
+  "Loc_EnableAudioRouting": "Activer le routage audio",
+  "Loc_AudioOutputDevice": "Périphérique de sortie",
+  "Loc_AudioFollowDefault": "Suivre la valeur par défaut de Windows",
+  "Loc_AudioRefresh": "Actualiser",
+  "Loc_AudioGain": "Gain",
+  "Loc_SpeakerAudioRoutingHint": "Envoie le son du haut-parleur du DualSense virtuel vers le périphérique de lecture sélectionné pendant l'exécution du pont. 0 coupe le son ; 2 est le gain maximal.",
+  "Loc_AudioRoutingStopped": "Routage audio arrêté",
+  "Loc_AudioRoutingNextSession": "Le routage audio démarre à la prochaine session du pont.",
+  "Loc_MicrophoneRouting": "Routage du microphone",
+  "Loc_EnableMicrophoneRouting": "Activer le microphone",
+  "Loc_MicrophoneDevice": "Périphérique d'enregistrement",
+  "Loc_MicrophoneRoutingHint": "Envoie le son du périphérique d'enregistrement sélectionné vers le microphone du DualSense virtuel. La capture démarre lorsqu'une application ouvre le microphone de la manette.",
+  "Loc_AudioDeviceUnavailable": "Le périphérique enregistré n'est pas connecté",
+  "Loc_AudioDevicesFailed": "Impossible de charger les périphériques audio"
 }

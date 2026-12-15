@@ -470,5 +470,21 @@
   "Loc_ReportAnonymousConfirm": "이 보고서를 익명으로 보낼까요? 봇 계정이 이름 없이 공개 GitHub 이슈로 게시합니다. 이미지는 공개 링크로 접근할 수 있고, 첨부한 전체 로그는 관리자만 볼 수 있습니다.",
   "Loc_ReportSending": "보고서를 보내는 중…",
   "Loc_ReportRelayFailed": "보고서를 보내지 못했습니다({0}). 대신 파일로 저장할까요?",
-  "Loc_ReportRelaySkipped": "일부 첨부 파일이 너무 커서(이미지 8 MB 초과, 로그 10 MB 초과) 전송되지 않았습니다."
+  "Loc_ReportRelaySkipped": "일부 첨부 파일이 너무 커서(이미지 8 MB 초과, 로그 10 MB 초과) 전송되지 않았습니다.",
+  "Loc_SectionAudioRouting": "오디오 라우팅",
+  "Loc_SpeakerAudioRouting": "스피커 오디오 라우팅",
+  "Loc_EnableAudioRouting": "오디오 라우팅 사용",
+  "Loc_AudioOutputDevice": "출력 장치",
+  "Loc_AudioFollowDefault": "Windows 기본값 따르기",
+  "Loc_AudioRefresh": "새로 고침",
+  "Loc_AudioGain": "게인",
+  "Loc_SpeakerAudioRoutingHint": "브리지가 실행되는 동안 가상 DualSense 스피커 소리를 선택한 재생 장치로 보냅니다. 0은 음소거, 2가 최대 게인입니다.",
+  "Loc_AudioRoutingStopped": "오디오 라우팅 중지됨",
+  "Loc_AudioRoutingNextSession": "오디오 라우팅은 다음 브리지 세션부터 시작됩니다.",
+  "Loc_MicrophoneRouting": "마이크 라우팅",
+  "Loc_EnableMicrophoneRouting": "마이크 사용",
+  "Loc_MicrophoneDevice": "녹음 장치",
+  "Loc_MicrophoneRoutingHint": "선택한 녹음 장치의 소리를 가상 DualSense 마이크로 보냅니다. 앱이 컨트롤러 마이크를 열 때 캡처가 시작됩니다.",
+  "Loc_AudioDeviceUnavailable": "저장된 장치가 연결되어 있지 않습니다",
+  "Loc_AudioDevicesFailed": "오디오 장치를 불러오지 못했습니다"
 }

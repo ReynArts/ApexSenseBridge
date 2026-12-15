@@ -386,6 +386,30 @@ controller. Existing strength/rumble preferences migrate without being reset;
 subsequent edits affect only the selected model. Playnite keeps its independent
 settings.
 
+### Audio Routing
+
+Tray preferences include an **Audio routing** card for the virtual DualSense
+audio endpoints:
+
+- **Speaker audio routing** captures the virtual DualSense speaker with Windows
+  WASAPI loopback and plays it on a selected playback device (or the Windows
+  default at session start). Gain runs from 0 to 2x; 0 mutes the route. The game
+  must send audio to the DualSense speaker/headphone endpoint for this route to
+  carry sound; the normal game output device is not redirected.
+- **Microphone routing** sends a selected recording device (or the Windows
+  default at session start) to the virtual DualSense microphone. The real
+  microphone is opened only while an application is capturing from the virtual
+  controller microphone. Microphone routing requires the integrated libVIIPER
+  backend.
+- The selectors exclude the virtual DualSense endpoints. **Refresh** reloads the
+  lists. Settings are saved and take effect on the next bridge session. If a
+  selected device is disconnected, that route waits for the same device instead
+  of silently choosing another one.
+- The command-line equivalents are `--audio-routing`, `--audio-output <endpoint id>`,
+  `--audio-gain 0..200`, `--microphone-routing` and
+  `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
+  lists usable playback and recording endpoints.
+
 ### Disconnection Recovery
 
 **Switching the controller off and on.** On an APEX 4, APEX 5, or (in this fork) APEX 6 Pro, turning the
@@ -471,6 +495,7 @@ ApexSenseBridge.exe list
 ApexSenseBridge.exe diagnose [--all-hid] [--json]
 ApexSenseBridge.exe identify [index]
 ApexSenseBridge.exe input-status [index] [--seconds N] [--json]
+ApexSenseBridge.exe audio-devices [--json]
 ApexSenseBridge.exe test-rt [index]
 ApexSenseBridge.exe test-trigger [index] [--side lt|rt|both] [--seconds N]
 ApexSenseBridge.exe test-rumble [index] [--left 0..255] [--right 0..255] [--seconds N]

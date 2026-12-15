@@ -65,6 +65,7 @@ internal static class TrayLearningTests
             TestControllerCalibrations();
             TestLiveTuningResolution();
             TestSessionTuningClientProtocol();
+            TestAudioRoutingSettings();
             TestWidgetControlService();
             TestWidgetControlServer();
             TestWidgetPackageLocator();
@@ -1197,6 +1198,85 @@ internal static class TrayLearningTests
         Assert(!withoutSettings.Contains("--apex6-rate"), "A session without settings passed a rate.");
         Assert(disabled.Replace(" --apex6-rate 1000", string.Empty) == enabled,
             "Only the rate may differ between enabled and disabled session launches.");
+    }
+
+    private static void TestAudioRoutingSettings()
+    {
+        const string outputId = "{0.0.0.00000000}.{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}";
+        const string microphoneId = "{0.0.1.00000000}.{11111111-2222-3333-4444-555555555555}";
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        Assert(!settings.SpeakerAudioRoutingEnabled && settings.SpeakerAudioOutputDeviceId == string.Empty &&
+               settings.SpeakerAudioGainPercent == 50 && !settings.MicrophoneAudioRoutingEnabled &&
+               settings.MicrophoneAudioDeviceId == string.Empty,
+            "The audio routing defaults changed.");
+        Assert(!BridgeArguments.Build("none", true, 12, false, 0).Contains("--audio-routing") &&
+               !BridgeArguments.Build("none", true, 12, false, 0).Contains("--microphone-routing"),
+            "Default arguments enabled audio routing.");
+
+        var arguments = BridgeArguments.Build(
+            "none", true, 12, false, 0, speakerAudioRouting: true,
+            speakerAudioOutputDeviceId: outputId, speakerAudioGainPercent: 175,
+            microphoneAudioRouting: true, microphoneAudioDeviceId: microphoneId);
+        Assert(arguments.Contains("--audio-routing --audio-output " + outputId + " --audio-gain 175") &&
+               arguments.Contains("--microphone-routing --microphone-device " + microphoneId),
+            "Audio routing settings did not reach the engine arguments.");
+        var defaultOutput = BridgeArguments.Build(
+            "none", true, 12, false, 0, speakerAudioRouting: true, speakerAudioGainPercent: 50);
+        Assert(defaultOutput.Contains("--audio-routing --audio-gain 50") &&
+               !defaultOutput.Contains("--audio-output"),
+            "Following the Windows default output added a concrete endpoint.");
+        var defaultMicrophone = BridgeArguments.Build(
+            "none", true, 12, false, 0, microphoneAudioRouting: true);
+        Assert(defaultMicrophone.Contains("--microphone-routing") &&
+               !defaultMicrophone.Contains("--microphone-device"),
+            "Following the Windows default microphone added a concrete endpoint.");
+        Assert(BridgeArguments.Build(
+                   "none", true, 12, false, 0, speakerAudioRouting: true,
+                   speakerAudioGainPercent: 999).Contains("--audio-gain 200"),
+            "Audio gain was not bounded.");
+        Assert(!BridgeArguments.Build(
+                    "none", true, 12, false, 0, speakerAudioRouting: true,
+                    speakerAudioOutputDeviceId: "bad endpoint id").Contains("--audio-output") &&
+               !BridgeArguments.Build(
+                    "none", true, 12, false, 0, microphoneAudioRouting: true,
+                    microphoneAudioDeviceId: "bad\"endpoint").Contains("--microphone-device"),
+            "An unsafe endpoint id reached the engine arguments.");
+
+        settings.SpeakerAudioRoutingEnabled = true;
+        settings.SpeakerAudioOutputDeviceId = outputId;
+        settings.SpeakerAudioGainPercent = 175;
+        settings.MicrophoneAudioRoutingEnabled = true;
+        settings.MicrophoneAudioDeviceId = microphoneId;
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.SpeakerAudioRoutingEnabled && restored.SpeakerAudioOutputDeviceId == outputId &&
+               restored.SpeakerAudioGainPercent == 175 && restored.MicrophoneAudioRoutingEnabled &&
+               restored.MicrophoneAudioDeviceId == microphoneId,
+            "Audio routing settings did not survive serialization.");
+        var legacy = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(!legacy.SpeakerAudioRoutingEnabled && !legacy.MicrophoneAudioRoutingEnabled &&
+               legacy.SpeakerAudioGainPercent == 50 &&
+               legacy.SpeakerAudioOutputDeviceId == string.Empty &&
+               legacy.MicrophoneAudioDeviceId == string.Empty,
+            "Legacy settings changed the audio routing defaults.");
+
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        var launch = (string)builder.Invoke(null, new object[] { "standard", settings, 2, "Alpha" });
+        Assert(launch.Contains("--audio-routing --audio-output " + outputId + " --audio-gain 175") &&
+               launch.Contains("--microphone-routing --microphone-device " + microphoneId),
+            "The Tray session launch dropped the audio routing settings.");
+
+        var snapshot = AudioDeviceService.Parse(
+            "{\"playback\":[{\"id\":\"p1\",\"name\":\"Speakers\",\"is_default\":true}," +
+            "{\"id\":\"p2\",\"name\":\"Headset\",\"is_default\":false}]," +
+            "\"recording\":[{\"id\":\"m1\",\"name\":\"Microphone\",\"is_default\":true}]}");
+        Assert(snapshot.Error == null && snapshot.Playback.Count == 2 && snapshot.Recording.Count == 1 &&
+               snapshot.Playback[0].IsDefault && snapshot.Playback[1].Name == "Headset" &&
+               snapshot.Recording[0].Id == "m1",
+            "The audio device listing was not parsed.");
+        var malformed = AudioDeviceService.Parse("not json");
+        Assert(!string.IsNullOrEmpty(malformed.Error),
+            "Malformed audio device JSON was accepted.");
     }
 
     private static void TestApex6Rate2kHzLocalization()

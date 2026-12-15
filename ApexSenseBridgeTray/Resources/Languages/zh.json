@@ -470,5 +470,21 @@
   "Loc_ReportAnonymousConfirm": "匿名发送此报告吗?它将由机器人账号作为公开的 GitHub issue 发布,不含你的姓名。图片可通过公开链接访问;附带的完整日志仅维护者可见。",
   "Loc_ReportSending": "正在发送报告…",
   "Loc_ReportRelayFailed": "无法发送报告({0})。改为保存为文件吗?",
-  "Loc_ReportRelaySkipped": "部分附件过大(图片超过 8 MB,日志超过 10 MB),未发送。"
+  "Loc_ReportRelaySkipped": "部分附件过大(图片超过 8 MB,日志超过 10 MB),未发送。",
+  "Loc_SectionAudioRouting": "音频路由",
+  "Loc_SpeakerAudioRouting": "扬声器音频路由",
+  "Loc_EnableAudioRouting": "启用音频路由",
+  "Loc_AudioOutputDevice": "输出设备",
+  "Loc_AudioFollowDefault": "跟随 Windows 默认设备",
+  "Loc_AudioRefresh": "刷新",
+  "Loc_AudioGain": "增益",
+  "Loc_SpeakerAudioRoutingHint": "在桥接运行期间，将虚拟 DualSense 的扬声器声音发送到所选的播放设备。0 为静音；2 为最大增益。",
+  "Loc_AudioRoutingStopped": "音频路由已停止",
+  "Loc_AudioRoutingNextSession": "音频路由将在下次桥接会话开始时启动。",
+  "Loc_MicrophoneRouting": "麦克风路由",
+  "Loc_EnableMicrophoneRouting": "启用麦克风",
+  "Loc_MicrophoneDevice": "录音设备",
+  "Loc_MicrophoneRoutingHint": "将所选录音设备的声音发送到虚拟 DualSense 的麦克风。应用打开控制器麦克风时才开始采集。",
+  "Loc_AudioDeviceUnavailable": "保存的设备未连接",
+  "Loc_AudioDevicesFailed": "无法加载音频设备"
 }

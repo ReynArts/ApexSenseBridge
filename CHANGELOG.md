@@ -4,6 +4,24 @@
 
 ### Added
 
+- **Virtual DualSense speaker and microphone routing.** The Tray now has an
+  **Audio routing** card with a speaker route and a microphone route, inspired
+  by APEXtoDS. Speaker routing captures the virtual DualSense speaker endpoint
+  with WASAPI loopback and renders its front channels to the selected Windows
+  playback device, with a 0-2x gain. Microphone routing captures the selected
+  Windows recording device and feeds interleaved 48 kHz stereo 16-bit PCM into
+  the virtual DualSense microphone through new libVIIPER exports; capture starts
+  only when an application opens the virtual microphone. Both selectors support
+  following the Windows default (resolved before the virtual controller is
+  created, so the new DualSense microphone cannot become its own source), list
+  only physical endpoints, and refresh on demand. Settings persist in
+  `tray_settings.json` and apply to the next Tray session. The same routes are
+  available to the engine as `--audio-routing`, `--audio-output`, `--audio-gain`,
+  `--microphone-routing` and `--microphone-device`; `audio-devices --json`
+  enumerates the usable endpoints. Speaker routing works with either virtual
+  backend, microphone routing requires the integrated libVIIPER backend. The
+  VIIPER patch is now `v0.9.0-asb3` and the microphone path was exercised on an
+  APEX 6 Pro with live speaker and microphone captures.
 - **Live tuning channel in the engine** ([#86](https://github.com/ReynArts/ApexSenseBridge/issues/86),
   first step toward an Xbox Game Bar widget). A session started with a token now
   creates a 128-byte shared mapping, `Local\ApexSenseBridge.Session.<token>.Tuning`
@@ -69,9 +87,9 @@
 
 - **VIIPER upgraded from v0.7.0 to v0.9.0.** The patched virtual DualSense backend is rebuilt on VIIPER v0.9.0. The
   integrated `libVIIPER.dll` and the fallback `viiper.exe` now share one version,
-  `v0.9.0-asb2` (they were `v0.7.0-asb14` and `v0.7.0-asb11`). The adaptive-trigger
+  `v0.9.0-asb3` (they were `v0.7.0-asb14` and `v0.7.0-asb11`). The adaptive-trigger
   feedback, the 2 kHz haptics frames and the firmware report are unchanged, and
-  the library exports the same functions.
+  the library keeps its existing exports and adds the microphone audio functions.
 - VIIPER 0.9 answers the controller's input polls when the bridge sends a new
   state or at least every 4 ms, instead of answering every poll at once. It also
   stamps the reports with the real clock, which gives the gyroscope a correct
