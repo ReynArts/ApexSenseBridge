@@ -70,6 +70,7 @@ int main() {
     assert(defaults.options.triggerProfilesPath.empty());
     assert(defaults.options.triggerGame.empty());
     assert(!defaults.options.releasePhysicalController);
+    assert(!defaults.options.deferPhysicalControllerStop);
     assert(defaults.options.lightbarBrightnessPercent == 100);
 
     const auto complete = parse({
@@ -79,7 +80,7 @@ int main() {
         "--lightbar-brightness", "40",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
-        "--release-physical-controller",
+                "--release-physical-controller", "--defer-physical-controller-stop",
         "--trigger-log", "C:\\Logs\\trigger.jsonl",
         "--trigger-profiles", "C:\\Logs\\profiles.ini",
         "--trigger-game", "vodka.exe",
@@ -87,6 +88,7 @@ int main() {
         "--touchpad-profile", "warframe", "--touchpad-stick-mode", "split",
         "--touchpad-stick-buttons", "LM,RM,M1",
         "--apex-profile", "4",
+        "--touchpad-profile", "warframe", "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
         "--session-owner-pid", "4294967295"});
     assert(complete.succeeded);
@@ -108,6 +110,7 @@ int main() {
     assert(complete.options.triggerProfilesPath == "C:\\Logs\\profiles.ini");
     assert(complete.options.triggerGame == "vodka.exe");
     assert(complete.options.releasePhysicalController);
+    assert(complete.options.deferPhysicalControllerStop);
     assert(complete.options.touchpadProfile == Profile::Warframe);
     assert(complete.options.touchpadStickMode == StickMode::Split);
     assert(complete.options.touchpadStickButtons ==
@@ -124,6 +127,7 @@ int main() {
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
     assert(usage.find("--release-physical-controller") != std::string_view::npos);
+    assert(usage.find("--defer-physical-controller-stop") != std::string_view::npos);
     assert(usage.find("--dock-profile-sync") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-buttons") != std::string_view::npos);

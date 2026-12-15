@@ -239,21 +239,27 @@
   helper.
 - **Vibration and gamepad return without minimizing the running game.** After a
   manual bridge starts while a supported game is already running, the Tray now
-  watches for the game window to become foreground and sends it a window-size
-  minimize/restore message pair (`WM_SIZE`) without changing the real window
-  state, minimizing it, flickering it or stealing focus. The game reinitializes
+  watches for the game window to become foreground, sends it a window-size
+  minimize/restore message pair (`WM_SIZE`), and then briefly moves focus to an
+  off-screen transparent helper window and back (~0.45 s). The game reinitializes
   its DualSense haptic audio binding; previously vibration only appeared after
-  the user minimized and restored the game by hand. When a manual bridge stops,
-  the Tray waits until the game window is foreground again and runs the elevated
-  `reconnect-physical-controller` helper, which finds the connected Apex and
-  cycles its USB port once more. The still-running game then receives a real
-  controller arrival and resumes control; the engine's own shutdown reconnect
-  remains for direct/CLI stops. The deferred helper asks for UAC once more when
-  the game returns unless the Tray is elevated. Verified live on an APEX 6 Pro
-  in *Avatar: Frontiers of Pandora* on a fresh game and Steam session, including
-  repeated enable/disable cycles: vibration appeared without a manual window
-  switch and the physical gamepad worked after disabling the bridge, with no
-  visible minimize or flicker. If a long-lived game process has accumulated many
+  the user minimized the game or switched windows by hand. During the pulse the
+  game window is held topmost so a fullscreen or borderless game does not reveal
+  the windows behind it; nothing is minimized and no other window is left on
+  screen. When a manual bridge stops, the engine restores HidHide and leaves the
+  physical USB reconnect to the Tray (`--defer-physical-controller-stop`); once
+  the game is foreground again and has settled for 1.2 s, the Tray runs the
+  elevated `reconnect-physical-controller` helper once. The still-running game
+  receives a single clean physical-controller arrival and resumes control.
+  Removing the engine's separate shutdown reconnect fixed repeated on/off cycles
+  where the game saw two back-to-back controller arrivals and missed the second.
+  CLI and non-Tray stops still use the engine's shutdown reconnect. The deferred
+  helper asks for UAC once unless the Tray is elevated. Verified live on an APEX
+  6 Pro in *Avatar: Frontiers of Pandora*, windowed and fullscreen, including
+  repeated enable/disable cycles and a fullscreen session with the Tray, browser
+  and other windows open behind the game: vibration appeared without a manual
+  window switch, other windows did not unfold, and the physical gamepad worked
+  after disabling the bridge. If a long-lived game process has accumulated many
   rapid hot toggles and its controller stack stays stuck, restart the game.
 - **APEX 6 Pro with RGB sync no longer fails to start**
   ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)). The Tray sends the

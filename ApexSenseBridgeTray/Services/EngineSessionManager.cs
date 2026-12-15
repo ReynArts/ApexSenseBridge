@@ -616,6 +616,7 @@ namespace ApexSenseBridgeTray.Services
                 string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
             return arguments +
                 (releasePhysicalController ? " --release-physical-controller" : string.Empty) +
+                (releasePhysicalController ? " --defer-physical-controller-stop" : string.Empty) +
                 " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
                 " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
                 (settings == null || settings.DockProfileSyncEnabled

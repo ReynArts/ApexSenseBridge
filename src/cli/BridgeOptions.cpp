@@ -296,6 +296,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             options.verifyVirtualInput = true;
         } else if (value == "--release-physical-controller") {
             options.releasePhysicalController = true;
+        } else if (value == "--defer-physical-controller-stop") {
+            options.deferPhysicalControllerStop = true;
         } else if (value == "--trigger-log" || value == "--trigger-profiles" ||
                    value == "--trigger-game") {
             if (++i >= argc || argv[i][0] == '\0') {
