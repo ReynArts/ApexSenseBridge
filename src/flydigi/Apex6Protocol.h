@@ -25,9 +25,12 @@ inline constexpr std::uint8_t kCmdApplyProfile = 0xA2;
 inline constexpr std::uint8_t kProfileSlotCount = 4;
 inline constexpr std::uint8_t kDeviceType = 0x96;
 inline constexpr std::uint8_t kPhantomBladeZeroDeviceType = 0x98;
+inline constexpr std::uint8_t kCustomEditionDeviceType = 0x99;
 // Official Space Station k6 model IDs: 0x95 is the non-Pro APEX 6.
 [[nodiscard]] constexpr bool isProDeviceType(std::uint8_t deviceType) noexcept {
-    return deviceType == kDeviceType || deviceType == kPhantomBladeZeroDeviceType;
+    return deviceType == kDeviceType ||
+           deviceType == kPhantomBladeZeroDeviceType ||
+           deviceType == kCustomEditionDeviceType;
 }
 inline constexpr std::uint8_t kFeatureHaptic = 0x80;
 inline constexpr std::uint8_t kFeatureTriggerHaptic = 0x10;

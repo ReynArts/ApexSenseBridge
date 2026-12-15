@@ -380,6 +380,9 @@ int commandBridgeTriggers(int argc, char** argv) {
         inputSource->setBatteryState(
             device->identity()->batteryPercent(),
             device->identity()->chargeState());
+        if (device->identity()->isApex6()) {
+            inputSource->setApex6DeviceType(device->identity()->deviceType());
+        }
     }
     asb::dualsense::DualSenseInputState initialInput{};
     if (device->identity()) {
@@ -773,6 +776,9 @@ int commandBridgeTriggers(int argc, char** argv) {
             inputSource->setBatteryState(
                 device->identity()->batteryPercent(),
                 device->identity()->chargeState());
+            if (device->identity()->isApex6()) {
+                inputSource->setApex6DeviceType(device->identity()->deviceType());
+            }
         }
 
         constexpr unsigned int kRequiredFreshReports = 3;
@@ -823,8 +829,13 @@ int commandBridgeTriggers(int argc, char** argv) {
             inputSource = asb::platform::openPhysicalInputSource(
                 device->info(), options.xinputIndex, restartError);
             if (!inputSource) return false;
-            if (device->identity()) inputSource->setBatteryState(
-                device->identity()->batteryPercent(), device->identity()->chargeState());
+            if (device->identity()) {
+                inputSource->setBatteryState(
+                    device->identity()->batteryPercent(), device->identity()->chargeState());
+                if (device->identity()->isApex6()) {
+                    inputSource->setApex6DeviceType(device->identity()->deviceType());
+                }
+            }
             // Never disable controllerData or switch onboard profiles here.
             if (!device->setInputTransport(true, false, restartError) ||
                 !device->setInputTransport(true, true, restartError)) return false;
@@ -1203,6 +1214,9 @@ int commandBridgeTriggers(int argc, char** argv) {
         if (device->identity()) {
             reopened->setBatteryState(device->identity()->batteryPercent(),
                                       device->identity()->chargeState());
+            if (device->identity()->isApex6()) {
+                reopened->setApex6DeviceType(device->identity()->deviceType());
+            }
         }
         constexpr unsigned int kRequiredFreshReports = 3;
         unsigned int freshReports = 0;
