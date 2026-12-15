@@ -181,6 +181,17 @@ inline constexpr std::chrono::milliseconds kHidHideRefreshOpenWindow{3000};
     std::chrono::milliseconds elapsed,
     std::chrono::milliseconds window) noexcept;
 
+// Checks whether a device-class UpperFilters REG_MULTI_SZ entry list contains
+// "HidHide" (case-insensitive).
+[[nodiscard]] bool upperFiltersContainHidHide(
+    const std::vector<std::wstring>& filters) noexcept;
+
+// Actionable message when HidHide is running but missing from UpperFilters on
+// one or more required device classes (HIDClass / XnaComposite), which causes
+// cloaking to silently fail and exposes both the physical and virtual pads.
+[[nodiscard]] std::string describeMissingHidHideUpperFilters(
+    const std::vector<std::string>& missingClasses);
+
 } // namespace detail
 
 } // namespace asb::platform

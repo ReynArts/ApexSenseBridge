@@ -277,6 +277,68 @@ bool sleepUnlessStopped(std::chrono::milliseconds duration,
     return !(stopRequested && stopRequested());
 }
 
+bool readClassUpperFilters(const wchar_t* classGuid,
+                           std::vector<std::wstring>& filters) {
+    filters.clear();
+    std::wstring subKey = L"SYSTEM\\CurrentControlSet\\Control\\Class\\";
+    subKey += classGuid;
+    HKEY key = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, subKey.c_str(), 0, KEY_READ, &key) != ERROR_SUCCESS) {
+        return false;
+    }
+    DWORD type = 0;
+    DWORD bytes = 0;
+    const LONG queryResult = RegQueryValueExW(
+        key, L"UpperFilters", nullptr, &type, nullptr, &bytes);
+    if (queryResult == ERROR_FILE_NOT_FOUND) {
+        RegCloseKey(key);
+        return true; // Key exists, UpperFilters value is missing.
+    }
+    if (queryResult != ERROR_SUCCESS || (type != REG_MULTI_SZ && type != REG_SZ) || bytes == 0) {
+        RegCloseKey(key);
+        return true;
+    }
+    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 2, L'\0');
+    if (RegQueryValueExW(key, L"UpperFilters", nullptr, &type,
+                         reinterpret_cast<LPBYTE>(buffer.data()), &bytes) == ERROR_SUCCESS) {
+        const wchar_t* p = buffer.data();
+        while (*p != L'\0') {
+            std::wstring entry(p);
+            p += entry.size() + 1;
+            filters.push_back(std::move(entry));
+            if (type == REG_SZ) break;
+        }
+    }
+    RegCloseKey(key);
+    return true;
+}
+
+bool verifyHidHideUpperFilters(std::string& error) {
+    struct ClassCheck {
+        const char* name;
+        const wchar_t* guid;
+    };
+    constexpr ClassCheck kRequiredClasses[] = {
+        {"HIDClass", L"{745a17a0-74d3-11d0-b6fe-00a0c90f57da}"},
+        {"XnaComposite", L"{d61ca365-5af4-4486-998b-9db4734c6ca3}"},
+    };
+    std::vector<std::string> missing;
+    for (const auto& check : kRequiredClasses) {
+        std::vector<std::wstring> filters;
+        if (!readClassUpperFilters(check.guid, filters)) {
+            continue; // Cannot inspect registry; do not false-positive.
+        }
+        if (!detail::upperFiltersContainHidHide(filters)) {
+            missing.emplace_back(check.name);
+        }
+    }
+    if (!missing.empty()) {
+        error = detail::describeMissingHidHideUpperFilters(missing);
+        return false;
+    }
+    return true;
+}
+
 bool openHidHide(ScopedHandle& device, std::string& error,
                  std::chrono::milliseconds window =
                      detail::kHidHideRecoveryOpenWindow,
@@ -1699,6 +1761,9 @@ bool TemporaryPhysicalControllerIsolation::activate(
                      stopRequested)) {
         return false;
     }
+    if (!verifyHidHideUpperFilters(error)) {
+        return false;
+    }
     RecoverySnapshot snapshot{};
     snapshot.ownerProcessId = GetCurrentProcessId();
     if (apexInterface.path.empty()) {
@@ -2283,6 +2348,27 @@ std::chrono::milliseconds nextHidHideOpenDelay(
     const auto backoff = std::min(std::chrono::milliseconds(100 << shift),
                                   std::chrono::milliseconds(500));
     return std::min(backoff, window - elapsed);
+}
+
+bool upperFiltersContainHidHide(const std::vector<std::wstring>& filters) noexcept {
+    for (const auto& entry : filters) {
+        if (upper(entry) == L"HIDHIDE") return true;
+    }
+    return false;
+}
+
+std::string describeMissingHidHideUpperFilters(
+    const std::vector<std::string>& missingClasses) {
+    std::string joined;
+    for (const auto& name : missingClasses) {
+        if (!joined.empty()) joined += ", ";
+        joined += name;
+    }
+    return "HidHide filter driver is not attached to UpperFilters for " +
+           (joined.empty() ? std::string("required controller device classes") : joined) +
+           ". Physical controller hiding will not take effect and games may see double input "
+           "(Xbox + PlayStation prompts flickering, missing haptics). Repair HidHide 1.5.230 "
+           "and reconnect your controller (or restart Windows), then retry.";
 }
 
 } // namespace detail
