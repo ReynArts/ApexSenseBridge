@@ -152,6 +152,13 @@ int main() {
     testAnotherPadDoesNotStealTheSession();
     testPlanAfterPowerCycle();
     testFamilyCheck();
+    using asb::cli::compatibleApex6ReattachBackend;
+    constexpr auto withXInput = "apex6-hid+xinput-triggers+vendor-imu";
+    constexpr auto vendorOnly = "apex6-hid+vendor-triggers+vendor-imu";
+    static_assert(compatibleApex6ReattachBackend(withXInput, vendorOnly));
+    static_assert(compatibleApex6ReattachBackend(vendorOnly, withXInput));
+    static_assert(!compatibleApex6ReattachBackend(vendorOnly, "xinput-fallback"));
+    static_assert(!compatibleApex6ReattachBackend(withXInput, "apex6-hid+xinput-triggers"));
     testLossCauseNames();
     std::cout << "Physical reattach tests passed\n";
     return 0;

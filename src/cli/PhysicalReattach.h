@@ -129,6 +129,18 @@ namespace detail {
     return only;
 }
 
+// With the vendor IMU live, dev can recover independent LT/RT even when Windows
+// has not assigned the returning controller an XInput slot.
+[[nodiscard]] constexpr bool hasApex6VendorImu(std::string_view backend) noexcept {
+    return backend == "apex6-hid+xinput-triggers+vendor-imu" ||
+           backend == "apex6-hid+vendor-triggers+vendor-imu";
+}
+
+[[nodiscard]] constexpr bool compatibleApex6ReattachBackend(
+    std::string_view previous, std::string_view returned) noexcept {
+    return previous == returned || (hasApex6VendorImu(previous) && hasApex6VendorImu(returned));
+}
+
 struct PhysicalReattachSteps {
     bool applyProfile = false;
     bool setInputTransport = false;
