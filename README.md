@@ -216,13 +216,14 @@ APEX Controller ──► Native XInput ──► Game (ApexSenseBridge is compl
 
 Supported DualSense Game:
 APEX Controller ──► ApexSenseBridge (C++20 Engine) ──► Virtual DualSense ──► Game
-                      └── HidHide isolates physical gamepad
+                      └── HidHide isolates every physical Apex HID interface
                           (Space Station M/K macros remain whitelisted)
 ```
 
 - **Zero In-Game Injection:** No process injection, DLL hijacking, or memory tampering. All translation operates strictly via OS-level HID/controller interfaces and standard Windows APIs.
 - **Sub-2 ms Latency:** Measured 0.67–1.54 ms p99 report forwarding on the validated APEX 5 setup at ~800–900 Hz. This measures bridge forwarding, not total input-to-display latency.
 - **Fail-Closed Isolation:** If physical controller isolation cannot be guaranteed, the session halts safely to prevent confusing dual-input states.
+- **Single-controller handoff:** When the bridge starts in **Force continuous activation** after a game or Steam already opened the physical controller, HidHide hides all of its HID collections and an elevated helper restarts the physical HID/XInput nodes so existing applications release their handles. The helper asks for administrator approval unless the Tray is already elevated; the bridge keeps the virtual DualSense connected while the physical pad reconnects.
 
 ---
 
@@ -283,7 +284,7 @@ automatic Playnite registration, Start-menu shortcuts and Windows uninstallation
 4. If the game only detects controllers at startup, close it, enable **Force continuous activation**, wait for **Bridge active**, then launch it again. Turn continuous activation off when finished.
 
 > [!TIP]
-> **Steam shows two controllers or double inputs?** Steam may have opened the physical controller before the bridge hid it. Exit Steam completely, start the bridge (for example with **Force continuous activation**) and wait for **Bridge ready**, then reopen Steam and keep Steam Input disabled for the game. See [Troubleshooting](TROUBLESHOOTING.md#issue-e-steam-shows-both-the-physical-controller-and-the-virtual-dualsense).
+> **Steam shows two controllers or double inputs?** Steam or the game may have opened the physical controller before the bridge hid it. In **Force continuous activation** the bridge now reconnects the physical pad after startup to release those handles, so normally the game switches to the virtual DualSense on its next controller input. Keep Steam Input disabled for the game. If the game still keeps the old Xbox layout, exit Steam completely, start **Force continuous activation**, wait for **Bridge ready**, then reopen Steam. See [Troubleshooting](TROUBLESHOOTING.md#issue-e-steam-shows-both-the-physical-controller-and-the-virtual-dualsense).
 
 `ApexSenseBridge.exe` is the engine and CLI diagnostic tool. Opening it without
 a command also opens the Tray app.

@@ -101,7 +101,7 @@ ApexSenseBridge's automatic game detection hooks into games as soon as their exe
 
 ### Xbox button prompts instead of PlayStation ones with adaptive triggers
 
-There is no supported way to get both. A delayed bridge start was tried: on Grand Theft Auto V Enhanced a bridge attaching after the game had chosen its controller type kept the Xbox prompts but the game then sent no adaptive-trigger effect, and one attaching earlier gave PlayStation prompts with working effects. If a game offers a button-prompt setting of its own, or a Steam Input controller-type override, use that instead; it changes only the icons and leaves the DualSense effects alone.
+A game that started with the physical pad may keep Xbox prompts even after the virtual DualSense appears. In **Force continuous activation**, the bridge now hides every physical Apex HID collection and uses an elevated helper (UAC) to restart the physical HID/XInput nodes after startup, so a running game or Steam releases handles it opened before isolation. On *Avatar: Frontiers of Pandora* this changed the already-running game to PlayStation prompts after the next controller input. Some titles cache the controller type or only scan for pads at launch; if the prompts stay Xbox, use the game's own button-prompt setting, a Steam Input controller-type override, or restart the game while the bridge is active. On *Grand Theft Auto V Enhanced* a delayed attach kept Xbox prompts and sent no adaptive-trigger effect, so the game's prompt setting or a Steam Input override remains the safer choice there.
 
 ---
 
@@ -135,9 +135,17 @@ shared through the dashboard export workflow.
 
 **Symptoms:** a Steam game registers D-pad or button presses twice, Windows keeps announcing a new controller, or Steam lists both the Flydigi pad and a DualSense. Restarting Steam makes it go away.
 
-**Cause:** Steam was already running when the bridge started and had opened the physical APEX before HidHide began hiding it. HidHide blocks *new* connections to the controller; it cannot take back one that Steam already holds, so Steam keeps seeing both pads until it is restarted. ApexSenseBridge never restarts Steam by itself, because that could interrupt a running game or download. Since 1.0.1 the Tray shows one notification per Steam session that points to the steps below.
+**Cause:** Steam or the game was already running when the bridge started and had opened the physical APEX before HidHide began hiding it. HidHide blocks *new* connections to the controller; it cannot take back one that Steam already holds. The bridge never restarts Steam by itself, because that could interrupt a running game or download.
 
-**Start the bridge first, then restart Steam:**
+**Automatic handoff in Force continuous activation:**
+1. Leave the game and Steam running.
+2. Enable **Force continuous activation**. The bridge hides the gamepad, auxiliary and vendor HID collections of the physical Apex, then starts an elevated helper (approve UAC unless the Tray is already elevated) that restarts the physical HID and XInput nodes.
+3. Wait for **Bridge ready** and for the physical controller to reconnect; this can take around 10–15 seconds. Press a controller button once so the game updates its active layout.
+4. Keep **Steam Input disabled** for the game (see Issue A). Steam and the game should now see only the virtual DualSense.
+
+The elevated helper is also used by `ApexSenseBridgeTray.exe --force-always-on`. Detection and prepared-launch sessions do not request it, because they isolate the controller before or as the game starts.
+
+**Fallback: start the bridge first, then restart Steam.** Use this if the game or Steam still lists both pads after the automatic handoff:
 1. Exit Steam completely (**Steam** ➔ **Exit**) and make sure its icon is gone from the notification area.
 2. In the Tray, enable **Force continuous activation** and wait for **Bridge ready** / **Bridge active**.
 3. Start Steam again and keep **Steam Input disabled** for the game (see Issue A).

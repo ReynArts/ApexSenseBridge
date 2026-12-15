@@ -69,7 +69,7 @@ if(WIN32)
         src/platform/windows/WindowsSessionControl.cpp
         src/platform/windows/WindowsSessionTuning.cpp
     )
-    target_link_libraries(asb_core PRIVATE setupapi hid cfgmgr32 ws2_32 xinput ole32)
+    target_link_libraries(asb_core PRIVATE setupapi hid cfgmgr32 ws2_32 xinput ole32 shell32)
 else()
     target_sources(asb_core PRIVATE
         src/platform/UnsupportedHidTransport.cpp

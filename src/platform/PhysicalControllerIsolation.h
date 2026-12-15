@@ -23,9 +23,11 @@ struct ControllerRecoveryReport {
     std::string notice;
 };
 
-// Temporarily hides only the selected APEX game-controller interfaces from
-// other processes. The bridge remains allowed to read them and restores the
-// complete HidHide configuration when it exits.
+// Temporarily hides the selected APEX controller's physical HID collections
+// and XInput interface from other processes, including its vendor and auxiliary
+// HID collections so Steam/SDL cannot expose it beside the virtual DualSense.
+// The bridge remains allowed to read them and restores the complete HidHide
+// configuration when it exits.
 class TemporaryPhysicalControllerIsolation {
 public:
     TemporaryPhysicalControllerIsolation();
@@ -64,6 +66,24 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// Restart every physical HID collection and the XInput node of the controller
+// that owns |containerId|. Applications that already opened the controller lose
+// their handles while HidHide keeps the returning interfaces private. The
+// bridge process itself is whitelisted, so it can reopen the controller after
+// the restart. Requires administrator rights and is intended to run in a
+// short-lived elevated helper.
+[[nodiscard]] bool restartPhysicalControllerInputs(
+    std::wstring_view containerId,
+    std::string& error,
+    const std::function<bool()>& stopRequested = {});
+
+// Ask the engine executable to launch the elevated helper above for the
+// selected controller. The helper is started with the "runas" verb and hidden;
+// the bridge keeps running while it reconnects the physical controller.
+[[nodiscard]] bool requestPhysicalControllerRelease(
+    std::wstring_view containerId,
+    std::string& error);
 
 namespace detail {
 

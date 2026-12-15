@@ -22,6 +22,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -43,6 +44,41 @@
 #endif
 
 namespace asb::cli {
+
+namespace {
+
+void appendPhysicalReleaseLog(const std::string& message) {
+    try {
+        std::filesystem::path directory;
+#ifdef _WIN32
+        wchar_t localAppData[32768]{};
+        const DWORD length = GetEnvironmentVariableW(
+            L"LOCALAPPDATA", localAppData, 32768);
+        if (length == 0 || length >= 32768) return;
+        directory = std::filesystem::path(localAppData) / L"ApexSenseBridge" / L"logs";
+#else
+        return;
+#endif
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        std::ofstream output(directory / L"physical_release.log", std::ios::app);
+        if (!output) return;
+        const std::time_t now = std::chrono::system_clock::to_time_t(
+            std::chrono::system_clock::now());
+        std::tm local{};
+#ifdef _WIN32
+        localtime_s(&local, &now);
+#endif
+        char timestamp[40]{};
+        std::strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%S", &local);
+        output << timestamp << ' ' << message << '\n';
+    } catch (...) {
+        // The elevated helper is best-effort diagnostics; never fail the
+        // controller reconnect itself because its log could not be written.
+    }
+}
+
+} // namespace
 
 void printUsage() {
     std::cout
@@ -77,6 +113,7 @@ void printUsage() {
         << "                  [--apex6-rate 1000|2000] (Apex 6 Pro grip stream; 2000 is the default with --rumble, 1000 restores the previous stream)\n"
         << "                  [--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200]\n"
         << "                  [--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID]\n"
+        << "                  [--release-physical-controller] (restart the hidden physical pad after startup; requires elevation)\n"
         << "                  [--verify-virtual-input]\n"
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
@@ -199,6 +236,48 @@ int run(int argc, char** argv) {
         }
         std::cout << "No active bridge remains; virtual input, controller visibility, and profile cleanup completed.\n";
         return 0;
+    }
+    if (command == "release-physical-controller") {
+        appendPhysicalReleaseLog(
+            "Elevated helper invoked with " + std::to_string(argc - 2) +
+            " argument(s).");
+        std::wstring containerId;
+        for (int index = 2; index < argc; ++index) {
+            const std::string_view argument = argv[index];
+            if (argument == "--container") {
+                if (++index >= argc) {
+                    std::cerr << "--container requires the selected controller's Windows container ID.\n";
+                    appendPhysicalReleaseLog("Helper argument error: --container value is missing.");
+                    return 2;
+                }
+                const std::string_view value = argv[index];
+                containerId.assign(value.begin(), value.end());
+                continue;
+            }
+            std::cerr << "Unknown release-physical-controller option: "
+                      << argument << '\n';
+            appendPhysicalReleaseLog("Helper argument error: unknown option.");
+            return 2;
+        }
+        if (containerId.empty()) {
+            std::cerr << "Usage: ApexSenseBridge release-physical-controller --container <Windows container ID>\n";
+            appendPhysicalReleaseLog("Helper argument error: --container is missing.");
+            return 2;
+        }
+        std::string releaseError;
+        const bool released =
+            asb::platform::restartPhysicalControllerInputs(
+                containerId, releaseError);
+        const std::string message = released
+            ? "Restarted physical controller HID and XInput nodes."
+            : "Physical controller release failed: " + releaseError;
+        if (released) {
+            std::cout << message << '\n';
+        } else {
+            std::cerr << message << '\n';
+        }
+        appendPhysicalReleaseLog(message);
+        return released ? 0 : 1;
     }
     if (command == "hidhide-watchdog") {
         if (argc != 3 && argc != 4) return 1;

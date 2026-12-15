@@ -281,6 +281,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--verify-virtual-input") {
             options.verifyVirtualInput = true;
+        } else if (value == "--release-physical-controller") {
+            options.releasePhysicalController = true;
         } else if (value == "--touchpad-profile") {
             if (++i >= argc) {
                 error = "--touchpad-profile requires one of: none, spider-man-2, miles-morales, ghost-of-tsushima, warframe, death-stranding-2, alan-wake-2.";
@@ -429,7 +431,8 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--apex4-gyro-yaw-strength 25..400] "
            "[--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200] "
            "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
-           "[--verify-virtual-input] [--touchpad-profile NAME] "
+           "[--verify-virtual-input] [--release-physical-controller] "
+           "[--touchpad-profile NAME] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
            "[--session-token 32HEX] [--session-owner-pid PID]";
 }

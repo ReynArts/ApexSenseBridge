@@ -1265,6 +1265,14 @@ internal static class TrayLearningTests
         Assert(launch.Contains("--audio-routing --audio-output " + outputId + " --audio-gain 175") &&
                launch.Contains("--microphone-routing --microphone-device " + microphoneId),
             "The Tray session launch dropped the audio routing settings.");
+        settings.ForcedProfile = "standard";
+        var manualLaunch = (string)builder.Invoke(null, new object[] { "standard", settings, 2, "Alpha" });
+        Assert(manualLaunch.Contains("--release-physical-controller"),
+            "A forced manual bridge did not request the physical-controller reconnect.");
+        settings.ForcedProfile = "none";
+        var automaticLaunch = (string)builder.Invoke(null, new object[] { "standard", settings, 2, "Alpha" });
+        Assert(!automaticLaunch.Contains("--release-physical-controller"),
+            "An automatic game launch requested the manual-bridge controller reconnect.");
 
         var snapshot = AudioDeviceService.Parse(
             "{\"playback\":[{\"id\":\"p1\",\"name\":\"Speakers\",\"is_default\":true}," +

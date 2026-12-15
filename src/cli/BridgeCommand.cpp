@@ -1133,7 +1133,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                                  : " (already active).\n")
                       : "")
               << (physicalIsolation.active()
-                      ? "The original APEX game interface is hidden for this bridge session only.\n"
+                      ? "The original APEX game and vendor HID interfaces are hidden for this bridge session only.\n"
                       : "")
               << (sessionControl ? "Bridge session IPC is ready.\n" : "")
               << (rumbleBridge
@@ -1253,7 +1253,11 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
 
     unsigned int isolationRefreshFailures = 0;
-    constexpr unsigned int kMaximumIsolationRefreshFailures = 6;
+    // A controller port/HID-node restart can take several seconds to rebuild
+    // every interface. Retry the isolation refresh for roughly 30 seconds so
+    // the returning controller is not declared fatal while its gamepad nodes
+    // are still being re-enumerated.
+    constexpr unsigned int kMaximumIsolationRefreshFailures = 60;
     const auto bringUpReturnedController =
         [&](asb::dualsense::DualSenseInputState& fresh, std::string& bringUpError,
             bool& fatal) -> bool {
@@ -1616,6 +1620,32 @@ int commandBridgeTriggers(int argc, char** argv) {
         publishTuning(request.sequence);
     };
     publishTuning(0);
+
+    if (options.releasePhysicalController) {
+        const auto containerId = device->info().containerId;
+        if (!physicalIsolation.active()) {
+            std::cerr << "Physical controller reconnect skipped because temporary "
+                         "HidHide isolation is not active.\n";
+        } else if (!reattachSupported) {
+            std::cerr << "Physical controller reconnect skipped because automatic "
+                         "reattachment is unavailable for this session.\n";
+        } else if (containerId.empty()) {
+            std::cerr << "Physical controller reconnect skipped: the selected "
+                         "controller has no Windows container ID.\n";
+        } else {
+            std::string releaseError;
+            if (!asb::platform::requestPhysicalControllerRelease(
+                    containerId, releaseError)) {
+                std::cerr << "Warning: physical controller reconnect was not started: "
+                          << releaseError << '\n';
+            } else {
+                std::cout << "Requested a physical controller reconnect to release "
+                             "handles held by applications that opened it before the "
+                             "bridge; the game can update on its next controller input."
+                          << std::endl;
+            }
+        }
+    }
 
     while (!g_stopRequested.load(std::memory_order_relaxed) &&
            !globalSessionStop->stopRequested() &&
