@@ -237,6 +237,24 @@
   the same running session. Detection/prepared-launch sessions continue to
   start isolation before or as the game starts and do not request the elevated
   helper.
+- **Vibration and gamepad return without minimizing the running game.** After a
+  manual bridge starts while a supported game is already running, the Tray now
+  watches for the game window to become foreground and sends it a window-size
+  minimize/restore message pair (`WM_SIZE`) without changing the real window
+  state, minimizing it, flickering it or stealing focus. The game reinitializes
+  its DualSense haptic audio binding; previously vibration only appeared after
+  the user minimized and restored the game by hand. When a manual bridge stops,
+  the Tray waits until the game window is foreground again and runs the elevated
+  `reconnect-physical-controller` helper, which finds the connected Apex and
+  cycles its USB port once more. The still-running game then receives a real
+  controller arrival and resumes control; the engine's own shutdown reconnect
+  remains for direct/CLI stops. The deferred helper asks for UAC once more when
+  the game returns unless the Tray is elevated. Verified live on an APEX 6 Pro
+  in *Avatar: Frontiers of Pandora* on a fresh game and Steam session, including
+  repeated enable/disable cycles: vibration appeared without a manual window
+  switch and the physical gamepad worked after disabling the bridge, with no
+  visible minimize or flicker. If a long-lived game process has accumulated many
+  rapid hot toggles and its controller stack stays stuck, restart the game.
 - **APEX 6 Pro with RGB sync no longer fails to start**
   ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)). The Tray sends the
   RGB setting in the APEX 6 calibration since 1.1.0, but the engine still refused

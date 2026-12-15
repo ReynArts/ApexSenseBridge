@@ -2199,6 +2199,42 @@ bool restartPhysicalControllerInputs(
     }
 }
 
+bool reconnectConnectedPhysicalController(std::string& error) {
+    try {
+        std::string findError;
+        const auto candidates =
+            flydigi::Apex5Device::findCandidates(findError);
+        if (candidates.empty()) {
+            error = findError.empty()
+                        ? "No connected Apex controller was found."
+                        : findError;
+            return false;
+        }
+        std::vector<std::wstring> containers;
+        for (const auto& candidate : candidates) {
+            if (candidate.containerId.empty()) continue;
+            const auto normalized = normalizedContainerId(candidate.containerId);
+            if (normalized.size() != 32) continue;
+            if (std::find(containers.begin(), containers.end(), normalized) ==
+                containers.end()) {
+                containers.push_back(normalized);
+            }
+        }
+        if (containers.empty()) {
+            error = "The connected Apex controller has no Windows container ID.";
+            return false;
+        }
+        if (containers.size() > 1) {
+            error = "Several Apex controllers are connected; the reconnect target is ambiguous.";
+            return false;
+        }
+        return restartPhysicalControllerInputs(containers.front(), error);
+    } catch (...) {
+        error = "Unexpected failure while reconnecting the physical controller.";
+        return false;
+    }
+}
+
 PhysicalControllerReleaseStatus requestPhysicalControllerRelease(
     std::wstring_view containerId,
     const std::function<bool()>& stopRequested) {

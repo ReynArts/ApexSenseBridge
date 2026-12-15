@@ -54,6 +54,11 @@ bool restartPhysicalControllerInputs(
     return false;
 }
 
+bool reconnectConnectedPhysicalController(std::string& error) {
+    error = "Reconnecting a physical controller is only available on Windows.";
+    return false;
+}
+
 PhysicalControllerReleaseStatus requestPhysicalControllerRelease(
     std::wstring_view, const std::function<bool()>&) {
     PhysicalControllerReleaseStatus status;

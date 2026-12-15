@@ -62,9 +62,9 @@ namespace ApexSenseBridgeTray.Services
             get { lock (sessionStateLock) return preparedLaunch.IsActive; }
         }
 
-        // Trigger studio can start while the game is already running in the
-        // background. Find its visible main window so the recorded effect can be
-        // attributed to the game process.
+        // Manual bridge startup can happen while the game is already in the
+        // background. Find its main window so the Tray can replay a window-size
+        // transition and refresh controller haptics once the game is active.
         public bool TryGetRunningGameWindow(out IntPtr windowHandle, out string gameTitle)
         {
             windowHandle = IntPtr.Zero;

@@ -291,6 +291,22 @@ int run(int argc, char** argv) {
         appendPhysicalReleaseLog(message);
         return released ? 0 : 1;
     }
+    if (command == "reconnect-physical-controller") {
+        appendPhysicalReleaseLog("Elevated reconnect helper invoked for the running game.");
+        std::string reconnectError;
+        const bool reconnected =
+            asb::platform::reconnectConnectedPhysicalController(reconnectError);
+        const std::string message = reconnected
+            ? "Reconnected the physical controller for the running game."
+            : "Physical controller reconnect failed: " + reconnectError;
+        if (reconnected) {
+            std::cout << message << '\n';
+        } else {
+            std::cerr << message << '\n';
+        }
+        appendPhysicalReleaseLog(message);
+        return reconnected ? 0 : 1;
+    }
     if (command == "hidhide-watchdog") {
         if (argc != 3 && argc != 4) return 1;
         try {
