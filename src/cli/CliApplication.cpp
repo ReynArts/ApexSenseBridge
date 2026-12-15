@@ -113,7 +113,7 @@ void printUsage() {
         << "                  [--apex6-rate 1000|2000] (Apex 6 Pro grip stream; 2000 is the default with --rumble, 1000 restores the previous stream)\n"
         << "                  [--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200]\n"
         << "                  [--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID]\n"
-        << "                  [--release-physical-controller] (restart the hidden physical pad after startup; requires elevation)\n"
+        << "                  [--release-physical-controller] (reconnect the hidden physical pad around virtual controller start/stop; requires elevation)\n"
         << "                  [--verify-virtual-input]\n"
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
@@ -269,7 +269,7 @@ int run(int argc, char** argv) {
             asb::platform::restartPhysicalControllerInputs(
                 containerId, releaseError);
         const std::string message = released
-            ? "Restarted physical controller HID and XInput nodes."
+            ? "Reconnected the physical controller for the bridge session."
             : "Physical controller release failed: " + releaseError;
         if (released) {
             std::cout << message << '\n';

@@ -23,6 +23,14 @@ struct ControllerRecoveryReport {
     std::string notice;
 };
 
+struct PhysicalControllerReleaseStatus {
+    bool helperStarted = false;
+    bool helperCompleted = false;
+    bool helperSucceeded = false;
+    bool stopRequested = false;
+    std::string error;
+};
+
 // Temporarily hides the selected APEX controller's physical HID collections
 // and XInput interface from other processes, including its vendor and auxiliary
 // HID collections so Steam/SDL cannot expose it beside the virtual DualSense.
@@ -67,23 +75,28 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// Restart every physical HID collection and the XInput node of the controller
-// that owns |containerId|. Applications that already opened the controller lose
-// their handles while HidHide keeps the returning interfaces private. The
-// bridge process itself is whitelisted, so it can reopen the controller after
-// the restart. Requires administrator rights and is intended to run in a
-// short-lived elevated helper.
+// Reconnect the USB port of the physical controller that owns |containerId| so
+// Windows, Steam and running games see a real device removal and arrival.
+// Applications that already opened the controller lose their handles while
+// HidHide keeps the returning interfaces private. For Bluetooth or topologies
+// without a cyclable USB hub it falls back to restarting every physical HID
+// collection and the XInput node. Requires administrator rights and is intended
+// to run in a short-lived elevated helper.
 [[nodiscard]] bool restartPhysicalControllerInputs(
     std::wstring_view containerId,
     std::string& error,
     const std::function<bool()>& stopRequested = {});
 
 // Ask the engine executable to launch the elevated helper above for the
-// selected controller. The helper is started with the "runas" verb and hidden;
-// the bridge keeps running while it reconnects the physical controller.
-[[nodiscard]] bool requestPhysicalControllerRelease(
+// selected controller and wait for it to finish. The helper is started with
+// the "runas" verb and hidden. A failed launch (for example, UAC cancelled)
+// leaves the physical controller untouched, so the caller can continue without
+// the reconnect. The caller is still responsible for reopening the returning
+// controller and refreshing the HidHide target list before creating the
+// virtual DualSense.
+[[nodiscard]] PhysicalControllerReleaseStatus requestPhysicalControllerRelease(
     std::wstring_view containerId,
-    std::string& error);
+    const std::function<bool()>& stopRequested = {});
 
 namespace detail {
 

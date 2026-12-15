@@ -14,6 +14,7 @@ namespace ApexSenseBridgeTray.Services
         private const string HidHideBusyMarker = "HidHide is busy: ";
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
+        private const int ManualBridgeReconnectAllowanceSeconds = 45;
         private static readonly Regex ExecutableInParentheses =
             new Regex(@"\(([^()\s]+\.exe)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -401,8 +402,15 @@ namespace ApexSenseBridgeTray.Services
                     ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
+                // Forced manual sessions reconnect the physical controller before
+                // creating the virtual DualSense and again when stopping. A UAC
+                // prompt or a slow USB port reconnect can add delay, so keep the
+                // startup watchdog clear of that window.
+                bool manualBridge = settings != null &&
+                    string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
-                    settings != null ? settings.InitializationTimeoutSeconds : 20);
+                    settings != null ? settings.InitializationTimeoutSeconds : 20) +
+                    (manualBridge ? ManualBridgeReconnectAllowanceSeconds : 0);
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,

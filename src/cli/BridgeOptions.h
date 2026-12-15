@@ -43,9 +43,10 @@ struct BridgeCommandOptions {
     unsigned int lightbarBrightnessPercent = 100;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
-    // Ask the elevated helper to reconnect the physical controller after the
-    // bridge is ready so applications that already opened it release their
-    // handles while HidHide keeps the returning interfaces hidden.
+    // Ask the elevated helper to reconnect the physical controller before the
+    // virtual DualSense is created, and again after HidHide is restored at
+    // shutdown. Applications that already opened it release their handles, and
+    // a still-running game sees a real device arrival when the bridge stops.
     bool releasePhysicalController = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
