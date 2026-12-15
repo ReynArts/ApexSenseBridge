@@ -86,6 +86,9 @@ constexpr DWORD kIoctlGetInverse =
     static_cast<DWORD>(CTL_CODE(32769, 2054, METHOD_BUFFERED, FILE_READ_DATA));
 constexpr DWORD kIoctlSetInverse =
     static_cast<DWORD>(CTL_CODE(32769, 2055, METHOD_BUFFERED, FILE_READ_DATA));
+// USB hub port reconnect: IOCTL_USB_HUB_CYCLE_PORT with
+// USB_CYCLE_PORT_PARAMS { ConnectionIndex, StatusReturned }.
+constexpr DWORD kIoctlUsbHubCyclePort = 0x00220444;
 
 class ScopedHandle {
 public:
@@ -1503,6 +1506,162 @@ std::wstring normalizedContainerId(const GUID& container) {
     return normalizedContainerId(text);
 }
 
+bool deviceNodeUint32Property(DEVINST node, const DEVPROPKEY& key, ULONG& value) {
+    DEVPROPTYPE type = 0;
+    ULONG required = sizeof(value);
+    if (CM_Get_DevNode_PropertyW(
+            node, &key, &type, reinterpret_cast<PBYTE>(&value), &required, 0) !=
+            CR_SUCCESS ||
+        type != DEVPROP_TYPE_UINT32 || required != sizeof(value)) {
+        return false;
+    }
+    return true;
+}
+
+bool findUsbPortForContainer(const std::wstring& containerId,
+                             std::wstring& hubInstanceId,
+                             ULONG& port,
+                             std::string& error) {
+    const auto expectedContainer = normalizedContainerId(containerId);
+    if (expectedContainer.size() != 32) {
+        error = "The selected physical controller has no valid Windows container ID.";
+        return false;
+    }
+    const ScopedDeviceInfoSet devices(SetupDiGetClassDevsW(
+        nullptr, nullptr, nullptr, DIGCF_ALLCLASSES | DIGCF_PRESENT));
+    if (devices.get() == INVALID_HANDLE_VALUE) {
+        error = windowsError("Enumerating the controller's USB topology", GetLastError());
+        return false;
+    }
+    DEVINST composite = 0;
+    for (DWORD index = 0;; ++index) {
+        SP_DEVINFO_DATA info{};
+        info.cbSize = sizeof(info);
+        if (!SetupDiEnumDeviceInfo(devices.get(), index, &info)) {
+            if (GetLastError() == ERROR_NO_MORE_ITEMS) break;
+            error = windowsError("Enumerating the controller's USB topology", GetLastError());
+            return false;
+        }
+        GUID container{};
+        if (!deviceContainerId(devices.get(), info, container) ||
+            normalizedContainerId(container) != expectedContainer) {
+            continue;
+        }
+        const auto instance = deviceInstanceId(devices.get(), info);
+        if (!startsWithCaseInsensitive(instance, L"USB\\")) continue;
+        const auto service = deviceNodeStringProperty(
+            info.DevInst, DEVPKEY_Device_Service);
+        if (_wcsicmp(service.c_str(), L"usbccgp") == 0) {
+            composite = info.DevInst;
+            break;
+        }
+    }
+    if (composite == 0) {
+        error = "No USB composite device was found for the selected controller.";
+        return false;
+    }
+    DEVINST parent = 0;
+    if (CM_Get_Parent(&parent, composite, 0) != CR_SUCCESS) {
+        error = "The parent USB hub of the selected controller was not found.";
+        return false;
+    }
+    hubInstanceId = deviceNodeInstanceId(parent);
+    if (hubInstanceId.empty()) {
+        error = "The parent USB hub of the selected controller has no instance ID.";
+        return false;
+    }
+    const auto parentService =
+        deviceNodeStringProperty(parent, DEVPKEY_Device_Service);
+    if (upper(parentService).find(L"HUB") == std::wstring::npos) {
+        error = "The selected controller is not attached to a USB hub.";
+        return false;
+    }
+    if (!deviceNodeUint32Property(composite, DEVPKEY_Device_Address, port) ||
+        port == 0 || port > 32) {
+        error = "The selected controller's USB port number could not be read.";
+        return false;
+    }
+    return true;
+}
+
+bool usbHubInterfacePath(const std::wstring& hubInstanceId,
+                         std::wstring& interfacePath,
+                         std::string& error) {
+    static const GUID kUsbHubInterfaceGuid = {
+        0xf18a0e88, 0xc30c, 0x11d0, {0x88, 0x15, 0x00, 0xa0, 0xc9, 0x06, 0xbe, 0xd8}};
+    const ScopedDeviceInfoSet devices(SetupDiGetClassDevsW(
+        &kUsbHubInterfaceGuid, nullptr, nullptr,
+        DIGCF_PRESENT | DIGCF_DEVICEINTERFACE));
+    if (devices.get() == INVALID_HANDLE_VALUE) {
+        error = windowsError("Enumerating USB hub interfaces", GetLastError());
+        return false;
+    }
+    for (DWORD index = 0;; ++index) {
+        SP_DEVICE_INTERFACE_DATA iface{};
+        iface.cbSize = sizeof(iface);
+        if (!SetupDiEnumDeviceInterfaces(
+                devices.get(), nullptr, &kUsbHubInterfaceGuid, index, &iface)) {
+            if (GetLastError() == ERROR_NO_MORE_ITEMS) break;
+            error = windowsError("Enumerating USB hub interfaces", GetLastError());
+            return false;
+        }
+        SP_DEVINFO_DATA info{};
+        info.cbSize = sizeof(info);
+        DWORD required = 0;
+        (void)SetupDiGetDeviceInterfaceDetailW(
+            devices.get(), &iface, nullptr, 0, &required, &info);
+        if (required == 0) continue;
+        std::vector<BYTE> buffer(required, 0);
+        auto* detail = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(
+            buffer.data());
+        detail->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+        if (!SetupDiGetDeviceInterfaceDetailW(
+                devices.get(), &iface, detail, required, &required, &info)) {
+            continue;
+        }
+        const auto instance = deviceInstanceId(devices.get(), info);
+        if (_wcsicmp(instance.c_str(), hubInstanceId.c_str()) == 0) {
+            interfacePath = detail->DevicePath;
+            return true;
+        }
+    }
+    error = "The controller's USB hub interface was not found.";
+    return false;
+}
+
+bool cycleUsbPortForContainer(const std::wstring& containerId,
+                              std::string& error) {
+    std::wstring hubInstanceId;
+    ULONG port = 0;
+    if (!findUsbPortForContainer(
+            containerId, hubInstanceId, port, error)) {
+        return false;
+    }
+    std::wstring hubPath;
+    if (!usbHubInterfacePath(hubInstanceId, hubPath, error)) return false;
+    ScopedHandle hub(CreateFileW(
+        hubPath.c_str(), GENERIC_READ | GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr));
+    if (!hub.valid()) {
+        error = windowsError(
+            "Opening the USB hub for the controller reconnect", GetLastError());
+        return false;
+    }
+    struct UsbCyclePortParams {
+        ULONG ConnectionIndex;
+        ULONG StatusReturned;
+    } parameters{port, 0};
+    DWORD bytesReturned = 0;
+    if (!DeviceIoControl(
+            hub.get(), kIoctlUsbHubCyclePort, &parameters, sizeof(parameters),
+            &parameters, sizeof(parameters), &bytesReturned, nullptr)) {
+        error = windowsError(
+            "Reconnecting the physical controller USB port", GetLastError());
+        return false;
+    }
+    return true;
+}
+
 bool restartDeviceNodeByInstanceId(const std::wstring& instanceId,
                                    std::string& error) {
     const ScopedDeviceInfoSet devices(SetupDiGetClassDevsW(
@@ -1980,9 +2139,25 @@ bool restartPhysicalControllerInputs(
     std::string& error,
     const std::function<bool()>& stopRequested) {
     try {
+        // A real USB port reconnect is the cleanest handoff: Steam/SDL receive
+        // a device removal at the composite level and release the physical
+        // controller instead of keeping a stale XInput/HID entry. Fall back to
+        // restarting individual nodes for Bluetooth or unusual hubs.
+        std::string cycleError;
+        if (cycleUsbPortForContainer(
+                std::wstring(containerId), cycleError)) {
+            return true;
+        }
+        if (stopRequested && stopRequested()) {
+            error = "Physical controller release was cancelled.";
+            return false;
+        }
         std::vector<std::wstring> targets;
         if (!physicalControllerReleaseTargets(
                 std::wstring(containerId), targets, error)) {
+            if (!cycleError.empty()) {
+                error = cycleError + "; fallback node restart failed: " + error;
+            }
             return false;
         }
         unsigned int restarted = 0;
@@ -2004,11 +2179,17 @@ bool restartPhysicalControllerInputs(
             error = failures.empty()
                         ? "No physical controller input nodes were restarted."
                         : failures;
+            if (!cycleError.empty()) {
+                error = cycleError + "; fallback node restart failed: " + error;
+            }
             return false;
         }
         if (!failures.empty()) {
             error = "Not all physical controller input nodes were restarted: " +
                     failures;
+            if (!cycleError.empty()) {
+                error = cycleError + "; fallback node restart failed: " + error;
+            }
             return false;
         }
         return true;
@@ -2018,19 +2199,20 @@ bool restartPhysicalControllerInputs(
     }
 }
 
-bool requestPhysicalControllerRelease(
+PhysicalControllerReleaseStatus requestPhysicalControllerRelease(
     std::wstring_view containerId,
-    std::string& error) {
+    const std::function<bool()>& stopRequested) {
+    PhysicalControllerReleaseStatus status;
     if (normalizedContainerId(containerId).size() != 32) {
-        error = "The selected physical controller has no valid Windows container ID.";
-        return false;
+        status.error = "The selected physical controller has no valid Windows container ID.";
+        return status;
     }
     std::vector<wchar_t> executable(32768, L'\0');
     const DWORD length = GetModuleFileNameW(
         nullptr, executable.data(), static_cast<DWORD>(executable.size()));
     if (length == 0 || length >= executable.size()) {
-        error = windowsError("Resolving the bridge executable", GetLastError());
-        return false;
+        status.error = windowsError("Resolving the bridge executable", GetLastError());
+        return status;
     }
     const std::wstring parameters =
         L"release-physical-controller --container \"" +
@@ -2049,15 +2231,58 @@ bool requestPhysicalControllerRelease(
     if (!ShellExecuteExW(&launch)) {
         const DWORD code = GetLastError();
         if (code == ERROR_CANCELLED) {
-            error = "Administrator approval for the physical controller reconnect was cancelled.";
+            status.error = "Administrator approval for the physical controller reconnect was cancelled.";
         } else {
-            error = windowsError("Launching the elevated physical-controller helper",
-                                 code);
+            status.error = windowsError("Launching the elevated physical-controller helper",
+                                        code);
         }
-        return false;
+        return status;
     }
-    if (launch.hProcess) CloseHandle(launch.hProcess);
-    return true;
+    if (!launch.hProcess) {
+        status.error = "The elevated physical-controller helper did not start.";
+        return status;
+    }
+    status.helperStarted = true;
+    constexpr auto kHelperTimeout = std::chrono::seconds(60);
+    const auto deadline = std::chrono::steady_clock::now() + kHelperTimeout;
+    for (;;) {
+        if (stopRequested && stopRequested()) {
+            status.stopRequested = true;
+            status.error = "The physical controller reconnect was cancelled while the helper was running.";
+            CloseHandle(launch.hProcess);
+            return status;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            status.error = "Timed out waiting for the elevated physical-controller helper.";
+            CloseHandle(launch.hProcess);
+            return status;
+        }
+        const auto remaining =
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        const DWORD step = static_cast<DWORD>((std::min)(remaining, static_cast<long long>(200)));
+        const DWORD wait = WaitForSingleObject(launch.hProcess, step);
+        if (wait == WAIT_OBJECT_0) break;
+        if (wait == WAIT_FAILED) {
+            status.error = windowsError("Waiting for the elevated physical-controller helper",
+                                        GetLastError());
+            CloseHandle(launch.hProcess);
+            return status;
+        }
+    }
+    DWORD exitCode = 1;
+    if (GetExitCodeProcess(launch.hProcess, &exitCode)) {
+        status.helperCompleted = true;
+        status.helperSucceeded = exitCode == 0;
+        if (!status.helperSucceeded) {
+            status.error = "The elevated helper exited with code " +
+                           std::to_string(exitCode) + ".";
+        }
+    } else {
+        status.error = windowsError("Reading the elevated helper exit code", GetLastError());
+    }
+    CloseHandle(launch.hProcess);
+    return status;
 }
 
 struct TemporaryPhysicalControllerIsolation::Impl {

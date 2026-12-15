@@ -54,10 +54,12 @@ bool restartPhysicalControllerInputs(
     return false;
 }
 
-bool requestPhysicalControllerRelease(
-    std::wstring_view, std::string& error) {
-    error = "Releasing an already-open physical controller is only available on Windows.";
-    return false;
+PhysicalControllerReleaseStatus requestPhysicalControllerRelease(
+    std::wstring_view, const std::function<bool()>&) {
+    PhysicalControllerReleaseStatus status;
+    status.error =
+        "Releasing an already-open physical controller is only available on Windows.";
+    return status;
 }
 
 } // namespace asb::platform

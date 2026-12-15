@@ -45,9 +45,10 @@ struct BridgeCommandOptions {
     unsigned int lightbarBrightnessPercent = 100;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
-    // Ask the elevated helper to reconnect the physical controller after the
-    // bridge is ready so applications that already opened it release their
-    // handles while HidHide keeps the returning interfaces hidden.
+    // Ask the elevated helper to reconnect the physical controller before the
+    // virtual DualSense is created, and again after HidHide is restored at
+    // shutdown. Applications that already opened it release their handles, and
+    // a still-running game sees a real device arrival when the bridge stops.
     bool releasePhysicalController = false;
     // Mirror the active onboard Apex profile (1..4) onto a connected Flydigi
     // Charging Dock 2 Pro as one large LED digit while the bridge runs.

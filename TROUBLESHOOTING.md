@@ -102,7 +102,7 @@ ApexSenseBridge's automatic game detection hooks into games as soon as their exe
 
 ### Xbox button prompts instead of PlayStation ones with adaptive triggers
 
-A game that started with the physical pad may keep Xbox prompts even after the virtual DualSense appears. In **Force continuous activation**, the bridge now hides every physical Apex HID collection and uses an elevated helper (UAC) to restart the physical HID/XInput nodes after startup, so a running game or Steam releases handles it opened before isolation. On *Avatar: Frontiers of Pandora* this changed the already-running game to PlayStation prompts after the next controller input. Some titles cache the controller type or only scan for pads at launch; if the prompts stay Xbox, use the game's own button-prompt setting, a Steam Input controller-type override, or restart the game while the bridge is active. On *Grand Theft Auto V Enhanced* a delayed attach kept Xbox prompts and sent no adaptive-trigger effect, so the game's prompt setting or a Steam Input override remains the safer choice there.
+A game that started with the physical pad may keep Xbox prompts even after the virtual DualSense appears. In **Force continuous activation**, the bridge hides every physical Apex HID collection and reconnects the controller's USB port before creating the virtual DualSense, so a running game or Steam releases handles it opened before isolation. On *Avatar: Frontiers of Pandora* this changed the already-running game to PlayStation prompts after the next controller input, and turning the bridge off reconnected the physical pad to the still-running game after a short USB reconnect. Some titles cache the controller type or only scan for pads at launch; if the prompts stay Xbox, use the game's own button-prompt setting, a Steam Input controller-type override, or restart the game while the bridge is active. On *Grand Theft Auto V Enhanced* a delayed attach kept Xbox prompts and sent no adaptive-trigger effect, so the game's prompt setting or a Steam Input override remains the safer choice there.
 
 ---
 
@@ -138,13 +138,15 @@ shared through the dashboard export workflow.
 
 **Cause:** Steam or the game was already running when the bridge started and had opened the physical APEX before HidHide began hiding it. HidHide blocks *new* connections to the controller; it cannot take back one that Steam already holds. The bridge never restarts Steam by itself, because that could interrupt a running game or download.
 
+While the physical controller is visible, Steam's **Settings → Controller** page lists `XInput Controller #1` plus several `Flydigi APEX 6` entries (DirectInput gamepad, keyboard/mouse and vendor HID interfaces). Those are the Apex's own interfaces, not duplicates created by the bridge; the game uses `XInput Controller #1`. During a bridge session all of them are hidden and only the virtual DualSense remains.
+
 **Automatic handoff in Force continuous activation:**
 1. Leave the game and Steam running.
-2. Enable **Force continuous activation**. The bridge hides the gamepad, auxiliary and vendor HID collections of the physical Apex, then starts an elevated helper (approve UAC unless the Tray is already elevated) that restarts the physical HID and XInput nodes.
-3. Wait for **Bridge ready** and for the physical controller to reconnect; this can take around 10–15 seconds. Press a controller button once so the game updates its active layout.
-4. Keep **Steam Input disabled** for the game (see Issue A). Steam and the game should now see only the virtual DualSense.
+2. Enable **Force continuous activation**. The bridge hides the gamepad, auxiliary and vendor HID collections of the physical Apex, then starts an elevated helper (approve UAC unless the Tray is already elevated) that reconnects the controller's USB port before creating the virtual DualSense.
+3. Wait for **Bridge ready**; a USB port reconnect usually takes a few seconds. Press a controller button once so the game updates its active layout. Keep **Steam Input disabled** for the game (see Issue A).
+4. When you turn **Force continuous activation** off, the bridge restores HidHide and reconnects the USB port once more. The helper may ask for UAC again; a still-running game should see the physical controller arrive and resume control after a few seconds.
 
-The elevated helper is also used by `ApexSenseBridgeTray.exe --force-always-on`. Detection and prepared-launch sessions do not request it, because they isolate the controller before or as the game starts.
+The elevated helper is also used by `ApexSenseBridgeTray.exe --force-always-on`. Detection and prepared-launch sessions do not request it, because they isolate the controller before or as the game starts. For Bluetooth or a hub that cannot be cycled, the helper falls back to restarting the physical HID/XInput nodes; if a running game still does not reacquire the pad, restart the game or Steam.
 
 **Fallback: start the bridge first, then restart Steam.** Use this if the game or Steam still lists both pads after the automatic handoff:
 1. Exit Steam completely (**Steam** ➔ **Exit**) and make sure its icon is gone from the notification area.
