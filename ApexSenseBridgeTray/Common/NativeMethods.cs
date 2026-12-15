@@ -27,6 +27,94 @@ namespace ApexSenseBridgeTray.Common
         [DllImport("user32.dll")]
         public static extern bool IsWindowVisible(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool BringWindowToTop(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SetFocus(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+        [DllImport("user32.dll")]
+        public static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
+        [DllImport("user32.dll")]
+        public static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SetWindowPos(
+            IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("kernel32.dll")]
+        public static extern uint GetCurrentThreadId();
+
+        private static readonly IntPtr HwndTopmost = new IntPtr(-1);
+        private static readonly IntPtr HwndNotTopmost = new IntPtr(-2);
+        public const uint SWP_NOSIZE = 0x0001;
+        public const uint SWP_NOMOVE = 0x0002;
+        public const uint SWP_NOZORDER = 0x0004;
+        public const uint SWP_NOACTIVATE = 0x0010;
+        private const int GWL_EXSTYLE = -20;
+        private const int WS_EX_TOPMOST = 0x00000008;
+
+        public static bool IsWindowTopmost(IntPtr hWnd)
+        {
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return false;
+            return (GetWindowLong(hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        }
+
+        public static void SetWindowTopmost(IntPtr hWnd, bool topmost)
+        {
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return;
+            SetWindowPos(
+                hWnd,
+                topmost ? HwndTopmost : HwndNotTopmost,
+                0, 0, 0, 0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+        }
+
+        // Force a window to the foreground even when the calling process is not
+        // the current foreground owner. Used only for the invisible focus pulse
+        // and for returning focus to the game; never minimizes or moves a window.
+        public static bool ForceForegroundWindow(IntPtr hWnd)
+        {
+            if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return false;
+            if (GetForegroundWindow() == hWnd) return true;
+
+            AllowSetForegroundWindow(0xFFFFFFFF);
+            IntPtr foreground = GetForegroundWindow();
+            uint foregroundPid;
+            uint foregroundThread = GetWindowThreadProcessId(foreground, out foregroundPid);
+            uint currentThread = GetCurrentThreadId();
+            bool attached = foreground != IntPtr.Zero &&
+                            foregroundThread != 0 &&
+                            foregroundThread != currentThread &&
+                            AttachThreadInput(currentThread, foregroundThread, true);
+            try
+            {
+                BringWindowToTop(hWnd);
+                SetForegroundWindow(hWnd);
+                SetFocus(hWnd);
+                SwitchToThisWindow(hWnd, false);
+            }
+            finally
+            {
+                if (attached) AttachThreadInput(currentThread, foregroundThread, false);
+            }
+            Thread.Sleep(150);
+            return GetForegroundWindow() == hWnd;
+        }
+
         [StructLayout(LayoutKind.Sequential)]
         public struct RECT
         {
@@ -49,9 +137,11 @@ namespace ApexSenseBridgeTray.Common
 
         // Games can leave DualSense haptic audio bound to an older controller
         // instance after it is replaced. Sending a window-size minimize/restore
-        // pair makes the game reinitialize the haptic path without changing the
-        // real window state, minimizing it, or stealing focus. The activation
-        // messages are deliberately not sent: they caused a visible flicker.
+        // pair primes the game to reinitialize the haptic path without changing
+        // the real window state or minimizing it. The Tray follows with an
+        // invisible focus pulse (App.PulseGameFocus) for games that need a real
+        // activation transition; synthetic activation messages are deliberately
+        // not sent because they caused a visible flicker.
         public static bool RefreshGameWindowHaptics(IntPtr gameWindow)
         {
             if (gameWindow == IntPtr.Zero || !IsWindow(gameWindow) ||

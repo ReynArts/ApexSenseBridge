@@ -1269,6 +1269,8 @@ internal static class TrayLearningTests
         var manualLaunch = (string)builder.Invoke(null, new object[] { "standard", settings, 2, "Alpha" });
         Assert(manualLaunch.Contains("--release-physical-controller"),
             "A forced manual bridge did not request the physical-controller reconnect.");
+        Assert(manualLaunch.Contains("--defer-physical-controller-stop"),
+            "A forced manual bridge did not defer the shutdown reconnect to the Tray.");
         settings.ForcedProfile = "none";
         var automaticLaunch = (string)builder.Invoke(null, new object[] { "standard", settings, 2, "Alpha" });
         Assert(!automaticLaunch.Contains("--release-physical-controller"),

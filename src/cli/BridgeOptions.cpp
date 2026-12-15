@@ -283,6 +283,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             options.verifyVirtualInput = true;
         } else if (value == "--release-physical-controller") {
             options.releasePhysicalController = true;
+        } else if (value == "--defer-physical-controller-stop") {
+            options.deferPhysicalControllerStop = true;
         } else if (value == "--touchpad-profile") {
             if (++i >= argc) {
                 error = "--touchpad-profile requires one of: none, spider-man-2, miles-morales, ghost-of-tsushima, warframe, death-stranding-2, alan-wake-2.";

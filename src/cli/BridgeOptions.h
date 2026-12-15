@@ -48,6 +48,10 @@ struct BridgeCommandOptions {
     // shutdown. Applications that already opened it release their handles, and
     // a still-running game sees a real device arrival when the bridge stops.
     bool releasePhysicalController = false;
+    // The Tray performs the shutdown reconnect itself once the running game is
+    // foreground again. This keeps the game from seeing two back-to-back USB
+    // reconnects (engine stop plus Tray) when the bridge is toggled repeatedly.
+    bool deferPhysicalControllerStop = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     unsigned int hapticThresholdPercent = 12;

@@ -2702,7 +2702,10 @@ int commandBridgeTriggers(int argc, char** argv) {
     // a still-running game sees a real device arrival and picks the physical pad
     // back up. Without this the game keeps its stale virtual-DualSense input
     // reference even though Steam has reopened XInput slot 0.
-    if (options.releasePhysicalController && isolationRestored && !physicalAbsent &&
+    if (options.releasePhysicalController && options.deferPhysicalControllerStop) {
+        std::cout << "Physical APEX reconnect deferred to the Tray for the running game."
+                  << std::endl;
+    } else if (options.releasePhysicalController && isolationRestored && !physicalAbsent &&
         !controllerContainerId.empty()) {
         device->closeTransport();
         const auto release = asb::platform::requestPhysicalControllerRelease(
