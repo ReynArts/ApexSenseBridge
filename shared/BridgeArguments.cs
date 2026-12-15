@@ -18,7 +18,12 @@ namespace ApexSenseBridge.Common
             int apex4GyroYawStrengthPercent = 100,
             bool zoneEmulation = true,
             int lightbarBrightnessPercent = 100,
-            bool apex6Rate2k = true)
+            bool apex6Rate2k = true,
+            bool speakerAudioRouting = false,
+            string speakerAudioOutputDeviceId = null,
+            int speakerAudioGainPercent = 50,
+            bool microphoneAudioRouting = false,
+            string microphoneAudioDeviceId = null)
         {
             var arguments = new List<string>
             {
@@ -66,6 +71,31 @@ namespace ApexSenseBridge.Common
                 arguments.Add("--no-zone-emulation");
             }
 
+            if (speakerAudioRouting)
+            {
+                arguments.Add("--audio-routing");
+                var audioOutputDeviceId = NormalizeAudioEndpointId(speakerAudioOutputDeviceId);
+                if (audioOutputDeviceId.Length > 0)
+                {
+                    arguments.Add("--audio-output");
+                    arguments.Add(audioOutputDeviceId);
+                }
+                arguments.Add("--audio-gain");
+                arguments.Add(Math.Max(0, Math.Min(200, speakerAudioGainPercent))
+                    .ToString(CultureInfo.InvariantCulture));
+            }
+
+            if (microphoneAudioRouting)
+            {
+                arguments.Add("--microphone-routing");
+                var microphoneDeviceId = NormalizeAudioEndpointId(microphoneAudioDeviceId);
+                if (microphoneDeviceId.Length > 0)
+                {
+                    arguments.Add("--microphone-device");
+                    arguments.Add(microphoneDeviceId);
+                }
+            }
+
             if (apexProfileSlot >= 1 && apexProfileSlot <= 4)
             {
                 arguments.Add("--apex-profile");
@@ -73,6 +103,17 @@ namespace ApexSenseBridge.Common
             }
 
             return string.Join(" ", arguments.ToArray());
+        }
+
+        private static string NormalizeAudioEndpointId(string value)
+        {
+            var id = (value ?? string.Empty).Trim();
+            if (id.Length == 0 || id.Length > 256) return string.Empty;
+            foreach (var character in id)
+            {
+                if (char.IsWhiteSpace(character) || character == '"') return string.Empty;
+            }
+            return id;
         }
 
         private static string NormalizeTouchpadProfile(string profile)

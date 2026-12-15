@@ -197,6 +197,31 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = rangeError;
                 return false;
             }
+        } else if (value == "--audio-routing") {
+            options.speakerAudioRouting = true;
+        } else if (value == "--audio-output") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--audio-output requires a Windows audio endpoint id.";
+                return false;
+            }
+            options.speakerAudioOutputDeviceId = argv[i];
+            options.speakerAudioOutputExplicit = true;
+        } else if (value == "--audio-gain") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 200, options.speakerAudioGainPercent)) {
+                error = "--audio-gain requires an integer percentage from 0 to 200.";
+                return false;
+            }
+            options.speakerAudioGainExplicit = true;
+        } else if (value == "--microphone-routing") {
+            options.microphoneAudioRouting = true;
+        } else if (value == "--microphone-device") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--microphone-device requires a Windows audio endpoint id.";
+                return false;
+            }
+            options.microphoneAudioDeviceId = argv[i];
+            options.microphoneAudioDeviceExplicit = true;
         } else if (value == "--apex6-haptic-gain") {
             if (++i >= argc) {
                 error = "--apex6-haptic-gain requires an integer percentage from 100 to 200.";
@@ -381,6 +406,18 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
         error = "--session-owner-pid requires --session-token.";
         return false;
     }
+    if (options.speakerAudioOutputExplicit && !options.speakerAudioRouting) {
+        error = "--audio-output requires --audio-routing.";
+        return false;
+    }
+    if (options.speakerAudioGainExplicit && !options.speakerAudioRouting) {
+        error = "--audio-gain requires --audio-routing.";
+        return false;
+    }
+    if (options.microphoneAudioDeviceExplicit && !options.microphoneAudioRouting) {
+        error = "--microphone-device requires --microphone-routing.";
+        return false;
+    }
     if (options.apex6HapticGainExplicit && !options.routeRumble) {
         error = "--apex6-haptic-gain requires --rumble.";
         return false;
@@ -412,6 +449,8 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--controller-calibration MODEL:TRIGGER:VIBRATION:THRESHOLD:RUMBLE:RGB:GYRO:YAW[:RGBBRIGHTNESS]] "
            "[--apex4-gyro-strength 25..400] "
            "[--apex4-gyro-yaw-strength 25..400] "
+           "[--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200] "
+           "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
            "[--verify-virtual-input] [--touchpad-profile NAME] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
            "[--rear-map M1=ACTION,M2=ACTION,...] "

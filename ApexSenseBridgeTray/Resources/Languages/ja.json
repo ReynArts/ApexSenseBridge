@@ -475,5 +475,21 @@
   "Loc_ReportAnonymousConfirm": "このレポートを匿名で送信しますか? ボットアカウントによる公開GitHub Issueとして、あなたの名前なしで投稿されます。画像は公開リンクで閲覧でき、添付した完全なログは管理者だけが閲覧できます。",
   "Loc_ReportSending": "レポートを送信中…",
   "Loc_ReportRelayFailed": "レポートを送信できませんでした({0})。代わりにファイルに保存しますか?",
-  "Loc_ReportRelaySkipped": "一部の添付ファイルが大きすぎるため(画像は8 MB超、ログは10 MB超)、送信されませんでした。"
+  "Loc_ReportRelaySkipped": "一部の添付ファイルが大きすぎるため(画像は8 MB超、ログは10 MB超)、送信されませんでした。",
+  "Loc_SectionAudioRouting": "オーディオルーティング",
+  "Loc_SpeakerAudioRouting": "スピーカーオーディオルーティング",
+  "Loc_EnableAudioRouting": "オーディオルーティングを有効にする",
+  "Loc_AudioOutputDevice": "出力デバイス",
+  "Loc_AudioFollowDefault": "Windows の既定に従う",
+  "Loc_AudioRefresh": "更新",
+  "Loc_AudioGain": "ゲイン",
+  "Loc_SpeakerAudioRoutingHint": "ブリッジ実行中、仮想 DualSense のスピーカー音声を選択した再生デバイスへ出力します。0 は無音、2 が最大ゲインです。",
+  "Loc_AudioRoutingStopped": "オーディオルーティング停止中",
+  "Loc_AudioRoutingNextSession": "オーディオルーティングは次回のブリッジセッションから開始します。",
+  "Loc_MicrophoneRouting": "マイクルーティング",
+  "Loc_EnableMicrophoneRouting": "マイクを有効にする",
+  "Loc_MicrophoneDevice": "録音デバイス",
+  "Loc_MicrophoneRoutingHint": "選択した録音デバイスの音声を仮想 DualSense のマイクへ送ります。キャプチャはアプリがコントローラーのマイクを開いたときに開始します。",
+  "Loc_AudioDeviceUnavailable": "保存されたデバイスは接続されていません",
+  "Loc_AudioDevicesFailed": "オーディオデバイスを読み込めませんでした"
 }

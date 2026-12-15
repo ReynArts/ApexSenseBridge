@@ -60,6 +60,7 @@ if(WIN32)
     target_sources(asb_core PRIVATE
         src/platform/windows/WindowsHidTransport.cpp
         src/platform/windows/WindowsAudioEndpointProtection.cpp
+        src/platform/windows/WindowsAudioRouting.cpp
         src/platform/windows/WindowsLibViiperVirtualDualSense.cpp
         src/platform/windows/WindowsVirtualDualSense.cpp
         src/platform/windows/WindowsXInputGamepad.cpp
@@ -74,6 +75,7 @@ else()
     target_sources(asb_core PRIVATE
         src/platform/UnsupportedHidTransport.cpp
         src/platform/UnsupportedAudioEndpointProtection.cpp
+        src/platform/UnsupportedAudioRouting.cpp
         src/platform/UnsupportedVirtualDualSense.cpp
         src/platform/UnsupportedXInputGamepad.cpp
         src/platform/UnsupportedPhysicalControllerIsolation.cpp

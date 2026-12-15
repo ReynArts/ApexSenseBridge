@@ -68,6 +68,11 @@ namespace ApexSenseBridgeTray.Models
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
+        public bool SpeakerAudioRoutingEnabled { get; set; }
+        public string SpeakerAudioOutputDeviceId { get; set; }
+        public int SpeakerAudioGainPercent { get; set; }
+        public bool MicrophoneAudioRoutingEnabled { get; set; }
+        public string MicrophoneAudioDeviceId { get; set; }
         public int Apex4GyroStrengthPercent { get; set; }
         public int Apex4GyroYawStrengthPercent { get; set; }
         public Dictionary<string, string> GameExecutables { get; set; }
@@ -195,6 +200,11 @@ namespace ApexSenseBridgeTray.Models
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
+            SpeakerAudioRoutingEnabled = false;
+            SpeakerAudioOutputDeviceId = string.Empty;
+            SpeakerAudioGainPercent = 50;
+            MicrophoneAudioRoutingEnabled = false;
+            MicrophoneAudioDeviceId = string.Empty;
             Apex4GyroStrengthPercent = 100;
             Apex4GyroYawStrengthPercent = 100;
             GameExecutables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -525,6 +535,9 @@ namespace ApexSenseBridgeTray.Models
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));
                         settings.Apex4GyroYawStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroYawStrengthPercent));
                         settings.HapticThresholdPercent = Math.Max(0, Math.Min(95, settings.HapticThresholdPercent));
+                        settings.SpeakerAudioGainPercent = Math.Max(0, Math.Min(200, settings.SpeakerAudioGainPercent));
+                        if (settings.SpeakerAudioOutputDeviceId == null) settings.SpeakerAudioOutputDeviceId = string.Empty;
+                        if (settings.MicrophoneAudioDeviceId == null) settings.MicrophoneAudioDeviceId = string.Empty;
                         if (settings.GameExecutables == null) settings.GameExecutables = new Dictionary<string, string>();
                         if (settings.ExcludedGames == null) settings.ExcludedGames = new List<string>();
                         if (settings.ManualFixAllowedGames == null) settings.ManualFixAllowedGames = new List<string>();

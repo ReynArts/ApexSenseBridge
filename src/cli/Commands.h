@@ -6,6 +6,7 @@ int run(int argc, char** argv);
 int commandVirtualDs(int argc, char** argv);
 int commandDiagnose(int argc, char** argv);
 int commandInputStatus(int argc, char** argv);
+int commandAudioDevices(int argc, char** argv);
 int commandBridgeTriggers(int argc, char** argv);
 int commandList();
 int commandDryRun();

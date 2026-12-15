@@ -126,10 +126,12 @@
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Models\LearnedExecutableBinding.cs" />
+    <Compile Include="Models\AudioDeviceOption.cs" />
     <Compile Include="Models\SupportedGame.cs" />
     <Compile Include="Models\TraySettings.cs" />
     <Compile Include="Services\CloudGameListService.cs" />
     <Compile Include="Services\ControllerDetectionService.cs" />
+    <Compile Include="Services\AudioDeviceService.cs" />
     <Compile Include="Services\ControllerSelection.cs" />
     <Compile Include="Services\ControllerTestService.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />

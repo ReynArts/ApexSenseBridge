@@ -31,6 +31,11 @@ namespace ApexSenseBridgeTray
         private readonly ProcessMonitorService monitorService;
         private readonly UpdateCheckerService updateChecker;
         private readonly ControllerDetectionService controllerDetection;
+        private readonly List<AudioDeviceEntry> audioPlaybackDevices = new List<AudioDeviceEntry>();
+        private readonly List<AudioDeviceEntry> audioRecordingDevices = new List<AudioDeviceEntry>();
+        private bool updatingAudioSettings;
+        private bool audioDevicesLoading;
+        private string audioDevicesError;
 
         private readonly List<GameItemViewModel> allGameViewModels = new List<GameItemViewModel>();
         private readonly ObservableCollection<GameItemViewModel> filteredGames = new ObservableCollection<GameItemViewModel>();
@@ -90,6 +95,7 @@ namespace ApexSenseBridgeTray
             gamepadNav.DirectionNavigated += dir => { };
             PreviewKeyDown += OnWindowPreviewKeyDown;
             Loaded += (sender, args) => ScheduleSupportHint();
+            Loaded += async (sender, args) => await RefreshAudioDevicesAsync();
 
             UpdateGamepadHudVisibility(gamepadNav.IsGamepadActive);
             UpdateGamepadConnectionVisibility(gamepadNav.IsControllerConnected);
@@ -115,6 +121,7 @@ namespace ApexSenseBridgeTray
             LoadGames();
             LoadLearnedItems();
             UpdateDashboardStatus();
+            PopulateAudioDeviceCombos();
             UpdateSettingsView();
 
             controllerDetection = new ControllerDetectionService();
@@ -197,6 +204,7 @@ namespace ApexSenseBridgeTray
                     }
                     UpdateTabTitles();
                     UpdateDashboardStatus();
+                    PopulateAudioDeviceCombos();
                     UpdateSettingsView();
                     UpdateDetailPane();
                     UpdateControllerStatus(lastControllerStatus);
@@ -513,7 +521,8 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingSyncLightbar, RowLightbarBrightness, TileSettingZoneEmulation, TileSettingApex6Rate2kHz, RowTriggerStrength, RowVibrationStrength,
-                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations
+                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations,
+                TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
         }
@@ -535,6 +544,7 @@ namespace ApexSenseBridgeTray
             if (row == RowGyroStrength) return SliderApex4GyroStrength;
             if (row == RowGyroYawStrength) return SliderApex4GyroYawStrength;
             if (row == RowVibrationThreshold) return SliderVibrationThreshold;
+            if (row == RowAudioGain) return SliderAudioGain;
             return null;
         }
 
@@ -1087,6 +1097,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
                 else if (item == TileSettingLanguage) OpenLanguagePicker();
                 else if (item == RowGripVibrations) ToggleGripVibrations();
+                else if (item == TileSpeakerAudioRouting) ToggleSpeakerAudioRouting();
+                else if (item == TileMicrophoneAudioRouting) ToggleMicrophoneAudioRouting();
                 else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 // Keep the focus ring on the same element after a toggle changed which rows are visible.
                 if (item != null)
@@ -3198,6 +3210,7 @@ namespace ApexSenseBridgeTray
             }
 
             UpdateLanguageDisplay();
+            UpdateAudioSettingsView();
 
             if (updateChecker != null && TxtVersionInfo != null)
             {
@@ -3285,6 +3298,250 @@ namespace ApexSenseBridgeTray
             if (ChkGripVibrations == null || !ChkGripVibrations.IsEnabled) return;
             ChkGripVibrations.IsChecked = ChkGripVibrations.IsChecked != true;
             OnGripVibrationsChanged(ChkGripVibrations, null);
+        }
+
+        private void UpdateAudioSettingsView()
+        {
+            if (settings == null) return;
+            updatingAudioSettings = true;
+            try
+            {
+                if (ChkSpeakerAudioRouting != null)
+                    ChkSpeakerAudioRouting.IsChecked = settings.SpeakerAudioRoutingEnabled;
+                if (ChkMicrophoneAudioRouting != null)
+                    ChkMicrophoneAudioRouting.IsChecked = settings.MicrophoneAudioRoutingEnabled;
+                if (SliderAudioGain != null)
+                    SliderAudioGain.Value = Math.Max(0, Math.Min(200, settings.SpeakerAudioGainPercent));
+                SelectAudioDeviceOption(CmbAudioOutputDevice, settings.SpeakerAudioOutputDeviceId);
+                SelectAudioDeviceOption(CmbMicrophoneDevice, settings.MicrophoneAudioDeviceId);
+            }
+            finally
+            {
+                updatingAudioSettings = false;
+            }
+            UpdateAudioGainLabel();
+            UpdateAudioRoutingStatus();
+        }
+
+        private void PopulateAudioDeviceCombos()
+        {
+            if (CmbAudioOutputDevice == null || CmbMicrophoneDevice == null) return;
+            updatingAudioSettings = true;
+            try
+            {
+                var outputDeviceId = settings != null ? settings.SpeakerAudioOutputDeviceId : null;
+                CmbAudioOutputDevice.ItemsSource = BuildAudioDeviceOptions(audioPlaybackDevices, outputDeviceId);
+                SelectAudioDeviceOption(CmbAudioOutputDevice, outputDeviceId);
+                var microphoneDeviceId = settings != null ? settings.MicrophoneAudioDeviceId : null;
+                CmbMicrophoneDevice.ItemsSource = BuildAudioDeviceOptions(audioRecordingDevices, microphoneDeviceId);
+                SelectAudioDeviceOption(CmbMicrophoneDevice, microphoneDeviceId);
+            }
+            finally
+            {
+                updatingAudioSettings = false;
+            }
+            UpdateAudioRoutingStatus();
+        }
+
+        private static List<AudioDeviceOption> BuildAudioDeviceOptions(
+            List<AudioDeviceEntry> devices, string savedDeviceId)
+        {
+            var options = new List<AudioDeviceOption>
+            {
+                new AudioDeviceOption
+                {
+                    Id = string.Empty,
+                    Label = LocalizationManager.Get("Loc_AudioFollowDefault")
+                }
+            };
+            var saved = (savedDeviceId ?? string.Empty).Trim();
+            bool savedFound = saved.Length == 0;
+            foreach (var device in devices ?? new List<AudioDeviceEntry>())
+            {
+                options.Add(new AudioDeviceOption { Id = device.Id, Label = device.Name });
+                if (string.Equals(device.Id, saved, StringComparison.OrdinalIgnoreCase))
+                    savedFound = true;
+            }
+            if (!savedFound)
+            {
+                options.Add(new AudioDeviceOption
+                {
+                    Id = saved,
+                    Label = LocalizationManager.Get("Loc_AudioDeviceUnavailable")
+                });
+            }
+            return options;
+        }
+
+        private static void SelectAudioDeviceOption(ComboBox combo, string deviceId)
+        {
+            if (combo == null || combo.Items.Count == 0) return;
+            var wanted = (deviceId ?? string.Empty).Trim();
+            foreach (var item in combo.Items)
+            {
+                var option = item as AudioDeviceOption;
+                if (option != null &&
+                    string.Equals((option.Id ?? string.Empty).Trim(), wanted,
+                                  StringComparison.OrdinalIgnoreCase))
+                {
+                    combo.SelectedItem = item;
+                    return;
+                }
+            }
+            combo.SelectedIndex = 0;
+        }
+
+        private async Task RefreshAudioDevicesAsync()
+        {
+            if (audioDevicesLoading) return;
+            audioDevicesLoading = true;
+            UpdateAudioDeviceRefreshButtons();
+            try
+            {
+                var snapshot = await AudioDeviceService.LoadAsync();
+                if (snapshot == null) return;
+                if (string.IsNullOrEmpty(snapshot.Error))
+                {
+                    audioPlaybackDevices.Clear();
+                    audioPlaybackDevices.AddRange(snapshot.Playback);
+                    audioRecordingDevices.Clear();
+                    audioRecordingDevices.AddRange(snapshot.Recording);
+                    audioDevicesError = null;
+                }
+                else
+                {
+                    audioDevicesError = snapshot.Error;
+                }
+                if (!IsLoaded) return;
+                PopulateAudioDeviceCombos();
+                UpdateAudioSettingsView();
+            }
+            catch (Exception exception)
+            {
+                audioDevicesError = exception.Message;
+                if (IsLoaded) UpdateAudioRoutingStatus();
+            }
+            finally
+            {
+                audioDevicesLoading = false;
+                UpdateAudioDeviceRefreshButtons();
+            }
+        }
+
+        private void UpdateAudioDeviceRefreshButtons()
+        {
+            if (BtnRefreshAudioDevices != null) BtnRefreshAudioDevices.IsEnabled = !audioDevicesLoading;
+            if (BtnRefreshMicrophoneDevices != null) BtnRefreshMicrophoneDevices.IsEnabled = !audioDevicesLoading;
+        }
+
+        private void UpdateAudioGainLabel()
+        {
+            if (TxtAudioGain == null || SliderAudioGain == null) return;
+            TxtAudioGain.Text = string.Format(CultureInfo.InvariantCulture, "x{0:0.00}",
+                                              SliderAudioGain.Value / 100.0);
+        }
+
+        private void UpdateAudioRoutingStatus()
+        {
+            if (TxtAudioRoutingStatus == null || settings == null) return;
+            string key;
+            if (!settings.SpeakerAudioRoutingEnabled && !settings.MicrophoneAudioRoutingEnabled)
+                key = "Loc_AudioRoutingStopped";
+            else if (!string.IsNullOrEmpty(audioDevicesError))
+                key = "Loc_AudioDevicesFailed";
+            else
+                key = "Loc_AudioRoutingNextSession";
+            TxtAudioRoutingStatus.Text = LocalizationManager.Get(key);
+            TxtAudioRoutingStatus.ToolTip = string.IsNullOrEmpty(audioDevicesError)
+                ? null : audioDevicesError;
+        }
+
+        private void OnSpeakerAudioRoutingRowClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleSpeakerAudioRouting();
+        }
+
+        private void ToggleSpeakerAudioRouting()
+        {
+            if (ChkSpeakerAudioRouting == null || !ChkSpeakerAudioRouting.IsEnabled) return;
+            ChkSpeakerAudioRouting.IsChecked = ChkSpeakerAudioRouting.IsChecked != true;
+            OnSpeakerAudioRoutingChanged(ChkSpeakerAudioRouting, null);
+        }
+
+        private void OnSpeakerAudioRoutingChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            settings.SpeakerAudioRoutingEnabled = ChkSpeakerAudioRouting != null &&
+                                                  ChkSpeakerAudioRouting.IsChecked == true;
+            settings.Save();
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnMicrophoneAudioRoutingRowClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleMicrophoneAudioRouting();
+        }
+
+        private void ToggleMicrophoneAudioRouting()
+        {
+            if (ChkMicrophoneAudioRouting == null || !ChkMicrophoneAudioRouting.IsEnabled) return;
+            ChkMicrophoneAudioRouting.IsChecked = ChkMicrophoneAudioRouting.IsChecked != true;
+            OnMicrophoneAudioRoutingChanged(ChkMicrophoneAudioRouting, null);
+        }
+
+        private void OnMicrophoneAudioRoutingChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            settings.MicrophoneAudioRoutingEnabled = ChkMicrophoneAudioRouting != null &&
+                                                     ChkMicrophoneAudioRouting.IsChecked == true;
+            settings.Save();
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnAudioOutputDeviceChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            var selected = CmbAudioOutputDevice != null
+                ? CmbAudioOutputDevice.SelectedItem as AudioDeviceOption : null;
+            if (selected == null) return;
+            var id = selected.Id ?? string.Empty;
+            if (!string.Equals(settings.SpeakerAudioOutputDeviceId ?? string.Empty, id,
+                               StringComparison.OrdinalIgnoreCase))
+            {
+                settings.SpeakerAudioOutputDeviceId = id;
+                settings.Save();
+            }
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnMicrophoneDeviceChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            var selected = CmbMicrophoneDevice != null
+                ? CmbMicrophoneDevice.SelectedItem as AudioDeviceOption : null;
+            if (selected == null) return;
+            var id = selected.Id ?? string.Empty;
+            if (!string.Equals(settings.MicrophoneAudioDeviceId ?? string.Empty, id,
+                               StringComparison.OrdinalIgnoreCase))
+            {
+                settings.MicrophoneAudioDeviceId = id;
+                settings.Save();
+            }
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnAudioGainChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingAudioSettings || settings == null || SliderAudioGain == null) return;
+            settings.SpeakerAudioGainPercent =
+                Math.Max(0, Math.Min(200, (int)Math.Round(SliderAudioGain.Value)));
+            settings.Save();
+            UpdateAudioGainLabel();
+        }
+
+        private async void OnRefreshAudioDevicesClick(object sender, RoutedEventArgs e)
+        {
+            await RefreshAudioDevicesAsync();
         }
 
         private void UpdateLanguageDisplay()

@@ -1214,6 +1214,83 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+
+                                <Border Style="{StaticResource SectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_SectionAudioRouting}" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock Text="{DynamicResource Loc_SpeakerAudioRouting}" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="White" Margin="4,0,0,8"/>
+                                        <Border x:Name="TileSpeakerAudioRouting" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSpeakerAudioRoutingRowClick">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkSpeakerAudioRouting" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnSpeakerAudioRoutingChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_EnableAudioRouting}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border x:Name="RowAudioOutput" Style="{StaticResource SettingRow}">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource Loc_AudioOutputDevice}" Style="{StaticResource RowLabel}"/>
+                                                <Grid Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox x:Name="CmbAudioOutputDevice" Grid.Column="0" Style="{StaticResource ExecutableCombo}"
+                                                              DisplayMemberPath="Label" SelectionChanged="OnAudioOutputDeviceChanged"/>
+                                                    <Button x:Name="BtnRefreshAudioDevices" Grid.Column="2" Content="{DynamicResource Loc_AudioRefresh}"
+                                                            Style="{StaticResource BtnSecondary}" Click="OnRefreshAudioDevicesClick"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="RowAudioGain" Style="{StaticResource SettingRow}" ToolTip="{DynamicResource Loc_SpeakerAudioRoutingHint}">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock x:Name="TxtAudioGain" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_AudioGain}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="SliderAudioGain" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="200"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnAudioGainChanged" Margin="0,4,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Loc_SpeakerAudioRoutingHint}" FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="4,0,4,12"/>
+
+                                        <Border Height="1" Background="{DynamicResource ControlBorder}" Opacity="0.6" Margin="4,0,4,12"/>
+
+                                        <TextBlock Text="{DynamicResource Loc_MicrophoneRouting}" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="White" Margin="4,0,0,8"/>
+                                        <Border x:Name="TileMicrophoneAudioRouting" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnMicrophoneAudioRoutingRowClick">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkMicrophoneAudioRouting" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnMicrophoneAudioRoutingChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_EnableMicrophoneRouting}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border x:Name="RowMicrophoneDevice" Style="{StaticResource SettingRow}">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource Loc_MicrophoneDevice}" Style="{StaticResource RowLabel}"/>
+                                                <Grid Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox x:Name="CmbMicrophoneDevice" Grid.Column="0" Style="{StaticResource ExecutableCombo}"
+                                                              DisplayMemberPath="Label" SelectionChanged="OnMicrophoneDeviceChanged"/>
+                                                    <Button x:Name="BtnRefreshMicrophoneDevices" Grid.Column="2" Content="{DynamicResource Loc_AudioRefresh}"
+                                                            Style="{StaticResource BtnSecondary}" Click="OnRefreshAudioDevicesClick"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Loc_MicrophoneRoutingHint}" FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="4,0,4,10"/>
+                                        <TextBlock x:Name="TxtAudioRoutingStatus" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="4,0,4,4"/>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Grid>
                     </ScrollViewer>

@@ -19,6 +19,7 @@
 #include "flydigi/Apex5Protocol.h"
 #include "platform/HidTransport.h"
 #include "platform/AudioEndpointProtection.h"
+#include "platform/AudioRouting.h"
 #include "platform/PhysicalControllerIsolation.h"
 #include "platform/PhysicalInputSource.h"
 #include "platform/SessionControl.h"
@@ -341,6 +342,66 @@ int commandList() {
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         printDevice(candidates[i], i);
     }
+    return 0;
+}
+
+int commandAudioDevices(int argc, char** argv) {
+    bool json = false;
+    for (int index = 2; index < argc; ++index) {
+        const std::string_view option = argv[index];
+        if (option == "--json") {
+            json = true;
+        } else {
+            std::cerr << "Unknown audio-devices option: " << option << "\n"
+                      << "Usage: ApexSenseBridge audio-devices [--json]\n";
+            return 1;
+        }
+    }
+
+    std::vector<asb::platform::AudioRoutingDevice> playback;
+    std::vector<asb::platform::AudioRoutingDevice> recording;
+    std::string error;
+    if (!asb::platform::enumerateAudioRoutingDevices(
+            asb::platform::AudioRoutingDeviceDirection::Playback, playback, error) ||
+        !asb::platform::enumerateAudioRoutingDevices(
+            asb::platform::AudioRoutingDeviceDirection::Recording, recording, error)) {
+        std::cerr << "Audio device enumeration failed: " << error << '\n';
+        return 2;
+    }
+
+    if (json) {
+        const auto printDevices = [](const auto& devices) {
+            for (std::size_t index = 0; index < devices.size(); ++index) {
+                const auto& device = devices[index];
+                std::cout << "    {\"id\": \"" << jsonEscape(device.id)
+                          << "\", \"name\": \"" << jsonEscape(device.name)
+                          << "\", \"is_default\": "
+                          << (device.isDefault ? "true" : "false") << "}";
+                if (index + 1 != devices.size()) std::cout << ',';
+                std::cout << '\n';
+            }
+        };
+        std::cout << "{\n  \"playback\": [\n";
+        printDevices(playback);
+        std::cout << "  ],\n  \"recording\": [\n";
+        printDevices(recording);
+        std::cout << "  ]\n}" << std::endl;
+        return 0;
+    }
+
+    const auto printNamed = [](std::string_view title, const auto& devices) {
+        std::cout << title << ":\n";
+        if (devices.empty()) {
+            std::cout << "  (none)\n";
+            return;
+        }
+        for (const auto& device : devices) {
+            std::cout << "  " << (device.isDefault ? "* " : "  ")
+                      << device.name << " [" << device.id << "]\n";
+        }
+    };
+    printNamed("Playback devices", playback);
+    printNamed("Recording devices", recording);
     return 0;
 }
 
