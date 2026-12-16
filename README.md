@@ -79,6 +79,46 @@ Native game haptics now reach the grip voice coils at the full 2000 samples per 
 - **APEX 5:** the bridge follows DualSense per-zone force curves and rhythms (graded or gapped profiles, Galloping, Machine) instead of one constant resistance, and the Bow effect releases at its end zone. On by default; the **Trigger effect emulation** switch turns it off.
 - **APEX 4:** trigger behaviour is unchanged in 1.1.0.
 
+### Trigger Effect Studio (APEX 6 Pro)
+
+The Tray can record the actual trigger effects a game sends and turn them into
+per-game, editable trigger profiles. Open **Студия эффекта триггера** from a
+game's **Параметры** page in the game list.
+
+- **Record from the game.** **Записать телеметрию** starts the bridge if needed;
+  reproduce the action in the game and stop. Only trigger effects on the
+  trigger(s) physically pressed during the recording are listed, with the game
+  process, effect ID bytes, type, zone range and strength. The history contains
+  only recorded effects; saved triggers live in **Игры и триггеры**.
+- **Every recorded type is editable and keeps its type.** Feedback uses a
+  vibration band plus up to eight click effects (twelve presets); Weapon is a
+  list of shots at trigger positions with strength and character; Bow keeps its
+  draw from start to end and release snap; Vibration and Rhythm keep their
+  native vibration or pulse train, with editable range, strength level and
+  frequency taken from the recording. Moving the start or end by a percent
+  shifts the band/range instead of changing the effect's character.
+- **Preview faithfully.** **Воспроизвести на контроллере** plays the raw recorded
+  bytes while nothing is edited, and the edited custom effect after an edit or
+  with a saved profile. Playing stops an active bridge; **Стоп** leaves it off.
+- **Timeline, tracks and multi-track playback.** **Редактировать все записанные
+  эффекты** opens the recording timeline in order with each effect's checkbox
+  and its own timeline track on the right. Check several effects and press
+  **Воспроизвести выбранные** to mix them as separate tracks (each keeps its
+  type, range, strength and frequency); **Сохранить все изменения** saves
+  profiles for every recorded effect of the game.
+- **Per-game profiles and import/export.** Profiles are matched by game,
+  trigger side, effect mode and raw effect ID (or to both triggers of the game
+  with **Применять к обоим триггерам**), and apply after the bridge restarts.
+  **Восстановить эффекты триггера** removes the game's profiles and returns the
+  original game effects. In **Игры и триггеры**, **Экспорт игры / Экспорт всех**
+  save a `.ini` config for the selected game or all games; **Импорт в игру /
+  Импорт всех** load such a config into the selected game or into the games
+  named in the file (affected games are replaced as a whole).
+
+The engine options behind the studio are `--trigger-log`,
+`--trigger-profiles`, `--trigger-game`, `--bytes`, `--trigger-profile` and
+`--mix-profiles`.
+
 ### APEX 6 Pro
 
 - **💡 Lightbar sync** is now available on the APEX 6 Pro and the onboard profile selector is unlocked.

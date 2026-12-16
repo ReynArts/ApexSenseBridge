@@ -68,6 +68,11 @@ struct BridgeCommandOptions {
     unsigned int apex4GyroStrengthPercent = 100;
     unsigned int apex4GyroYawStrengthPercent = 100;
     bool hapticThresholdExplicit = false;
+    // Apex 6 Pro trigger-effect recording: live JSONL event log and the Tray's
+    // user-edited kickdown match profiles.
+    std::string triggerLogPath;
+    std::string triggerProfilesPath;
+    std::string triggerGame;
     bool speakerAudioRouting = false;
     std::string speakerAudioOutputDeviceId;
     bool speakerAudioOutputExplicit = false;

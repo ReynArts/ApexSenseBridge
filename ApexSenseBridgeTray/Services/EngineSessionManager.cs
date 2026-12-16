@@ -607,6 +607,11 @@ namespace ApexSenseBridgeTray.Services
             return arguments +
                 (releasePhysicalController ? " --release-physical-controller" : string.Empty) +
                 (releasePhysicalController ? " --defer-physical-controller-stop" : string.Empty) +
+                " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
+                " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
+                (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
+                    ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
+                    : string.Empty) +
                 (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);

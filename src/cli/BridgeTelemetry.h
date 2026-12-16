@@ -68,6 +68,10 @@ void writeAdaptiveTriggerDiagnostics(std::ostream& output,
                                      const asb::dualsense::AdaptiveTriggerBridgeStats& stats);
 void writeApex6TriggerTrace(std::ostream& output,
                            const asb::dualsense::Apex6HapticBridgeStats& stats);
+// One JSONL record for the live Tray trigger-effect recorder.
+void writeApex6TriggerEventLine(
+    std::ostream& output,
+    const asb::dualsense::Apex6TriggerTraceEntry& entry);
 [[nodiscard]] bool writeBridgeTelemetryFile(
     const std::filesystem::path& path,
     const BridgeTelemetry& telemetry,

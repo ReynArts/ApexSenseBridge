@@ -75,6 +75,13 @@ void writeVirtualStartupProbes(
 
 } // namespace
 
+void writeApex6TriggerEventLine(
+    std::ostream& output,
+    const asb::dualsense::Apex6TriggerTraceEntry& entry) {
+    writeTriggerEntry(output, entry);
+    output << '\n';
+}
+
 void writeAdaptiveTriggerDiagnostics(std::ostream& output,
                                      const asb::dualsense::AdaptiveTriggerBridgeStats& stats) {
     output << "last_unsupported_lt_ds_type="

@@ -4,6 +4,45 @@
 
 ### Added
 
+- **Trigger Effect Studio (APEX 6 Pro trigger effects).** The Tray now has a
+  per-game trigger effect studio, opened from a game's **Параметры** page or the
+  main **Trigger effect** entry. It records the actual APEX 6 trigger effects a
+  game sends, keeps only the trigger(s) physically pressed during the recording
+  (trigger travel is logged as `kind=input` samples next to the effect events),
+  and lists the recorded effects with the game process, effect ID bytes, type,
+  zone range and strength. The history contains only recorded effects; saved
+  triggers and games live in a separate **Игры и триггеры** tab. Each recorded
+  effect gets an editable name and derived defaults: start/end come from the
+  recorded zone mask, strength from the recorded zone/force level, and frequency
+  from the recorded 0x26 byte. The editor supports every recorded type:
+  **Feedback** (vibration band + up to 8 click effects, 12 presets, start/end/
+  strength/frequency), **Weapon** (one or more shots at trigger positions with
+  strength and shot character), **Bow** (draw start/end, draw strength, release
+  snap strength and character) and **Vibration/Rhythm** (native vibration or
+  pulse train with editable zone range, strength level and frequency). Editing
+  preserves the effect type: shifting the start by a percent moves the band or
+  pulse range instead of replacing the effect with another character; custom
+  profiles are matched per game, side, effect mode and raw effect ID, with an
+  optional **Применять к обоим триггерам** match.
+  **Play on controller** reproduces the untouched recorded bytes natively
+  (`--bytes`); after any edit or with a saved profile it plays the custom
+  rendering, and **Stop** leaves the bridge off. **Edit all recorded effects**
+  opens the recording timeline: effects are listed in order with time offsets,
+  each has a checkbox and its own timeline track on the right, and **Play
+  selected** mixes the checked tracks as separate tracks in the engine
+  (`--mix-profiles`, each track keeps its type, range, strength and frequency);
+  **Save all changes** stores profiles for every recorded effect of the game.
+  **Import/export vibration config** saves the selected game or all games to a
+  `.ini` file and imports it either into the selected game or into the games
+  named in the file (affected games are replaced as a whole). **Restore trigger
+  effects** removes the game's profiles and returns the original game effects.
+  Trigger logging and profile options are available on the engine as
+  `--trigger-log`, `--trigger-profiles`, `--trigger-game`, `--trigger-profile`
+  (single preview), `--mix-profiles` (multi-track preview) and `--bytes`
+  (native preview); the engine loads profiles with modes
+  0x21/0x22/0x23/0x25/0x26/0x27. Verified on an APEX 6 Pro in *Avatar: Frontiers
+  of Pandora* (bow vibration/rhythm effects, feedback and weapon) and *Grand
+  Theft Auto V* (resistance); `ctest` 46/46.
 - **Virtual DualSense speaker and microphone routing.** The Tray now has an
   **Audio routing** card with a speaker route and a microphone route, inspired
   by APEXtoDS. Speaker routing captures the virtual DualSense speaker endpoint
@@ -76,6 +115,18 @@
 
 ### Changed
 
+- **APEX 6 Pro trigger effects now default to the game's own behaviour.** The
+  baseline rendering of Feedback effects no longer adds a synthetic localized
+  kickdown or click; a game's Feedback effect is rendered natively from its
+  zone strengths, and Weapon, Bow, Vibration and Rhythm already used their
+  native translations. Custom bands, clicks and shots apply only when the user
+  saves or edits a trigger profile for that game and effect ID; unedited
+  recorded effects play their raw bytes. This removes the extra vibration/click
+  users heard on baseline triggers and keeps the studio's edited effects
+  distinct from the game's original ones. The trigger studio records with the
+  bridge automatically, stops the bridge before preview and leaves it off after
+  **Stop**, and the Tray passes the current game to the engine so profiles of
+  other games do not apply.
 - **New ApexSenseBridge logo**: an APEX 6 Pro and a DualSense, each half keeping its own
   silhouette, joined by a light seam. `assets/logo.png` (rounded dark plate, Tray and
   installer), `assets/app.ico` (16 to 256 px, Tray, installer, updater and executable),
