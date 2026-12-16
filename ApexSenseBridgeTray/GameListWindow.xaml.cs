@@ -43,6 +43,7 @@ namespace ApexSenseBridgeTray
         private int selectedGameIndex = -1;
         private GameItemViewModel detailCoverViewModel;
         private bool coverRefreshPending;
+        private bool initialControllerStatus = true;
         private bool updatingEffectSettings;
         private bool preparedLaunchPending;
         private bool viewInitialized;
@@ -94,19 +95,19 @@ namespace ApexSenseBridgeTray
 
             if (learningService != null)
             {
-                learningService.StateChanged += () => Dispatcher.BeginInvoke(new Action(() => { LoadLearnedItems(); UpdateExecutableChoices(); }));
+                learningService.StateChanged += OnLearningStateChanged;
             }
 
             if (sessionManager != null)
             {
-                sessionManager.SessionStarted += (game, profile) => Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
-                sessionManager.SessionStopped += reason => Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
-                sessionManager.SessionError += err => Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+                sessionManager.SessionStarted += OnSessionStarted;
+                sessionManager.SessionStopped += OnSessionStopped;
+                sessionManager.SessionError += OnSessionError;
             }
 
             if (gameListService != null)
             {
-                gameListService.GamesUpdated += () => Dispatcher.BeginInvoke(new Action(LoadGames));
+                gameListService.GamesUpdated += OnGamesUpdated;
             }
 
             LoadGames();
@@ -116,14 +117,8 @@ namespace ApexSenseBridgeTray
 
             controllerDetection = new ControllerDetectionService();
             controllerDetection.Select(settings != null ? settings.SelectedControllerKey : null);
-            controllerDetection.ControllersChanged += () => Dispatcher.BeginInvoke(new Action(OnControllersChanged));
-            bool initialControllerStatus = true;
-            controllerDetection.StatusChanged += status =>
-            {
-                if (!initialControllerStatus) monitorService?.ReportControllerStatus(status);
-                initialControllerStatus = false;
-                Dispatcher.BeginInvoke(new Action(() => UpdateControllerStatus(status)));
-            };
+            controllerDetection.ControllersChanged += OnDetectionControllersChanged;
+            controllerDetection.StatusChanged += OnDetectionStatusChanged;
             UpdateControllerStatus("disconnected");
             statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); };
             UpdateClock();
@@ -149,28 +144,71 @@ namespace ApexSenseBridgeTray
                 SetCurrentTab(0);
             }
 
-            LocalizationManager.LanguageChanged += () =>
+            LocalizationManager.LanguageChanged += OnLanguageChanged;
+        }
+
+        private void OnLearningStateChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
             {
-                Dispatcher.BeginInvoke(new Action(() =>
+                LoadLearnedItems();
+                UpdateExecutableChoices();
+            }));
+        }
+
+        private void OnSessionStarted(string game, string profile)
+        {
+            Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+        }
+
+        private void OnSessionStopped(string reason)
+        {
+            Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+        }
+
+        private void OnSessionError(string error)
+        {
+            Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+        }
+
+        private void OnGamesUpdated()
+        {
+            Dispatcher.BeginInvoke(new Action(LoadGames));
+        }
+
+        private void OnDetectionControllersChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(OnControllersChanged));
+        }
+
+        private void OnDetectionStatusChanged(string status)
+        {
+            if (!initialControllerStatus) monitorService?.ReportControllerStatus(status);
+            initialControllerStatus = false;
+            Dispatcher.BeginInvoke(new Action(() => UpdateControllerStatus(status)));
+        }
+
+        private void OnLanguageChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
                 {
-                    try
+                    ApplyFilter();
+                    ApplyLearnedFilter();
+                    foreach (var item in allGameViewModels)
                     {
-                        ApplyFilter();
-                        ApplyLearnedFilter();
-                        foreach (var item in allGameViewModels)
-                        {
-                            item.RefreshLocalization();
-                        }
-                        UpdateTabTitles();
-                        UpdateDashboardStatus();
-                        UpdateSettingsView();
-                        UpdateDetailPane();
-                        UpdateControllerStatus(lastControllerStatus);
-                        UpdateContextualGamepadHints();
+                        item.RefreshLocalization();
                     }
-                    catch { }
-                }));
-            };
+                    UpdateTabTitles();
+                    UpdateDashboardStatus();
+                    UpdateSettingsView();
+                    UpdateDetailPane();
+                    UpdateControllerStatus(lastControllerStatus);
+                    UpdateContextualGamepadHints();
+                }
+                catch { }
+            }));
         }
 
         #region Gamepad Handling
@@ -3604,7 +3642,45 @@ namespace ApexSenseBridgeTray
         protected override void OnClosed(EventArgs e)
         {
             statusTimer.Stop();
-            controllerDetection?.Dispose();
+            CompositionTarget.Rendering -= OnShelfScrollFrame;
+            if (supportHintTimer != null)
+            {
+                supportHintTimer.Stop();
+                supportHintTimer = null;
+            }
+            if (learningService != null)
+            {
+                learningService.StateChanged -= OnLearningStateChanged;
+            }
+            if (sessionManager != null)
+            {
+                sessionManager.SessionStarted -= OnSessionStarted;
+                sessionManager.SessionStopped -= OnSessionStopped;
+                sessionManager.SessionError -= OnSessionError;
+            }
+            if (gameListService != null)
+            {
+                gameListService.GamesUpdated -= OnGamesUpdated;
+            }
+            if (controllerDetection != null)
+            {
+                controllerDetection.ControllersChanged -= OnDetectionControllersChanged;
+                controllerDetection.StatusChanged -= OnDetectionStatusChanged;
+                controllerDetection.Dispose();
+            }
+            LocalizationManager.LanguageChanged -= OnLanguageChanged;
+            if (detailCoverViewModel != null)
+            {
+                detailCoverViewModel.PropertyChanged -= OnDetailCoverPropertyChanged;
+                detailCoverViewModel = null;
+            }
+            foreach (var item in allGameViewModels)
+            {
+                item.ReleaseCover();
+            }
+            allGameViewModels.Clear();
+            filteredGames.Clear();
+            dashboardFeaturedGames.Clear();
             gamepadNav?.Dispose();
             base.OnClosed(e);
         }
