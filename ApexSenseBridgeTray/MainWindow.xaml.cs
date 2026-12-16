@@ -68,6 +68,7 @@ namespace ApexSenseBridgeTray
             navItems.Add(NavManualBridge);
             navItems.Add(NavLanguage);
             navItems.Add(NavTestController);
+            navItems.Add(NavTriggerStudio);
             navItems.Add(NavDatabase);
             navItems.Add(NavUpdate);
 
@@ -451,6 +452,13 @@ namespace ApexSenseBridgeTray
             win.ShowDialog();
         }
 
+        private void OnOpenTriggerStudioClick(object sender, RoutedEventArgs e)
+        {
+            var win = new TriggerEffectStudioWindow(settings, sessionManager);
+            win.Owner = this;
+            win.Show();
+        }
+
         private void OnHideWindowClick(object sender, RoutedEventArgs e)
         {
             Hide();
@@ -635,6 +643,10 @@ namespace ApexSenseBridgeTray
             else if (item == NavUpdate)
             {
                 OnCheckUpdatesClick(null, null);
+            }
+            else if (item == NavTriggerStudio)
+            {
+                OnOpenTriggerStudioClick(null, null);
             }
         }
 

@@ -600,7 +600,13 @@ namespace ApexSenseBridgeTray.Services
                 microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
-            return arguments + (settings != null
+            return arguments +
+                " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
+                " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
+                (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
+                    ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
+                    : string.Empty) +
+                (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);
         }

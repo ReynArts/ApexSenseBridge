@@ -83,6 +83,9 @@ namespace ApexSenseBridgeTray.Models
         [ScriptIgnore]
         public string ForcedProfile { get; set; }
         public string Language { get; set; }
+        // Last game process selected in the Trigger Effect Studio. Passed to the
+        // bridge so only that game's custom trigger profiles are applied.
+        public string TriggerStudioGameProcess { get; set; }
         public bool SendVersionStats { get; set; }
         public string InstallId { get; set; }
         public string StatisticsOptOutApplied { get; set; }
@@ -211,6 +214,7 @@ namespace ApexSenseBridgeTray.Models
             InitializationTimeoutSeconds = 20;
             ForcedProfile = "none";
             Language = "auto";
+            TriggerStudioGameProcess = string.Empty;
             SendVersionStats = true;
             ExcludedGames = new List<string>();
             ManualFixAllowedGames = new List<string>();
@@ -538,6 +542,7 @@ namespace ApexSenseBridgeTray.Models
                         settings.SpeakerAudioGainPercent = Math.Max(0, Math.Min(200, settings.SpeakerAudioGainPercent));
                         if (settings.SpeakerAudioOutputDeviceId == null) settings.SpeakerAudioOutputDeviceId = string.Empty;
                         if (settings.MicrophoneAudioDeviceId == null) settings.MicrophoneAudioDeviceId = string.Empty;
+                        if (settings.TriggerStudioGameProcess == null) settings.TriggerStudioGameProcess = string.Empty;
                         if (settings.GameExecutables == null) settings.GameExecutables = new Dictionary<string, string>();
                         if (settings.ExcludedGames == null) settings.ExcludedGames = new List<string>();
                         if (settings.ManualFixAllowedGames == null) settings.ManualFixAllowedGames = new List<string>();

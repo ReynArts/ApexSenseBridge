@@ -624,6 +624,9 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
     auto next = decoded.value_or(Apex6TriggerEffect{});
     const auto triggerNow = Clock::now();
     const std::size_t feedbackIndex = left ? 0 : 1;
+    if (decoded && next.type != Apex6TriggerType::Off) {
+        (void)applyApex6TriggerCustomProfiles(side, bytes, next, customTriggerProfiles_);
+    }
     if (decoded && next.type == Apex6TriggerType::Feedback) {
         feedbackSeen_[feedbackIndex] = true;
         feedbackSeenAt_[feedbackIndex] = triggerNow;
@@ -660,6 +663,7 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
         triggerTraceNext_ = (triggerTraceNext_ + 1) % triggerTrace_.size();
         if (triggerTraceCount_ < triggerTrace_.size()) ++triggerTraceCount_;
         else ++triggerTraceOverwritten_;
+        if (triggerObserver_) triggerObserver_(entry);
     }
     lastRequest = entry;
     auto& target = left ? leftTrigger_ : rightTrigger_;
@@ -689,14 +693,23 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
 
 void Apex6HapticBridge::updateTriggerPositions(
     std::uint8_t left, std::uint8_t right) noexcept {
-    std::lock_guard lock(stateMutex_);
-    leftPosition_ = left;
-    rightPosition_ = right;
+    TriggerPositionObserver observer;
+    {
+        std::lock_guard lock(stateMutex_);
+        leftPosition_ = left;
+        rightPosition_ = right;
+        observer = triggerPositionObserver_;
+    }
+    if (observer) observer(left, right);
 }
 
 void Apex6HapticBridge::setDiagnosticTrigger(
     const ForceTriggerCommand& command) noexcept {
     std::lock_guard lock(stateMutex_);
+    leftMixEffects_.clear();
+    leftMixStates_.clear();
+    rightMixEffects_.clear();
+    rightMixStates_.clear();
     Apex6TriggerEffect effect{};
     if (command.mode != TriggerMode::Normal) {
         effect.type = Apex6TriggerType::Legacy;
@@ -716,6 +729,10 @@ void Apex6HapticBridge::setDiagnosticTrigger(
 void Apex6HapticBridge::setDiagnosticEffect(
     TriggerSide side, const Apex6TriggerEffect& effect) noexcept {
     std::lock_guard lock(stateMutex_);
+    auto& mixEffects = side == TriggerSide::Left ? leftMixEffects_ : rightMixEffects_;
+    auto& mixStates = side == TriggerSide::Left ? leftMixStates_ : rightMixStates_;
+    mixEffects.clear();
+    mixStates.clear();
     auto& target = side == TriggerSide::Left ? leftTrigger_ : rightTrigger_;
     auto& state = side == TriggerSide::Left ? leftTriggerState_ : rightTriggerState_;
     if (target != effect) {
@@ -724,6 +741,16 @@ void Apex6HapticBridge::setDiagnosticEffect(
         state.reset();
         wakeLocked();
     }
+}
+
+void Apex6HapticBridge::setDiagnosticEffectMix(
+    TriggerSide side, std::vector<Apex6TriggerEffect> effects) noexcept {
+    std::lock_guard lock(stateMutex_);
+    auto& mixEffects = side == TriggerSide::Left ? leftMixEffects_ : rightMixEffects_;
+    auto& mixStates = side == TriggerSide::Left ? leftMixStates_ : rightMixStates_;
+    mixEffects = std::move(effects);
+    mixStates.assign(mixEffects.size(), Apex6TriggerRenderState{});
+    wakeLocked();
 }
 
 void Apex6HapticBridge::setDiagnosticGrips(
@@ -762,6 +789,19 @@ void Apex6HapticBridge::setTriggerEffectsOff(bool off) noexcept {
     triggerEffectsOff_.store(off, std::memory_order_relaxed);
 }
 
+void Apex6HapticBridge::setTriggerObserver(TriggerObserver observer) {
+    triggerObserver_ = std::move(observer);
+}
+
+void Apex6HapticBridge::setTriggerPositionObserver(TriggerPositionObserver observer) {
+    triggerPositionObserver_ = std::move(observer);
+}
+
+void Apex6HapticBridge::setTriggerCustomProfiles(
+    std::vector<Apex6TriggerCustomProfile> profiles) {
+    customTriggerProfiles_ = std::move(profiles);
+}
+
 void Apex6HapticBridge::noteTriggerChangeLocked(TriggerSide side) noexcept {
     const bool left = side == TriggerSide::Left;
     const auto& effect = left ? leftTrigger_ : rightTrigger_;
@@ -787,6 +827,7 @@ bool Apex6HapticBridge::tryEnterIdle(Clock::time_point now) noexcept {
                               now - lastAudioEnvelopeAt_ < kAudioEnvelopeTimeout;
     const bool quiet = leftTrigger_.type == Apex6TriggerType::Off &&
                        rightTrigger_.type == Apex6TriggerType::Off &&
+                       leftMixEffects_.empty() && rightMixEffects_.empty() &&
                        rumbleLow_ == 0 && rumbleHigh_ == 0 && !envelopeLive &&
                        std::all_of(waveformQueue_.begin(), waveformQueue_.end(),
                                    [](const WaveformBlock& block) {
@@ -820,6 +861,10 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     std::uint8_t rightPositionSnapshot = 0;
     bool leftBurstFrame = false;
     bool rightBurstFrame = false;
+    bool leftMixBurstFrame = false;
+    bool rightMixBurstFrame = false;
+    unsigned mixWeaponBursts = 0;
+    unsigned mixBowBursts = 0;
     Apex6DualInput dualInput{};
     {
         std::lock_guard lock(stateMutex_);
@@ -874,12 +919,70 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
             leftTrigger_, leftPosition_, leftTriggerState_, triggerSampleOffset_);
         renderedRightTrigger = renderApex6TriggerEffect(
             rightTrigger_, rightPosition_, rightTriggerState_, triggerSampleOffset_);
+        if (!leftMixEffects_.empty())
+        {
+            std::array<double, 8> sum{};
+            for (std::size_t index = 0; index < leftMixEffects_.size(); ++index) {
+                const auto before = leftMixStates_[index].burstsStarted;
+                const auto rendered = renderApex6TriggerEffect(
+                    leftMixEffects_[index], leftPositionSnapshot,
+                    leftMixStates_[index], triggerSampleOffset_);
+                for (std::size_t sample = 0; sample < rendered.size(); ++sample) {
+                    sum[sample] += static_cast<double>(rendered[sample]);
+                }
+                leftMixBurstFrame = leftMixBurstFrame ||
+                    leftMixStates_[index].burstInFrame ||
+                    leftMixStates_[index].burstLength != 0;
+                if (leftMixStates_[index].burstsStarted > before) {
+                    if (leftMixEffects_[index].type == Apex6TriggerType::Bow) ++mixBowBursts;
+                    else ++mixWeaponBursts;
+                }
+            }
+            const double scale = 1.0 / std::sqrt(static_cast<double>(leftMixEffects_.size()));
+            for (std::size_t sample = 0; sample < renderedLeftTrigger.size(); ++sample) {
+                const auto value = static_cast<int>(std::lround(sum[sample] * scale));
+                renderedLeftTrigger[sample] = static_cast<std::int8_t>(
+                    (std::clamp)(value, -127, 127));
+            }
+        }
+        if (!rightMixEffects_.empty())
+        {
+            std::array<double, 8> sum{};
+            for (std::size_t index = 0; index < rightMixEffects_.size(); ++index) {
+                const auto before = rightMixStates_[index].burstsStarted;
+                const auto rendered = renderApex6TriggerEffect(
+                    rightMixEffects_[index], rightPositionSnapshot,
+                    rightMixStates_[index], triggerSampleOffset_);
+                for (std::size_t sample = 0; sample < rendered.size(); ++sample) {
+                    sum[sample] += static_cast<double>(rendered[sample]);
+                }
+                rightMixBurstFrame = rightMixBurstFrame ||
+                    rightMixStates_[index].burstInFrame ||
+                    rightMixStates_[index].burstLength != 0;
+                if (rightMixStates_[index].burstsStarted > before) {
+                    if (rightMixEffects_[index].type == Apex6TriggerType::Bow) ++mixBowBursts;
+                    else ++mixWeaponBursts;
+                }
+            }
+            const double scale = 1.0 / std::sqrt(static_cast<double>(rightMixEffects_.size()));
+            for (std::size_t sample = 0; sample < renderedRightTrigger.size(); ++sample) {
+                const auto value = static_cast<int>(std::lround(sum[sample] * scale));
+                renderedRightTrigger[sample] = static_cast<std::int8_t>(
+                    (std::clamp)(value, -127, 127));
+            }
+        }
         triggerSampleOffset_ += renderedLeftTrigger.size();
-        leftBurstFrame = leftTriggerState_.burstInFrame || leftTriggerState_.burstLength != 0;
-        rightBurstFrame = rightTriggerState_.burstInFrame || rightTriggerState_.burstLength != 0;
+        leftBurstFrame = leftMixEffects_.empty()
+            ? (leftTriggerState_.burstInFrame || leftTriggerState_.burstLength != 0)
+            : leftMixBurstFrame;
+        rightBurstFrame = rightMixEffects_.empty()
+            ? (rightTriggerState_.burstInFrame || rightTriggerState_.burstLength != 0)
+            : rightMixBurstFrame;
         const bool triggerEffectsOff = triggerEffectsOff_.load(std::memory_order_relaxed);
-        dualInput.leftEffectOn = !triggerEffectsOff && leftTrigger_.type != Apex6TriggerType::Off;
-        dualInput.rightEffectOn = !triggerEffectsOff && rightTrigger_.type != Apex6TriggerType::Off;
+        dualInput.leftEffectOn = !triggerEffectsOff &&
+            (leftTrigger_.type != Apex6TriggerType::Off || !leftMixEffects_.empty());
+        dualInput.rightEffectOn = !triggerEffectsOff &&
+            (rightTrigger_.type != Apex6TriggerType::Off || !rightMixEffects_.empty());
         dualInput.leftNewEffect = std::exchange(leftEffectSeen_, leftEffectGeneration_) !=
                                   leftEffectGeneration_;
         dualInput.rightNewEffect = std::exchange(rightEffectSeen_, rightEffectGeneration_) !=
@@ -904,6 +1007,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
             (rightTrigger_.type == Apex6TriggerType::Bow ? bowBreaks_ : weaponBreaks_)
                 .fetch_add(1, std::memory_order_relaxed);
         }
+        if (mixWeaponBursts != 0) weaponBreaks_.fetch_add(mixWeaponBursts, std::memory_order_relaxed);
+        if (mixBowBursts != 0) bowBreaks_.fetch_add(mixBowBursts, std::memory_order_relaxed);
     }
 
     expandBlock(renderedLeftTrigger, leftTriggerPrevious_, count, leftTrigger);

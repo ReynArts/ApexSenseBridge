@@ -578,6 +578,36 @@ std::string g_apex6DualRight = "weapon";
 unsigned g_apex6DualLeftHz = 60;
 unsigned g_apex6DualRightHz = 0;
 bool g_apex6DualBlind = false;
+std::string g_apex6TestStopFile;
+
+std::optional<std::array<std::uint8_t, 11>> parseTestEffectBytes(std::string text) {
+    for (auto& ch : text) {
+        if (ch == ',' || ch == ';') ch = ' ';
+    }
+    std::istringstream input(text);
+    std::array<std::uint8_t, 11> bytes{};
+    std::size_t count = 0;
+    std::string token;
+    while (input >> token) {
+        if (count >= bytes.size()) return std::nullopt;
+        try {
+            std::size_t parsed = 0;
+            const auto value = std::stoul(token, &parsed, 0);
+            if (parsed != token.size() || value > 255) return std::nullopt;
+            bytes[count++] = static_cast<std::uint8_t>(value);
+        } catch (...) {
+            return std::nullopt;
+        }
+    }
+    if (count != bytes.size()) return std::nullopt;
+    return bytes;
+}
+
+bool apex6TestStopRequested() {
+    if (g_apex6TestStopFile.empty()) return false;
+    std::error_code ec;
+    return std::filesystem::exists(g_apex6TestStopFile, ec);
+}
 
 void applyApex6DualEffect(asb::dualsense::Apex6HapticBridge& bridge, asb::TriggerSide side,
                           const std::string& name, unsigned hertz, unsigned level,
@@ -601,7 +631,14 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
                         std::optional<std::uint8_t> customStart,
                         std::optional<std::uint8_t> customForce,
                         unsigned long seconds,
-                        bool forceSweep) {
+                        bool forceSweep,
+                        unsigned strength,
+                        const std::optional<asb::dualsense::Apex6TriggerCustomProfile>&
+                            customProfile = std::nullopt,
+                        const std::optional<std::array<std::uint8_t, 11>>&
+                            rawEffect = std::nullopt,
+                        const std::vector<asb::dualsense::Apex6TriggerCustomProfile>&
+                            mixProfiles = {}) {
     constexpr std::uint8_t kLeftTriggerEnable = 0x08;
     constexpr std::uint8_t kRightTriggerEnable = 0x04;
     constexpr auto kLiveStartupTimeout = std::chrono::milliseconds(1000);
@@ -611,7 +648,8 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
     std::string error;
     const auto preset = asb::dualsense::apex6WeaponPresetFromName(mode);
     const auto effect = apex6TestEffectForMode(mode);
-    if (!preset && effect == asb::dualsense::Apex6TestEffect::Off && mode != "dual") {
+    if (!customProfile && !rawEffect && mixProfiles.empty() && !preset &&
+        effect == asb::dualsense::Apex6TestEffect::Off && mode != "dual") {
         std::cout << "Apex 6 trigger test: Normal requested, no effect to play.\n";
         return 0;
     }
@@ -619,7 +657,50 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
                                              g_apex6TestSampleRate);
     bridge.updateTriggerPositions(0, 0);
     const bool dual = mode == "dual";
-    if (dual) {
+    if (rawEffect) {
+        asb::dualsense::Apex6TriggerDecodeError decodeError{};
+        const auto decoded = asb::dualsense::decodeApex6TriggerEffect(
+            asb::TriggerSide::Right, *rawEffect, 0, &decodeError);
+        if (!decoded || decoded->type == asb::dualsense::Apex6TriggerType::Off) {
+            std::cerr << "Recorded trigger bytes are not a playable effect.\n";
+            return 4;
+        }
+        for (const auto targetSide : targets) bridge.setDiagnosticEffect(targetSide, *decoded);
+        std::cout << "Recorded native trigger effect:";
+        for (const auto byte : *rawEffect) {
+            std::cout << ' ' << std::hex << std::setw(2) << std::setfill('0')
+                      << static_cast<unsigned int>(byte) << std::dec;
+        }
+        std::cout << ".\n";
+    } else if (!mixProfiles.empty()) {
+        std::vector<asb::dualsense::Apex6TriggerEffect> effects;
+        effects.reserve(mixProfiles.size());
+        for (const auto& profile : mixProfiles) {
+            effects.push_back(asb::dualsense::makeApex6CustomTriggerProfileEffect(profile));
+        }
+        for (const auto targetSide : targets) {
+            bridge.setDiagnosticEffectMix(targetSide, effects);
+        }
+        std::cout << "Custom trigger mix: " << effects.size() << " tracks";
+        for (const auto& profile : mixProfiles) {
+            std::cout << " 0x" << std::hex << static_cast<unsigned>(profile.mode) << std::dec;
+        }
+        std::cout << ".\n";
+    } else if (customProfile) {
+        const auto customEffect =
+            asb::dualsense::makeApex6CustomTriggerProfileEffect(*customProfile);
+        for (const auto targetSide : targets) bridge.setDiagnosticEffect(targetSide, customEffect);
+        const auto& custom = customProfile->customization;
+        std::cout << "Custom trigger effect: mode=0x" << std::hex
+                  << static_cast<unsigned>(customProfile->mode) << std::dec
+                  << ", start " << custom.startPercent
+                  << "%, end " << custom.clickPercent
+                  << "%, medium " << custom.mediumDrive
+                  << ", click drive " << custom.clickDrive
+                  << ", frequency " << custom.frequency
+                  << ", shape " << static_cast<unsigned>(custom.shape)
+                  << ", effects " << custom.effects.size() << ".\n";
+    } else if (dual) {
         bridge.setDualPolicy(g_apex6DualPolicy);
         applyApex6DualEffect(bridge, asb::TriggerSide::Left, g_apex6DualLeft, g_apex6DualLeftHz, level,
                              customStart, customForce);
@@ -732,13 +813,15 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
     unsigned presses = 0;
     bool highPress = false;
     const auto startedAt = std::chrono::steady_clock::now();
-    const auto deadline = startedAt + std::chrono::seconds(seconds);
+    const bool continuous = seconds == 0;
+    const auto deadline = startedAt + std::chrono::seconds(continuous ? 1 : seconds);
     auto sweepOrigin = std::chrono::milliseconds::zero();
     bool receivedLive = false;
     std::uint8_t maxLeft = 0;
     std::uint8_t maxRight = 0;
-    while (std::chrono::steady_clock::now() < deadline &&
+    while ((continuous || std::chrono::steady_clock::now() < deadline) &&
            !g_stopRequested.load(std::memory_order_relaxed) &&
+           !apex6TestStopRequested() &&
            !bridge.failed()) {
         const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - startedAt);
@@ -879,7 +962,14 @@ int runTestTrigger(asb::flydigi::Apex5Device& device,
                    std::optional<std::uint8_t> customStart,
                    std::optional<std::uint8_t> customForce,
                    unsigned long seconds,
-                   bool forceSweep) {
+                   bool forceSweep,
+                   unsigned apex6Strength,
+                   const std::optional<asb::dualsense::Apex6TriggerCustomProfile>&
+                       customProfile = std::nullopt,
+                   const std::optional<std::array<std::uint8_t, 11>>&
+                       rawEffect = std::nullopt,
+                   const std::vector<asb::dualsense::Apex6TriggerCustomProfile>&
+                       mixProfiles = {}) {
     std::string error;
     std::cout << "Using: " << narrowAscii(device.info().product) << " ("
               << hex16(device.info().vendorId) << ':' << hex16(device.info().productId) << ")\n";
@@ -925,15 +1015,25 @@ int runTestTrigger(asb::flydigi::Apex5Device& device,
         cmd.params = {s, f, 0, 0, 0};
     }
 
-    std::cout << "Applying " << mode << " (level " << level << ") on " << side << " for " << seconds << "s...\n";
+    std::cout << "Applying " << mode << " (level " << level << ") on " << side;
+    if (seconds == 0 && (customProfile || rawEffect || !mixProfiles.empty())) {
+        std::cout << " continuously until stopped...\n";
+    } else {
+        std::cout << " for " << seconds << "s...\n";
+    }
 
     if (device.identity() && device.identity()->isApex6()) {
-        if (seconds == 0) {
+        if (seconds == 0 && !customProfile && !rawEffect && mixProfiles.empty()) {
             std::cerr << "Apex 6 realtime trigger tests require a bounded --seconds duration.\n";
             return 4;
         }
         return runApex6TestTrigger(device, targets, mode, level, customStart,
-                                   customForce, seconds, forceSweep);
+                                   customForce, seconds, forceSweep, apex6Strength,
+                                   customProfile, rawEffect, mixProfiles);
+    }
+    if (customProfile || rawEffect || !mixProfiles.empty()) {
+        std::cerr << "Custom trigger profiles require an APEX 6 Pro.\n";
+        return 4;
     }
 
     asb::TriggerResetGuard resetOnExit(device);
@@ -997,86 +1097,36 @@ int commandTestTrigger(int argc, char** argv) {
     std::optional<std::uint8_t> customStart;
     std::optional<std::uint8_t> customForce;
     bool forceSweep = false;
-
-    for (int i = 2; i < argc; ++i) {
-        std::string_view opt = argv[i];
-        if (opt == "--side" && i + 1 < argc) {
-            side = argv[++i];
-        } else if (opt == "--rate" && i + 1 < argc) {
-            g_apex6TestSampleRate = std::string_view(argv[++i]) == "2000" ? 2000U : 1000U;
-        } else if (opt == "--emulate-rumble-left" && i + 1 < argc) {
-            g_apex6TestRumbleLeft = static_cast<int>(std::strtol(argv[++i], nullptr, 10));
-        } else if (opt == "--emulate-rumble-right" && i + 1 < argc) {
-            g_apex6TestRumbleRight = static_cast<int>(std::strtol(argv[++i], nullptr, 10));
-        } else if (opt == "--vib-hz" && i + 1 < argc) {
-            g_apex6TestVibrationHz = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--preset-drive" && i + 1 < argc) {
-            g_apex6TestPresetDrive = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--preset-hz" && i + 1 < argc) {
-            g_apex6TestPresetHz = std::strtod(argv[++i], nullptr);
-        } else if (opt == "--rumble-auto" && i + 1 < argc) {
-            g_apex6TestRumbleAutoMs = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--rumble-on-shot" && i + 1 < argc) {
-            g_apex6TestRumbleOnShot = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--grip-duck" && i + 1 < argc) {
-            g_apex6TestGripDuck = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--dual-policy" && i + 1 < argc) {
-            const auto policy = asb::dualsense::apex6DualPolicyFromName(argv[++i]);
-            if (!policy) {
-                std::cerr << "--dual-policy expects mix, priority or firmware.\n";
-                return 1;
-            }
-            g_apex6DualPolicy = *policy;
-        } else if (opt == "--dual-lt-hz" && i + 1 < argc) {
-            g_apex6DualLeftHz = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--dual-rt-hz" && i + 1 < argc) {
-            g_apex6DualRightHz = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--dual-lt" && i + 1 < argc) {
-            g_apex6DualLeft = argv[++i];
-        } else if (opt == "--dual-rt" && i + 1 < argc) {
-            g_apex6DualRight = argv[++i];
-        } else if (opt == "--dual-blind") {
-            g_apex6DualBlind = true;
-        } else if (opt == "--emulate-clears") {
-            g_apex6TestEmulateClears = true;
-        } else if (opt == "--emulate-rumble" && i + 1 < argc) {
-            g_apex6TestEmulateRumble = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
-        } else if (opt == "--route-grips") {
-            g_apex6TestRouteGrips = true;
-        } else if (opt == "--sweep") {
-            forceSweep = true;
-        } else if (opt == "--mode" && i + 1 < argc) {
-            mode = argv[++i];
-        } else if (opt == "--level" && i + 1 < argc) {
-            try {
-                level = std::clamp(static_cast<unsigned int>(std::stoul(argv[++i])), 1U, 4U);
-            } catch (...) {}
-        } else if (opt == "--seconds" && i + 1 < argc) {
-            try {
-                seconds = std::clamp(static_cast<unsigned long>(std::stoul(argv[++i])), 0UL, 60UL);
-            } catch (...) {}
-        } else if (opt == "--start" && i + 1 < argc) {
-            try {
-                customStart = static_cast<std::uint8_t>(std::clamp(std::stoul(argv[++i]), 0UL, 255UL));
-            } catch (...) {}
-        } else if (opt == "--force" && i + 1 < argc) {
-            try {
-                customForce = static_cast<std::uint8_t>(std::clamp(std::stoul(argv[++i]), 0UL, 255UL));
-            } catch (...) {}
-        } else if (!opt.empty() && opt[0] != '-' && !deviceIndex) {
-            try {
-                deviceIndex = static_cast<std::size_t>(std::stoul(std::string(opt)));
-            } catch (...) {}
+    std::optional<asb::dualsense::Apex6TriggerCustomProfile> customProfile;
+    std::vector<asb::dualsense::Apex6TriggerCustomProfile> mixProfiles;
+    if (!triggerProfilePath.empty()) {
+        std::string profileError;
+        const auto profiles =
+            asb::dualsense::loadApex6TriggerProfiles(triggerProfilePath, profileError);
+        if (!profileError.empty() || profiles.empty()) {
+            std::cerr << "Error: trigger profile: "
+                      << (profileError.empty() ? "no profiles found" : profileError)
+                      << "\n";
+            return 1;
         }
+        customProfile = profiles.front();
+        customProfile->customization.enabled = true;
     }
-
-    std::string error;
-    auto device = openSelectedIndex(deviceIndex, error);
-    if (!device) {
-        std::cerr << "Error: " << error << "\n";
-        return 3;
+    if (!mixProfilesPath.empty()) {
+        std::string profileError;
+        const auto profiles =
+            asb::dualsense::loadApex6TriggerProfiles(mixProfilesPath, profileError);
+        if (!profileError.empty() || profiles.empty()) {
+            std::cerr << "Error: mix profiles: "
+                      << (profileError.empty() ? "no profiles found" : profileError)
+                      << "\n";
+            return 1;
+        }
+        mixProfiles = profiles;
+        for (auto& profile : mixProfiles) profile.customization.enabled = true;
     }
-    return runTestTrigger(*device, side, mode, level, customStart, customForce, seconds, forceSweep);
+    return runTestTrigger(*device, side, mode, level, customStart, customForce, seconds,
+                          forceSweep, apex6Strength, customProfile, rawEffect, mixProfiles);
 }
 
 int runTestRumble(asb::flydigi::Apex5Device& device,

@@ -3,9 +3,14 @@
 #include "dualsense/AdaptiveTriggerTranslation.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
+#include <sstream>
 #include <string>
+#include <vector>
 
 namespace asb::dualsense {
 
@@ -341,6 +346,555 @@ std::optional<Apex6TriggerEffect> decodeApex6TriggerEffect(
     return result;
 }
 
+Apex6ImpactShape apex6KickdownClickShape() noexcept {
+    Apex6ImpactShape shape{};
+    shape.segmentCount = 3;
+    // Crisp switch contact: a high-frequency tick with a very fast decay.
+    shape.segments[0] = {
+        160.0, 0.0, 2.2, 0.3, 3.5, 3.5, 0, 14,
+    };
+    // Button bottom-out and spring: a lower "thock" a few milliseconds later.
+    shape.segments[1] = {
+        82.0, 0.06, 2.2, 0.6, 11.0, 11.0, 5, 40,
+    };
+    // Short body resonance, like the switch housing settling.
+    shape.segments[2] = {
+        50.0, 0.0, 1.6, 0.8, 7.0, 14.0, 16, 36,
+    };
+    return shape;
+}
+
+Apex6ImpactShape apex6KickdownClickShapeForId(std::uint8_t shape) noexcept {
+    switch (shape) {
+    case 1:
+        return Apex6ImpactShape{};
+    case 2: {
+        Apex6ImpactShape tick{};
+        tick.frequency = 175.0;
+        tick.attackSamples = 1;
+        tick.holdSamples = 8;
+        tick.releaseSamples = 5;
+        return tick;
+    }
+    case 3: {
+        Apex6ImpactShape soft{};
+        soft.frequency = 58.0;
+        soft.attackSamples = 2;
+        soft.holdSamples = 32;
+        soft.releaseSamples = 18;
+        return soft;
+    }
+    case 4: {
+        Apex6ImpactShape crisp{};
+        crisp.frequency = 235.0;
+        crisp.attackSamples = 1;
+        crisp.holdSamples = 4;
+        crisp.releaseSamples = 3;
+        return crisp;
+    }
+    case 5: {
+        Apex6ImpactShape thock{};
+        thock.frequency = 66.0;
+        thock.attackSamples = 2;
+        thock.holdSamples = 24;
+        thock.releaseSamples = 14;
+        return thock;
+    }
+    case 6: {
+        Apex6ImpactShape twice{};
+        twice.segmentCount = 2;
+        twice.segments[0] = {150.0, 0.0, 2.0, 0.2, 2.5, 2.5, 0, 12};
+        twice.segments[1] = {88.0, 0.0, 2.4, 0.5, 8.0, 10.0, 14, 28};
+        return twice;
+    }
+    case 7: {
+        Apex6ImpactShape snap{};
+        snap.frequency = 290.0;
+        snap.attackSamples = 1;
+        snap.holdSamples = 2;
+        snap.releaseSamples = 2;
+        return snap;
+    }
+    case 8: {
+        Apex6ImpactShape knock{};
+        knock.frequency = 104.0;
+        knock.attackSamples = 1;
+        knock.holdSamples = 14;
+        knock.releaseSamples = 8;
+        return knock;
+    }
+    case 9: {
+        Apex6ImpactShape press{};
+        press.frequency = 72.0;
+        press.attackSamples = 4;
+        press.holdSamples = 28;
+        press.releaseSamples = 20;
+        return press;
+    }
+    case 10: {
+        Apex6ImpactShape clack{};
+        clack.segmentCount = 2;
+        clack.segments[0] = {195.0, 0.0, 2.0, 0.3, 4.0, 5.0, 0, 10};
+        clack.segments[1] = {118.0, 0.0, 1.8, 0.8, 7.5, 11.0, 12, 28};
+        return clack;
+    }
+    case 11: {
+        Apex6ImpactShape pop{};
+        pop.frequency = 132.0;
+        pop.attackSamples = 1;
+        pop.holdSamples = 7;
+        pop.releaseSamples = 6;
+        return pop;
+    }
+    default:
+        return apex6KickdownClickShape();
+    }
+}
+
+Apex6TriggerEffect makeApex6CustomFeedbackEffect(
+    const Apex6KickdownCustomization& customization) noexcept {
+    Apex6TriggerEffect effect{};
+    effect.type = Apex6TriggerType::Feedback;
+    effect.custom = customization;
+    effect.restoreNativeFeedback = customization.restoreNative;
+    effect.custom.enabled = !customization.restoreNative;
+    return effect;
+}
+
+Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
+    const Apex6TriggerCustomProfile& profile) noexcept {
+    const auto& customization = profile.customization;
+    if (customization.restoreNative) {
+        Apex6TriggerEffect effect{};
+        effect.custom = customization;
+        effect.restoreNativeFeedback = true;
+        effect.custom.enabled = false;
+        return effect;
+    }
+    if (profile.mode == 0x25) {
+        // A recorded Weapon (shot) effect keeps its one-shot character: no
+        // vibration band, only bursts at the configured positions.
+        auto custom = customization;
+        custom.startPercent = 0.0;
+        custom.clickPercent = 100.0;
+        custom.mediumDrive = 0.0;
+        custom.frequency = kApex6TriggerCarrierFrequency;
+        custom.restoreNative = false;
+        custom.effectsSpecified = true;
+        if (custom.effects.empty() && custom.clickDrive > 0.0) {
+            Apex6CustomEffect shot{};
+            shot.positionPercent = (std::clamp)(customization.clickPercent, 1.0, 100.0);
+            shot.drive = customization.clickDrive;
+            shot.shape = customization.shape;
+            custom.effects.push_back(shot);
+        }
+        custom.clickDrive = 0.0;
+        custom.shape = 0;
+        Apex6TriggerEffect effect{};
+        effect.type = Apex6TriggerType::Feedback;
+        effect.custom = custom;
+        effect.custom.enabled = true;
+        return effect;
+    }
+    if (profile.mode == 0x22) {
+        // Bow: preserve the native draw ramp + release burst, with the band,
+        // draw strength and release character taken from the profile.
+        auto custom = customization;
+        custom.startPercent = (std::clamp)(custom.startPercent, 0.0, 99.0);
+        custom.clickPercent = (std::clamp)(
+            custom.clickPercent, custom.startPercent + 1.0, 100.0);
+        const double mediumPercent = (std::clamp)(custom.mediumDrive * 10.0, 0.0, 300.0);
+        const unsigned level = static_cast<unsigned>((std::clamp)(
+            std::lround(mediumPercent / 300.0 * 8.0), 1L, 8L));
+        custom.mediumDrive = static_cast<double>(level) * kApex6TriggerBowDrivePerLevel;
+        custom.frequency = (std::clamp)(custom.frequency, 1.0, 255.0);
+        custom.restoreNative = false;
+        custom.clickDrive = (std::clamp)(custom.clickDrive, 0.0, 255.0);
+        Apex6TriggerEffect effect{};
+        effect.type = Apex6TriggerType::Bow;
+        effect.custom = custom;
+        effect.custom.enabled = true;
+        return effect;
+    }
+    if (profile.mode == 0x26) {
+        // Vibration / Rhythm: keep the native effect type and only adjust the
+        // active zone range, strength level and frequency. Editing the start
+        // moves the range instead of replacing the recorded character.
+        const double startPercent = (std::clamp)(customization.startPercent, 0.0, 100.0);
+        const double endPercent = (std::clamp)(customization.clickPercent, 0.0, 100.0);
+        const double startPosition = startPercent * static_cast<double>(kAxisRange) / 100.0;
+        const double endPosition = endPercent * static_cast<double>(kAxisRange) / 100.0;
+        const double mediumPercent = (std::clamp)(customization.mediumDrive * 10.0, 0.0, 300.0);
+        const unsigned level = static_cast<unsigned>((std::clamp)(
+            std::lround(mediumPercent / 300.0 * 8.0), 1L, 8L));
+        std::array<std::uint8_t, kZoneCount> strengths{};
+        unsigned first = kZoneCount;
+        unsigned last = 0;
+        bool any = false;
+        for (unsigned zone = 0; zone < kZoneCount; ++zone) {
+            const double center = (static_cast<double>(zone) + 0.5) *
+                                  static_cast<double>(kAxisRange) / static_cast<double>(kZoneCount);
+            if (center < startPosition || center > endPosition) continue;
+            strengths[zone] = static_cast<std::uint8_t>(level);
+            first = (std::min)(first, zone);
+            last = zone;
+            any = true;
+        }
+        if (!any) {
+            const auto zone = static_cast<unsigned>((std::clamp)(
+                static_cast<int>((startPosition + endPosition) * 0.5 /
+                                 (static_cast<double>(kAxisRange) / static_cast<double>(kZoneCount))),
+                0, static_cast<int>(kZoneCount) - 1));
+            strengths[zone] = static_cast<std::uint8_t>(level);
+            first = last = zone;
+        }
+        const double frequency = (std::clamp)(customization.frequency, 1.0, 255.0);
+        Apex6TriggerEffect effect{};
+        effect.zoneStrengths = strengths;
+        effect.startZone = static_cast<std::uint8_t>(first);
+        effect.endZone = static_cast<std::uint8_t>(last);
+        if (frequency <= static_cast<double>(kApex6TriggerPulseTrainMaximumFrequency)) {
+            effect.type = Apex6TriggerType::Rhythm;
+            auto& rhythm = effect.rhythm;
+            const unsigned period = (std::max)(
+                1U, static_cast<unsigned>(std::lround(1000.0 / frequency)));
+            Apex6ImpactShape pulse{};
+            const unsigned fit = period * 7U / 10U;
+            if (apex6ImpactTotalSamples(pulse) > fit) {
+                const unsigned tail = pulse.attackSamples + pulse.releaseSamples;
+                pulse.holdSamples = static_cast<std::uint16_t>(
+                    fit > tail + 4U ? fit - tail : 4U);
+            }
+            rhythm.pulse = pulse;
+            rhythm.periodSamples = static_cast<std::uint16_t>((std::max)(
+                period, apex6ImpactTotalSamples(pulse)));
+            rhythm.drive = static_cast<std::uint8_t>(
+                std::lround(pulseTrainDrive(static_cast<double>(level))));
+            rhythm.activeFrom = positionFor(static_cast<std::uint8_t>(first));
+            rhythm.activeTo = last + 1U >= kZoneCount ? kAxisRange
+                : positionFor(static_cast<std::uint8_t>(last + 1U)) - 1U;
+            rhythm.zoned = true;
+            return effect;
+        }
+        effect.type = Apex6TriggerType::Vibration;
+        effect.frequency = frequency;
+        return effect;
+    }
+    // Feedback (0x21) and other recorded types use the custom kickdown
+    // rendering (band + optional click effects).
+    Apex6TriggerEffect effect{};
+    effect.type = Apex6TriggerType::Feedback;
+    effect.custom = customization;
+    effect.restoreNativeFeedback = false;
+    effect.custom.enabled = true;
+    effect.custom.restoreNative = false;
+    return effect;
+}
+
+bool applyApex6TriggerCustomProfiles(
+    TriggerSide side, const std::array<std::uint8_t, 11>& bytes,
+    Apex6TriggerEffect& effect,
+    const std::vector<Apex6TriggerCustomProfile>& profiles) noexcept {
+    if (profiles.empty()) return false;
+    const auto mask = static_cast<std::uint16_t>(bytes[1]) |
+                      (static_cast<std::uint16_t>(bytes[2]) << 8U);
+    const auto packed = static_cast<std::uint32_t>(bytes[3]) |
+                        (static_cast<std::uint32_t>(bytes[4]) << 8U) |
+                        (static_cast<std::uint32_t>(bytes[5]) << 16U) |
+                        (static_cast<std::uint32_t>(bytes[6]) << 24U);
+    for (unsigned pass = 0; pass < 2; ++pass) {
+        const bool wantAny = pass != 0;
+        for (const auto& profile : profiles) {
+            if (profile.matchAnyFeedback != wantAny) continue;
+            if (!profile.matchAnyFeedback && profile.side && *profile.side != side) continue;
+            if (profile.mode != bytes[0]) continue;
+            if (!profile.matchAnyFeedback &&
+                (profile.mask != mask || profile.packed != packed)) continue;
+            if (profile.customization.restoreNative) {
+                effect.custom = profile.customization;
+                effect.restoreNativeFeedback = true;
+                effect.custom.enabled = false;
+                return true;
+            }
+            effect = makeApex6CustomTriggerProfileEffect(profile);
+            return true;
+        }
+    }
+    return false;
+}
+
+namespace {
+
+std::string trimTriggerProfileValue(std::string value) {
+    const auto first = std::find_if(value.begin(), value.end(), [](unsigned char ch) {
+        return !std::isspace(ch);
+    });
+    const auto last = std::find_if(value.rbegin(), value.rend(), [](unsigned char ch) {
+        return !std::isspace(ch);
+    }).base();
+    if (first >= last) return {};
+    return std::string(first, last);
+}
+
+std::string lowerTriggerProfileKey(std::string key) {
+    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return key;
+}
+
+bool parseTriggerProfileUnsigned(const std::string& value, unsigned long& result) {
+    try {
+        std::size_t parsed = 0;
+        const auto number = std::stoul(value, &parsed, 0);
+        if (parsed != value.size()) return false;
+        result = number;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+std::optional<std::uint8_t> triggerShapeFromName(std::string name) {
+    name = lowerTriggerProfileKey(std::move(name));
+    if (name == "button" || name == "0") return 0;
+    if (name == "shot" || name == "weapon" || name == "1") return 1;
+    if (name == "tick" || name == "2") return 2;
+    if (name == "soft" || name == "3") return 3;
+    if (name == "crisp" || name == "4") return 4;
+    if (name == "thock" || name == "5") return 5;
+    if (name == "double" || name == "6") return 6;
+    if (name == "snap" || name == "7") return 7;
+    if (name == "knock" || name == "8") return 8;
+    if (name == "press" || name == "9") return 9;
+    if (name == "clack" || name == "10") return 10;
+    if (name == "pop" || name == "11") return 11;
+    return std::nullopt;
+}
+
+bool parseTriggerEffectList(const std::string& value,
+                            std::vector<Apex6CustomEffect>& effects,
+                            std::string& error) {
+    effects.clear();
+    const auto trimmed = trimTriggerProfileValue(value);
+    if (trimmed.empty()) return true;
+    std::size_t offset = 0;
+    while (offset <= trimmed.size()) {
+        const auto separator = trimmed.find(';', offset);
+        const auto item = trimTriggerProfileValue(trimmed.substr(
+            offset, separator == std::string::npos ? std::string::npos : separator - offset));
+        if (!item.empty()) {
+            if (effects.size() >= kApex6CustomEffectMaximum) {
+                error = "too many effects (maximum " +
+                        std::to_string(kApex6CustomEffectMaximum) + ")";
+                return false;
+            }
+            std::vector<std::string> parts;
+            std::size_t partOffset = 0;
+            while (partOffset <= item.size()) {
+                const auto partSeparator = item.find(':', partOffset);
+                parts.push_back(trimTriggerProfileValue(item.substr(
+                    partOffset, partSeparator == std::string::npos
+                        ? std::string::npos : partSeparator - partOffset)));
+                if (partSeparator == std::string::npos) break;
+                partOffset = partSeparator + 1;
+            }
+            if (parts.size() != 2 && parts.size() != 3) {
+                error = "effect must be position:shape[:strength]";
+                return false;
+            }
+            unsigned long position = 0;
+            if (!parseTriggerProfileUnsigned(parts[0], position) || position > 100) {
+                error = "invalid effect position";
+                return false;
+            }
+            const auto shape = triggerShapeFromName(parts[1]);
+            if (!shape) {
+                error = "invalid effect shape";
+                return false;
+            }
+            unsigned long strength = 100;
+            if (parts.size() == 3 &&
+                (!parseTriggerProfileUnsigned(parts[2], strength) || strength > 200)) {
+                error = "invalid effect strength";
+                return false;
+            }
+            Apex6CustomEffect effect{};
+            effect.positionPercent = (std::clamp)(position, 1UL, 100UL);
+            effect.shape = *shape;
+            effect.drive = (std::clamp)(strength, 0UL, 200UL) / 100.0 *
+                           kApex6TriggerFeedbackKickdownBurstDrive;
+            effects.push_back(effect);
+        }
+        if (separator == std::string::npos) break;
+        offset = separator + 1;
+    }
+    return true;
+}
+
+} // namespace
+
+std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
+    const std::string& path, std::string& error) {
+    error.clear();
+    std::vector<Apex6TriggerCustomProfile> profiles;
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) return profiles;
+    std::ifstream input(path);
+    if (!input) {
+        error = "Cannot open trigger profile file: " + path;
+        return profiles;
+    }
+
+    Apex6TriggerCustomProfile current{};
+    bool inSection = false;
+    bool hasData = false;
+    std::string line;
+    unsigned long lineNumber = 0;
+    std::string pendingError;
+    const auto finish = [&]() {
+        if (!hasData) return;
+        if (current.mode != 0x21 && current.mode != 0x22 && current.mode != 0x23 &&
+            current.mode != 0x25 && current.mode != 0x26 && current.mode != 0x27) {
+            if (pendingError.empty()) pendingError = "mode must be a supported trigger effect type";
+        }
+        if (current.mask == 0 && !current.matchAnyFeedback) {
+            if (pendingError.empty()) pendingError = "mask is required";
+        }
+        if (current.customization.startPercent >= current.customization.clickPercent) {
+            if (pendingError.empty()) pendingError = "start must be below click";
+        }
+        if (pendingError.empty()) {
+            profiles.push_back(current);
+        }
+        current = {};
+        hasData = false;
+    };
+
+    while (std::getline(input, line)) {
+        ++lineNumber;
+        if (lineNumber == 1 && line.size() >= 3 &&
+            static_cast<unsigned char>(line[0]) == 0xEF &&
+            static_cast<unsigned char>(line[1]) == 0xBB &&
+            static_cast<unsigned char>(line[2]) == 0xBF) {
+            line.erase(0, 3);
+        }
+        const auto trimmed = trimTriggerProfileValue(line);
+        if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';') continue;
+        if (trimmed == "[profile]") {
+            finish();
+            inSection = true;
+            continue;
+        }
+        if (!inSection) continue;
+        const auto separator = trimmed.find('=');
+        if (separator == std::string::npos) {
+            if (pendingError.empty()) pendingError = "invalid line " + std::to_string(lineNumber);
+            continue;
+        }
+        const auto key = lowerTriggerProfileKey(trimTriggerProfileValue(trimmed.substr(0, separator)));
+        const auto value = trimTriggerProfileValue(trimmed.substr(separator + 1));
+        unsigned long number = 0;
+        hasData = true;
+        if (key == "side") {
+            const auto lower = lowerTriggerProfileKey(value);
+            if (lower == "rt" || lower == "right" || lower == "r2") {
+                current.side = TriggerSide::Right;
+            } else if (lower == "lt" || lower == "left" || lower == "l2") {
+                current.side = TriggerSide::Left;
+            } else if (lower == "any" || lower.empty()) {
+                current.side.reset();
+            } else if (pendingError.empty()) {
+                pendingError = "invalid side on line " + std::to_string(lineNumber);
+            }
+        } else if (key == "mode") {
+            if (!parseTriggerProfileUnsigned(value, number) || number > 0xFF) {
+                if (pendingError.empty()) pendingError = "invalid mode on line " + std::to_string(lineNumber);
+            } else {
+                current.mode = static_cast<std::uint8_t>(number);
+            }
+        } else if (key == "mask") {
+            if (!parseTriggerProfileUnsigned(value, number) || number > 0x3FF) {
+                if (pendingError.empty()) pendingError = "invalid mask on line " + std::to_string(lineNumber);
+            } else {
+                current.mask = static_cast<std::uint16_t>(number);
+            }
+        } else if (key == "packed") {
+            if (!parseTriggerProfileUnsigned(value, number) || number > 0xFFFFFFFFUL) {
+                if (pendingError.empty()) pendingError = "invalid packed mask on line " + std::to_string(lineNumber);
+            } else {
+                current.packed = static_cast<std::uint32_t>(number);
+            }
+        } else if (key == "game") {
+            current.game = value;
+        } else if (key == "name") {
+            current.name = value;
+        } else if (key == "effect_id") {
+            // Display metadata owned by the Tray; matching uses side/mask/packed.
+        } else if (key == "match") {
+            const auto lower = lowerTriggerProfileKey(value);
+            if (lower == "any" || lower == "all" || lower == "both" || lower == "feedback") {
+                current.matchAnyFeedback = true;
+            } else if (lower == "exact" || lower == "raw" || lower == "trigger") {
+                current.matchAnyFeedback = false;
+            } else if (pendingError.empty()) {
+                pendingError = "invalid match on line " + std::to_string(lineNumber);
+            }
+        } else if (key == "effects") {
+            std::string effectsError;
+            if (!parseTriggerEffectList(value, current.customization.effects,
+                                        effectsError)) {
+                if (pendingError.empty()) {
+                    pendingError = effectsError + " on line " + std::to_string(lineNumber);
+                }
+            } else {
+                current.customization.effectsSpecified = true;
+            }
+        } else if (key == "restore") {
+            const auto lower = lowerTriggerProfileKey(value);
+            if (lower == "native" || lower == "original" || lower == "game") {
+                current.customization.restoreNative = true;
+                current.matchAnyFeedback = true;
+            } else if (lower == "custom" || lower == "off" || lower == "none") {
+                current.customization.restoreNative = false;
+            } else if (pendingError.empty()) {
+                pendingError = "invalid restore on line " + std::to_string(lineNumber);
+            }
+        } else if (key == "start" || key == "click" || key == "end" || key == "medium" ||
+                   key == "burst" || key == "frequency") {
+            if (!parseTriggerProfileUnsigned(value, number)) {
+                if (pendingError.empty()) pendingError = "invalid " + key + " on line " + std::to_string(lineNumber);
+                continue;
+            }
+            if (key == "start") {
+                current.customization.startPercent = (std::clamp)(number, 0UL, 99UL);
+            } else if (key == "click" || key == "end") {
+                current.customization.clickPercent = (std::clamp)(number, 1UL, 100UL);
+            } else if (key == "medium") {
+                current.customization.mediumDrive = (std::clamp)(number, 0UL, 300UL) / 100.0 *
+                                                    kApex6TriggerFeedbackKickdownMediumDrive;
+            } else if (key == "burst") {
+                current.customization.clickDrive = (std::clamp)(number, 0UL, 200UL) / 100.0 *
+                                                   kApex6TriggerFeedbackKickdownBurstDrive;
+            } else {
+                current.customization.frequency = (std::clamp)(number, 1UL, 255UL);
+            }
+        } else if (key == "shape") {
+            const auto shape = triggerShapeFromName(value);
+            if (!shape) {
+                if (pendingError.empty()) pendingError = "invalid shape on line " + std::to_string(lineNumber);
+            } else {
+                current.customization.shape = *shape;
+            }
+        }
+    }
+    finish();
+    if (!pendingError.empty()) {
+        error = pendingError + " (" + path + ")";
+    }
+    return profiles;
+}
+
 std::array<std::int8_t, 8> renderApex6TriggerEffect(
     const Apex6TriggerEffect& effect, std::uint8_t position,
     Apex6TriggerRenderState& state,
@@ -355,8 +909,64 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
     case Apex6TriggerType::Off:
         break;
     case Apex6TriggerType::Feedback:
+    {
+        if (effect.custom.enabled) {
+            const double click = (std::clamp)(effect.custom.clickPercent, 0.0, 100.0) *
+                                 static_cast<double>(kAxisRange) / 100.0;
+            const double start = (std::clamp)(effect.custom.startPercent, 0.0, 100.0) *
+                                 static_cast<double>(kAxisRange) / 100.0;
+            envelope.amplitude = current >= start && current < click
+                ? (std::max)(0.0, effect.custom.mediumDrive) : 0.0;
+            envelope.continuous = true;
+            if (effect.custom.frequency > 0.0) {
+                envelope.frequency = (std::clamp)(effect.custom.frequency, 1.0, 255.0);
+            }
+            if (effect.custom.effectsSpecified) {
+                const auto count = (std::min)(
+                    effect.custom.effects.size(), kApex6CustomEffectMaximum);
+                double earliest = start;
+                for (std::size_t index = 0; index < count; ++index) {
+                    const auto position = (std::clamp)(
+                        effect.custom.effects[index].positionPercent, 0.0, 100.0) *
+                        static_cast<double>(kAxisRange) / 100.0;
+                    if (position > 0.0) earliest = (std::min)(earliest, position);
+                }
+                const double effectRearm =
+                    (std::max)(0.0, earliest - kApex6TriggerFeedbackKickdownRearmMargin);
+                if (current <= effectRearm) state.customEffectArmed = 0xFFFFFFFFU;
+                for (std::size_t index = 0; index < count; ++index) {
+                    const auto& item = effect.custom.effects[index];
+                    const double trigger = (std::clamp)(item.positionPercent, 0.0, 100.0) *
+                                           static_cast<double>(kAxisRange) / 100.0;
+                    if (trigger <= 0.0) continue;
+                    const std::uint32_t bit = 1U << index;
+                    if (!state.hasPreviousPosition ||
+                        (state.customEffectArmed & bit) == 0 ||
+                        static_cast<double>(state.previousPosition) >= trigger ||
+                        current < trigger) {
+                        continue;
+                    }
+                    state.customEffectArmed &= ~bit;
+                    startBurst(state, apex6KickdownClickShapeForId(item.shape),
+                               static_cast<unsigned>((std::clamp)(item.drive, 0.0, 255.0)));
+                }
+            } else {
+                const double rearm =
+                    (std::max)(0.0, start - kApex6TriggerFeedbackKickdownRearmMargin);
+                if (crossedBreakPoint(state, current, rearm, click)) {
+                    startBurst(state, apex6KickdownClickShapeForId(effect.custom.shape),
+                               static_cast<unsigned>((std::clamp)(
+                                   effect.custom.clickDrive, 0.0, 255.0)));
+                }
+            }
+            break;
+        }
+        // Baseline is the game's own Feedback effect: zone strength drives the
+        // carrier, with no synthetic vibration band or click. Custom profiles
+        // (saved per game and trigger) are what opt into the kickdown rendering.
         envelope.amplitude = kApex6TriggerFeedbackDrivePerLevel * levelCurve(
                              zoneLevel(effect.zoneStrengths, current));
+    }
         envelope.continuous = true;
         break;
     case Apex6TriggerType::Vibration:
@@ -397,6 +1007,38 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
         break;
     }
     case Apex6TriggerType::Bow: {
+        if (effect.custom.enabled) {
+            const auto& custom = effect.custom;
+            const double start = (std::clamp)(custom.startPercent, 0.0, 100.0) *
+                                 static_cast<double>(kAxisRange) / 100.0;
+            const double end = (std::max)(
+                start + 1.0,
+                (std::clamp)(custom.clickPercent, 0.0, 100.0) *
+                    static_cast<double>(kAxisRange) / 100.0);
+            double snapPosition = end;
+            double snapDrive = custom.clickDrive;
+            std::uint8_t snapShape = custom.shape;
+            if (!custom.effects.empty()) {
+                const auto& snap = custom.effects.front();
+                snapPosition = (std::clamp)(snap.positionPercent, 0.0, 100.0) *
+                               static_cast<double>(kAxisRange) / 100.0;
+                snapDrive = snap.drive;
+                snapShape = snap.shape;
+            }
+            if (snapDrive > 0.0 && crossedBreakPoint(
+                    state, current, start + kApex6TriggerRearmMargin, snapPosition)) {
+                startBurst(state, apex6KickdownClickShapeForId(snapShape),
+                           static_cast<unsigned>((std::clamp)(snapDrive, 0.0, 255.0)));
+            }
+            if (state.armed && current < end && end > start) {
+                const double draw = (std::clamp)(
+                    (current - start) / (end - start), 0.0, 1.0);
+                envelope.amplitude = (std::max)(0.0, custom.mediumDrive) *
+                                     std::pow(draw, kApex6TriggerBowRampExponent);
+            }
+            envelope.frequency = (std::clamp)(custom.frequency, 1.0, 255.0);
+            break;
+        }
         const double start = positionFor(effect.startZone);
         const double end = positionFor(effect.endZone);
         if (crossedBreakPoint(state, current, start + kApex6TriggerRearmMargin, end)) {

@@ -6,7 +6,9 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Web.Script.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -139,6 +141,12 @@ namespace ApexSenseBridgeTray.Services
         }
 
         private Process activeTestProcess;
+        private Process customPlaybackProcess;
+        private readonly object customPlaybackLock = new object();
+        private volatile bool customPlaybackActive;
+        private volatile bool customPlaybackStopping;
+        private volatile string customPlaybackError;
+        private string customPlaybackStopFile;
         private readonly Func<string> selectedControllerKey;
         private const string DeviceSlot = "@device@";
 
@@ -234,7 +242,203 @@ namespace ApexSenseBridgeTray.Services
             return RunCliCommandAsync(args, Math.Max(10000, seconds * 1000 + 7000));
         }
 
-        public Task<bool> TestRumbleAsync(int left, int right, int seconds)
+        public Task<bool> TestCustomTriggerAsync(string profilePath, string side, int seconds,
+                                                 int apex6Strength = 100)
+        {
+            string args = "test-trigger " + DeviceSlot + string.Format(CultureInfo.InvariantCulture,
+                "--side {0} --mode resistance --level 2 --seconds {1} --trigger-profile {2} --apex6-strength {3}",
+                (side ?? "rt").ToLowerInvariant(), seconds, QuoteArgument(profilePath), apex6Strength);
+            return RunCliCommandAsync(args, Math.Max(10000, seconds * 1000 + 7000));
+        }
+
+        public bool IsCustomPlaybackRunning
+        {
+            get { return customPlaybackActive; }
+        }
+
+        public string CustomPlaybackError
+        {
+            get { return customPlaybackError; }
+        }
+
+        // Starts an endless live trigger playback on both triggers. The engine
+        // keeps the custom effect armed until the stop file is written, then
+        // restores the physical triggers and exits cleanly.
+        // Starts an endless live trigger playback on both triggers. The engine
+        // keeps the effect armed until the stop file is written, then restores
+        // the physical triggers and exits cleanly.
+        public bool StartCustomTriggerPlayback(string profilePath, string side, int apex6Strength)
+        {
+            return StartTriggerPlayback(stopFile => "test-trigger " + DeviceSlot + string.Format(
+                CultureInfo.InvariantCulture,
+                "--side {0} --mode resistance --level 2 --seconds 0 --trigger-profile {1} --apex6-strength {2} --stop-file {3}",
+                (side ?? "both").ToLowerInvariant(), QuoteArgument(profilePath), apex6Strength,
+                QuoteArgument(stopFile)));
+        }
+
+        // Plays the raw recorded trigger effect (the game's native Feedback
+        // rendering) on both triggers without any synthetic kickdown.
+        public bool StartRecordedTriggerPlayback(byte[] bytes, int apex6Strength)
+        {
+            if (bytes == null || bytes.Length < 11) return false;
+            var csv = string.Join(",", bytes.Take(11).Select(
+                value => value.ToString(CultureInfo.InvariantCulture)));
+            return StartTriggerPlayback(stopFile => "test-trigger " + DeviceSlot + string.Format(
+                CultureInfo.InvariantCulture,
+                "--side both --mode resistance --level 2 --seconds 0 --bytes \"{0}\" --apex6-strength {1} --stop-file {2}",
+                csv, apex6Strength, QuoteArgument(stopFile)));
+        }
+
+        // Plays several saved/recorded effects as separate tracks, mixed by the
+        // engine (each track keeps its own type, range and frequency).
+        public bool StartMixedTriggerPlayback(string profilesPath, int apex6Strength)
+        {
+            return StartTriggerPlayback(stopFile => "test-trigger " + DeviceSlot + string.Format(
+                CultureInfo.InvariantCulture,
+                "--side both --mode resistance --level 2 --seconds 0 --mix-profiles {0} --apex6-strength {1} --stop-file {2}",
+                QuoteArgument(profilesPath), apex6Strength, QuoteArgument(stopFile)));
+        }
+
+        private bool StartTriggerPlayback(Func<string, string> buildArguments)
+        {
+            LastCliError = null;
+            LastFailureWasActiveSession = false;
+            customPlaybackError = null;
+            if (IsBridgeSessionActive())
+            {
+                LastFailureWasActiveSession = true;
+                LastCliError = "A bridge session is active. Stop it before playing the trigger effect.";
+                return false;
+            }
+            var engine = InstallLocator.ResolveEngine();
+            if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine))
+            {
+                LastCliError = "ApexSenseBridge.exe was not found.";
+                customPlaybackError = LastCliError;
+                return false;
+            }
+            StopCustomTriggerPlayback();
+            KillActiveTestProcess();
+            var stopFile = TriggerStudioPaths.PlaybackStopPath;
+            try
+            {
+                Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                if (File.Exists(stopFile)) File.Delete(stopFile);
+            }
+            catch { }
+            string args = buildArguments(stopFile);
+            args = args.Replace(DeviceSlot, DeviceIndexSlot()).Trim();
+
+            Process process = null;
+            try
+            {
+                var start = new ProcessStartInfo(engine, args)
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = Path.GetDirectoryName(engine)
+                };
+                string lastStdout = null;
+                string lastStderr = null;
+                var outputLock = new object();
+                process = new Process { StartInfo = start };
+                process.OutputDataReceived += (s, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data)) lock (outputLock) { lastStdout = e.Data.Trim(); }
+                };
+                process.ErrorDataReceived += (s, e) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(e.Data)) lock (outputLock) { lastStderr = e.Data.Trim(); }
+                };
+                lock (customPlaybackLock)
+                {
+                    process.Start();
+                    customPlaybackProcess = process;
+                    customPlaybackStopFile = stopFile;
+                    customPlaybackStopping = false;
+                    customPlaybackActive = true;
+                    customPlaybackError = null;
+                }
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                Task.Run(() =>
+                {
+                    string stdout = null;
+                    string stderr = null;
+                    try
+                    {
+                        process.WaitForExit();
+                        lock (outputLock)
+                        {
+                            stdout = lastStdout;
+                            stderr = lastStderr;
+                        }
+                    }
+                    catch { }
+                    var stopping = customPlaybackStopping;
+                    var error = !string.IsNullOrWhiteSpace(stderr) ? stderr : stdout;
+                    if (!stopping && !string.IsNullOrWhiteSpace(error)) customPlaybackError = error;
+                    customPlaybackActive = false;
+                    lock (customPlaybackLock)
+                    {
+                        if (ReferenceEquals(customPlaybackProcess, process)) customPlaybackProcess = null;
+                    }
+                    try { process.Dispose(); } catch { }
+                    try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
+                });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastCliError = ex.Message;
+                customPlaybackError = ex.Message;
+                customPlaybackActive = false;
+                if (process != null) { try { process.Dispose(); } catch { } }
+                return false;
+            }
+        }
+
+        public void StopCustomTriggerPlayback()
+        {
+            Process process;
+            string stopFile;
+            lock (customPlaybackLock)
+            {
+                process = customPlaybackProcess;
+                stopFile = customPlaybackStopFile;
+                customPlaybackStopping = true;
+            }
+            if (process == null)
+            {
+                customPlaybackActive = false;
+                return;
+            }
+            try
+            {
+                if (!string.IsNullOrEmpty(stopFile))
+                {
+                    Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                    File.WriteAllText(stopFile, "stop");
+                }
+            }
+            catch { }
+            bool exited = false;
+            try { exited = process.WaitForExit(2500); } catch { }
+            if (!exited)
+            {
+                try { process.Kill(); process.WaitForExit(1500); } catch { }
+            }
+            customPlaybackActive = false;
+            lock (customPlaybackLock)
+            {
+                if (ReferenceEquals(customPlaybackProcess, process)) customPlaybackProcess = null;
+            }
+            try { if (!string.IsNullOrEmpty(stopFile) && File.Exists(stopFile)) File.Delete(stopFile); } catch { }
+        }
+
+        public Task<bool> TestRumbleAsync(int left, int right, int seconds, int apex6Strength = 100)
         {
             string args = "test-rumble " + DeviceSlot + string.Format("--left {0} --right {1} --seconds {2}", left, right, seconds);
             return RunCliCommandAsync(args, Math.Max(10000, seconds * 1000 + 7000));
@@ -888,6 +1092,7 @@ namespace ApexSenseBridgeTray.Services
         public void Dispose()
         {
             StopGyroStream();
+            StopCustomTriggerPlayback();
             KillActiveTestProcess();
             StopLatencyTest();
             if (IsBridgeSessionActive()) return;

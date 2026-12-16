@@ -42,6 +42,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <iomanip>
 #include <iostream>
@@ -56,6 +57,50 @@
 
 namespace asb::cli {
 
+namespace {
+
+struct Apex6TriggerLogSink {
+    std::mutex mutex;
+    std::ofstream stream;
+    std::chrono::steady_clock::time_point lastInputAt{};
+    int lastInputLeft = -1;
+    int lastInputRight = -1;
+
+    explicit Apex6TriggerLogSink(const std::string& path)
+        : stream(path, std::ios::out | std::ios::trunc) {}
+
+    void write(const asb::dualsense::Apex6TriggerTraceEntry& entry) {
+        if (!stream) return;
+        std::lock_guard lock(mutex);
+        writeApex6TriggerEventLine(stream, entry);
+        stream.flush();
+    }
+
+    // Physical trigger travel samples let the Tray tell which trigger was
+    // actually pressed during a recording when the game fires effects on both.
+    void writeInput(std::uint8_t left, std::uint8_t right) {
+        if (!stream) return;
+        const auto now = std::chrono::steady_clock::now();
+        const int l = left;
+        const int r = right;
+        if (l == lastInputLeft && r == lastInputRight) return;
+        const bool bigChange = lastInputLeft < 0 ||
+            std::abs(l - lastInputLeft) >= 8 || std::abs(r - lastInputRight) >= 8;
+        const bool released = (l == 0 && lastInputLeft > 0) || (r == 0 && lastInputRight > 0);
+        const bool due = lastInputLeft < 0 || now - lastInputAt >= std::chrono::milliseconds(20);
+        if (!bigChange && !released && !due) return;
+        std::lock_guard lock(mutex);
+        stream << "{\"kind\": \"input\", \"left\": " << l
+               << ", \"right\": " << r << "}\n";
+        stream.flush();
+        lastInputAt = now;
+        lastInputLeft = l;
+        lastInputRight = r;
+    }
+};
+
+} // namespace
+
 int commandBridgeTriggers(int argc, char** argv) {
     const auto initializationStartedAt = std::chrono::steady_clock::now();
     g_stopRequested.store(false, std::memory_order_relaxed);
@@ -64,6 +109,53 @@ int commandBridgeTriggers(int argc, char** argv) {
     if (!parseBridgeOptions(argc, argv, options, error)) {
         std::cerr << error << '\n' << bridgeCommandUsage() << '\n';
         return 1;
+    }
+
+    std::vector<asb::dualsense::Apex6TriggerCustomProfile> customTriggerProfiles;
+    if (!options.triggerProfilesPath.empty()) {
+        std::string profileError;
+        customTriggerProfiles = asb::dualsense::loadApex6TriggerProfiles(
+            options.triggerProfilesPath, profileError);
+        if (!profileError.empty()) {
+            std::cerr << "Warning: trigger profiles: " << profileError << '\n';
+        }
+        const auto normalizeGame = [](std::string value) {
+            const auto first = std::find_if(value.begin(), value.end(), [](unsigned char ch) {
+                return !std::isspace(ch);
+            });
+            const auto last = std::find_if(value.rbegin(), value.rend(), [](unsigned char ch) {
+                return !std::isspace(ch);
+            }).base();
+            std::string result = first < last ? std::string(first, last) : std::string{};
+            std::transform(result.begin(), result.end(), result.begin(), [](unsigned char ch) {
+                return static_cast<char>(std::tolower(ch));
+            });
+            return result;
+        };
+        const auto activeGame = normalizeGame(options.triggerGame);
+        std::vector<asb::dualsense::Apex6TriggerCustomProfile> filtered;
+        filtered.reserve(customTriggerProfiles.size());
+        for (auto& profile : customTriggerProfiles) {
+            const auto profileGame = normalizeGame(profile.game);
+            // Baseline trigger behaviour is the game's own effect. Profiles
+            // tagged with a game only apply to that game's bridge session.
+            if (activeGame.empty() ? profileGame.empty() : profileGame == activeGame) {
+                filtered.push_back(std::move(profile));
+            }
+        }
+        customTriggerProfiles = std::move(filtered);
+    }
+    std::shared_ptr<Apex6TriggerLogSink> triggerLog;
+    if (!options.triggerLogPath.empty()) {
+        std::error_code logError;
+        const auto parent = std::filesystem::path(options.triggerLogPath).parent_path();
+        if (!parent.empty()) std::filesystem::create_directories(parent, logError);
+        triggerLog = std::make_shared<Apex6TriggerLogSink>(options.triggerLogPath);
+        if (!triggerLog->stream) {
+            std::cerr << "Warning: could not open trigger log: "
+                      << options.triggerLogPath << '\n';
+            triggerLog.reset();
+        }
     }
 
     StartupPhaseTracker startup(std::cout, initializationStartedAt);
@@ -463,6 +555,17 @@ int commandBridgeTriggers(int argc, char** argv) {
             options.routeRumble ? options.apex6SampleRateHz : 1000U);
         bridge->setGripMute(liveGripMute);
         bridge->setTriggerEffectsOff(liveTriggerEffectsOff);
+        bridge->setTriggerCustomProfiles(customTriggerProfiles);
+        if (triggerLog) {
+            bridge->setTriggerObserver(
+                [triggerLog](const asb::dualsense::Apex6TriggerTraceEntry& entry) {
+                    triggerLog->write(entry);
+                });
+            bridge->setTriggerPositionObserver(
+                [triggerLog](std::uint8_t left, std::uint8_t right) {
+                    triggerLog->writeInput(left, right);
+                });
+        }
         return bridge;
     };
     auto apex6Bridge = apex6Pro

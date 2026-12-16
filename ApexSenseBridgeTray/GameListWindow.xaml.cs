@@ -3716,6 +3716,13 @@ namespace ApexSenseBridgeTray
             win.ShowDialog();
         }
 
+        private void OnOpenTriggerStudioClick(object sender, RoutedEventArgs e)
+        {
+            var win = new TriggerEffectStudioWindow(settings, sessionManager, monitorService);
+            win.Owner = this;
+            win.Show();
+        }
+
         #region First-run support callout
 
         private System.Windows.Threading.DispatcherTimer supportHintTimer;

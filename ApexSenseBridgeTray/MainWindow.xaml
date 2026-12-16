@@ -485,6 +485,22 @@
                         </DockPanel>
                     </Border>
 
+                    <Border x:Name="NavTriggerStudio" CornerRadius="8" Background="{DynamicResource CardBackground}"
+                            BorderBrush="Transparent" BorderThickness="1.6"
+                            Padding="16,12" Margin="0,0,0,6" Cursor="Hand"
+                            MouseLeftButtonDown="OnOpenTriggerStudioClick">
+                        <DockPanel>
+                            <Button Content="{DynamicResource Loc_BtnTriggerStudio}" Style="{StaticResource BtnPrimary}"
+                                    DockPanel.Dock="Right" Padding="12,5" FontSize="11" Click="OnOpenTriggerStudioClick"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource Loc_NavTriggerStudioTitle}" FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text="{DynamicResource Loc_NavTriggerStudioSubtitle}" FontSize="11"
+                                           Foreground="{DynamicResource TextMuted}" Margin="0,1,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
                     <Border x:Name="NavDatabase" CornerRadius="8" Background="{DynamicResource CardBackground}"
                             BorderBrush="Transparent" BorderThickness="1.6"
                             Padding="16,12" Margin="0,0,0,6">
