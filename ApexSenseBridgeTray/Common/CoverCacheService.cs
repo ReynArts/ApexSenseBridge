@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -13,12 +13,25 @@ namespace ApexSenseBridgeTray.Common
 {
     public static class CoverCacheService
     {
+        // Store covers are 600x900 but the UI renders them at 38x52 to 132x176.
+        // Decode at display size and retain only a bounded recent window.
+        private const int DecodedCoverWidth = 360;
+        private const int MaximumCachedCovers = 32;
+
         private static readonly string CacheDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "ApexSenseBridge", "cache", "covers");
 
-        private static readonly ConcurrentDictionary<string, ImageSource> MemoryCache =
-            new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        private sealed class CachedCover
+        {
+            public ImageSource Image;
+            public LinkedListNode<string> Node;
+        }
+
+        private static readonly object MemoryCacheLock = new object();
+        private static readonly Dictionary<string, CachedCover> MemoryCache =
+            new Dictionary<string, CachedCover>(StringComparer.OrdinalIgnoreCase);
+        private static readonly LinkedList<string> MemoryCacheOrder = new LinkedList<string>();
 
         private static readonly HttpClient HttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
 
@@ -43,7 +56,7 @@ namespace ApexSenseBridgeTray.Common
 
             // 1. Check in-memory cache
             ImageSource memImage;
-            if (MemoryCache.TryGetValue(url, out memImage))
+            if (TryGetCachedCover(url, out memImage))
             {
                 return memImage;
             }
@@ -62,7 +75,7 @@ namespace ApexSenseBridgeTray.Common
                         var bmp = LoadBitmapFromFile(localPath);
                         if (bmp != null)
                         {
-                            MemoryCache[url] = bmp;
+                            RememberCachedCover(url, bmp);
                             return bmp;
                         }
                     }
@@ -91,7 +104,7 @@ namespace ApexSenseBridgeTray.Common
                                 var bmp = LoadBitmapFromBytes(data);
                                 if (bmp != null)
                                 {
-                                    MemoryCache[url] = bmp;
+                                    RememberCachedCover(url, bmp);
                                     onLoaded?.Invoke(bmp);
                                 }
                             }
@@ -115,6 +128,7 @@ namespace ApexSenseBridgeTray.Common
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.DecodePixelWidth = DecodedCoverWidth;
                 bmp.UriSource = new Uri(path, UriKind.Absolute);
                 bmp.EndInit();
                 bmp.Freeze();
@@ -135,6 +149,7 @@ namespace ApexSenseBridgeTray.Common
                     var bmp = new BitmapImage();
                     bmp.BeginInit();
                     bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.DecodePixelWidth = DecodedCoverWidth;
                     bmp.StreamSource = ms;
                     bmp.EndInit();
                     bmp.Freeze();
@@ -144,6 +159,50 @@ namespace ApexSenseBridgeTray.Common
             catch
             {
                 return null;
+            }
+        }
+
+        private static bool TryGetCachedCover(string url, out ImageSource image)
+        {
+            lock (MemoryCacheLock)
+            {
+                CachedCover cached;
+                if (!MemoryCache.TryGetValue(url, out cached))
+                {
+                    image = null;
+                    return false;
+                }
+                MemoryCacheOrder.Remove(cached.Node);
+                MemoryCacheOrder.AddFirst(cached.Node);
+                image = cached.Image;
+                return true;
+            }
+        }
+
+        private static void RememberCachedCover(string url, ImageSource image)
+        {
+            lock (MemoryCacheLock)
+            {
+                CachedCover existing;
+                if (MemoryCache.TryGetValue(url, out existing))
+                {
+                    existing.Image = image;
+                    MemoryCacheOrder.Remove(existing.Node);
+                    MemoryCacheOrder.AddFirst(existing.Node);
+                    return;
+                }
+                if (MemoryCache.Count >= MaximumCachedCovers &&
+                    MemoryCacheOrder.Last != null)
+                {
+                    string oldest = MemoryCacheOrder.Last.Value;
+                    MemoryCacheOrder.RemoveLast();
+                    MemoryCache.Remove(oldest);
+                }
+                MemoryCache[url] = new CachedCover
+                {
+                    Image = image,
+                    Node = MemoryCacheOrder.AddFirst(url)
+                };
             }
         }
 

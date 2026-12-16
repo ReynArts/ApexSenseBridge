@@ -41,6 +41,8 @@ namespace ApexSenseBridgeTray
         private readonly GamepadNavigationService gamepadNav;
         private int currentTabIndex = 0;
         private int selectedGameIndex = -1;
+        private GameItemViewModel detailCoverViewModel;
+        private bool coverRefreshPending;
         private bool updatingEffectSettings;
         private bool preparedLaunchPending;
         private bool viewInitialized;
@@ -70,6 +72,7 @@ namespace ApexSenseBridgeTray
             LstGames.ItemsSource = filteredGames;
             LstLearned.ItemsSource = filteredLearned;
             if (LstDashboardFeatured != null) LstDashboardFeatured.ItemsSource = dashboardFeaturedGames;
+            if (ScrollCertified != null) ScrollCertified.ScrollChanged += OnCertifiedScrollChanged;
 
             gamepadNav = new GamepadNavigationService(this);
             gamepadNav.TabCycleRequested += OnGamepadTabCycle;
@@ -1146,6 +1149,7 @@ namespace ApexSenseBridgeTray
                     SelectGame(0);
                 }
             }
+            ScheduleCoverRefresh();
             if (isGamepadMode) InitTabNavigation();
         }
 
@@ -1483,6 +1487,7 @@ namespace ApexSenseBridgeTray
                 if (TxtDashboardGameTitle != null) TxtDashboardGameTitle.Text = sessionManager.ActiveGameTitle ?? LocalizationManager.Get("Loc_NotificationGame");
 
                 var activeGame = allGameViewModels.FirstOrDefault(g => string.Equals(g.Title, sessionManager.ActiveGameTitle, StringComparison.OrdinalIgnoreCase));
+                if (activeGame != null) activeGame.EnsureCoverLoaded();
                 if (activeGame != null && activeGame.HasCoverImage && BrushDashboardActiveCover != null)
                 {
                     BrushDashboardActiveCover.ImageSource = activeGame.CoverImage;
@@ -1812,11 +1817,13 @@ namespace ApexSenseBridgeTray
             foreach (var f in featured)
             {
                 dashboardFeaturedGames.Add(f);
+                f.EnsureCoverLoaded();
             }
             dashboardShelfIndex = 0;
             shelfScrollTarget = null;
             if (ScrollDashboardShelf != null) ScrollDashboardShelf.ScrollToHorizontalOffset(0);
             UpdateShelfTitle();
+            ScheduleCoverRefresh();
         }
 
         private const int DashboardShelfSize = 14;
@@ -1896,6 +1903,7 @@ namespace ApexSenseBridgeTray
                 selectedGameIndex = -1;
                 UpdateDetailPane();
             }
+            ScheduleCoverRefresh();
         }
 
         private void SelectGame(int newIndex)
@@ -1940,6 +1948,18 @@ namespace ApexSenseBridgeTray
         private void UpdateDetailPane()
         {
             var game = SelectedGame;
+            if (!ReferenceEquals(detailCoverViewModel, game))
+            {
+                if (detailCoverViewModel != null)
+                {
+                    detailCoverViewModel.PropertyChanged -= OnDetailCoverPropertyChanged;
+                }
+                detailCoverViewModel = game;
+                if (detailCoverViewModel != null)
+                {
+                    detailCoverViewModel.PropertyChanged += OnDetailCoverPropertyChanged;
+                }
+            }
             if (game == null)
             {
                 if (TxtDetailEmpty != null) TxtDetailEmpty.Visibility = Visibility.Visible;
@@ -1954,15 +1974,8 @@ namespace ApexSenseBridgeTray
             if (TxtDetailInitials != null) TxtDetailInitials.Text = game.Initials;
             if (PnlDetailMonogram != null) PnlDetailMonogram.Background = game.MonogramBackground;
 
-            if (ImgDetailCover != null)
-            {
-                ImgDetailCover.Source = game.CoverImage;
-                ImgDetailCover.Visibility = game.HasCoverImage ? Visibility.Visible : Visibility.Collapsed;
-                if (PnlDetailMonogram != null)
-                {
-                    PnlDetailMonogram.Visibility = game.HasCoverImage ? Visibility.Collapsed : Visibility.Visible;
-                }
-            }
+            game.EnsureCoverLoaded();
+            UpdateDetailCover(game);
 
             if (BadgeDetailAdaptive != null) BadgeDetailAdaptive.Visibility = game.AdaptiveVisibility;
             if (BadgeDetailHaptic != null) BadgeDetailHaptic.Visibility = game.HapticVisibility;
@@ -1996,6 +2009,143 @@ namespace ApexSenseBridgeTray
             }
             UpdateManualFixGuide(game);
             UpdateTouchpadGuide(game);
+        }
+
+        private void OnDetailCoverPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == "CoverImage" || e.PropertyName == "HasCoverImage")
+            {
+                UpdateDetailCover(sender as GameItemViewModel);
+            }
+        }
+
+        private void UpdateDetailCover(GameItemViewModel game)
+        {
+            if (ImgDetailCover == null || game == null || !ReferenceEquals(game, SelectedGame)) return;
+            ImgDetailCover.Source = game.CoverImage;
+            bool hasCover = game.HasCoverImage;
+            ImgDetailCover.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
+            if (PnlDetailMonogram != null)
+            {
+                PnlDetailMonogram.Visibility = hasCover ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
+        private void OnCertifiedScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            ScheduleCoverRefresh();
+        }
+
+        private void ScheduleCoverRefresh()
+        {
+            if (coverRefreshPending) return;
+            coverRefreshPending = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                coverRefreshPending = false;
+                UpdateLoadedGameCovers();
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private void UpdateLoadedGameCovers()
+        {
+            var visibleGames = new HashSet<GameItemViewModel>();
+            if (currentTabIndex == 1 && ScrollCertified != null && LstGames != null && filteredGames.Count > 0)
+            {
+                if (!TryGetVisibleGameRange(out int first, out int last))
+                {
+                    return;
+                }
+                for (int i = first; i <= last; i++)
+                {
+                    visibleGames.Add(filteredGames[i]);
+                }
+            }
+            foreach (var item in allGameViewModels)
+            {
+                if (visibleGames.Contains(item) || ShouldKeepCoverLoaded(item))
+                {
+                    item.EnsureCoverLoaded();
+                }
+                else
+                {
+                    item.ReleaseCover();
+                }
+            }
+        }
+
+        private bool TryGetVisibleGameRange(out int first, out int last)
+        {
+            first = 0;
+            last = -1;
+            if (ScrollCertified == null || LstGames == null || filteredGames.Count == 0)
+            {
+                return false;
+            }
+
+            var firstContainer = LstGames.ItemContainerGenerator.ContainerFromIndex(0) as FrameworkElement;
+            if (firstContainer == null)
+            {
+                LstGames.UpdateLayout();
+                firstContainer = LstGames.ItemContainerGenerator.ContainerFromIndex(0) as FrameworkElement;
+            }
+            if (firstContainer == null)
+            {
+                return false;
+            }
+
+            double viewHeight = ScrollCertified.ViewportHeight > 0
+                ? ScrollCertified.ViewportHeight
+                : ScrollCertified.ActualHeight;
+            double rowPitch = firstContainer.ActualHeight;
+            if (filteredGames.Count > 1 &&
+                LstGames.ItemContainerGenerator.ContainerFromIndex(1) is FrameworkElement secondContainer)
+            {
+                try
+                {
+                    Point firstPosition = firstContainer.TransformToAncestor(ScrollCertified).Transform(new Point(0, 0));
+                    Point secondPosition = secondContainer.TransformToAncestor(ScrollCertified).Transform(new Point(0, 0));
+                    double measuredPitch = secondPosition.Y - firstPosition.Y;
+                    if (measuredPitch > 0)
+                    {
+                        rowPitch = measuredPitch;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+            if (viewHeight <= 0 || rowPitch <= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                double firstTop = firstContainer.TransformToAncestor(ScrollCertified).Transform(new Point(0, 0)).Y;
+                first = Math.Max(0, (int)Math.Floor(-firstTop / rowPitch) - 2);
+                last = Math.Min(
+                    filteredGames.Count - 1,
+                    (int)Math.Ceiling((viewHeight - firstTop) / rowPitch) + 2);
+                return first <= last;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        private bool ShouldKeepCoverLoaded(GameItemViewModel item)
+        {
+            if (item == null) return false;
+            if (dashboardFeaturedGames.Contains(item)) return true;
+            if (ReferenceEquals(SelectedGame, item)) return true;
+            if (sessionManager != null && !string.IsNullOrEmpty(sessionManager.ActiveGameTitle) &&
+                string.Equals(item.Title, sessionManager.ActiveGameTitle, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return false;
         }
 
         private void UpdateExecutableChoices()
@@ -3521,13 +3671,16 @@ namespace ApexSenseBridgeTray
     public class GameItemViewModel : INotifyPropertyChanged
     {
         private SupportedGame game;
+        private bool coverRequested;
+
         public SupportedGame Game
         {
             get => game;
             set
             {
                 game = value;
-                InitCover();
+                coverRequested = false;
+                CoverImage = null;
             }
         }
 
@@ -3614,13 +3767,27 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private void InitCover()
+        public void EnsureCoverLoaded()
         {
+            if (coverRequested || CoverImage != null) return;
             if (string.IsNullOrWhiteSpace(IconUrl)) return;
-            CoverImage = CoverCacheService.GetImage(IconUrl, loadedImage =>
+            coverRequested = true;
+            string requestedUrl = IconUrl;
+            CoverImage = CoverCacheService.GetImage(requestedUrl, loadedImage =>
             {
+                if (!coverRequested ||
+                    !string.Equals(IconUrl, requestedUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
                 CoverImage = loadedImage;
             });
+        }
+
+        public void ReleaseCover()
+        {
+            coverRequested = false;
+            CoverImage = null;
         }
 
         public bool HasCustomRemapping
