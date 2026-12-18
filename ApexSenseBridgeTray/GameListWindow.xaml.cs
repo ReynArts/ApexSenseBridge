@@ -1919,21 +1919,52 @@ namespace ApexSenseBridgeTray
             selected.IsSelected = true;
 
             UpdateDetailPane();
+            EnsureSelectedGameVisible();
+        }
 
-            if (ScrollCertified != null)
+        private void EnsureSelectedGameVisible()
+        {
+            if (ScrollCertified == null || LstGames == null || selectedGameIndex < 0)
             {
-                double targetOffset = selectedGameIndex * 62.0;
-                double currentOffset = ScrollCertified.VerticalOffset;
-                double viewHeight = ScrollCertified.ActualHeight > 0 ? ScrollCertified.ActualHeight : 400.0;
+                return;
+            }
 
-                if (targetOffset < currentOffset)
+            var container = LstGames.ItemContainerGenerator.ContainerFromIndex(selectedGameIndex) as FrameworkElement;
+            if (container == null)
+            {
+                LstGames.UpdateLayout();
+                container = LstGames.ItemContainerGenerator.ContainerFromIndex(selectedGameIndex) as FrameworkElement;
+            }
+            if (container == null)
+            {
+                return;
+            }
+
+            double viewHeight = ScrollCertified.ViewportHeight > 0
+                ? ScrollCertified.ViewportHeight
+                : ScrollCertified.ActualHeight;
+            if (viewHeight <= 0)
+            {
+                return;
+            }
+
+            try
+            {
+                Rect bounds = container.TransformToAncestor(ScrollCertified)
+                    .TransformBounds(new Rect(0, 0, container.ActualWidth, container.ActualHeight));
+                if (bounds.Top < 0)
                 {
-                    ScrollCertified.ScrollToVerticalOffset(targetOffset);
+                    ScrollCertified.ScrollToVerticalOffset(
+                        Math.Max(0, ScrollCertified.VerticalOffset + bounds.Top));
                 }
-                else if (targetOffset + 62.0 > currentOffset + viewHeight)
+                else if (bounds.Bottom > viewHeight)
                 {
-                    ScrollCertified.ScrollToVerticalOffset(targetOffset - viewHeight + 80.0);
+                    ScrollCertified.ScrollToVerticalOffset(
+                        ScrollCertified.VerticalOffset + bounds.Bottom - viewHeight);
                 }
+            }
+            catch (InvalidOperationException)
+            {
             }
         }
 
