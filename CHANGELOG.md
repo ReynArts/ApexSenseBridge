@@ -180,6 +180,22 @@
 
 ### Fixes
 
+- **A pre-existing HidHide configuration no longer blocks the bridge.** If
+  HidHide already had cloaking active or inverse mode enabled (for example a
+  manual configuration in HidHide Client, or a leftover from another tool), the
+  session failed with "HidHide already has a user-managed active or inverse
+  configuration" and the bridge could not start until the user changed HidHide.
+  The engine now snapshots that configuration, takes it over for the session
+  (switching inverse mode off while active, preserving unrelated hidden devices
+  in normal mode, and not carrying an inverse allow-list into the temporary
+  blacklist), adds its APEX and Space Station targets, and restores the original
+  active/inverse state and lists on clean stop, rollback, watchdog recovery or
+  the next start after a crash or reboot. A notice is written to the bridge log.
+  Verified live on an APEX 5 with HidHide Client cloaking enabled and the
+  physical gamepad hidden: the session reached Ready, and stopping it restored
+  the original HidHide state and lists exactly. If the manual configuration is
+  not needed, turn cloaking off or unhide the controller in HidHide Client so
+  the physical APEX works outside bridge sessions.
 - **A running game now hands over to the virtual DualSense and back without
   losing the physical pad.** In **Force continuous activation** started after
   the game and Steam already opened the physical Apex, HidHide now hides every
