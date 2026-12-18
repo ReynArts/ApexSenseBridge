@@ -3,6 +3,8 @@
 
 #include <devicetopology.h>
 #include <audioclient.h>
+#include <endpointvolume.h>
+#include <ksmedia.h>
 #include <mmreg.h>
 #include <initguid.h>
 #include <mmdeviceapi.h>
@@ -239,6 +241,29 @@ HapticAudioFormat inspectHapticAudioFormat(
     HapticAudioFormat format{HapticAudioFormatStatus::Unknown};
     ComPtr<IMMDevice> endpoint;
     if (FAILED(enumerator->GetDevice(endpointId.c_str(), &endpoint))) return format;
+
+    // Auto-configure the virtual DualSense haptic endpoint to quadraphonic
+    // full-range speakers (0x33), unmuted, and at 100% volume so games using
+    // audio-driven haptics work without manual mmsys.cpl configuration.
+    constexpr UINT32 kQuadSpeakerMask = 0x33;
+    ComPtr<IPropertyStore> rwProperties;
+    if (SUCCEEDED(endpoint->OpenPropertyStore(STGM_READWRITE, &rwProperties))) {
+        PROPVARIANT quadVal;
+        PropVariantInit(&quadVal);
+        quadVal.vt = VT_UI4;
+        quadVal.ulVal = kQuadSpeakerMask;
+        rwProperties->SetValue(PKEY_AudioEndpoint_PhysicalSpeakers, quadVal);
+        rwProperties->SetValue(PKEY_AudioEndpoint_FullRangeSpeakers, quadVal);
+        rwProperties->Commit();
+        PropVariantClear(&quadVal);
+    }
+    ComPtr<IAudioEndpointVolume> endpointVolume;
+    if (SUCCEEDED(endpoint->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_INPROC_SERVER,
+        nullptr, reinterpret_cast<void**>(endpointVolume.GetAddressOf())))) {
+        endpointVolume->SetMute(FALSE, nullptr);
+        endpointVolume->SetMasterVolumeLevelScalar(1.0f, nullptr);
+    }
+
     ComPtr<IPropertyStore> properties;
     if (SUCCEEDED(endpoint->OpenPropertyStore(STGM_READ, &properties))) {
         PROPVARIANT value;
