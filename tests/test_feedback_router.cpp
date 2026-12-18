@@ -178,6 +178,20 @@ int main() {
     testReplayCarriesBothSidesInOneFrame();
     testEmptyEffectKeepsLastActiveEffect();
     testRumbleIsNeverReplayed();
+    {
+        // An Apex 6 reconnect starts a fresh motor session; only lightbar state survives.
+        FeedbackRouter router;
+        Collector first, returned;
+        router.attach(first.sink());
+        router.route(triggerFrame(true, 0x25, 40));
+        router.detach();
+        router.route(triggerFrame(false, 0x26, 60));
+        router.route(lightbarFrame(10, 20, 30));
+        router.attach(returned.sink(), false);
+        assert(returned.frames.size() == 1 && returned.frames[0].hasLightbarColor());
+        router.route(triggerFrame(true, 0x25, 70));
+        assert(returned.frames.size() == 2 && returned.frames[1].hasTriggerEffect());
+    }
     testLightbarReplayedAsItsOwnFrame();
     testAudioFramesAreForwardedButNotRemembered();
     testNothingRememberedMeansNothingReplayed();

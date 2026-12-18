@@ -46,8 +46,9 @@ struct MotionSample {
 };
 
 struct MotionCalibration {
-    std::array<std::uint8_t, 3> gyroSource{1, 0, 2};
-    std::array<std::int8_t, 3> gyroSign{1, -1, -1};
+    // APEX 6 Pro sensor words: pitch, roll, yaw. DualSense expects pitch, yaw, roll.
+    std::array<std::uint8_t, 3> gyroSource{0, 2, 1};
+    std::array<std::int8_t, 3> gyroSign{1, 1, -1};
     std::array<std::uint8_t, 3> accelSource{0, 2, 1};
     std::array<std::int8_t, 3> accelSign{1, 1, -1};
     std::int32_t gyroNumerator = 1;
