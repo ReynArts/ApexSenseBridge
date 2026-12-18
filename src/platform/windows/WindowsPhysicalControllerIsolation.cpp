@@ -31,6 +31,7 @@
 #include <filesystem>
 #include <functional>
 #include <iomanip>
+#include <iostream>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -1823,10 +1824,20 @@ bool TemporaryPhysicalControllerIsolation::activate(
                  "device list", error)) {
         return false;
     }
-    if (snapshot.originalActive || snapshot.originalInverse) {
-        error = "HidHide already has a user-managed active or inverse configuration. "
-                "ApexSenseBridge will not overwrite it.";
-        return false;
+    const bool userManagedHidHide =
+        snapshot.originalActive || snapshot.originalInverse;
+    if (userManagedHidHide) {
+        // The snapshot already holds the user's state and the recovery path
+        // restores it on clean stop, rollback, watchdog or next start. Take the
+        // configuration over temporarily instead of refusing to start: a
+        // leftover cloaking state (or a HidHide Client setup that hides the
+        // physical controller) must not make ApexSenseBridge permanently
+        // unusable. In inverse mode the saved blacklist is an allow-list, so it
+        // is not carried into the normal-mode temporary blacklist.
+        std::cerr << "Notice: HidHide already has a user-managed "
+                  << (snapshot.originalInverse ? "inverse " : "")
+                  << "configuration; ApexSenseBridge takes it over temporarily "
+                     "and restores it when the session ends.\n";
     }
 
     std::vector<std::wstring> apexPaths;
@@ -1853,7 +1864,9 @@ bool TemporaryPhysicalControllerIsolation::activate(
             temporaryWhitelist.push_back(service);
         }
     }
-    auto temporaryBlacklist = snapshot.originalBlacklist;
+    auto temporaryBlacklist = snapshot.originalInverse
+        ? std::vector<std::wstring>{}
+        : snapshot.originalBlacklist;
     for (const auto& path : apexPaths) {
         if (!containsCaseInsensitive(temporaryBlacklist, path)) {
             temporaryBlacklist.push_back(path);
@@ -1877,6 +1890,8 @@ bool TemporaryPhysicalControllerIsolation::activate(
     }
 
     bool configured =
+        setBoolean(device.get(), kIoctlSetInverse, false,
+                   "inverse state", error) &&
         setList(device.get(), kIoctlSetWhitelist, temporaryWhitelist,
                 "application list", error) &&
         setList(device.get(), kIoctlSetBlacklist, temporaryBlacklist,
