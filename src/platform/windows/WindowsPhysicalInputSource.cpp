@@ -598,7 +598,7 @@ public:
             switch (flydigi::apex6::parseOperatorReport(
                 std::span<const std::uint8_t>(report_.data(), bytesRead), raw)) {
             case flydigi::apex6::OperatorParse::Motion:
-                latest_ = flydigi::apex6::convertMotion(raw);
+                latest_ = flydigi::apex6::convertMotion(raw, calibration_);
                 lastAt_ = now;
                 ++states_;
                 break;
@@ -616,6 +616,10 @@ public:
         if (!lastAt_) return std::nullopt;
         if (now - *lastAt_ > kFreshness) return flydigi::apex6::MotionSample{};
         return latest_;
+    }
+
+    void setCalibration(const flydigi::apex6::MotionCalibration& calibration) noexcept {
+        calibration_ = calibration;
     }
 
     void addStats(PhysicalInputSourceStats& stats) const noexcept {
@@ -638,6 +642,7 @@ private:
     std::vector<std::uint8_t>& report_;
     bool readPending_ = false;
     bool unavailable_ = false;
+    flydigi::apex6::MotionCalibration calibration_{flydigi::apex6::kDefaultMotionCalibration};
     flydigi::apex6::MotionSample latest_{};
     std::optional<std::chrono::steady_clock::time_point> lastAt_;
     std::uint64_t reports_ = 0;
@@ -758,6 +763,12 @@ public:
     void setBatteryState(std::uint8_t batteryPercent,
                          std::uint8_t chargeState) noexcept override {
         mappedGamepad_->setBatteryState(batteryPercent, chargeState);
+    }
+    void setApex6DeviceType(std::uint8_t deviceType) noexcept override {
+        if (motionStream_) {
+            motionStream_->setCalibration(
+                flydigi::apex6::calibrationForDeviceType(deviceType));
+        }
     }
 
 private:

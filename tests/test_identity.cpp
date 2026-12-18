@@ -473,15 +473,18 @@ int main() {
     assert(unverifiedRefresher.stats().failures == 1 && !unverifiedRefresher.waitingForReply());
     assert(closedRefreshTransport->writes.empty());
 
-    FakeTransport* variantTransport = nullptr;
-    auto variant = makeDevice(variantTransport, 0x98, false, false, 0, true);
-    error.clear();
-    assert(variant.verifyIdentity(error));
-    assert(variant.identity()->deviceType() == 0x98);
-    assert(variant.identity()->supportsRealtimeHaptics());
-    assert(!variant.setTrigger(effect, error)); // Never use APEX 4/5 FORCEADAPT on a K6 variant.
-    assert(variant.enableApex6Haptics(error));
-    for (const auto type : {0x95, 0x99}) {
+    for (const auto proType : {0x98, 0x99}) {
+        FakeTransport* variantTransport = nullptr;
+        auto variant = makeDevice(variantTransport, static_cast<std::uint8_t>(proType),
+                                  false, false, 0, true);
+        error.clear();
+        assert(variant.verifyIdentity(error));
+        assert(variant.identity()->deviceType() == static_cast<std::uint8_t>(proType));
+        assert(variant.identity()->supportsRealtimeHaptics());
+        assert(!variant.setTrigger(effect, error)); // Never use APEX 4/5 FORCEADAPT on a K6 variant.
+        assert(variant.enableApex6Haptics(error));
+    }
+    for (const auto type : {0x95, 0x9A}) {
         FakeTransport* unknownTransport = nullptr;
         auto unknown = makeDevice(unknownTransport, static_cast<std::uint8_t>(type),
                                   false, false, 0, true);

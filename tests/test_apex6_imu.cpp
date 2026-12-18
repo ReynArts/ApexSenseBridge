@@ -179,5 +179,14 @@ int main() {
     assert(wrapped.gyroY == -sample.gyro[1]);
     assert(wrapped.gyroZ == -sample.gyro[2]);
 
+    const auto stdCal = calibrationForDeviceType(kDeviceType);
+    assert(stdCal.gyroSource == kDefaultMotionCalibration.gyroSource);
+    assert(stdCal.gyroSign == kDefaultMotionCalibration.gyroSign);
+    const auto customCal = calibrationForDeviceType(kCustomEditionDeviceType);
+    const auto customConverted = convertMotion(sample, customCal);
+    assert(customConverted.gyroX == 10);
+    assert(customConverted.gyroY == -30);
+    assert(customConverted.gyroZ == -20);
+
     return 0;
 }

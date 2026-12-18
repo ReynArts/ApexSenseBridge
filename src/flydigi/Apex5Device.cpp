@@ -394,7 +394,7 @@ bool Apex5Device::verifyIdentity(std::string& error,
                             << "APEX 6 DeviceType 0x" << std::hex << std::uppercase
                             << static_cast<unsigned>(info->deviceType)
                             << ", features 0x" << static_cast<unsigned>(info->features)
-                            << "; only verified Apex 6 Pro variants 0x96/0x98 may receive haptic writes.";
+                            << "; only verified Apex 6 Pro variants 0x96/0x98/0x99 may receive haptic writes.";
                     error = message.str();
                     return false;
                 }
