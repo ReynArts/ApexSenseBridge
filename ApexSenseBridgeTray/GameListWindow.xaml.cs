@@ -41,6 +41,9 @@ namespace ApexSenseBridgeTray
         private readonly GamepadNavigationService gamepadNav;
         private int currentTabIndex = 0;
         private int selectedGameIndex = -1;
+        private GameItemViewModel detailCoverViewModel;
+        private bool coverRefreshPending;
+        private bool initialControllerStatus = true;
         private bool updatingEffectSettings;
         private bool preparedLaunchPending;
         private bool viewInitialized;
@@ -70,6 +73,7 @@ namespace ApexSenseBridgeTray
             LstGames.ItemsSource = filteredGames;
             LstLearned.ItemsSource = filteredLearned;
             if (LstDashboardFeatured != null) LstDashboardFeatured.ItemsSource = dashboardFeaturedGames;
+            if (ScrollCertified != null) ScrollCertified.ScrollChanged += OnCertifiedScrollChanged;
 
             gamepadNav = new GamepadNavigationService(this);
             gamepadNav.TabCycleRequested += OnGamepadTabCycle;
@@ -91,19 +95,19 @@ namespace ApexSenseBridgeTray
 
             if (learningService != null)
             {
-                learningService.StateChanged += () => Dispatcher.BeginInvoke(new Action(() => { LoadLearnedItems(); UpdateExecutableChoices(); }));
+                learningService.StateChanged += OnLearningStateChanged;
             }
 
             if (sessionManager != null)
             {
-                sessionManager.SessionStarted += (game, profile) => Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
-                sessionManager.SessionStopped += reason => Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
-                sessionManager.SessionError += err => Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+                sessionManager.SessionStarted += OnSessionStarted;
+                sessionManager.SessionStopped += OnSessionStopped;
+                sessionManager.SessionError += OnSessionError;
             }
 
             if (gameListService != null)
             {
-                gameListService.GamesUpdated += () => Dispatcher.BeginInvoke(new Action(LoadGames));
+                gameListService.GamesUpdated += OnGamesUpdated;
             }
 
             LoadGames();
@@ -113,14 +117,8 @@ namespace ApexSenseBridgeTray
 
             controllerDetection = new ControllerDetectionService();
             controllerDetection.Select(settings != null ? settings.SelectedControllerKey : null);
-            controllerDetection.ControllersChanged += () => Dispatcher.BeginInvoke(new Action(OnControllersChanged));
-            bool initialControllerStatus = true;
-            controllerDetection.StatusChanged += status =>
-            {
-                if (!initialControllerStatus) monitorService?.ReportControllerStatus(status);
-                initialControllerStatus = false;
-                Dispatcher.BeginInvoke(new Action(() => UpdateControllerStatus(status)));
-            };
+            controllerDetection.ControllersChanged += OnDetectionControllersChanged;
+            controllerDetection.StatusChanged += OnDetectionStatusChanged;
             UpdateControllerStatus("disconnected");
             statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); };
             UpdateClock();
@@ -146,28 +144,71 @@ namespace ApexSenseBridgeTray
                 SetCurrentTab(0);
             }
 
-            LocalizationManager.LanguageChanged += () =>
+            LocalizationManager.LanguageChanged += OnLanguageChanged;
+        }
+
+        private void OnLearningStateChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
             {
-                Dispatcher.BeginInvoke(new Action(() =>
+                LoadLearnedItems();
+                UpdateExecutableChoices();
+            }));
+        }
+
+        private void OnSessionStarted(string game, string profile)
+        {
+            Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+        }
+
+        private void OnSessionStopped(string reason)
+        {
+            Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+        }
+
+        private void OnSessionError(string error)
+        {
+            Dispatcher.BeginInvoke(new Action(UpdateDashboardStatus));
+        }
+
+        private void OnGamesUpdated()
+        {
+            Dispatcher.BeginInvoke(new Action(LoadGames));
+        }
+
+        private void OnDetectionControllersChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(OnControllersChanged));
+        }
+
+        private void OnDetectionStatusChanged(string status)
+        {
+            if (!initialControllerStatus) monitorService?.ReportControllerStatus(status);
+            initialControllerStatus = false;
+            Dispatcher.BeginInvoke(new Action(() => UpdateControllerStatus(status)));
+        }
+
+        private void OnLanguageChanged()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
                 {
-                    try
+                    ApplyFilter();
+                    ApplyLearnedFilter();
+                    foreach (var item in allGameViewModels)
                     {
-                        ApplyFilter();
-                        ApplyLearnedFilter();
-                        foreach (var item in allGameViewModels)
-                        {
-                            item.RefreshLocalization();
-                        }
-                        UpdateTabTitles();
-                        UpdateDashboardStatus();
-                        UpdateSettingsView();
-                        UpdateDetailPane();
-                        UpdateControllerStatus(lastControllerStatus);
-                        UpdateContextualGamepadHints();
+                        item.RefreshLocalization();
                     }
-                    catch { }
-                }));
-            };
+                    UpdateTabTitles();
+                    UpdateDashboardStatus();
+                    UpdateSettingsView();
+                    UpdateDetailPane();
+                    UpdateControllerStatus(lastControllerStatus);
+                    UpdateContextualGamepadHints();
+                }
+                catch { }
+            }));
         }
 
         #region Gamepad Handling
@@ -1146,6 +1187,7 @@ namespace ApexSenseBridgeTray
                     SelectGame(0);
                 }
             }
+            ScheduleCoverRefresh();
             if (isGamepadMode) InitTabNavigation();
         }
 
@@ -1483,6 +1525,7 @@ namespace ApexSenseBridgeTray
                 if (TxtDashboardGameTitle != null) TxtDashboardGameTitle.Text = sessionManager.ActiveGameTitle ?? LocalizationManager.Get("Loc_NotificationGame");
 
                 var activeGame = allGameViewModels.FirstOrDefault(g => string.Equals(g.Title, sessionManager.ActiveGameTitle, StringComparison.OrdinalIgnoreCase));
+                if (activeGame != null) activeGame.EnsureCoverLoaded();
                 if (activeGame != null && activeGame.HasCoverImage && BrushDashboardActiveCover != null)
                 {
                     BrushDashboardActiveCover.ImageSource = activeGame.CoverImage;
@@ -1812,11 +1855,13 @@ namespace ApexSenseBridgeTray
             foreach (var f in featured)
             {
                 dashboardFeaturedGames.Add(f);
+                f.EnsureCoverLoaded();
             }
             dashboardShelfIndex = 0;
             shelfScrollTarget = null;
             if (ScrollDashboardShelf != null) ScrollDashboardShelf.ScrollToHorizontalOffset(0);
             UpdateShelfTitle();
+            ScheduleCoverRefresh();
         }
 
         private const int DashboardShelfSize = 14;
@@ -1896,6 +1941,7 @@ namespace ApexSenseBridgeTray
                 selectedGameIndex = -1;
                 UpdateDetailPane();
             }
+            ScheduleCoverRefresh();
         }
 
         private void SelectGame(int newIndex)
@@ -1940,6 +1986,18 @@ namespace ApexSenseBridgeTray
         private void UpdateDetailPane()
         {
             var game = SelectedGame;
+            if (!ReferenceEquals(detailCoverViewModel, game))
+            {
+                if (detailCoverViewModel != null)
+                {
+                    detailCoverViewModel.PropertyChanged -= OnDetailCoverPropertyChanged;
+                }
+                detailCoverViewModel = game;
+                if (detailCoverViewModel != null)
+                {
+                    detailCoverViewModel.PropertyChanged += OnDetailCoverPropertyChanged;
+                }
+            }
             if (game == null)
             {
                 if (TxtDetailEmpty != null) TxtDetailEmpty.Visibility = Visibility.Visible;
@@ -1954,15 +2012,8 @@ namespace ApexSenseBridgeTray
             if (TxtDetailInitials != null) TxtDetailInitials.Text = game.Initials;
             if (PnlDetailMonogram != null) PnlDetailMonogram.Background = game.MonogramBackground;
 
-            if (ImgDetailCover != null)
-            {
-                ImgDetailCover.Source = game.CoverImage;
-                ImgDetailCover.Visibility = game.HasCoverImage ? Visibility.Visible : Visibility.Collapsed;
-                if (PnlDetailMonogram != null)
-                {
-                    PnlDetailMonogram.Visibility = game.HasCoverImage ? Visibility.Collapsed : Visibility.Visible;
-                }
-            }
+            game.EnsureCoverLoaded();
+            UpdateDetailCover(game);
 
             if (BadgeDetailAdaptive != null) BadgeDetailAdaptive.Visibility = game.AdaptiveVisibility;
             if (BadgeDetailHaptic != null) BadgeDetailHaptic.Visibility = game.HapticVisibility;
@@ -1996,6 +2047,143 @@ namespace ApexSenseBridgeTray
             }
             UpdateManualFixGuide(game);
             UpdateTouchpadGuide(game);
+        }
+
+        private void OnDetailCoverPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == "CoverImage" || e.PropertyName == "HasCoverImage")
+            {
+                UpdateDetailCover(sender as GameItemViewModel);
+            }
+        }
+
+        private void UpdateDetailCover(GameItemViewModel game)
+        {
+            if (ImgDetailCover == null || game == null || !ReferenceEquals(game, SelectedGame)) return;
+            ImgDetailCover.Source = game.CoverImage;
+            bool hasCover = game.HasCoverImage;
+            ImgDetailCover.Visibility = hasCover ? Visibility.Visible : Visibility.Collapsed;
+            if (PnlDetailMonogram != null)
+            {
+                PnlDetailMonogram.Visibility = hasCover ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
+
+        private void OnCertifiedScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            ScheduleCoverRefresh();
+        }
+
+        private void ScheduleCoverRefresh()
+        {
+            if (coverRefreshPending) return;
+            coverRefreshPending = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                coverRefreshPending = false;
+                UpdateLoadedGameCovers();
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private void UpdateLoadedGameCovers()
+        {
+            var visibleGames = new HashSet<GameItemViewModel>();
+            if (currentTabIndex == 1 && ScrollCertified != null && LstGames != null && filteredGames.Count > 0)
+            {
+                if (!TryGetVisibleGameRange(out int first, out int last))
+                {
+                    return;
+                }
+                for (int i = first; i <= last; i++)
+                {
+                    visibleGames.Add(filteredGames[i]);
+                }
+            }
+            foreach (var item in allGameViewModels)
+            {
+                if (visibleGames.Contains(item) || ShouldKeepCoverLoaded(item))
+                {
+                    item.EnsureCoverLoaded();
+                }
+                else
+                {
+                    item.ReleaseCover();
+                }
+            }
+        }
+
+        private bool TryGetVisibleGameRange(out int first, out int last)
+        {
+            first = 0;
+            last = -1;
+            if (ScrollCertified == null || LstGames == null || filteredGames.Count == 0)
+            {
+                return false;
+            }
+
+            var firstContainer = LstGames.ItemContainerGenerator.ContainerFromIndex(0) as FrameworkElement;
+            if (firstContainer == null)
+            {
+                LstGames.UpdateLayout();
+                firstContainer = LstGames.ItemContainerGenerator.ContainerFromIndex(0) as FrameworkElement;
+            }
+            if (firstContainer == null)
+            {
+                return false;
+            }
+
+            double viewHeight = ScrollCertified.ViewportHeight > 0
+                ? ScrollCertified.ViewportHeight
+                : ScrollCertified.ActualHeight;
+            double rowPitch = firstContainer.ActualHeight;
+            if (filteredGames.Count > 1 &&
+                LstGames.ItemContainerGenerator.ContainerFromIndex(1) is FrameworkElement secondContainer)
+            {
+                try
+                {
+                    Point firstPosition = firstContainer.TransformToAncestor(ScrollCertified).Transform(new Point(0, 0));
+                    Point secondPosition = secondContainer.TransformToAncestor(ScrollCertified).Transform(new Point(0, 0));
+                    double measuredPitch = secondPosition.Y - firstPosition.Y;
+                    if (measuredPitch > 0)
+                    {
+                        rowPitch = measuredPitch;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+            if (viewHeight <= 0 || rowPitch <= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                double firstTop = firstContainer.TransformToAncestor(ScrollCertified).Transform(new Point(0, 0)).Y;
+                first = Math.Max(0, (int)Math.Floor(-firstTop / rowPitch) - 2);
+                last = Math.Min(
+                    filteredGames.Count - 1,
+                    (int)Math.Ceiling((viewHeight - firstTop) / rowPitch) + 2);
+                return first <= last;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        private bool ShouldKeepCoverLoaded(GameItemViewModel item)
+        {
+            if (item == null) return false;
+            if (dashboardFeaturedGames.Contains(item)) return true;
+            if (ReferenceEquals(SelectedGame, item)) return true;
+            if (sessionManager != null && !string.IsNullOrEmpty(sessionManager.ActiveGameTitle) &&
+                string.Equals(item.Title, sessionManager.ActiveGameTitle, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return false;
         }
 
         private void UpdateExecutableChoices()
@@ -3454,7 +3642,45 @@ namespace ApexSenseBridgeTray
         protected override void OnClosed(EventArgs e)
         {
             statusTimer.Stop();
-            controllerDetection?.Dispose();
+            CompositionTarget.Rendering -= OnShelfScrollFrame;
+            if (supportHintTimer != null)
+            {
+                supportHintTimer.Stop();
+                supportHintTimer = null;
+            }
+            if (learningService != null)
+            {
+                learningService.StateChanged -= OnLearningStateChanged;
+            }
+            if (sessionManager != null)
+            {
+                sessionManager.SessionStarted -= OnSessionStarted;
+                sessionManager.SessionStopped -= OnSessionStopped;
+                sessionManager.SessionError -= OnSessionError;
+            }
+            if (gameListService != null)
+            {
+                gameListService.GamesUpdated -= OnGamesUpdated;
+            }
+            if (controllerDetection != null)
+            {
+                controllerDetection.ControllersChanged -= OnDetectionControllersChanged;
+                controllerDetection.StatusChanged -= OnDetectionStatusChanged;
+                controllerDetection.Dispose();
+            }
+            LocalizationManager.LanguageChanged -= OnLanguageChanged;
+            if (detailCoverViewModel != null)
+            {
+                detailCoverViewModel.PropertyChanged -= OnDetailCoverPropertyChanged;
+                detailCoverViewModel = null;
+            }
+            foreach (var item in allGameViewModels)
+            {
+                item.ReleaseCover();
+            }
+            allGameViewModels.Clear();
+            filteredGames.Clear();
+            dashboardFeaturedGames.Clear();
             gamepadNav?.Dispose();
             base.OnClosed(e);
         }
@@ -3521,13 +3747,16 @@ namespace ApexSenseBridgeTray
     public class GameItemViewModel : INotifyPropertyChanged
     {
         private SupportedGame game;
+        private bool coverRequested;
+
         public SupportedGame Game
         {
             get => game;
             set
             {
                 game = value;
-                InitCover();
+                coverRequested = false;
+                CoverImage = null;
             }
         }
 
@@ -3614,13 +3843,27 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private void InitCover()
+        public void EnsureCoverLoaded()
         {
+            if (coverRequested || CoverImage != null) return;
             if (string.IsNullOrWhiteSpace(IconUrl)) return;
-            CoverImage = CoverCacheService.GetImage(IconUrl, loadedImage =>
+            coverRequested = true;
+            string requestedUrl = IconUrl;
+            CoverImage = CoverCacheService.GetImage(requestedUrl, loadedImage =>
             {
+                if (!coverRequested ||
+                    !string.Equals(IconUrl, requestedUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
                 CoverImage = loadedImage;
             });
+        }
+
+        public void ReleaseCover()
+        {
+            coverRequested = false;
+            CoverImage = null;
         }
 
         public bool HasCustomRemapping
