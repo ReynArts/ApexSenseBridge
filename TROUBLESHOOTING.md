@@ -426,10 +426,10 @@ If the page still refreshes on APEX 5:
    s`, Space Station is installed elsewhere or the log directory is unreadable.
    Send that line with your Space Station version and installation path; the
    fallback still works but refreshes the page every 10 s.
-3. Tray identity probes and diagnostics pause the helper without sending
-   `0xA1`, so they should not refresh the page. If the spinner appears only
-   when opening a profile or changing a setting, that is Space Station's own
-   update, not the helper.
+3. Tray identity probes, diagnostics and the open dock preset editor pause the
+   helper without sending `0xA1`, so they should not refresh the page. If the
+   spinner appears only when opening a profile or changing a setting, that is
+   Space Station's own update, not the helper.
 4. Closing the Space Station desktop app stops the event-driven mode and the
    helper returns to 1 s polling; the web Space Station in a browser does not
    listen to the service's `DeviceConnectionChanged` events.
