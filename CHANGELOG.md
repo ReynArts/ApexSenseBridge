@@ -141,6 +141,19 @@
   actions, switching the APEX onboard slot, and adding the package to the installer,
   the CI and a signing stage (SignPath documents an `<msix-file>` element; it is not
   wired into the release yet).
+- **APEX 4: rear buttons M1–M4 in DInput mode**
+  ([#109](https://github.com/ReynArts/ApexSenseBridge/issues/109)). In DInput mode the
+  APEX 4 reports M1–M4 only as raw bits in byte 7 of its vendor report, without the
+  button assigned in Flydigi Space Station, and the bridge ignored them, so they did
+  nothing in games or in `joy.cpl`. They are now decoded, and the new `--rear-map`
+  option of `bridge-triggers` gives each rear button a DualSense button, a D-pad
+  direction or a full L2/R2, for example `--rear-map M1=R1,M2=L1,M3=R3,M4=L3`. It is
+  off by default (nothing changes without the option), it is applied again after a
+  controller reconnect, and the engine warns when the controller in use cannot apply
+  it (APEX 5 and APEX 6 Pro for now). There is no Tray setting yet. The binding format
+  follows PR [#100](https://github.com/ReynArts/ApexSenseBridge/pull/100) so the APEX 5
+  can share it later. Thanks to DarkTama for the detailed report. Checked with unit
+  tests; **not yet checked on an APEX 4**.
 
 ### Changed
 
@@ -268,6 +281,79 @@
   process killed while the left trigger was parked left it at 255 without the
   watchdog and at 0 with it. The watchdog only runs when the controller isolation
   is active.
+- **Isolation errors say what actually failed**
+  ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91), based on PR
+  [#115](https://github.com/ReynArts/ApexSenseBridge/pull/115) by Cormor). The Tray
+  showed "HidHide isolation could not be verified" for any isolation error, and the
+  diagnostic report cut the engine's line at 180 characters, so a refused Flydigi
+  Space Station virtual gamepad ("GeniTech Virtual Gamepad Device") looked like a
+  HidHide problem. A GeniTech devnode that is not started is now ignored, since it
+  cannot expose a controller; a started one with a missing or foreign service is
+  still refused, and the message names the service and the device instance. Before
+  hiding the controller, the bridge also checks that HidHide is registered as an
+  upper filter on the device classes it actually hides (HIDClass, plus XnaComposite
+  for the APEX 5/6 XInput interface); an unreadable registry value is ignored rather
+  than counted as missing. The Tray shows both cases with their own message in the
+  nine languages, and the diagnostic report lists the HidHide class filters and the
+  GeniTech devnodes with their service. Checked with unit tests; not seen on a PC
+  where HidHide or the GeniTech driver is actually broken.
+- **Tray: covers use far less memory and the game list stays in place** (PRs
+  [#122](https://github.com/ReynArts/ApexSenseBridge/pull/122) and
+  [#123](https://github.com/ReynArts/ApexSenseBridge/pull/123) by draviken, related to
+  [#84](https://github.com/ReynArts/ApexSenseBridge/issues/84)). Covers are decoded
+  to fit a 360×540 box without upscaling instead of 600×900, kept in a cache of at
+  most 32, loaded only for the dashboard shelf, the selected and active game and the
+  visible list rows, and released when rows leave the screen. Downloads of the same
+  cover are shared, a failed download waits two minutes before a retry, and cover
+  files are written atomically. Closing the dashboard now frees its window, which
+  event handlers and, after a close with the controller, the focus ring kept alive.
+  In an offscreen test with 226 games, the 32-bit Tray's private memory with the
+  dashboard open fell from about 460 MB to about 93 MB. The game list only scrolls
+  when the selected row is outside the view, measured on the real row, so clicking a
+  visible game no longer makes the list jump, and a game opened from the home shelf
+  is scrolled into view. Checked with the Tray unit tests and an offscreen window
+  test; not yet checked by hand in the Tray.
+- **APEX 5: clearer log when the controller comes back without its LT/RT stream**
+  ([#116](https://github.com/ReynArts/ApexSenseBridge/issues/116)). The "no live
+  independent LT/RT stream" message, shown while the bridge waits for a returning
+  controller and when a start fails, now says whether the controller's mapped input,
+  its Flydigi reports and its LT/RT states arrived during the check. Diagnostic only;
+  behaviour unchanged.
+- **APEX 6 Pro: slow trigger vibrations follow the game's zones** (based on PR
+  [#99](https://github.com/ReynArts/ApexSenseBridge/pull/99) by TomHuynhSG). A
+  DualSense trigger vibration at 30 Hz or less, played as a pulse train, used its
+  strongest zone's strength from the first active zone to the end of the pull, so it
+  also pulsed in zones the game left empty, after the last zone and with the trigger
+  released. It now pulses only in the active zones, each with its own strength, like
+  faster vibrations, and stops when the trigger is released. The pulse rhythm is kept
+  while the trigger rests near a zone edge instead of restarting on every frame.
+  Checked with unit tests; **not yet felt on an APEX 6 Pro**.
+- **APEX 5: gyro aiming no longer behaves like a steering wheel**
+  ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). The APEX 5
+  reports its motion sensors with X to the right, Y forward and Z up, and the bridge
+  passed them to the virtual DualSense unchanged, so a game reading the DualSense axes
+  took a flat turn for roll and a tilt of the grips for yaw (Pragmata). Gyroscope and
+  accelerometer now use the DualSense axes: X unchanged, sensor Z on Y, sensor Y
+  inverted on Z, the mapping of SDL's Flydigi driver and of the APEX 6 Pro
+  accelerometer. Scales are unchanged, and games that build their gyro aiming from
+  gravity ("world space") stay right. `test-gyro` now computes pitch and roll in the
+  DualSense axes for every model, which also fixes the APEX 4 horizon in the Tray
+  (about −90° of pitch at rest). Checked with unit tests; **not yet checked on an
+  APEX 5 or in a game**.
+- **APEX 6 Pro: the virtual DualSense survives a controller power cycle** (based on
+  PR [#112](https://github.com/ReynArts/ApexSenseBridge/pull/112) by leef627). Until
+  now, switching the APEX 6 Pro off and on stopped the bridge. It now uses the same
+  reattach as the APEX 4/5: the game keeps its virtual DualSense, the returning
+  controller must be the same one (DeviceType, real-time haptics, serial number), its
+  onboard slot and motion stream are restored, the `0x99` gyroscope calibration and
+  the trigger parking are applied again, and the haptics restart with the session's
+  current strength and mute. With the receiver still plugged in, three seconds
+  without a vendor `0xEF` report now count as a disconnect (the input fusion's
+  heartbeat hid it before); with `--reattach-seconds 0` the bridge stops, as before.
+  A trigger effect that was playing returns with the game's next trigger command.
+  The gyroscope axis change proposed in the same PR is not included yet: it waits for
+  a check on a `0x96` controller with firmware 9.0.7.6. Checked with unit tests;
+  **not yet checked on an APEX 6 Pro**.
 
 ## 1.1.0
 
