@@ -313,13 +313,48 @@ int main() {
     assert((decodedApex5->buttons & dualsense::button::kL2) != 0);
     assert((decodedApex5->buttons & dualsense::button::kR2) != 0);
     assert(decodedApex5->gyroX == -1234);
-    assert(decodedApex5->gyroY == 2345);
-    assert(decodedApex5->gyroZ == -32768);
+    assert(decodedApex5->gyroY == -32768);
+    assert(decodedApex5->gyroZ == -2345);
     assert(decodedApex5->accelX == 10000);
-    assert(decodedApex5->accelY == -10000);
-    assert(decodedApex5->accelZ == 32767);
+    assert(decodedApex5->accelY == 32767);
+    assert(decodedApex5->accelZ == 10000);
     assert(decodedApex5->batteryPercent == 100);
     assert(decodedApex5->chargeState == 0);
+
+    const auto apex5Pose = [&apex5Input](std::array<std::int16_t, 3> gyro,
+                                         std::array<std::int16_t, 3> accel) {
+        auto report = apex5Input;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const auto gyroWord = static_cast<std::uint16_t>(gyro[axis]);
+            const auto accelWord = static_cast<std::uint16_t>(accel[axis]);
+            report[18 + axis * 2] = static_cast<std::uint8_t>(gyroWord & 0xFF);
+            report[19 + axis * 2] = static_cast<std::uint8_t>(gyroWord >> 8);
+            report[24 + axis * 2] = static_cast<std::uint8_t>(accelWord & 0xFF);
+            report[25 + axis * 2] = static_cast<std::uint8_t>(accelWord >> 8);
+        }
+        const auto decoded = decodeApex5InputReport(report);
+        assert(decoded);
+        return *decoded;
+    };
+    const auto lyingFlat = apex5Pose({0, 0, 0}, {0, 0, 4096});
+    assert(lyingFlat.accelX == 0 && lyingFlat.accelY == 10000 && lyingFlat.accelZ == 0);
+    const auto frontEdgeRaised = apex5Pose({0, 0, 0}, {0, 2048, 3547});
+    assert(frontEdgeRaised.accelX == 0 && frontEdgeRaised.accelY == 8659 &&
+           frontEdgeRaised.accelZ == -5000);
+    const auto rightGripDown = apex5Pose({0, 0, 0}, {-4096, 0, 0});
+    assert(rightGripDown.accelX == -10000 && rightGripDown.accelY == 0 &&
+           rightGripDown.accelZ == 0);
+    const auto pitchMotion = apex5Pose({700, 0, 0}, {0, 0, 4096});
+    assert(pitchMotion.gyroX == 700 && pitchMotion.gyroY == 0 && pitchMotion.gyroZ == 0);
+    const auto flatTurnMotion = apex5Pose({0, 0, 900}, {0, 0, 4096});
+    assert(flatTurnMotion.gyroX == 0 && flatTurnMotion.gyroY == 900 &&
+           flatTurnMotion.gyroZ == 0);
+    const auto rollMotion = apex5Pose({0, 500, 0}, {0, 0, 4096});
+    assert(rollMotion.gyroX == 0 && rollMotion.gyroY == 0 && rollMotion.gyroZ == -500);
+    const auto negativeLimit = apex5Pose({0, -32768, 0}, {0, -32768, 0});
+    assert(negativeLimit.gyroZ == 32767 && negativeLimit.accelZ == 32767);
+    const auto positiveLimit = apex5Pose({0, 32767, 0}, {0, 32767, 0});
+    assert(positiveLimit.gyroZ == -32767 && positiveLimit.accelZ == -32767);
     const auto decodedApex5Custom = decodeApex5InputReport(apex5Input, 80, 2);
     assert(decodedApex5Custom);
     assert(decodedApex5Custom->batteryPercent == 80);

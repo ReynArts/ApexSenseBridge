@@ -2030,7 +2030,6 @@ int commandTestGyro(int argc, char** argv) {
 
     asb::dualsense::DualSenseInputState lastState{};
     bool received = false;
-    const bool sonyFrame = std::string_view(input->backendName()).substr(0, 5) == "apex6";
 
     while (std::chrono::steady_clock::now() < deadline &&
            !g_stopRequested.load(std::memory_order_relaxed) &&
@@ -2053,7 +2052,7 @@ int commandTestGyro(int argc, char** argv) {
                 const double ax = state.accelX / 10000.0;
                 const double ay = state.accelY / 10000.0;
                 const double az = state.accelZ / 10000.0;
-                const auto tilt = asb::motionTilt(sonyFrame, ax, ay, az);
+                const auto tilt = asb::motionTilt(ax, ay, az);
                 const double pitchDeg = tilt.pitchDegrees;
                 const double rollDeg = tilt.rollDegrees;
 
@@ -2088,7 +2087,7 @@ int commandTestGyro(int argc, char** argv) {
     const double ax = lastState.accelX / 10000.0;
     const double ay = lastState.accelY / 10000.0;
     const double az = lastState.accelZ / 10000.0;
-    const auto tilt = asb::motionTilt(sonyFrame, ax, ay, az);
+    const auto tilt = asb::motionTilt(ax, ay, az);
     const double pitchDeg = tilt.pitchDegrees;
     const double rollDeg = tilt.rollDegrees;
 
