@@ -40,11 +40,18 @@ public:
     bool neutral = false;
     unsigned int polls = 0;
     unsigned int readyAfter = 3;
+    bool mappedFlows = false;
+    bool vendorRepliesFlow = false;
+    bool vendorStatesFlow = false;
+    asb::platform::PhysicalInputSourceStats counters{};
     asb::platform::PhysicalInputStatus status = asb::platform::PhysicalInputStatus::State;
     asb::platform::PhysicalInputStatus waitForState(
         asb::dualsense::DualSenseInputState& state,
         std::chrono::milliseconds wait, std::string& error) override {
         ++polls;
+        if (mappedFlows) ++counters.mappedReports;
+        if (vendorRepliesFlow) ++counters.vendorReports;
+        if (vendorStatesFlow) ++counters.vendorStates;
         if (status == asb::platform::PhysicalInputStatus::Timeout) std::this_thread::sleep_for(wait);
         if (status == asb::platform::PhysicalInputStatus::Error) error = "read failed";
         state.l2 = neutral ? 0 : 200;
@@ -54,7 +61,7 @@ public:
     }
     std::string_view backendName() const noexcept override { return "fake"; }
     bool eventDriven() const noexcept override { return true; }
-    asb::platform::PhysicalInputSourceStats stats() const noexcept override { return {}; }
+    asb::platform::PhysicalInputSourceStats stats() const noexcept override { return counters; }
     bool requiresIndependentTriggers() const noexcept override { return combined; }
     bool independentTriggersReady() const noexcept override { return independent && polls >= readyAfter; }
 };
@@ -113,10 +120,26 @@ int main() {
     source.status = asb::platform::PhysicalInputStatus::Timeout;
     assert(!asb::cli::validateIndependentTriggerStream(source, latest, 5ms, validationError));
     assert(validationError.find("no live independent LT/RT") != std::string::npos);
+    assert(validationError.find(
+               "mapped input no, vendor reports no, LT/RT states no.") != std::string::npos);
     source.polls = 0;
     source.status = asb::platform::PhysicalInputStatus::State;
+    source.mappedFlows = true;
+    source.vendorRepliesFlow = true;
     assert(!asb::cli::validateIndependentTriggerStream(source, latest, 5ms, validationError));
     assert(source.polls > 0); // mapped reports alone cannot validate independent triggers
+    assert(validationError.find("no live independent LT/RT") != std::string::npos);
+    assert(validationError.find(
+               "mapped input yes, vendor reports yes, LT/RT states no.") != std::string::npos);
+    source.mappedFlows = false;
+    source.vendorStatesFlow = true;
+    assert(!asb::cli::validateIndependentTriggerStream(source, latest, 5ms, validationError));
+    assert(validationError.find(
+               "mapped input no, vendor reports yes, LT/RT states yes.") != std::string::npos);
+    source.vendorRepliesFlow = false;
+    source.vendorStatesFlow = false;
+    assert(!asb::cli::validateIndependentTriggerStream(source, latest, 5ms, validationError));
+    assert(validationError.find("mapped input no, vendor reports no") != std::string::npos);
     source.polls = 0;
     source.independent = true;
     assert(asb::cli::validateIndependentTriggerStream(source, latest, 100ms, validationError));
