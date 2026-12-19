@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-11T11:42:53.037540+00:00",
-  "totalGames": 225,
+  "updatedAt": "2026-12-19T09:53:59.901978+00:00",
+  "totalGames": 229,
   "discordExecutableGames": 137,
   "games": [
     {
@@ -64,6 +64,17 @@
       "steamAppIdVerified": true,
       "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2887580/f856133f6f7d33f8a38d892a140171fe4c5698d4/library_capsule_2x.jpg?t=1792058040",
       "addedAt": "2026-10-16"
+    },
+    {
+      "title": "Aeterna Lucis",
+      "normalized": "aeternalucis",
+      "adaptiveTriggers": true,
+      "hapticFeedback": true,
+      "profile": "standard",
+      "steamAppId": 2710920,
+      "steamAppIdVerified": true,
+      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2710920/daceef4a0415e1cc7da9f50670ed1c8868dc8512/library_capsule_2x.jpg?t=1796320603",
+      "addedAt": "2026-12-06"
     },
     {
       "title": "Alan Wake II",
@@ -384,7 +395,7 @@
       "profile": "standard",
       "steamAppId": 1938090,
       "steamAppIdVerified": true,
-      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/cdd2e375176da1f904a11940576790732d6ccbc0/library_capsule_2x.jpg?t=1793996750",
+      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/cdd2e375176da1f904a11940576790732d6ccbc0/library_capsule_2x.jpg?t=1797617946",
       "executables": [
         "cod.exe"
       ],
@@ -1772,6 +1783,17 @@
       "addedAt": "2026-09-01"
     },
     {
+      "title": "Godbreakers",
+      "normalized": "godbreakers",
+      "adaptiveTriggers": false,
+      "hapticFeedback": true,
+      "profile": "standard",
+      "steamAppId": 2687400,
+      "steamAppIdVerified": true,
+      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2687400/56c27c5a5d207e79742f605711b5d0d2d1f50b7c/library_capsule_2x.jpg?t=1770803947",
+      "addedAt": "2026-11-20"
+    },
+    {
       "title": "Granblue Fantasy: Relink",
       "normalized": "granbluefantasyrelink",
       "adaptiveTriggers": true,
@@ -2478,6 +2500,17 @@
       "addedAt": "2026-09-01"
     },
     {
+      "title": "Mistfall Hunter",
+      "normalized": "mistfallhunter",
+      "adaptiveTriggers": false,
+      "hapticFeedback": true,
+      "profile": "standard",
+      "steamAppId": 3282300,
+      "steamAppIdVerified": true,
+      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/3282300/7553f09e7d3c58c51a69fde80a2040b93bf2bf7b/library_capsule_2x.jpg?t=1795002765",
+      "addedAt": "2026-11-20"
+    },
+    {
       "title": "Mixtape",
       "normalized": "mixtape",
       "adaptiveTriggers": false,
@@ -2762,6 +2795,17 @@
         "riftapart.exe"
       ],
       "addedAt": "2026-09-01"
+    },
+    {
+      "title": "Rayman Origins: Enhanced Edition",
+      "normalized": "raymanoriginsenhancededition",
+      "adaptiveTriggers": false,
+      "hapticFeedback": true,
+      "profile": "standard",
+      "steamAppId": 0,
+      "steamAppIdVerified": false,
+      "iconUrl": "",
+      "addedAt": "2026-12-05"
     },
     {
       "title": "Ready or Not",
