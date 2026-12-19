@@ -41,10 +41,12 @@
   [#103](https://github.com/ReynArts/ApexSenseBridge/issues/103) may be the same
   device, to confirm). `0x99` now takes the same path as `0x96` and `0x98`. Its
   gyroscope axes are wired differently, so it uses its own axis order and signs
-  for the motion sensors. Contributed by Cormor in
+  for the motion sensors, in the bridge as well as in `test-gyro` and
+  `input-status`. Contributed by Cormor in
   [#113](https://github.com/ReynArts/ApexSenseBridge/pull/113) with a unit test of
   the axis conversion; **not checked on a real `0x99` controller by the
-  maintainer**, whose controller is a standard APEX 6 Pro.
+  maintainer**, whose controller is a standard APEX 6 Pro, and the yaw direction
+  of that edition still has to be confirmed in a game.
 - **Privacy policy and a statistics option in the installer.** SignPath Foundation
   asks that software which sends data to a system the user did not choose
   describes it in a privacy policy, shows that policy during installation and
@@ -250,12 +252,22 @@
   firmware 9.0.7.6) with the engine's own device and input code: LT alone
   `255,0`, RT alone `0,255`, both `255,255`, hands off `0,0` (also right after the
   park is released), and the effect stayed in the right trigger only. Known
-  limits: if the engine is killed while a trigger is parked, that trigger keeps
-  reporting 255 until the next bridge session or a controller power cycle; the
-  trigger that is parked is read at the vendor stream's rate instead of XInput's;
+  limits: the trigger that is parked is read at the vendor stream's rate instead
+  of XInput's;
   the firmware dual-trigger policy "Firmware" also makes triggers digital and is
   not covered. Checked in a game by the maintainer; not checked wired or in the
   Full Screen Experience.
+- **APEX 6 Pro: a trigger parked by the bridge is released if the engine is
+  killed.** While a trigger is parked, the engine now raises a named event
+  (`Local\ApexSenseBridge.Apex6TriggerPark.<pid>`) that the controller recovery
+  watchdog opens when it starts. If the engine exits with the event still raised,
+  the watchdog switches the APEX 6 Pro haptics off (`0x53 01 02 00` and
+  `01 12 00`), which releases the parked trigger, before restoring the controller
+  visibility. Before, that trigger kept reporting 255 until the next bridge session
+  or a controller power cycle. Checked on an APEX 6 Pro (firmware 9.0.7.6): a
+  process killed while the left trigger was parked left it at 255 without the
+  watchdog and at 0 with it. The watchdog only runs when the controller isolation
+  is active.
 
 ## 1.1.0
 

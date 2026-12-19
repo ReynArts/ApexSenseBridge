@@ -119,6 +119,9 @@ int runInputStatus(asb::flydigi::Apex5Device& device,
         std::cerr << "Complete APEX input source unavailable: " << error << '\n';
         return 3;
     }
+    if (device.identity() && device.identity()->isApex6()) {
+        input->setApex6DeviceType(device.identity()->deviceType());
+    }
     const std::string warning = error;
 
     asb::dualsense::DualSenseInputState lastState{};
@@ -2000,6 +2003,9 @@ int commandTestGyro(int argc, char** argv) {
     auto input = asb::platform::openPhysicalInputSource(device->info(), std::nullopt, error);
     if (!input) {
         return fail(3, "APEX input source unavailable: " + error);
+    }
+    if (device->identity() && device->identity()->isApex6()) {
+        input->setApex6DeviceType(device->identity()->deviceType());
     }
     if (session &&
         (!session->publish(asb::platform::SessionPhase::Ready, 0, "Motion diagnostic ready", error) ||
