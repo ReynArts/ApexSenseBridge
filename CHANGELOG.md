@@ -83,6 +83,14 @@ fork build has been published yet.
   passed as `--no-rumble-mirror` when off), plus 3 localization keys in all 9
   languages and updated brightness hints. Unit tests updated for the new
   brightness semantics.
+- **Faster Apex 6 Pro color writes.** The Apex 6 RAM exchange gap for lighting
+  writes was reduced from 220 ms to 60 ms (profile/RAM reads keep 220 ms),
+  the LightbarBridge worker post-write gap from 200 ms to 50 ms, and the
+  test-rgb write timeout was raised from 500 ms to 3 s (the old value reported
+  a timeout before a full Apex 6 stored write could finish). A color change now
+  takes roughly 0.3–0.5 s instead of about a second; the summary reports
+  `lightbar_last_write_ms` / `lightbar_max_write_ms`. Stored writes remain
+  capped at 300 per session.
 - **Active onboard profile as one large digit on the Flydigi Charging Dock 2
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single

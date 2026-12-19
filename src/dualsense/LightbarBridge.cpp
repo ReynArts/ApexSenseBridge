@@ -19,7 +19,7 @@ namespace {
 // A stored Apex 6 lighting write itself takes about one second. The old 1.5 s
 // extra gap made a color change take up to 2.5 s; a short gap keeps the latest
 // color while still limiting stored writes to the same 300-per-session cap.
-constexpr auto kApex6MinInterval = std::chrono::milliseconds(200);
+constexpr auto kApex6MinInterval = std::chrono::milliseconds(50);
 constexpr std::uint64_t kApex6MaximumWrites = 300;
 constexpr int kApex6ColorTolerance = 6;
 
@@ -190,12 +190,19 @@ void LightbarBridge::workerLoop() noexcept {
                 break;
             }
             std::string err;
+            const auto writeStartedAt = std::chrono::steady_clock::now();
             if (writeWorkingColor(r, g, b, err)) {
+                const auto writeMilliseconds =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - writeStartedAt).count();
                 std::lock_guard lock(mutex_);
                 writtenRed_ = r;
                 writtenGreen_ = g;
                 writtenBlue_ = b;
                 hasWritten_ = true;
+                lastWriteMilliseconds_ = static_cast<std::uint64_t>((std::max)(0LL, writeMilliseconds));
+                maximumWriteMilliseconds_ =
+                    (std::max)(maximumWriteMilliseconds_, lastWriteMilliseconds_);
                 writes_.fetch_add(1, std::memory_order_relaxed);
                 lastSend = std::chrono::steady_clock::now();
             } else {
@@ -280,6 +287,8 @@ LightbarBridgeStats LightbarBridge::stats() const noexcept {
     result.writes = writes_.load(std::memory_order_relaxed);
     result.deduplicated = deduplicated_.load(std::memory_order_relaxed);
     result.writeFailures = writeFailures_.load(std::memory_order_relaxed);
+    result.lastWriteMilliseconds = lastWriteMilliseconds_;
+    result.maximumWriteMilliseconds = maximumWriteMilliseconds_;
     return result;
 }
 

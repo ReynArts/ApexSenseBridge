@@ -669,9 +669,13 @@ or of a published 1.2.0 fork release.
     the value saved in Space Station is still shown in the summary but no
     longer caps the slider, so a dim Space Station profile no longer hides the
     synchronized color. On the APEX 6 Pro each color is a stored lighting write
-    that takes about a second; the bridge coalesces changes with a 200 ms gap
-    and caps at 300 writes per session, so a color change can still take about
-    a second on that controller, which is a hardware limit. Make sure "DualSense
+    (begin, two chunks, commit). Its frame spacing was reduced from 220 ms to
+    60 ms and the worker's post-write gap to 50 ms, so a color change takes
+    roughly 0.3–0.5 s instead of about a second; `lightbar_last_write_ms` and
+    `lightbar_max_write_ms` in the summary show the measured write time. Writes
+    remain capped at 300 per session and each is a stored write, so this is not
+    an instantaneous LED path. `test-rgb 1` can be used to check the Apex 6
+    color/restore path when the bridge is stopped. Make sure "DualSense
     Lightbar sync (RGB)" is on for the detected model and that Space Station
     itself is not overriding the color.
 

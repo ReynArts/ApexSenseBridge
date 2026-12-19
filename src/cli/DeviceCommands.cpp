@@ -2106,8 +2106,10 @@ int commandTestRgb(int argc, char** argv) {
         feedback.lightbarBlue = step.b;
         const auto previousWrites = lightbar.stats().writes;
         lightbar.handle(feedback);
+        // An Apex 6 Pro color is a stored RAM write (begin, chunks, commit);
+        // even with short packet spacing it takes a few hundred milliseconds.
         const auto writeDeadline = std::chrono::steady_clock::now() +
-                                   std::chrono::milliseconds(500);
+                                   std::chrono::milliseconds(3000);
         while (!lightbar.failed() && lightbar.stats().writes == previousWrites &&
                std::chrono::steady_clock::now() < writeDeadline) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));

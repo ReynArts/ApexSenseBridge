@@ -466,8 +466,12 @@ synced color look almost unlit at a 100% slider. The APEX 6 Pro keeps what is
 written to its lighting setting after a power cycle, so the bridge first saves
 your Space Station lighting in
 `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes
-with a short 200 ms gap (a stored write itself takes about a second) and caps
-writes at 300 per session, restores your lighting when the session ends,
+with a short 50 ms gap and caps writes at 300 per session. The stored Apex 6
+write uses 60 ms spacing between its begin/chunk/commit frames instead of the
+conservative 220 ms used for profile/RAM reads, so a color update takes roughly
+0.3–0.5 s instead of about a second. The summary reports
+`lightbar_last_write_ms` / `lightbar_max_write_ms`. It restores your lighting
+when the session ends,
 and restores it at the next start if a session was killed. The APEX 6 haptic
 threshold is fixed at 0. General Tray preferences remain editable without a
 controller. Existing strength/rumble preferences migrate without being reset;
