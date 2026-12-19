@@ -132,6 +132,22 @@ void testFamilyCheck() {
     assert(!sameControllerFamily(false, true, false, false));
 }
 
+void testApex6BackendCompatibility() {
+    using asb::cli::compatibleApex6ReattachBackend;
+    using asb::cli::hasApex6VendorImu;
+    constexpr auto withXInput = "apex6-hid+xinput-triggers+vendor-imu";
+    constexpr auto vendorOnly = "apex6-hid+vendor-triggers+vendor-imu";
+    static_assert(hasApex6VendorImu(withXInput) && hasApex6VendorImu(vendorOnly));
+    static_assert(!hasApex6VendorImu("apex6-hid+xinput-triggers"));
+    static_assert(compatibleApex6ReattachBackend(withXInput, vendorOnly));
+    static_assert(compatibleApex6ReattachBackend(vendorOnly, withXInput));
+    static_assert(compatibleApex6ReattachBackend("apex6-hid+xinput-triggers",
+                                                 "apex6-hid+xinput-triggers"));
+    static_assert(!compatibleApex6ReattachBackend(vendorOnly, "xinput-fallback"));
+    static_assert(!compatibleApex6ReattachBackend(withXInput, "apex6-hid+xinput-triggers"));
+    static_assert(!compatibleApex6ReattachBackend("apex6-hid+xinput-triggers", withXInput));
+}
+
 void testLossCauseNames() {
     using asb::cli::PhysicalLossCause;
     using asb::cli::describePhysicalLossCause;
@@ -152,6 +168,7 @@ int main() {
     testAnotherPadDoesNotStealTheSession();
     testPlanAfterPowerCycle();
     testFamilyCheck();
+    testApex6BackendCompatibility();
     testLossCauseNames();
     std::cout << "Physical reattach tests passed\n";
     return 0;

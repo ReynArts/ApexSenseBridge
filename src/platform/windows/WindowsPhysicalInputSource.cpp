@@ -528,6 +528,7 @@ private:
 class Apex6MotionStream {
 public:
     static constexpr auto kFreshness = std::chrono::milliseconds(250);
+    static constexpr auto kStall = std::chrono::seconds(3);
 
     static std::unique_ptr<Apex6MotionStream> open(
         const HidDeviceInfo& vendorInterface) {
@@ -628,6 +629,10 @@ public:
 
     void setCalibration(const flydigi::apex6::MotionCalibration& calibration) noexcept {
         calibration_ = calibration;
+    }
+
+    [[nodiscard]] bool stalled(std::chrono::steady_clock::time_point now) const noexcept {
+        return lastAt_ && now - *lastAt_ >= kStall;
     }
 
     void addStats(PhysicalInputSourceStats& stats) const noexcept {
@@ -736,6 +741,11 @@ public:
             }
 
             const auto observedAt = std::chrono::steady_clock::now();
+            if (motionStream_ && motionStream_->stalled(observedAt)) {
+                error = "The Apex 6 receiver is present but its previously active operator "
+                        "stream stopped.";
+                return PhysicalInputStatus::Disconnected;
+            }
             const auto fused = fusion_.observe(
                 mappedStatus == PhysicalInputStatus::State
                     ? std::optional<dualsense::DualSenseInputState>(mappedState)

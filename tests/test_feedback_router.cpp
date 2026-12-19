@@ -112,6 +112,30 @@ void testRumbleIsNeverReplayed() {
     assert(collector.frames[0].rumbleLeft == 0 && collector.frames[0].rumbleRight == 0);
 }
 
+void testAttachWithoutTriggerReplayKeepsOnlyTheLightbar() {
+    FeedbackRouter router;
+    Collector first;
+    router.attach(first.sink());
+    router.route(triggerFrame(true, 0x25, 40));
+    router.detach();
+    router.route(triggerFrame(false, 0x26, 60));
+    router.route(lightbarFrame(10, 20, 30));
+    Collector returned;
+    router.attach(returned.sink(), false);
+    assert(returned.frames.size() == 1);
+    assert(returned.frames[0].hasLightbarColor());
+    assert(returned.frames[0].enableBits1 == 0);
+    router.route(triggerFrame(true, 0x25, 70));
+    assert(returned.frames.size() == 2);
+    assert(returned.frames[1].rightTriggerEffect[1] == 70);
+    router.detach();
+    Collector later;
+    router.attach(later.sink());
+    assert(later.frames.size() == 2);
+    assert(later.frames[0].enableBits1 == 0x04);
+    assert(later.frames[0].rightTriggerEffect[1] == 70);
+}
+
 void testLightbarReplayedAsItsOwnFrame() {
     FeedbackRouter router;
     router.route(lightbarFrame(1, 2, 3));
@@ -178,6 +202,7 @@ int main() {
     testReplayCarriesBothSidesInOneFrame();
     testEmptyEffectKeepsLastActiveEffect();
     testRumbleIsNeverReplayed();
+    testAttachWithoutTriggerReplayKeepsOnlyTheLightbar();
     testLightbarReplayedAsItsOwnFrame();
     testAudioFramesAreForwardedButNotRemembered();
     testNothingRememberedMeansNothingReplayed();
