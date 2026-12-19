@@ -886,8 +886,9 @@ public:
             }
             ++stats_.reports;
 
+            const std::span<const std::uint8_t> received(report_.data(), bytesRead);
             const auto decoded = flydigi::decodeApex4InputReport(
-                std::span<const std::uint8_t>(report_.data(), bytesRead),
+                received,
                 currentBatteryPercent_.load(std::memory_order_relaxed),
                 currentChargeState_.load(std::memory_order_relaxed));
             if (!decoded) {
@@ -896,6 +897,8 @@ public:
                 continue;
             }
             state = *decoded;
+            rear::applyRearButtons(
+                flydigi::decodeApex4RearButtons(received), rearBindings_, state);
             return PhysicalInputStatus::State;
         }
     }
@@ -908,6 +911,10 @@ public:
     void setBatteryState(std::uint8_t batteryPercent, std::uint8_t chargeState) noexcept override {
         currentBatteryPercent_.store(batteryPercent, std::memory_order_relaxed);
         currentChargeState_.store(chargeState, std::memory_order_relaxed);
+    }
+    bool setRearButtonBindings(const rear::RearButtonBindings& bindings) noexcept override {
+        rearBindings_ = bindings;
+        return true;
     }
 
 private:
@@ -944,6 +951,7 @@ private:
     PhysicalInputSourceStats stats_{};
     std::atomic<std::uint8_t> currentBatteryPercent_{100};
     std::atomic<std::uint8_t> currentChargeState_{0};
+    rear::RearButtonBindings rearBindings_{};
 };
 
 class Apex5DualHidPhysicalInputSource final : public PhysicalInputSource {

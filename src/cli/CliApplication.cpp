@@ -77,6 +77,8 @@ void printUsage() {
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
         << "                  [--apex-profile 1..4]\n"
+        << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
+        << "                  APEX 4: sends the rear buttons as DualSense buttons. Off by default. Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, DpadRight.\n"
         << "                  [--view-hold-swipe-up]\n"
         << "                  [--session-token 32HEX] [--session-owner-pid PID]\n"
         << "                               Route adaptive triggers and optional grip/audio haptics\n"

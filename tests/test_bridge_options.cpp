@@ -357,5 +357,39 @@ int main() {
     assert(!parse({"--controller-calibration", "apex4:100:100:12:1:0:100:100",
                    "--controller-calibration", "apex4:100:100:12:1:0:100:100"}).succeeded);
 
+    namespace rear = asb::platform::rear;
+    namespace button = asb::dualsense::button;
+    assert(!rear::hasBindings(defaults.options.rearButtonBindings));
+    assert(rear::formatRearMap(defaults.options.rearButtonBindings) == "none");
+    const auto rearMap = parse({"--rear-map", "M1=R1,M2=L1,M3=R3,M4=L3"});
+    assert(rearMap.succeeded);
+    assert(rear::hasBindings(rearMap.options.rearButtonBindings));
+    assert(rearMap.options.rearButtonBindings[0].buttons == button::kR1);
+    assert(rearMap.options.rearButtonBindings[1].buttons == button::kL1);
+    assert(rearMap.options.rearButtonBindings[2].buttons == button::kR3);
+    assert(rearMap.options.rearButtonBindings[3].buttons == button::kL3);
+    assert(rearMap.options.rearButtonBindings[4] == rear::RearAction{});
+    assert(rearMap.options.rearButtonBindings[5] == rear::RearAction{});
+    assert(rear::formatRearMap(rearMap.options.rearButtonBindings) ==
+           "M1=R1,M2=L1,M3=R3,M4=L3");
+    const auto mixedCase = parse({"--rear-map", " m4 = dpadleft , LM=ps,rm=Touchpad,M1=none,"});
+    assert(mixedCase.succeeded);
+    assert(mixedCase.options.rearButtonBindings[3].dpad == 0x04);
+    assert(mixedCase.options.rearButtonBindings[3].buttons == 0);
+    assert(mixedCase.options.rearButtonBindings[4].buttons == button::kPs);
+    assert(mixedCase.options.rearButtonBindings[5].buttons == button::kTouchpadClick);
+    assert(rear::formatRearMap(mixedCase.options.rearButtonBindings) ==
+           "M4=DpadLeft,LM=PS,RM=Touchpad");
+    const auto emptyMap = parse({"--rear-map", ""});
+    assert(emptyMap.succeeded && !rear::hasBindings(emptyMap.options.rearButtonBindings));
+    for (const auto invalid : {"M5=R1", "M1=RB", "M1", "M1=", "=R1", "M1=R1,M1=L1",
+                               "M1=R1;M2=L1", "M1==R1"}) {
+        const auto rejected = parse({"--rear-map", invalid});
+        assert(!rejected.succeeded);
+        assert(rejected.error.find("--rear-map") != std::string::npos);
+    }
+    assert(!parse({"--rear-map"}).succeeded);
+    assert(!parse({"--rear-map", "M1=R1", "--rear-map", "M2=L1"}).succeeded);
+
     return 0;
 }

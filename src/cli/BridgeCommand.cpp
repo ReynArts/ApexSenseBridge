@@ -384,6 +384,18 @@ int commandBridgeTriggers(int argc, char** argv) {
             inputSource->setApex6DeviceType(device->identity()->deviceType());
         }
     }
+    const bool rearMapAccepted =
+        inputSource->setRearButtonBindings(options.rearButtonBindings);
+    if (asb::platform::rear::hasBindings(options.rearButtonBindings)) {
+        if (rearMapAccepted) {
+            std::cout << "Rear-button map: "
+                      << asb::platform::rear::formatRearMap(options.rearButtonBindings)
+                      << '\n';
+        } else {
+            std::cerr << "Warning: --rear-map is ignored by the " << inputBackend
+                      << " input source.\n";
+        }
+    }
     asb::dualsense::DualSenseInputState initialInput{};
     if (device->identity()) {
         initialInput.batteryPercent = device->identity()->batteryPercent();
@@ -781,6 +793,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 inputSource->setApex6DeviceType(device->identity()->deviceType());
             }
         }
+        inputSource->setRearButtonBindings(options.rearButtonBindings);
 
         constexpr unsigned int kRequiredFreshReports = 3;
         unsigned int freshReports = 0;
@@ -837,6 +850,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     inputSource->setApex6DeviceType(device->identity()->deviceType());
                 }
             }
+            inputSource->setRearButtonBindings(options.rearButtonBindings);
             // Never disable controllerData or switch onboard profiles here.
             if (!device->setInputTransport(true, false, restartError) ||
                 !device->setInputTransport(true, true, restartError)) return false;
@@ -1219,6 +1233,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 reopened->setApex6DeviceType(device->identity()->deviceType());
             }
         }
+        reopened->setRearButtonBindings(options.rearButtonBindings);
         constexpr unsigned int kRequiredFreshReports = 3;
         unsigned int freshReports = 0;
         const auto validationDeadline =

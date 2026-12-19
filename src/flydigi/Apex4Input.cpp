@@ -10,6 +10,13 @@
 namespace asb::flydigi {
 namespace {
 
+constexpr std::uint8_t kApex4RearButtonMask = 0x04 | 0x08 | 0x10 | 0x20;
+
+bool isApex4StateReport(std::span<const std::uint8_t> report) noexcept {
+    return report.size() >= 32 && report[0] == kApex4InputReportId &&
+           report[1] == kApex4StateMarker;
+}
+
 std::uint8_t normalizeStick(std::uint8_t value) noexcept {
     // Flydigi V1 rests at 0x7F while DualSense rests at 0x80. Preserve both
     // endpoints and shift only the exact centre to avoid artificial drift.
@@ -90,8 +97,7 @@ std::optional<dualsense::DualSenseInputState>
 decodeApex4InputReport(std::span<const std::uint8_t> report,
                        std::uint8_t batteryPercent,
                        std::uint8_t chargeState) noexcept {
-    if (report.size() < 32 || report[0] != kApex4InputReportId ||
-        report[1] != kApex4StateMarker) {
+    if (!isApex4StateReport(report)) {
         return std::nullopt;
     }
 
@@ -127,6 +133,11 @@ decodeApex4InputReport(std::span<const std::uint8_t> report,
     if (report[8] & 0x08) state.buttons |= dualsense::button::kPs;
     decodeMotion(report, state);
     return state;
+}
+
+std::uint8_t decodeApex4RearButtons(std::span<const std::uint8_t> report) noexcept {
+    if (!isApex4StateReport(report)) return 0;
+    return static_cast<std::uint8_t>(report[7] & kApex4RearButtonMask);
 }
 
 } // namespace asb::flydigi
