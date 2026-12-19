@@ -63,6 +63,7 @@ int main() {
     assert(defaults.options.zoneEmulation);
     assert(!defaults.options.releasePhysicalController);
     assert(!defaults.options.deferPhysicalControllerStop);
+    assert(!defaults.options.dockProfileSync);
     assert(defaults.options.triggerLogPath.empty());
     assert(defaults.options.triggerProfilesPath.empty());
     assert(defaults.options.triggerGame.empty());
@@ -79,6 +80,7 @@ int main() {
         "--trigger-log", "C:\\Logs\\trigger.jsonl",
         "--trigger-profiles", "C:\\Logs\\profiles.ini",
         "--trigger-game", "vodka.exe",
+        "--dock-profile-sync",
         "--touchpad-profile", "warframe", "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
         "--session-owner-pid", "4294967295"});
@@ -98,6 +100,7 @@ int main() {
     assert(complete.options.verifyVirtualInput);
     assert(complete.options.releasePhysicalController);
     assert(complete.options.deferPhysicalControllerStop);
+    assert(complete.options.dockProfileSync);
     assert(complete.options.triggerLogPath == "C:\\Logs\\trigger.jsonl");
     assert(complete.options.triggerProfilesPath == "C:\\Logs\\profiles.ini");
     assert(complete.options.triggerGame == "vodka.exe");
@@ -112,6 +115,7 @@ int main() {
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
     assert(usage.find("--release-physical-controller") != std::string_view::npos);
+    assert(usage.find("--dock-profile-sync") != std::string_view::npos);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);

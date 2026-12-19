@@ -142,6 +142,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             options.routeRumble = true;
         } else if (value == "--sync-lightbar") {
             options.syncLightbar = true;
+        } else if (value == "--dock-profile-sync") {
+            options.dockProfileSync = true;
         } else if (value == "--lightbar-brightness") {
             if (++i >= argc) {
                 error = "--lightbar-brightness requires an integer percentage from 0 to 100.";
@@ -437,6 +439,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
+           "[--dock-profile-sync] "
            "[--haptic-threshold 0..95] "
            "[--trigger-strength 0..200] [--vibration-strength 0..200] "
            "[--apex6-haptic-gain 100..200] [--apex6-rate 1000|2000] "

@@ -1,0 +1,194 @@
+using ApexSenseBridge.Common;
+using ApexSenseBridgeTray.Common;
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+
+namespace ApexSenseBridgeTray.Services
+{
+    // Supervises the hidden "ApexSenseBridge.exe dock-profile-sync" helper that
+    // mirrors the active onboard Apex profile (1..4) onto the Flydigi Charging
+    // Dock 2 Pro as one large LED digit while no bridge session is running. The
+    // helper pauses itself while a bridge engine owns the controller; the engine
+    // updates the digit during a session when --dock-profile-sync is passed.
+    internal sealed class DockProfileSyncService : IDisposable
+    {
+        internal static string PauseFilePath
+        {
+            get
+            {
+                return Path.Combine(TriggerStudioPaths.DataDirectory,
+                                    "dock_profile_sync.pause");
+            }
+        }
+
+        // ControllerDetectionService asks the helper to release the controller
+        // before running an identity probe; the helper notices this file within
+        // one polling slice and closes its HID handles without redrawing the dock.
+        internal static void PauseForProbe()
+        {
+            try
+            {
+                Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                File.WriteAllText(PauseFilePath, "pause");
+            }
+            catch { }
+        }
+
+        internal static void ResumeAfterProbe()
+        {
+            try
+            {
+                if (File.Exists(PauseFilePath)) File.Delete(PauseFilePath);
+            }
+            catch { }
+        }
+
+        private readonly object sync = new object();
+        private readonly string stopFile = Path.Combine(
+            TriggerStudioPaths.DataDirectory, "dock_profile_sync.stop");
+        private readonly Timer restartTimer;
+        private Process process;
+        private bool enabled;
+        private bool stopping;
+        private bool loggedStartFailure;
+        private bool disposed;
+
+        public DockProfileSyncService()
+        {
+            restartTimer = new Timer(_ => EnsureRunning(), null,
+                                     Timeout.Infinite, Timeout.Infinite);
+        }
+
+        public void Apply(bool value)
+        {
+            lock (sync)
+            {
+                if (disposed) return;
+                enabled = value;
+                loggedStartFailure = false;
+                if (enabled)
+                {
+                    StartLocked();
+                    restartTimer.Change(3000, 5000);
+                }
+                else
+                {
+                    restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                    StopLocked();
+                }
+            }
+        }
+
+        private void EnsureRunning()
+        {
+            lock (sync)
+            {
+                if (disposed || !enabled || stopping) return;
+                if (process != null && !process.HasExited) return;
+                DisposeProcessLocked();
+                StartLocked();
+            }
+        }
+
+        private void StartLocked()
+        {
+            if (process != null && !process.HasExited) return;
+            DisposeProcessLocked();
+            try
+            {
+                var engine = InstallLocator.ResolveEngine();
+                if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine)) return;
+                Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
+                try { if (File.Exists(PauseFilePath)) File.Delete(PauseFilePath); } catch { }
+                var arguments = "dock-profile-sync --owner-pid " +
+                                Process.GetCurrentProcess().Id +
+                                " --stop-file \"" + stopFile + "\"";
+                var startInfo = new ProcessStartInfo(engine, arguments)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    WorkingDirectory = Path.GetDirectoryName(engine)
+                };
+                process = Process.Start(startInfo);
+                if (process != null)
+                {
+                    loggedStartFailure = false;
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Helper started for the charging dock.");
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!loggedStartFailure)
+                {
+                    loggedStartFailure = true;
+                    try
+                    {
+                        AppLog.WriteLine("tray_detection.log",
+                            "[DockProfileSync] Could not start the dock sync helper: " +
+                            ex.Message);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        private void StopLocked()
+        {
+            if (stopping) return;
+            stopping = true;
+            try
+            {
+                if (process == null || process.HasExited)
+                {
+                    DisposeProcessLocked();
+                    return;
+                }
+                try
+                {
+                    Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                    File.WriteAllText(stopFile, "stop");
+                }
+                catch { }
+                if (!process.WaitForExit(2000))
+                {
+                    try { process.Kill(); } catch { }
+                    try { process.WaitForExit(1000); } catch { }
+                }
+                DisposeProcessLocked();
+                try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
+                try { if (File.Exists(PauseFilePath)) File.Delete(PauseFilePath); } catch { }
+                AppLog.WriteLine("tray_detection.log",
+                    "[DockProfileSync] Helper stopped.");
+            }
+            finally
+            {
+                stopping = false;
+            }
+        }
+
+        private void DisposeProcessLocked()
+        {
+            if (process == null) return;
+            try { process.Dispose(); } catch { }
+            process = null;
+        }
+
+        public void Dispose()
+        {
+            lock (sync)
+            {
+                if (disposed) return;
+                disposed = true;
+                enabled = false;
+                restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                StopLocked();
+                restartTimer.Dispose();
+            }
+        }
+    }
+}

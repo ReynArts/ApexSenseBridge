@@ -4,6 +4,27 @@
 
 ### Added
 
+- **Active onboard profile as one large digit on the Flydigi Charging Dock 2
+  Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
+  the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single
+  large cyan-to-blue LED digit. A hidden `dock-profile-sync` helper polls the
+  active profile when no bridge is running; inside a bridge session the engine
+  polls it every 4 s so the dock follows profile changes made in Space Station
+  or by the game's APEX slot. The dock is driven directly over its vendor HID
+  interface (`5A A5` framing, one custom frame via commands 97/98, brightness
+  60), so it works while Space Station or Flydigi's service also holds the
+  dock; a changed dock lighting preset in Space Station overwrites the digit
+  until the next profile change, bridge start or Tray restart. The helper
+  releases the controller while Tray identity probes or a bridge engine talk
+  to it (the engine holds a named presence mutex and Tray writes a short-lived
+  probe pause file), and a single-instance mutex prevents duplicate helpers.
+  The Tray setting **Зарядная док-станция → Показывать активный профиль на
+  зарядной док-станции** is on by default and hides itself for controllers
+  without profile slots (APEX 4 / disconnected). Verified live on an APEX 6 Pro
+  with CD2: idle profile changes 2→3→2 appeared within about a second, a bridge
+  with `--apex-profile 3` showed 3 while the helper was paused and 2 after the
+  session restored the original profile, and the dock configuration read back
+  custom mode / brightness 60. `ctest` 47/47.
 - **Trigger Effect Studio (APEX 6 Pro trigger effects).** The Tray now has a
   per-game trigger effect studio, opened from a game's **Параметры** page or the
   main **Trigger effect** entry. It records the actual APEX 6 trigger effects a
@@ -180,6 +201,30 @@
 
 ### Fixes
 
+- **Space Station's web configuration app can see the controller during a
+  bridge session.** HidHide used to hide every physical APEX interface from
+  the browser, so the Space Station web app (WebHID) reported no gamepad while
+  the bridge was active. The temporary HidHide whitelist now includes the
+  running WebHID-capable browsers (Firefox, Edge, Chrome, Brave, Opera, Vivaldi,
+  Chromium, LibreWolf, Waterfox, Floorp) and standard installations of them,
+  including Yandex Browser; they are added for the session only and the
+  original whitelist is restored on stop. The bridge logs how many WebHID
+  browser paths were allowed. Refresh the Space Station page after starting the
+  bridge; the bridge log and `tray_bridge.log` show the notice. Verified live on
+  an APEX 6 Pro: `firefox.exe` and `msedge.exe` appeared in HidHide's
+  application list during the session and the browser saw the controller as
+  **APEX 6 Pro**.
+- **Windows shutdown or logoff now restores HidHide instead of leaving a
+  session behind.** The Tray handles `SessionEnding` and stops the bridge
+  synchronously before Windows terminates processes, so HidHide's original
+  configuration and the temporary APEX profile are restored and the deferred
+  physical-controller reconnect/UI updates are skipped. Previously a reboot
+  while the bridge was active could leave HidHide's session state behind; after
+  one such reboot Windows had the Apex 6 XInput interface in Code 28
+  (`STATUS_PNP_NO_COMPAT_DRIVERS`) with a pending reboot, leaving no HID
+  gamepad for isolation. The XInput isolation error now also tells the user to
+  reconnect the controller/dongle and, if Windows reports a problem code or a
+  pending restart, to restart Windows with the bridge off.
 - **A pre-existing HidHide configuration no longer blocks the bridge.** If
   HidHide already had cloaking active or inverse mode enabled (for example a
   manual configuration in HidHide Client, or a leftover from another tool), the

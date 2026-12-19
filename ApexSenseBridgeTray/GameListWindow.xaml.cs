@@ -486,6 +486,7 @@ namespace ApexSenseBridgeTray
             {
                 TileSettingSyncLightbar, RowLightbarBrightness, TileSettingZoneEmulation, TileSettingApex6Rate2kHz, RowTriggerStrength, RowVibrationStrength,
                 RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations,
+                TileSettingDockProfileSync,
                 TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1061,6 +1062,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
                 else if (item == TileSettingLanguage) OpenLanguagePicker();
                 else if (item == RowGripVibrations) ToggleGripVibrations();
+                else if (item == TileSettingDockProfileSync) ToggleDockProfileSync();
                 else if (item == TileSpeakerAudioRouting) ToggleSpeakerAudioRouting();
                 else if (item == TileMicrophoneAudioRouting) ToggleMicrophoneAudioRouting();
                 else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -2935,6 +2937,8 @@ namespace ApexSenseBridgeTray
             TileSettingSyncLightbar.IsEnabled = lastControllerStatus == "apex5" || lastControllerStatus == "apex6";
             // Show only what the identified model supports; keep the locked message otherwise.
             TileSettingSyncLightbar.Visibility = TileSettingSyncLightbar.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+            CardDockProfileSync.Visibility = lastControllerStatus == "apex5" || lastControllerStatus == "apex6"
+                ? Visibility.Visible : Visibility.Collapsed;
             SliderLightbarBrightness.IsEnabled = TileSettingSyncLightbar.IsEnabled;
             RowLightbarBrightness.Visibility = TileSettingSyncLightbar.Visibility;
             TileSettingZoneEmulation.IsEnabled = lastControllerStatus == "apex5";
@@ -2960,6 +2964,8 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
+            if (ChkDockProfileSync != null)
+                ChkDockProfileSync.IsChecked = settings.DockProfileSyncEnabled;
 
             if (PnlSettingCriteria != null)
             {
@@ -3054,6 +3060,27 @@ namespace ApexSenseBridgeTray
             if (ChkGripVibrations == null || !ChkGripVibrations.IsEnabled) return;
             ChkGripVibrations.IsChecked = ChkGripVibrations.IsChecked != true;
             OnGripVibrationsChanged(ChkGripVibrations, null);
+        }
+
+        private void OnDockProfileSyncChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DockProfileSyncEnabled = ChkDockProfileSync.IsChecked == true;
+            settings.Save();
+            var app = Application.Current as App;
+            if (app != null) app.RefreshDockProfileSync();
+        }
+
+        private void OnDockProfileSyncRowClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleDockProfileSync();
+        }
+
+        private void ToggleDockProfileSync()
+        {
+            if (ChkDockProfileSync == null || !ChkDockProfileSync.IsEnabled) return;
+            ChkDockProfileSync.IsChecked = ChkDockProfileSync.IsChecked != true;
+            OnDockProfileSyncChanged(ChkDockProfileSync, null);
         }
 
         private void UpdateAudioSettingsView()

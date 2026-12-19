@@ -122,6 +122,7 @@ The engine options behind the studio are `--trigger-log`,
 ### APEX 6 Pro
 
 - **💡 Lightbar sync** is now available on the APEX 6 Pro and the onboard profile selector is unlocked.
+- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as one large cyan-to-blue LED digit. A hidden helper updates it within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn it off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default). The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the digit until the next profile change, bridge start or Tray restart. See [Charging dock profile digit](#charging-dock-profile-digit-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
@@ -201,6 +202,8 @@ the 2 kHz mode was on and attach the logs.
 - **🧭 APEX 4 Native Gyroscope Decoding:** Direct 16-bit hardware gyro parsing with customizable sensitivity (25–400%) and independent yaw correction slider.
 - **🛡️ Intelligent HidHide Diagnostics:** Diagnoses access conflicts when DSX, DS4Windows, or BetterJoy hold the HidHide driver open and explicitly lists conflicting processes.
 - **🛡️ Pre-existing HidHide configuration is taken over safely:** if cloaking is already enabled (for example a manual setup in HidHide Client) or inverse mode is active, the bridge snapshots that configuration, uses its own isolation for the session and restores the original active/inverse state and lists on stop, rollback, watchdog recovery or the next start after a crash or reboot. A manual cloak that hides the physical controller is preserved after the session, so turn cloaking off or unhide the controller in HidHide Client if the physical APEX should work outside bridge sessions.
+- **🌐 Space Station web app during a bridge:** WebHID-capable browsers (Firefox, Edge, Chrome, Brave, Opera, Vivaldi, Chromium, LibreWolf, Waterfox, Floorp and standard installs including Yandex Browser) are added to HidHide's temporary whitelist for the session, so the Flydigi Space Station web app still sees the controller while the bridge hides it from games. Refresh the page after starting the bridge; the whitelist is restored on stop. A reboot or logoff with the bridge active now stops the bridge synchronously so HidHide and the temporary APEX profile are restored before Windows shuts down. Details: [Space Station web app cannot see the controller during a bridge](#space-station-web-app-cannot-see-the-controller-during-a-bridge) and [XInput Code 28 after rebooting with the bridge active](#xinput-device-shows-a-problem-code-code-28-after-rebooting-with-the-bridge-active).
+- **🔌 Charging-dock profile digit:** the active APEX 5 / APEX 6 Pro onboard profile (1–4) is drawn as one large LED digit on a Flydigi Charging Dock 2 Pro, both outside and inside bridge sessions; the toggle is in **Параметры → Зарядная док-станция**.
 - **🕹️ Death Stranding 2 Touchpad Remapping:** Dedicated profile mapping `View/Back` to right-touchpad click (Likes, Communication) and `LB + Menu` to left-touchpad click (Photo Mode).
 - **🛡️ Guided Disconnection Recovery & Zombie Reaper:** Automatic bridge recovery guidance on controller disconnect or sleep, plus automatic orphan child process termination on startup timeout.
 - **🏎️ Built-In libVIIPER v0.9.0 Backend & Kernel USBip 0.9.8.0:** Attestation-signed Microsoft kernel driver with loopback-only communication and measured sub-2 ms report forwarding.
@@ -451,6 +454,35 @@ audio endpoints:
   `--audio-gain 0..200`, `--microphone-routing` and
   `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
   lists usable playback and recording endpoints.
+
+### Charging Dock Profile Digit (Flydigi Charging Dock 2 Pro)
+
+With a Flydigi Charging Dock 2 Pro connected (USB `37D7:6001`), the dock's 162
+LEDs show the active APEX 5 / APEX 6 Pro onboard profile (slot 1–4) as one
+large cyan-to-blue digit on a dark background. The setting is
+**Параметры → Зарядная док-станция → Показывать активный профиль на зарядной
+док-станции**; it is enabled by default, saved in `tray_settings.json` and
+hidden when the detected controller has no profile slots (APEX 4 or no
+controller). No setup is needed beyond a working dock and controller; the
+bridge writes one custom lighting frame (brightness 60) over the dock's vendor
+HID interface and does not require Space Station or the Flydigi service to be
+closed.
+
+Outside a bridge session, a hidden `ApexSenseBridge.exe dock-profile-sync`
+helper started by the Tray polls the active profile about once a second and
+updates the digit. During a bridge session the helper releases the controller
+and the engine polls the active profile every 4 s, including a temporary
+per-game APEX slot and the restored slot at the end. The helper also pauses
+briefly while Tray runs an identity probe or another diagnostic command uses
+the controller, so those commands keep working. A dock that is unplugged and
+replugged gets the digit again when it returns.
+
+If you choose another lighting effect or custom material for the dock in
+Flydigi Space Station, Space Station replaces the digit; the next profile
+change, bridge start or Tray restart brings the digit back. Toggle the setting
+off and on to redraw it immediately. The helper writes
+`%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log`; engine-side updates
+also appear in `tray_bridge.log` as `dock_profile: bridge: ...`.
 
 ### Disconnection Recovery
 

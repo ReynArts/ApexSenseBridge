@@ -52,6 +52,9 @@ struct BridgeCommandOptions {
     // foreground again. This keeps the game from seeing two back-to-back USB
     // reconnects (engine stop plus Tray) when the bridge is toggled repeatedly.
     bool deferPhysicalControllerStop = false;
+    // Mirror the active onboard Apex profile (1..4) onto a connected Flydigi
+    // Charging Dock 2 Pro as one large LED digit while the bridge runs.
+    bool dockProfileSync = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     unsigned int hapticThresholdPercent = 12;

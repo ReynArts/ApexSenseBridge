@@ -333,6 +333,96 @@ If the PC lost power or a game crashed unexpectedly while the controller was hid
   ApexSenseBridge.exe restore-controller-visibility
   ```
 
+### Space Station web app cannot see the controller during a bridge
+
+While the bridge runs, HidHide hides the physical APEX from games. Browsers
+that host the Flydigi Space Station web configuration app through WebHID are
+added to the session's temporary HidHide whitelist: running Firefox, Edge,
+Chrome, Brave, Opera, Vivaldi, Chromium, LibreWolf, Waterfox and Floorp
+processes, plus standard installations of those browsers (including Yandex
+Browser), are allowed to see the controller. The original whitelist is
+restored when the bridge stops.
+
+If Space Station still shows no gamepad while the bridge is **Ready**:
+
+1. Reload the Space Station page (or close the tab and open it again). A tab
+   opened before the bridge started can keep an old WebHID permission.
+2. Check `tray_bridge.log` for `Notice: WebHID browsers (N) are allowed to see
+   the controller during this session`. `N = 0` means the running browser was
+   not recognized as a standard installation.
+3. For a portable or renamed browser, add that browser's `.exe` manually in
+   **HidHide Configuration Client → Applications** while the bridge is stopped.
+   The bridge preserves unrelated application entries in the whitelist.
+4. If the tab still does not see the pad, restart the browser once; closing
+   Flydigi's native service or X-Haptics is not required for WebHID.
+
+Space Station can configure the pad during a bridge session, but the game
+still receives input only through the virtual DualSense.
+
+### XInput device shows a problem code (Code 28) after rebooting with the bridge active
+
+After a reboot that happened while the bridge was active, the Tray may report
+that it could not identify the HID gamepad and USB game interfaces of the
+selected APEX. Device Manager shows the Apex XInput interface (for example
+`USB\VID_37D7&PID_2502&MI_00\...`) with a yellow warning, Code 28
+(`STATUS_PNP_NO_COMPAT_DRIVERS`), and `pnputil /restart-device` says the device
+is pending a system restart. Windows may also have updated the `xusb22` driver
+while the previous session was active.
+
+The bridge cannot hide a partial controller group, so it refuses to start until
+the XInput interface and its HID gamepad node are healthy again. Fix it in this
+order:
+
+1. Stop the bridge and close the Tray (or let Windows shut down normally; since
+   `audio.8` the Tray stops the bridge synchronously on shutdown/logoff so
+   HidHide and the temporary APEX profile are restored).
+2. **Restart Windows.** A pending restart for the XInput driver cannot be
+   cleared with `pnputil /restart-device` or by removing and rescanning the
+   device.
+3. After the reboot, plug the 2.4 GHz dongle into another USB port or unplug
+   and replug it, then wake the controller. If the controller was wired, use
+   the dongle or another cable.
+4. Check Device Manager → **Xbox 360 Peripherals** / **Human Interface
+   Devices**: the XInput entry should have no warning, and an
+   `HID\VID_37D7&PID_2502&IG_*` gamepad node should exist. Then start the Tray
+   again.
+
+If the warning survives a reboot and a dongle replug, reinstall the Flydigi
+driver (or let Windows reinstall the Xbox 360 controller driver) before
+retrying. Do not leave HidHide cloaking on while repairing the driver: with
+cloaking active the physical controller stays hidden when Windows binds it.
+
+### Charging dock does not show the active profile digit
+
+The digit is available on a Flydigi Charging Dock 2 Pro with an APEX 5 or
+APEX 6 Pro. Check, in order:
+
+1. **Параметры → Зарядная док-станция → Показывать активный профиль на
+   зарядной док-станции** must be on. The card is hidden for APEX 4 and when
+   no controller is detected.
+2. The dock only shows the digit while its custom lighting mode is ours. A
+   lighting preset, animation or uploaded material chosen in Flydigi Space
+   Station replaces the digit; switch back to the profile or change the
+   profile once. Toggling the Tray setting off and on also redraws the digit.
+3. The helper polls the active profile about once a second (and the bridge
+   engine every 4 s during a session), so allow a few seconds after switching
+   the slot in Space Station, on the controller or in the Tray. With the bridge
+   active, a temporary per-game slot is shown and the original slot returns
+   when the session ends.
+4. A "Про" bank slot is shown as 1–4, like the "База" bank; the dock does not
+   distinguish the bank.
+5. Check `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` for
+   `active profile digit N shown on the charging dock`, `helper waiting for
+   dock` or `dock upload failed`. Engine updates during a session also appear
+   in `tray_bridge.log` as `dock_profile: bridge: ...`.
+6. Reconnect the dock if the log says it is missing; the helper redraws the
+   digit when the dock returns. A Tray restart also redraws it.
+
+If the digit is upside down or hard to read, the dock's physical orientation
+and the LED row layout are fixed; the digit is drawn for the default upright
+triangle with rows 14, 15, 16 … 3 from the top. Do not leave Space Station's
+own effects running on top of the custom mode if you want the digit visible.
+
 ---
 
 ## 5. Driver Installation Issues, USBip Stability & Portable Version
