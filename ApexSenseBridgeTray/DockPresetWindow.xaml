@@ -219,7 +219,7 @@
                         <DockPanel Grid.Row="0" Margin="0,0,0,8">
                             <TextBlock Text="{DynamicResource Loc_DockPresets}" Style="{StaticResource DockHeading}"/>
                             <TextBlock x:Name="TxtPresetCount" Style="{StaticResource DockLabel}" DockPanel.Dock="Right"
-                                       VerticalAlignment="Center"/>
+                                       VerticalAlignment="Center" TextAlignment="Right"/>
                         </DockPanel>
 
                         <ListBox x:Name="LstPresets" Grid.Row="1" Style="{StaticResource DockListBox}"
@@ -401,7 +401,7 @@
                             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                                 <TextBlock Text="{DynamicResource Loc_DockPresetAnimation}" Style="{StaticResource DockHeading}"/>
                                 <TextBlock x:Name="TxtAnimationInfo" DockPanel.Dock="Right" Style="{StaticResource DockLabel}"
-                                           VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                           VerticalAlignment="Center" Margin="12,0,0,0" TextAlignment="Right"/>
                             </DockPanel>
 
                             <ListBox x:Name="LstFrames" Grid.Row="1" Height="78" Style="{StaticResource DockListBox}"
