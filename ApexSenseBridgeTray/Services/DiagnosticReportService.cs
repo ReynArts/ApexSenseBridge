@@ -29,6 +29,13 @@ namespace ApexSenseBridgeTray.Services
         };
 
         private const long MaximumLogBytes = 8L * 1024L * 1024L;
+        private static readonly string[] HidHideClassNames = { "HIDClass", "XnaComposite", "XboxComposite" };
+        private static readonly string[] HidHideClassGuids =
+        {
+            "{745a17a0-74d3-11d0-b6fe-00a0c90f57da}",
+            "{d61ca365-5af4-4486-998b-9db4734c6ca3}",
+            "{05f5cfe2-4733-4950-a6bb-07aad01a3a84}"
+        };
 
         public static string NewReportId()
         {
@@ -186,6 +193,8 @@ namespace ApexSenseBridgeTray.Services
             report.AppendLine("USBip registered version: " + ReadInstallerValue("UsbipVersion", "not registered"));
             report.AppendLine("HidHide registered version: " + ReadInstallerValue("HidHideVersion", "not registered"));
             report.AppendLine("HidHide service key: " + GetServiceRegistration("HidHide"));
+            report.AppendLine("HidHide class filters: " + GetHidHideClassFilters());
+            report.AppendLine("Space Station virtual gamepad roots: " + GetSpaceStationVirtualGamepadRoots());
             report.AppendLine("USBip UDE service key: " + GetServiceRegistration("usbip2_ude"));
             report.AppendLine("USBip filter service key: " + GetServiceRegistration("usbip2_filter"));
             AppendFileInformation(report, "Tray", Assembly.GetExecutingAssembly().Location);
@@ -408,6 +417,64 @@ namespace ApexSenseBridgeTray.Services
                     if (key == null) return "missing";
                     object start = key.GetValue("Start");
                     return start == null ? "registered" : "registered (Start=" + start + ")";
+                }
+            }
+            catch
+            {
+                return "unavailable";
+            }
+        }
+
+        private static string GetHidHideClassFilters()
+        {
+            var parts = new List<string>();
+            for (int index = 0; index < HidHideClassNames.Length; index++)
+                parts.Add(HidHideClassNames[index] + "=" + DescribeHidHideClassFilter(HidHideClassGuids[index]));
+            return string.Join(", ", parts);
+        }
+
+        private static string DescribeHidHideClassFilter(string classGuid)
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Control\Class\" + classGuid, false))
+                {
+                    if (key == null) return "no class key";
+                    object value = key.GetValue("UpperFilters", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    string[] entries = value as string[] ?? (value is string ? new[] { (string)value } : new string[0]);
+                    return entries.Any(entry => string.Equals(entry, "HidHide", StringComparison.OrdinalIgnoreCase)) ? "yes" : "no";
+                }
+            }
+            catch
+            {
+                return "unavailable";
+            }
+        }
+
+        private static string GetSpaceStationVirtualGamepadRoots()
+        {
+            try
+            {
+                using (var key = Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Enum\ROOT\GENITECH_VIRTUAL_GAMEPAD_DEVICE", false))
+                {
+                    if (key == null) return "none";
+                    var parts = new List<string>();
+                    foreach (string name in key.GetSubKeyNames().OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Take(6))
+                    {
+                        string service = null;
+                        try
+                        {
+                            using (var instance = key.OpenSubKey(name, false))
+                                if (instance != null) service = Convert.ToString(instance.GetValue("Service"), CultureInfo.InvariantCulture);
+                        }
+                        catch
+                        {
+                        }
+                        parts.Add(name + " service=" + (string.IsNullOrWhiteSpace(service) ? "none" : service));
+                    }
+                    return parts.Count == 0 ? "none" : Safe(string.Join(", ", parts));
                 }
             }
             catch

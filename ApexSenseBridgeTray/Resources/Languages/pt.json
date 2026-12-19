@@ -26,6 +26,8 @@
   "Loc_HidHideBusy": "O HidHide está em uso por outro aplicativo ({0}). Feche-o ou desative a integração dele com o HidHide e clique em Tentar novamente.",
   "Loc_HidHideBusyUnknown": "O HidHide está em uso por outro aplicativo. Feche qualquer aplicativo que use o HidHide (DSX, DS4Windows…) e clique em Tentar novamente. Se nenhum estiver aberto, reinicie o Windows.",
   "Loc_RefusedIsolation": "Não foi possível verificar o isolamento do HidHide.",
+  "Loc_HidHideFilterMissing": "O HidHide está instalado, mas não está registrado como filtro de controles, por isso não consegue ocultar o APEX. Repare ou reinstale o HidHide e reinicie o Windows.",
+  "Loc_SpaceStationProxyUnverified": "Não foi possível verificar o driver de controle virtual do Flydigi Space Station, por isso o APEX não foi ocultado. Reinstale o Space Station ou remova “GeniTech Virtual Gamepad Device” no Gerenciador de Dispositivos (Dispositivos do sistema) e tente novamente.",
   "Loc_GameExecutable": "Executável do jogo (opcional)",
   "Loc_GameExecutableHint": "Associe o .exe real do jogo para uma detecção mais precisa. Executáveis aprendidos também aparecem nesta lista.",
   "Loc_ExecutableAutomatic": "Detecção automática",

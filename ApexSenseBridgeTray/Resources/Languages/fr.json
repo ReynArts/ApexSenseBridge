@@ -26,6 +26,8 @@
   "Loc_HidHideBusy": "HidHide est utilisé par une autre application ({0}). Fermez-la ou désactivez son intégration HidHide, puis cliquez sur Réessayer.",
   "Loc_HidHideBusyUnknown": "HidHide est utilisé par une autre application. Fermez toute application qui utilise HidHide (DSX, DS4Windows…), puis cliquez sur Réessayer. Si aucune n’est ouverte, redémarrez Windows.",
   "Loc_RefusedIsolation": "L’isolation HidHide n’a pas pu être vérifiée.",
+  "Loc_HidHideFilterMissing": "HidHide est installé mais n’est pas enregistré comme filtre des manettes : il ne peut donc pas masquer l’APEX. Réparez ou réinstallez HidHide, puis redémarrez Windows.",
+  "Loc_SpaceStationProxyUnverified": "Le pilote de manette virtuelle de Flydigi Space Station n’a pas pu être vérifié : l’APEX n’a donc pas été masquée. Réinstallez Space Station, ou supprimez « GeniTech Virtual Gamepad Device » dans le Gestionnaire de périphériques (Périphériques système), puis réessayez.",
   "Loc_GameExecutable": "Exécutable du jeu (facultatif)",
   "Loc_GameExecutableHint": "Associez le véritable .exe du jeu pour une détection plus fiable. Les exécutables appris figurent aussi dans cette liste.",
   "Loc_ExecutableAutomatic": "Détection automatique",

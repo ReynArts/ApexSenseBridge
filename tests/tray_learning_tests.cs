@@ -2430,6 +2430,20 @@ internal static class TrayLearningTests
             "An unnamed HidHide busy error reported executables.");
         Assert(!EngineSessionManager.TryParseHidHideBusy("Temporary APEX isolation failed: HidHide is not installed.", out executables) && !EngineSessionManager.TryParseHidHideBusy(null, out executables),
             "An unrelated isolation failure was classified as HidHide busy.");
+
+        const string filterMissing = "Temporary APEX isolation failed: HidHide filter missing: HidHide is not registered as an upper filter of the XnaComposite device class, so it cannot hide the APEX from games. Repair or reinstall HidHide, then restart Windows.";
+        const string spaceStation = "Temporary APEX isolation failed: Space Station virtual gamepad unverified: driver service none, expected hidvirtualdriver, on ROOT\\GENITECH_VIRTUAL_GAMEPAD_DEVICE\\0001. Refusing temporary hiding: reinstall Flydigi Space Station, or remove that device in Device Manager, then retry.";
+        Assert(EngineSessionManager.IsolationFailureKey(filterMissing) == "Loc_HidHideFilterMissing" &&
+               !EngineSessionManager.TryParseHidHideBusy(filterMissing, out executables),
+            "A missing HidHide class filter was not given its own message.");
+        Assert(EngineSessionManager.IsolationFailureKey(spaceStation) == "Loc_SpaceStationProxyUnverified" &&
+               !EngineSessionManager.TryParseHidHideBusy(spaceStation, out executables),
+            "An unverified Space Station virtual gamepad was presented as a HidHide failure.");
+        Assert(EngineSessionManager.IsolationFailureKey("Temporary APEX isolation failed: HidHide is busy: DSX (DSX.exe) is holding the HidHide control device.") == null &&
+               EngineSessionManager.IsolationFailureKey("Temporary APEX isolation failed: HidHide is not installed.") == null &&
+               EngineSessionManager.IsolationFailureKey(null) == null &&
+               EngineSessionManager.IsolationFailureKey(string.Empty) == null,
+            "An unrelated isolation failure received a specific isolation message.");
     }
 
     private static void TestRecoveryPolicy()

@@ -26,6 +26,8 @@
   "Loc_HidHideBusy": "HidHide は別のアプリケーション（{0}）によって使用されています。そのアプリを閉じるか HidHide 連携を無効にしてから、「再試行」をクリックしてください。",
   "Loc_HidHideBusyUnknown": "HidHide は別のアプリケーションによって使用されています。HidHide を使用するアプリ（DSX、DS4Windows など）を閉じてから「再試行」をクリックしてください。起動中のものがない場合は Windows を再起動してください。",
   "Loc_RefusedIsolation": "HidHideによる分離を確認できませんでした。",
+  "Loc_HidHideFilterMissing": "HidHide はインストールされていますが、コントローラーのフィルターとして登録されていないため、APEX を隠せません。HidHide を修復または再インストールしてから、Windows を再起動してください。",
+  "Loc_SpaceStationProxyUnverified": "Flydigi Space Station の仮想ゲームパッド ドライバーを確認できなかったため、APEX を隠しませんでした。Space Station を再インストールするか、デバイス マネージャー（システム デバイス）で「GeniTech Virtual Gamepad Device」を削除してから、再試行してください。",
   "Loc_GameExecutable": "ゲーム実行ファイル（任意）",
   "Loc_GameExecutableHint": "より確実な検出のために実際のゲーム.exeを関連付けます。学習済みの実行ファイルもこのリストに表示されます。",
   "Loc_ExecutableAutomatic": "自動検出",

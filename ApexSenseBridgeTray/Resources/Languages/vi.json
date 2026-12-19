@@ -26,6 +26,8 @@
   "Loc_HidHideBusy": "HidHide đang được ứng dụng khác sử dụng ({0}). Hãy đóng ứng dụng đó hoặc tắt tích hợp HidHide của nó, rồi nhấp Thử lại.",
   "Loc_HidHideBusyUnknown": "HidHide đang được ứng dụng khác sử dụng. Hãy đóng mọi ứng dụng dùng HidHide (DSX, DS4Windows…) rồi nhấp Thử lại. Nếu không có ứng dụng nào đang chạy, hãy khởi động lại Windows.",
   "Loc_RefusedIsolation": "Không thể xác minh cách ly HidHide.",
+  "Loc_HidHideFilterMissing": "HidHide đã được cài đặt nhưng chưa được đăng ký làm bộ lọc tay cầm, nên không thể ẩn APEX. Hãy sửa chữa hoặc cài đặt lại HidHide, rồi khởi động lại Windows.",
+  "Loc_SpaceStationProxyUnverified": "Không thể xác minh trình điều khiển tay cầm ảo của Flydigi Space Station, nên APEX chưa được ẩn. Hãy cài đặt lại Space Station, hoặc gỡ “GeniTech Virtual Gamepad Device” trong Trình quản lý Thiết bị (Thiết bị hệ thống), rồi thử lại.",
   "Loc_GameExecutable": "Tệp thực thi trò chơi (tùy chọn)",
   "Loc_GameExecutableHint": "Liên kết tệp .exe thực tế của trò chơi để phát hiện đáng tin cậy hơn. Các tệp thực thi đã ghi nhận cũng xuất hiện trong danh sách này.",
   "Loc_ExecutableAutomatic": "Phát hiện tự động",

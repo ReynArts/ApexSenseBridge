@@ -89,6 +89,20 @@ namespace detail {
     std::wstring_view rootInstanceId,
     std::wstring_view rootService) noexcept;
 
+enum class FlydigiVirtualGamepadRootState { Verified, Inactive, Unexpected };
+
+[[nodiscard]] FlydigiVirtualGamepadRootState classifyFlydigiVirtualGamepadRoot(
+    std::wstring_view rootInstanceId,
+    std::wstring_view rootService,
+    bool started) noexcept;
+
+inline constexpr std::string_view kSpaceStationProxyUnverifiedMarker =
+    "Space Station virtual gamepad unverified: ";
+
+[[nodiscard]] std::string describeUnexpectedFlydigiVirtualGamepadRoot(
+    std::wstring_view rootInstanceId,
+    std::wstring_view rootService);
+
 [[nodiscard]] bool matchesApexProfileRecoveryDevice(
     const HidDeviceInfo& candidate,
     std::wstring_view originalPath,

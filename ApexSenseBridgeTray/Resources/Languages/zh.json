@@ -26,6 +26,8 @@
   "Loc_HidHideBusy": "HidHide 正被其他应用程序占用（{0}）。请关闭该程序或禁用其 HidHide 集成，然后点击“重试”。",
   "Loc_HidHideBusyUnknown": "HidHide 正被其他应用程序占用。请关闭所有使用 HidHide 的程序（DSX、DS4Windows…），然后点击“重试”。如果没有运行，请重启 Windows。",
   "Loc_RefusedIsolation": "无法验证 HidHide 隔离。",
+  "Loc_HidHideFilterMissing": "HidHide 已安装，但未注册为控制器筛选器，因此无法隐藏 APEX。请修复或重新安装 HidHide，然后重启 Windows。",
+  "Loc_SpaceStationProxyUnverified": "无法验证飞智空间站（Flydigi Space Station）的虚拟手柄驱动，因此未隐藏 APEX。请重新安装空间站，或在设备管理器（系统设备）中删除“GeniTech Virtual Gamepad Device”，然后重试。",
   "Loc_GameExecutable": "游戏可执行文件（可选）",
   "Loc_GameExecutableHint": "关联游戏的实际 .exe 文件以提高检测可靠性。已学习的文件也显示在此列表中。",
   "Loc_ExecutableAutomatic": "自动检测",
