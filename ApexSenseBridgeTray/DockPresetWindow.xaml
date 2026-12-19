@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Loc_DockPresetEditorTitle}"
         Icon="Resources/app.ico"
-        Width="1120" Height="930"
+        Width="1120" Height="970"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         WindowStyle="None"
@@ -78,6 +78,40 @@
                     <Setter Property="Background" Value="#274880"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DockToggleButton" TargetType="ToggleButton">
+            <Setter Property="Foreground" Value="#DCE9FF"/>
+            <Setter Property="Background" Value="#182132"/>
+            <Setter Property="BorderBrush" Value="#3A4862"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Bg" CornerRadius="8" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#2F6BFF"/>
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#6A9AFF"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#6A9AFF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="DockSmallButton" TargetType="Button" BasedOn="{StaticResource DockButton}">
@@ -408,6 +442,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
 
@@ -450,7 +485,38 @@
                                            VerticalAlignment="Center"/>
                             </StackPanel>
 
-                            <TextBlock x:Name="TxtAnimationNote" Grid.Row="4" Style="{StaticResource DockLabel}"
+                            <WrapPanel x:Name="SourcePositionPanel" Grid.Row="4" Visibility="Collapsed"
+                                       VerticalAlignment="Center" Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource Loc_DockPresetSourcePosition}"
+                                           Style="{StaticResource DockLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <ToggleButton x:Name="BtnMoveSource" Content="{DynamicResource Loc_DockPresetMoveSource}"
+                                              Style="{StaticResource DockToggleButton}" Margin="0,0,6,0"
+                                              Checked="OnMoveModeChanged" Unchecked="OnMoveModeChanged"/>
+                                <Button x:Name="BtnCenterSource" Content="{DynamicResource Loc_DockPresetCenterSource}"
+                                        Style="{StaticResource DockSmallButton}" Margin="0,0,10,0"
+                                        Click="OnCenterSourceClick"/>
+                                <TextBlock Text="X" Style="{StaticResource DockLabel}" VerticalAlignment="Center"/>
+                                <Slider x:Name="SliderOffsetX" Style="{StaticResource DockSlider}" Width="80"
+                                        Minimum="-100" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        Margin="4,0,4,0" ValueChanged="OnSourceTransformChanged"/>
+                                <TextBlock x:Name="TxtOffsetX" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
+                                           Width="34" VerticalAlignment="Center"/>
+                                <TextBlock Text="Y" Style="{StaticResource DockLabel}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Slider x:Name="SliderOffsetY" Style="{StaticResource DockSlider}" Width="80"
+                                        Minimum="-100" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        Margin="4,0,4,0" ValueChanged="OnSourceTransformChanged"/>
+                                <TextBlock x:Name="TxtOffsetY" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
+                                           Width="34" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource Loc_DockPresetZoom}" Style="{StaticResource DockLabel}"
+                                           VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                <Slider x:Name="SliderZoom" Style="{StaticResource DockSlider}" Width="80"
+                                        Minimum="50" Maximum="300" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        Margin="4,0,4,0" ValueChanged="OnSourceTransformChanged"/>
+                                <TextBlock x:Name="TxtZoom" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
+                                           Width="38" VerticalAlignment="Center"/>
+                            </WrapPanel>
+
+                            <TextBlock x:Name="TxtAnimationNote" Grid.Row="5" Style="{StaticResource DockLabel}"
                                        TextWrapping="Wrap" VerticalAlignment="Top"/>
                         </Grid>
                     </Border>

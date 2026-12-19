@@ -506,6 +506,23 @@ APEX 6 Pro. Check, in order:
     **Показать на доке**). **Показать на доке** status reports the frame count,
     brightness and delay, for example `Showing dock preset 2 (6 frames,
     brightness 100, 100 ms)`.
+12. **GIF position (centring an off-centre animation):** after loading a
+    GIF/image, the **Положение GIF** row appears under the frame toolbar.
+    Turn on **Перемещать GIF** and left-drag on the matrix, or use the X/Y
+    sliders (±100 % of the image size) and **Масштаб** (50–300 %); **Центр**
+    restores the cover fit centred in the triangle. Frames are re-rendered from
+    the decoded GIF as you move it, and the source file path plus X/Y/scale are
+    stored in `dock_presets.bin` (a trailing block ignored by the helper and
+    engine), so reopening the editor restores the same position. If the source
+    file was moved/deleted, the saved frames are shown and the position row is
+    hidden with a note; load the file again to reposition it. Painting pixels,
+    fill/clear, digit insertion or adding/deleting frames drops the GIF source
+    link and keeps the current frames as manual LED frames.
+13. **Frame list colour during playback:** clicking **Проиграть** used to
+    disable the frame list, and WPF's disabled ListBox template turned it
+    white. The list now stays dark and enabled; clicking another frame stops
+    playback and selects that frame. If the list still turns white, an older
+    Tray build is running.
 
 If a preset is upside down or hard to read, the dock's physical orientation and
 the LED row layout are fixed; the editor and built-in digits use the default

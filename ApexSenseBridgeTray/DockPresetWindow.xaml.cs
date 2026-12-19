@@ -56,6 +56,12 @@ namespace ApexSenseBridgeTray
         private DispatcherTimer playTimer;
         private bool playing;
         private int playFrame;
+        private DockAnimationSource activeSource;
+        private readonly Dictionary<int, DockAnimationSource> sourceCache =
+            new Dictionary<int, DockAnimationSource>();
+        private bool moveMode;
+        private bool movingSource;
+        private Point lastMovePoint;
 
         private sealed class PresetRow
         {
@@ -262,8 +268,18 @@ namespace ApexSenseBridgeTray
             if (frame == null) return;
             StopPlayback();
             var position = e.GetPosition(LedCanvas);
+            if (moveMode && activeSource != null && e.ChangedButton == MouseButton.Left)
+            {
+                movingSource = true;
+                lastMovePoint = position;
+                LedCanvas.CaptureMouse();
+                e.Handled = true;
+                return;
+            }
             int led = LedAt(position);
             if (led < 0) return;
+            // Painting makes the LED frames independent of the imported GIF.
+            InvalidateSourceForCurrent();
             painting = true;
             paintingErase = e.ChangedButton == MouseButton.Right;
             lastPaintedLed = led;
@@ -274,6 +290,34 @@ namespace ApexSenseBridgeTray
 
         private void OnLedMouseMove(object sender, MouseEventArgs e)
         {
+            if (movingSource)
+            {
+                if (current == null || activeSource == null)
+                {
+                    movingSource = false;
+                    return;
+                }
+                var position = e.GetPosition(LedCanvas);
+                double dx = position.X - lastMovePoint.X;
+                double dy = position.Y - lastMovePoint.Y;
+                lastMovePoint = position;
+                double width = LedCanvas.ActualWidth > 1.0 ? LedCanvas.ActualWidth : 456.0;
+                double height = LedCanvas.ActualHeight > 1.0 ? LedCanvas.ActualHeight : 368.0;
+                current.SourceOffsetX = Clamp(current.SourceOffsetX + dx / width, -1.0, 1.0);
+                current.SourceOffsetY = Clamp(current.SourceOffsetY + dy / height, -1.0, 1.0);
+                updatingUi = true;
+                try
+                {
+                    SliderOffsetX.Value = Math.Round(current.SourceOffsetX * 100.0);
+                    SliderOffsetY.Value = Math.Round(current.SourceOffsetY * 100.0);
+                    TxtOffsetX.Text = FormatSignedPercent(current.SourceOffsetX);
+                    TxtOffsetY.Text = FormatSignedPercent(current.SourceOffsetY);
+                }
+                finally { updatingUi = false; }
+                RenderCurrentFromSource();
+                MarkDirty();
+                return;
+            }
             if (!painting) return;
             var frame = CurrentFrame;
             if (frame == null) return;
@@ -287,6 +331,12 @@ namespace ApexSenseBridgeTray
 
         private void OnLedMouseUp(object sender, MouseButtonEventArgs e)
         {
+            if (movingSource)
+            {
+                movingSource = false;
+                try { LedCanvas.ReleaseMouseCapture(); } catch { }
+                return;
+            }
             if (!painting) return;
             painting = false;
             lastPaintedLed = -1;
@@ -295,6 +345,7 @@ namespace ApexSenseBridgeTray
 
         private void ApplyPaint(int index, DockPresetFrame frame, bool erase)
         {
+            InvalidateSourceForCurrent();
             if (erase) frame.SetPixel(index, 0, 0, 0);
             else frame.SetPixel(index, brushR, brushG, brushB);
             UpdateLed(index, frame);
@@ -421,6 +472,7 @@ namespace ApexSenseBridgeTray
             var frame = CurrentFrame;
             if (frame == null) return;
             StopPlayback();
+            InvalidateSourceForCurrent();
             for (int index = 0; index < LedCount; index++) frame.SetPixel(index, brushR, brushG, brushB);
             DrawFrame(frame);
             MarkDirty();
@@ -431,6 +483,7 @@ namespace ApexSenseBridgeTray
             var frame = CurrentFrame;
             if (frame == null) return;
             StopPlayback();
+            InvalidateSourceForCurrent();
             for (int index = 0; index < LedCount; index++) frame.SetPixel(index, 0, 0, 0);
             DrawFrame(frame);
             MarkDirty();
@@ -444,6 +497,7 @@ namespace ApexSenseBridgeTray
             int digit;
             if (!int.TryParse(button.Tag as string, out digit)) return;
             StopPlayback();
+            InvalidateSourceForCurrent();
             var rendered = DockPresetStore.RenderDigitFrame(digit);
             Array.Copy(rendered.Rgb, frame.Rgb, DockPresetFrame.RgbLength);
             DrawFrame(frame);
@@ -516,9 +570,13 @@ namespace ApexSenseBridgeTray
         {
             if (set == null || index < 0 || index >= set.Presets.Count) return;
             StopPlayback();
+            movingSource = false;
+            try { LedCanvas.ReleaseMouseCapture(); } catch { }
             selectedPreset = index;
             current = set.Presets[index];
             selectedFrame = 0;
+            moveMode = false;
+            EnsureSourceForCurrent();
             updatingUi = true;
             try
             {
@@ -533,8 +591,10 @@ namespace ApexSenseBridgeTray
                 BtnAddFrame.IsEnabled = true;
                 SliderDelay.IsEnabled = true;
                 BtnImportAnimation.IsEnabled = true;
+                BtnMoveSource.IsChecked = false;
                 UpdateSlotRadios();
                 RefreshFrameList();
+                UpdateSourceUi();
             }
             finally { updatingUi = false; }
             SelectFrame(0);
@@ -637,8 +697,10 @@ namespace ApexSenseBridgeTray
         {
             if (set == null || selectedPreset < DockPresetSet.StandardCount) return;
             StopPlayback();
+            InvalidateSourceForCurrent();
             int removed = selectedPreset;
             set.Presets.RemoveAt(removed);
+            sourceCache.Clear();
             for (int slot = 0; slot < set.SlotMap.Length; slot++)
             {
                 if (set.SlotMap[slot] == removed) set.SlotMap[slot] = -1;
@@ -659,9 +721,14 @@ namespace ApexSenseBridgeTray
                 MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
             StopPlayback();
+            InvalidateSourceForCurrent();
             bool standard = selectedPreset < DockPresetSet.StandardCount;
             current.Brightness = 60;
             current.FrameDelayMs = 100;
+            current.SourcePath = string.Empty;
+            current.SourceOffsetX = 0.0;
+            current.SourceOffsetY = 0.0;
+            current.SourceZoom = 1.0;
             current.Frames.Clear();
             if (standard)
             {
@@ -695,12 +762,12 @@ namespace ApexSenseBridgeTray
                 BtnDeleteFrame.IsEnabled = !playing && current.Frames.Count > 1;
                 BtnPlayFrames.IsEnabled = current.Frames.Count > 1;
                 BtnImportAnimation.IsEnabled = !playing;
-                LstFrames.IsEnabled = !playing;
+                BtnMoveSource.IsEnabled = activeSource != null && !playing;
+                BtnCenterSource.IsEnabled = activeSource != null;
                 TxtAnimationInfo.Text = current.Frames.Count > 1
                     ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
                     : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
-                TxtAnimationNote.Text = L("Loc_DockPresetAnimationHint",
-                    "Frames and animation work in every preset, including the four standard ones: add frames, paint each one, or import a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.");
+                UpdateSourceNote();
             }
             finally { updatingUi = false; }
         }
@@ -750,6 +817,7 @@ namespace ApexSenseBridgeTray
                 return;
             }
             StopPlayback();
+            InvalidateSourceForCurrent();
             var frame = CurrentFrame;
             var copy = frame != null ? frame.Clone() : DockPresetStore.BlankFrame();
             current.Frames.Add(copy);
@@ -763,6 +831,7 @@ namespace ApexSenseBridgeTray
         {
             if (current == null || current.Frames.Count <= 1) return;
             StopPlayback();
+            InvalidateSourceForCurrent();
             current.Frames.RemoveAt(selectedFrame);
             selectedFrame = Math.Max(0, Math.Min(selectedFrame, current.Frames.Count - 1));
             RefreshFrameList();
@@ -787,7 +856,7 @@ namespace ApexSenseBridgeTray
             BtnAddFrame.IsEnabled = false;
             BtnDeleteFrame.IsEnabled = false;
             BtnImportAnimation.IsEnabled = false;
-            LstFrames.IsEnabled = false;
+            BtnMoveSource.IsEnabled = false;
             BtnPlayFrames.IsEnabled = true;
         }
 
@@ -824,6 +893,195 @@ namespace ApexSenseBridgeTray
             return 0;
         }
 
+        private static double Clamp(double value, double minimum, double maximum)
+        {
+            return value < minimum ? minimum : value > maximum ? maximum : value;
+        }
+
+        private static string FormatSignedPercent(double value)
+        {
+            int percent = (int)Math.Round(value * 100.0);
+            return (percent > 0 ? "+" : string.Empty) + percent.ToString() + "%";
+        }
+
+        private void EnsureSourceForCurrent()
+        {
+            activeSource = null;
+            if (current == null || selectedPreset < 0 ||
+                string.IsNullOrEmpty(current.SourcePath)) return;
+            DockAnimationSource cached;
+            if (sourceCache.TryGetValue(selectedPreset, out cached))
+            {
+                activeSource = cached;
+                return;
+            }
+            if (!File.Exists(current.SourcePath)) return;
+            try
+            {
+                activeSource = DockAnimationImporter.LoadSource(current.SourcePath);
+                sourceCache[selectedPreset] = activeSource;
+            }
+            catch
+            {
+                activeSource = null;
+            }
+        }
+
+        private void UpdateSourceNote()
+        {
+            if (TxtAnimationNote == null) return;
+            if (current != null && activeSource != null)
+            {
+                TxtAnimationNote.Text = moveMode
+                    ? L("Loc_DockPresetSourceMoveActiveHint",
+                        "Move mode: left-drag on the matrix to move the GIF; turn off «Move GIF» to paint LEDs again.")
+                    : L("Loc_DockPresetSourceMoveHint",
+                        "The loaded GIF can be moved: turn on «Move GIF» and drag on the matrix, or change X/Y/Scale. «Center» restores the centred cover fit; painting a pixel switches back to manual LED editing.");
+            }
+            else if (current != null && !string.IsNullOrEmpty(current.SourcePath) && activeSource == null)
+            {
+                TxtAnimationNote.Text = L("Loc_DockPresetSourceMissingHint",
+                    "The source file of this GIF was not found; the saved frames are shown and the GIF position cannot be changed. Load the file again to move it.");
+            }
+            else
+            {
+                TxtAnimationNote.Text = L("Loc_DockPresetAnimationHint",
+                    "Frames and animation work in every preset, including the four standard ones: add frames, paint each one, or load a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.");
+            }
+        }
+
+        private void UpdateSourceUi()
+        {
+            if (SourcePositionPanel == null) return;
+            bool hasSource = current != null && activeSource != null;
+            SourcePositionPanel.Visibility = hasSource ? Visibility.Visible : Visibility.Collapsed;
+            if (!hasSource)
+            {
+                moveMode = false;
+                if (BtnMoveSource != null)
+                {
+                    updatingUi = true;
+                    try { BtnMoveSource.IsChecked = false; }
+                    finally { updatingUi = false; }
+                }
+                if (LedCanvas != null) LedCanvas.Cursor = Cursors.Cross;
+                UpdateSourceNote();
+                return;
+            }
+            updatingUi = true;
+            try
+            {
+                SliderOffsetX.Value = Math.Round(current.SourceOffsetX * 100.0);
+                SliderOffsetY.Value = Math.Round(current.SourceOffsetY * 100.0);
+                SliderZoom.Value = Math.Round(current.SourceZoom * 100.0);
+                TxtOffsetX.Text = FormatSignedPercent(current.SourceOffsetX);
+                TxtOffsetY.Text = FormatSignedPercent(current.SourceOffsetY);
+                TxtZoom.Text = ((int)Math.Round(current.SourceZoom * 100.0)).ToString() + "%";
+                BtnMoveSource.IsChecked = moveMode;
+            }
+            finally { updatingUi = false; }
+            if (LedCanvas != null) LedCanvas.Cursor = moveMode ? Cursors.SizeAll : Cursors.Cross;
+            UpdateSourceNote();
+        }
+
+        private void InvalidateSourceForCurrent()
+        {
+            if (current == null) return;
+            bool had = activeSource != null || !string.IsNullOrEmpty(current.SourcePath);
+            activeSource = null;
+            if (selectedPreset >= 0) sourceCache.Remove(selectedPreset);
+            current.SourcePath = string.Empty;
+            current.SourceOffsetX = 0.0;
+            current.SourceOffsetY = 0.0;
+            current.SourceZoom = 1.0;
+            moveMode = false;
+            movingSource = false;
+            if (!had) return;
+            if (BtnMoveSource != null)
+            {
+                updatingUi = true;
+                try { BtnMoveSource.IsChecked = false; }
+                finally { updatingUi = false; }
+            }
+            if (SourcePositionPanel != null) SourcePositionPanel.Visibility = Visibility.Collapsed;
+            if (LedCanvas != null) LedCanvas.Cursor = Cursors.Cross;
+            UpdateSourceNote();
+        }
+
+        private void OnMoveModeChanged(object sender, RoutedEventArgs e)
+        {
+            if (updatingUi) return;
+            bool want = BtnMoveSource.IsChecked == true && activeSource != null;
+            if (want && playing) StopPlayback();
+            moveMode = want;
+            movingSource = false;
+            if (LedCanvas != null) LedCanvas.Cursor = moveMode ? Cursors.SizeAll : Cursors.Cross;
+            UpdateSourceNote();
+        }
+
+        private void OnCenterSourceClick(object sender, RoutedEventArgs e)
+        {
+            if (current == null || activeSource == null) return;
+            StopPlayback();
+            current.SourceOffsetX = 0.0;
+            current.SourceOffsetY = 0.0;
+            current.SourceZoom = 1.0;
+            updatingUi = true;
+            try
+            {
+                SliderOffsetX.Value = 0;
+                SliderOffsetY.Value = 0;
+                SliderZoom.Value = 100;
+                TxtOffsetX.Text = FormatSignedPercent(0.0);
+                TxtOffsetY.Text = FormatSignedPercent(0.0);
+                TxtZoom.Text = "100%";
+            }
+            finally { updatingUi = false; }
+            RenderCurrentFromSource();
+            MarkDirty();
+        }
+
+        private void OnSourceTransformChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingUi || current == null || activeSource == null) return;
+            current.SourceOffsetX = Clamp(Math.Round(SliderOffsetX.Value) / 100.0, -1.0, 1.0);
+            current.SourceOffsetY = Clamp(Math.Round(SliderOffsetY.Value) / 100.0, -1.0, 1.0);
+            current.SourceZoom = Clamp(Math.Round(SliderZoom.Value) / 100.0, 0.5, 3.0);
+            TxtOffsetX.Text = FormatSignedPercent(current.SourceOffsetX);
+            TxtOffsetY.Text = FormatSignedPercent(current.SourceOffsetY);
+            TxtZoom.Text = ((int)Math.Round(current.SourceZoom * 100.0)).ToString() + "%";
+            RenderCurrentFromSource();
+            MarkDirty();
+        }
+
+        private void RenderCurrentFromSource()
+        {
+            if (current == null || activeSource == null) return;
+            List<DockPresetFrame> rendered;
+            try
+            {
+                rendered = DockAnimationImporter.Render(activeSource,
+                    current.SourceOffsetX, current.SourceOffsetY, current.SourceZoom);
+            }
+            catch
+            {
+                return;
+            }
+            if (rendered == null || rendered.Count == 0) return;
+            current.Frames.Clear();
+            current.Frames.AddRange(rendered);
+            if (selectedFrame < 0 || selectedFrame >= current.Frames.Count) selectedFrame = 0;
+            if (selectedFrame >= LstFrames.Items.Count)
+            {
+                RefreshFrameList();
+                SelectFrame(selectedFrame);
+            }
+            else if (CurrentFrame != null)
+            {
+                DrawFrame(CurrentFrame);
+            }
+        }
+
         private void OnImportAnimationClick(object sender, RoutedEventArgs e)
         {
             if (current == null || playing) return;
@@ -844,10 +1102,12 @@ namespace ApexSenseBridgeTray
         {
             if (current == null || set == null || string.IsNullOrWhiteSpace(path)) return;
             string fileName = System.IO.Path.GetFileName(path);
-            DockAnimationImportResult result;
+            DockAnimationSource source;
+            List<DockPresetFrame> frames;
             try
             {
-                result = DockAnimationImporter.Import(path);
+                source = DockAnimationImporter.LoadSource(path);
+                frames = DockAnimationImporter.Render(source, 0.0, 0.0, 1.0);
             }
             catch (Exception ex)
             {
@@ -857,32 +1117,41 @@ namespace ApexSenseBridgeTray
                                 MessageBoxButton.OK, MessageBoxImage.Error);
                 return;
             }
-            if (result.Frames == null || result.Frames.Count == 0)
+            if (frames == null || frames.Count == 0)
             {
                 TxtStatus.Text = L("Loc_DockPresetImportEmpty", "The file contains no usable frames.");
                 return;
             }
             var question = F("Loc_DockPresetImportReplaceQuestion",
                 "Replace the frames of preset \"{0}\" with \"{1}\"?\n\n{2} frames × {3} ms will replace the current frames.",
-                current.Name, fileName, result.Frames.Count, result.FrameDelayMs);
+                current.Name, fileName, frames.Count, source.FrameDelayMs);
             if (MessageBox.Show(this, question,
                     L("Loc_DockPresetEditorTitle", "Charging dock presets"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
             StopPlayback();
+            moveMode = false;
+            movingSource = false;
+            activeSource = source;
+            sourceCache[selectedPreset] = source;
+            current.SourcePath = System.IO.Path.GetFullPath(path);
+            current.SourceOffsetX = 0.0;
+            current.SourceOffsetY = 0.0;
+            current.SourceZoom = 1.0;
             current.Frames.Clear();
-            current.Frames.AddRange(result.Frames);
+            current.Frames.AddRange(frames);
             current.Brightness = 100;
-            current.FrameDelayMs = result.FrameDelayMs;
+            current.FrameDelayMs = source.FrameDelayMs;
             selectedFrame = 0;
             updatingUi = true;
             try
             {
                 SliderBrightness.Value = 100;
                 TxtBrightness.Text = "100%";
-                SliderDelay.Value = result.FrameDelayMs;
-                TxtDelay.Text = result.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
+                SliderDelay.Value = source.FrameDelayMs;
+                TxtDelay.Text = source.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
+                BtnMoveSource.IsChecked = false;
             }
             finally { updatingUi = false; }
 
@@ -904,18 +1173,19 @@ namespace ApexSenseBridgeTray
             RefreshPresetList();
             UpdateSlotRadios();
             RefreshFrameList();
+            UpdateSourceUi();
             SelectFrame(0);
             MarkDirty();
 
             var status = F("Loc_DockPresetImported",
                 "Imported {0}: {1} frames × {2} ms (source: {3} frames, {4}×{5} px).",
-                fileName, result.Frames.Count, result.FrameDelayMs,
-                result.SourceFrameCount, result.SourceWidth, result.SourceHeight);
-            if (result.Downsampled)
+                fileName, frames.Count, source.FrameDelayMs,
+                source.SourceFrameCount, source.SourceWidth, source.SourceHeight);
+            if (source.Downsampled)
             {
                 status += " " + F("Loc_DockPresetImportedDownsampled",
                     "Shortened from {0} to {1} frames to fit the 48-frame dock limit.",
-                    result.SourceFrameCount, result.Frames.Count);
+                    source.SourceFrameCount, frames.Count);
             }
             if (mappedSlot > 0)
             {

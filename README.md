@@ -543,6 +543,16 @@ display is turned off. In the editor:
   (adjustable afterwards). A GIF longer than the 48-frame dock limit is
   shortened while keeping its total loop duration (for example, 60 frames ×
   40 ms becomes 40 frames × 60 ms), and the status line reports the result.
+  After loading, the **Положение GIF** row appears under the frame toolbar:
+  **Перемещать GIF** toggles drag mode on the LED matrix (left-drag moves the
+  picture), X/Y sliders shift it by up to ±100 % of its size, **Масштаб**
+  zooms 50–300 %, and **Центр** restores the centred cover fit. The source
+  path and placement are saved with the preset, so reopening the editor
+  reloads the GIF with the same position; if the source file has moved, the
+  saved frames are shown and the position controls are unavailable. Painting
+  a pixel, filling/clearing a frame, inserting a digit or adding/deleting a
+  frame returns the preset to manual LED editing (the GIF source link is
+  dropped).
   This is the quickest way to give profile 1–4 its own Space Station-style
   animation: select its preset (1–4) and import the GIF; for a custom preset,
   assign it to the profile slot afterwards.

@@ -6,6 +6,28 @@ using System.Windows.Media.Imaging;
 
 namespace ApexSenseBridgeTray.Services
 {
+    internal sealed class DockAnimationSourceFrame
+    {
+        public byte[] Bgra { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+    }
+
+    // Decoded source frames (at most 48, each downscaled to <= 512 px on its
+    // longest side) plus timing. Kept while the editor is open so the GIF can be
+    // moved or zoomed without re-reading the file; the rendered LED frames are
+    // what gets saved and uploaded.
+    internal sealed class DockAnimationSource
+    {
+        public string Path { get; set; }
+        public List<DockAnimationSourceFrame> Frames { get; set; }
+        public int FrameDelayMs { get; set; }
+        public int SourceFrameCount { get; set; }
+        public int SourceWidth { get; set; }
+        public int SourceHeight { get; set; }
+        public bool Downsampled { get; set; }
+    }
+
     internal sealed class DockAnimationImportResult
     {
         public List<DockPresetFrame> Frames { get; set; }
@@ -17,14 +39,31 @@ namespace ApexSenseBridgeTray.Services
     }
 
     // Turns an animated GIF, or a still PNG/JPEG/BMP, into frames for the
-    // 162-LED charging-dock triangle. The image is fitted (cover, centered)
-    // into the triangle's bounding square and sampled at each LED position;
-    // transparent pixels are composited over black (LED off).
+    // 162-LED charging-dock triangle. The image is fitted (cover, centred) into
+    // the triangle's bounding square and sampled at each LED position;
+    // transparent/near-black pixels leave the LED off. The source frames can be
+    // shifted (offsetX/offsetY in [-1, 1] of the image size) and zoomed
+    // (0.5..3.0 around the centre) so an off-centre GIF can be re-centred.
     internal static class DockAnimationImporter
     {
         private static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+        private const int MaxSourceDimension = 512;
 
         internal static DockAnimationImportResult Import(string path)
+        {
+            var source = LoadSource(path);
+            return new DockAnimationImportResult
+            {
+                Frames = Render(source, 0.0, 0.0, 1.0),
+                FrameDelayMs = source.FrameDelayMs,
+                SourceFrameCount = source.SourceFrameCount,
+                SourceWidth = source.SourceWidth,
+                SourceHeight = source.SourceHeight,
+                Downsampled = source.Downsampled
+            };
+        }
+
+        internal static DockAnimationSource LoadSource(string path)
         {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("No file selected.");
             if (!File.Exists(path)) throw new FileNotFoundException("The selected file was not found.", path);
@@ -74,8 +113,6 @@ namespace ApexSenseBridgeTray.Services
                 }
                 else
                 {
-                    // Spread the shortened animation over the whole source so
-                    // long GIFs keep their overall loop duration.
                     for (int index = 0; index < outCount; index++)
                     {
                         double position = outCount <= 1 ? 0.0 :
@@ -84,35 +121,44 @@ namespace ApexSenseBridgeTray.Services
                     }
                 }
 
-                var frames = new List<DockPresetFrame>(outCount);
+                var frames = new List<DockAnimationSourceFrame>(outCount);
                 int sourceWidth = 0;
                 int sourceHeight = 0;
                 foreach (var pick in picks)
                 {
                     var frame = decoder.Frames[pick];
-                    BitmapSource source = frame;
-                    if (source.Format != PixelFormats.Bgra32)
-                    {
-                        source = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
-                    }
-                    int width = source.PixelWidth;
-                    int height = source.PixelHeight;
-                    if (width <= 0 || height <= 0)
+                    int originalWidth = frame.PixelWidth;
+                    int originalHeight = frame.PixelHeight;
+                    if (originalWidth <= 0 || originalHeight <= 0)
                         throw new InvalidDataException("The file contains an empty frame.");
-                    if ((long)width * height > 4096L * 4096L)
+                    if ((long)originalWidth * originalHeight > 4096L * 4096L)
                         throw new InvalidDataException("The image is too large (more than 4096 × 4096 pixels).");
                     if (sourceWidth == 0)
                     {
-                        sourceWidth = width;
-                        sourceHeight = height;
+                        sourceWidth = originalWidth;
+                        sourceHeight = originalHeight;
                     }
+                    BitmapSource source = frame;
+                    if (source.Format != PixelFormats.Bgra32)
+                        source = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+                    int longest = Math.Max(originalWidth, originalHeight);
+                    if (longest > MaxSourceDimension)
+                    {
+                        double scale = (double)MaxSourceDimension / longest;
+                        source = new TransformedBitmap(source, new ScaleTransform(scale, scale));
+                        if (source.Format != PixelFormats.Bgra32)
+                            source = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+                    }
+                    int width = source.PixelWidth;
+                    int height = source.PixelHeight;
                     var stride = width * 4;
                     var pixels = new byte[stride * height];
                     source.CopyPixels(pixels, stride, 0);
-                    frames.Add(RenderFrame(pixels, width, height));
+                    frames.Add(new DockAnimationSourceFrame { Bgra = pixels, Width = width, Height = height });
                 }
-                return new DockAnimationImportResult
+                return new DockAnimationSource
                 {
+                    Path = path,
                     Frames = frames,
                     FrameDelayMs = periodMs,
                     SourceFrameCount = sourceCount,
@@ -121,6 +167,20 @@ namespace ApexSenseBridgeTray.Services
                     Downsampled = outCount < sourceCount
                 };
             }
+        }
+
+        internal static List<DockPresetFrame> Render(DockAnimationSource source,
+                                                     double offsetX, double offsetY,
+                                                     double zoom)
+        {
+            var rendered = new List<DockPresetFrame>();
+            if (source == null || source.Frames == null) return rendered;
+            offsetX = Math.Max(-1.0, Math.Min(1.0, offsetX));
+            offsetY = Math.Max(-1.0, Math.Min(1.0, offsetY));
+            zoom = Math.Max(0.5, Math.Min(3.0, zoom));
+            foreach (var frame in source.Frames)
+                rendered.Add(RenderFrame(frame.Bgra, frame.Width, frame.Height, offsetX, offsetY, zoom));
+            return rendered;
         }
 
         private static int ReadDelayMs(BitmapFrame frame)
@@ -166,7 +226,9 @@ namespace ApexSenseBridgeTray.Services
                             Math.Min(DockPresetSet.MaxFrameDelayMs, rounded));
         }
 
-        internal static DockPresetFrame RenderFrame(byte[] bgra, int width, int height)
+        internal static DockPresetFrame RenderFrame(byte[] bgra, int width, int height,
+                                                    double offsetX, double offsetY,
+                                                    double zoom)
         {
             var rgb = new byte[DockPresetFrame.RgbLength];
             double aspect = (double)width / height;
@@ -195,8 +257,14 @@ namespace ApexSenseBridgeTray.Services
                         su = u;
                         sv = 0.5 + (v - 0.5) * scale;
                     }
-                    byte r, g, b;
-                    SampleBgra(bgra, width, height, su * (width - 1), sv * (height - 1), out r, out g, out b);
+                    // Zoom about the image centre, then pan. A positive offset
+                    // moves the picture right/down; outside the picture is black.
+                    su = 0.5 + (su - 0.5) / zoom - offsetX;
+                    sv = 0.5 + (sv - 0.5) / zoom - offsetY;
+                    byte r = 0, g = 0, b = 0;
+                    if (su >= 0.0 && su <= 1.0 && sv >= 0.0 && sv <= 1.0)
+                        SampleBgra(bgra, width, height, su * (width - 1), sv * (height - 1),
+                                   out r, out g, out b);
                     rgb[led * 3] = r;
                     rgb[led * 3 + 1] = g;
                     rgb[led * 3 + 2] = b;

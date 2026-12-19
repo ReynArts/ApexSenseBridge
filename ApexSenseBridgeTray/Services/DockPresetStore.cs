@@ -50,6 +50,13 @@ namespace ApexSenseBridgeTray.Services
         public int Brightness { get; set; }
         public int FrameDelayMs { get; set; }
         public List<DockPresetFrame> Frames { get; set; }
+        // Optional source of an imported GIF/image. The frames above stay the
+        // rendered LED result (used by the helper/engine); the source path and
+        // transform let the editor reload and reposition the GIF after reopen.
+        public string SourcePath { get; set; }
+        public double SourceOffsetX { get; set; }
+        public double SourceOffsetY { get; set; }
+        public double SourceZoom { get; set; }
 
         public DockPreset()
         {
@@ -57,6 +64,10 @@ namespace ApexSenseBridgeTray.Services
             Brightness = 60;
             FrameDelayMs = 100;
             Frames = new List<DockPresetFrame>();
+            SourcePath = string.Empty;
+            SourceOffsetX = 0.0;
+            SourceOffsetY = 0.0;
+            SourceZoom = 1.0;
         }
 
         public DockPreset Clone()
@@ -65,7 +76,11 @@ namespace ApexSenseBridgeTray.Services
             {
                 Name = Name,
                 Brightness = Brightness,
-                FrameDelayMs = FrameDelayMs
+                FrameDelayMs = FrameDelayMs,
+                SourcePath = SourcePath,
+                SourceOffsetX = SourceOffsetX,
+                SourceOffsetY = SourceOffsetY,
+                SourceZoom = SourceZoom
             };
             foreach (var frame in Frames) copy.Frames.Add(frame.Clone());
             return copy;
@@ -105,6 +120,21 @@ namespace ApexSenseBridgeTray.Services
                 if (preset.Frames == null) preset.Frames = new List<DockPresetFrame>();
                 if (preset.Frames.Count == 0) preset.Frames.Add(new DockPresetFrame());
                 if (preset.Frames.Count > MaxFrames) preset.Frames.RemoveRange(MaxFrames, preset.Frames.Count - MaxFrames);
+                if (preset.SourcePath == null) preset.SourcePath = string.Empty;
+                preset.SourcePath = preset.SourcePath.Trim();
+                if (preset.SourcePath.Length > 512) preset.SourcePath = preset.SourcePath.Substring(0, 512);
+                if (preset.SourcePath.Length == 0)
+                {
+                    preset.SourceOffsetX = 0.0;
+                    preset.SourceOffsetY = 0.0;
+                    preset.SourceZoom = 1.0;
+                }
+                else
+                {
+                    preset.SourceOffsetX = Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetX));
+                    preset.SourceOffsetY = Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetY));
+                    preset.SourceZoom = Math.Max(0.5, Math.Min(3.0, preset.SourceZoom));
+                }
             }
             for (int slot = 0; slot < SlotMap.Length; slot++)
             {
@@ -116,7 +146,9 @@ namespace ApexSenseBridgeTray.Services
     internal static class DockPresetStore
     {
         private static readonly byte[] Magic = Encoding.ASCII.GetBytes("ASBDPR01");
+        private static readonly byte[] MetadataMagic = Encoding.ASCII.GetBytes("ASBPMD01");
         private const byte FormatVersion = 1;
+        private const byte MetadataVersion = 1;
 
         internal static string FilePath
         {
@@ -231,6 +263,31 @@ namespace ApexSenseBridgeTray.Services
                         writer.Write(frame.Rgb, 0, DockPresetFrame.RgbLength);
                     }
                 }
+                // Optional trailing metadata (ignored by the C++ reader): source
+                // path and GIF placement for presets imported from a file.
+                var sourceIndexes = new List<int>();
+                for (int index = 0; index < set.Presets.Count; index++)
+                {
+                    if (!string.IsNullOrEmpty(set.Presets[index].SourcePath)) sourceIndexes.Add(index);
+                }
+                if (sourceIndexes.Count > 0)
+                {
+                    writer.Write(MetadataMagic);
+                    writer.Write(MetadataVersion);
+                    writer.Write((byte)Math.Min(255, sourceIndexes.Count));
+                    foreach (var index in sourceIndexes)
+                    {
+                        var preset = set.Presets[index];
+                        var pathBytes = Encoding.UTF8.GetBytes(preset.SourcePath ?? string.Empty);
+                        if (pathBytes.Length > 2048) Array.Resize(ref pathBytes, 2048);
+                        writer.Write((byte)index);
+                        writer.Write((ushort)pathBytes.Length);
+                        writer.Write(pathBytes);
+                        writer.Write((short)Math.Round(Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetX)) * 1000.0));
+                        writer.Write((short)Math.Round(Math.Max(-1.0, Math.Min(1.0, preset.SourceOffsetY)) * 1000.0));
+                        writer.Write((ushort)Math.Round(Math.Max(0.5, Math.Min(3.0, preset.SourceZoom)) * 100.0));
+                    }
+                }
                 writer.Flush();
                 return stream.ToArray();
             }
@@ -282,6 +339,46 @@ namespace ApexSenseBridgeTray.Services
                 result.Presets.Add(preset);
             }
             if (result.Presets.Count < DockPresetSet.StandardCount) return false;
+            // Optional trailing placement metadata. C++ ignores it and reads
+            // only the rendered frames; a malformed tail is also ignored.
+            try
+            {
+                if (position + 10 <= bytes.Length)
+                {
+                    bool magicOk = true;
+                    for (int i = 0; i < MetadataMagic.Length; i++)
+                    {
+                        if (bytes[position + i] != MetadataMagic[i]) { magicOk = false; break; }
+                    }
+                    if (magicOk && bytes[position + 8] == MetadataVersion)
+                    {
+                        int entryCount = bytes[position + 9];
+                        int p = position + 10;
+                        for (int entry = 0; entry < entryCount; entry++)
+                        {
+                            if (p + 3 > bytes.Length) break;
+                            int presetIndex = bytes[p++];
+                            int pathLength = bytes[p] | (bytes[p + 1] << 8);
+                            p += 2;
+                            if (p + pathLength + 6 > bytes.Length) break;
+                            string sourcePath = Encoding.UTF8.GetString(bytes, p, pathLength);
+                            p += pathLength;
+                            short offsetX = unchecked((short)(bytes[p] | (bytes[p + 1] << 8))); p += 2;
+                            short offsetY = unchecked((short)(bytes[p] | (bytes[p + 1] << 8))); p += 2;
+                            ushort zoom = (ushort)(bytes[p] | (bytes[p + 1] << 8)); p += 2;
+                            if (presetIndex >= 0 && presetIndex < result.Presets.Count)
+                            {
+                                var preset = result.Presets[presetIndex];
+                                preset.SourcePath = sourcePath;
+                                preset.SourceOffsetX = Math.Max(-1.0, Math.Min(1.0, offsetX / 1000.0));
+                                preset.SourceOffsetY = Math.Max(-1.0, Math.Min(1.0, offsetY / 1000.0));
+                                preset.SourceZoom = Math.Max(0.5, Math.Min(3.0, zoom / 100.0));
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
             result.Normalize();
             set = result;
             return true;

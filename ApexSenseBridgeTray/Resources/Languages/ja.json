@@ -717,5 +717,12 @@
   "Loc_DockPresetImportAssigned": "Preset {0} is shown for profile {1}.",
   "Loc_DockPresetImportUnassigned": "Assign the preset to a profile slot to show it on the dock.",
   "Loc_DockPresetImportFailed": "Could not import the file: ",
-  "Loc_DockPresetImportEmpty": "The file contains no usable frames."
+  "Loc_DockPresetImportEmpty": "The file contains no usable frames.",
+  "Loc_DockPresetSourcePosition": "GIF position:",
+  "Loc_DockPresetMoveSource": "Move GIF",
+  "Loc_DockPresetCenterSource": "Center",
+  "Loc_DockPresetZoom": "Scale",
+  "Loc_DockPresetSourceMoveHint": "The loaded GIF can be moved: turn on «Move GIF» and drag on the matrix, or change X/Y/Scale. «Center» restores the centred cover fit; painting a pixel switches back to manual LED editing.",
+  "Loc_DockPresetSourceMoveActiveHint": "Move mode: left-drag on the matrix moves the GIF; turn off «Move GIF» to paint LEDs again.",
+  "Loc_DockPresetSourceMissingHint": "The source file of this GIF was not found; the saved frames are shown and the GIF position cannot be changed. Load the file again to move it."
 }

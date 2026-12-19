@@ -708,7 +708,7 @@
   "Loc_DockPresetFrameLimit": "Не более {0} кадров.",
   "Loc_DockPresetResetQuestion": "Сбросить выбранный пресет к стандартному виду?",
   "Loc_DockPresetImport": "Загрузить анимацию…",
-  "Loc_DockPresetImportTooltip": "Заменить кадры выбранного пресета анимированным GIF или изображением PNG/JPG/BMP. Стандартные пресеты 1–4 относятся к профилям 1–4; свои пресеты назначьте на слот профиля. Длинный GIF сокращается до 48 кадров.",
+  "Loc_DockPresetImportTooltip": "Заменить кадры выбранного пресета анимированным GIF или изображением PNG/JPG/BMP. После загрузки GIF можно двигать и масштабировать, чтобы отцентрировать. Стандартные пресеты 1–4 относятся к профилям 1–4; свои пресеты назначьте на слот профиля. Длинный GIF сокращается до 48 кадров.",
   "Loc_DockPresetImportDialogTitle": "Выберите файл анимации или изображения",
   "Loc_DockPresetImportFilter": "Анимации и изображения (*.gif;*.png;*.jpg;*.jpeg;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.bmp|GIF-анимация (*.gif)|*.gif|Изображения (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|Все файлы (*.*)|*.*",
   "Loc_DockPresetImportReplaceQuestion": "Заменить кадры пресета «{0}» содержимым файла «{1}»?\n\nТекущие кадры будут заменены на {2} кадров × {3} мс.",
@@ -717,5 +717,12 @@
   "Loc_DockPresetImportAssigned": "Пресет {0} показывается на профиле {1}.",
   "Loc_DockPresetImportUnassigned": "Назначьте пресет на слот профиля, чтобы он отображался на доке.",
   "Loc_DockPresetImportFailed": "Не удалось импортировать файл: ",
-  "Loc_DockPresetImportEmpty": "В файле нет пригодных кадров."
+  "Loc_DockPresetImportEmpty": "В файле нет пригодных кадров.",
+  "Loc_DockPresetSourcePosition": "Положение GIF:",
+  "Loc_DockPresetMoveSource": "Перемещать GIF",
+  "Loc_DockPresetCenterSource": "Центр",
+  "Loc_DockPresetZoom": "Масштаб",
+  "Loc_DockPresetSourceMoveHint": "Загруженный GIF можно двигать: включите «Перемещать GIF» и тяните по матрице или меняйте X/Y/масштаб. «Центр» возвращает центрированное заполнение; рисование пикселя возвращает ручное редактирование.",
+  "Loc_DockPresetSourceMoveActiveHint": "Режим перемещения: тяните ЛКМ по матрице, чтобы двигать GIF; выключите «Перемещать GIF», чтобы снова рисовать.",
+  "Loc_DockPresetSourceMissingHint": "Исходный файл этого GIF не найден; показаны сохранённые кадры, положение GIF изменить нельзя. Загрузите файл заново, чтобы двигать его."
 }

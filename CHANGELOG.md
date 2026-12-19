@@ -85,6 +85,20 @@ fork build has been published yet.
   transparent `alpha.gif` (4 frames × 120 ms) into the custom profile-1 preset,
   add/delete/play toggles, save, and preview on the dock (dock config read back
   brightness 100, period 5).
+- **GIF position controls after loading (move / centre / scale).** Imported
+  GIFs and images can be off-centre inside the triangle. The editor now shows
+  a **Положение GIF** row once a source is loaded: **Перемещать GIF** toggles
+  drag-to-move on the LED matrix, X/Y sliders shift the picture by up to ±100 %
+  of its size, **Масштаб** zooms 50–300 %, and **Центр** restores the centred
+  cover fit. Frames are re-rendered from the decoded source as the position
+  changes, so the dock and preview use the moved animation. The source file
+  path and transform are stored in an optional trailing metadata block in
+  `dock_presets.bin` (ignored by the C++ helper/engine, which keep reading the
+  rendered frames): reopening the editor reloads the GIF with the same
+  position. If the source file was moved or deleted, the saved frames are
+  shown and the position row is hidden with a note. Manual painting,
+  fill/clear, digit insertion or frame add/delete drops the GIF source link
+  (the current frames stay as manual LED frames).
 - **Trigger Effect Studio (APEX 6 Pro trigger effects).** The Tray now has a
   per-game trigger effect studio, opened from a game's **Параметры** page or the
   main **Trigger effect** entry. It records the actual APEX 6 trigger effects a
@@ -189,12 +203,18 @@ fork build has been published yet.
   the footer.** The editor window was 790 px tall while the pixel matrix and
   animation card needed more; the frame toolbar (play/add/delete) overlapped
   the footer and was invisible, which made animation look unavailable. The
-  window is now 930 px tall, the LED triangle is slightly shorter, and the
+  window is now 970 px tall, the LED triangle is slightly shorter, and the
   animation card has its own visible toolbar row (load animation, add frame,
   delete frame, play) plus a separate frame-delay row. Preview output from
   `dock-show-preset` is printed without the UTF-8 preset name in the engine's
   stdout, and the editor reads the child process output as UTF-8, so the
   status line no longer shows mojibake for Russian preset names.
+- **The frame list no longer turns white while the animation is playing.**
+  Playback disabled the frame list (`LstFrames.IsEnabled = false`), and WPF's
+  default disabled ListBox template replaced the dark background with the
+  system light brush. The list now stays enabled and dark; clicking another
+  frame during playback simply stops playback and selects that frame, while
+  add/delete/load/move controls remain disabled until playback stops.
 - **Flydigi Space Station 4's desktop page no longer refreshes every second
   while the charging-dock helper runs.** SpaceStationService reacts to the
   `0xA1` mapping-status replies it sees on the shared Apex 5 vendor HID
