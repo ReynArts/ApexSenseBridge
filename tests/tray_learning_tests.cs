@@ -54,6 +54,7 @@ internal static class TrayLearningTests
             TestDatabaseExecutableMissPerformance();
             TestGeneratedDatabaseExecutableCoverage();
             TestCatalogAddedDates();
+            TestCoverMemoryBudget();
             TestActivationPolicyStillAppliesAfterLearning();
             TestManualFixGamesPreservePhysicalInput();
             TestManualFixGuideEntries();
@@ -4045,6 +4046,32 @@ internal static class TrayLearningTests
         }
 
         return null;
+    }
+
+    private static void TestCoverMemoryBudget()
+    {
+        Assert(CoverDecodeSize.DecodePixelWidth(1200, 1800) == 360, "A 2x library cover is not decoded at the shelf width.");
+        Assert(CoverDecodeSize.DecodePixelWidth(600, 900) == 360, "A library cover is not decoded at the shelf width.");
+        Assert(CoverDecodeSize.DecodePixelWidth(460, 215) == 0, "A landscape header is shrunk below the portrait height it fills.");
+        Assert(CoverDecodeSize.DecodePixelWidth(1920, 1080) == 960, "A large landscape image does not keep 540 pixels of height.");
+        Assert(CoverDecodeSize.DecodePixelWidth(300, 450) == 0, "A small cover is upscaled while decoding.");
+        Assert(CoverDecodeSize.DecodePixelWidth(0, 900) == 0, "An unknown image size requests a decode width.");
+
+        var cache = new BoundedLruCache<string, int>(3, StringComparer.OrdinalIgnoreCase);
+        cache.Set("a", 1);
+        cache.Set("b", 2);
+        cache.Set("c", 3);
+        int value;
+        Assert(cache.TryGet("A", out value) && value == 1, "The cover cache is not case-insensitive.");
+        cache.Set("d", 4);
+        Assert(!cache.TryGet("b", out value), "The least recently used cover was not evicted.");
+        Assert(cache.TryGet("a", out value) && cache.TryGet("c", out value) && cache.TryGet("d", out value) && cache.Count == 3,
+            "A recently used cover was evicted.");
+        cache.Set("c", 30);
+        Assert(cache.Count == 3 && cache.TryGet("c", out value) && value == 30,
+            "Replacing a cover changed the cache size or kept the old image.");
+        cache.Clear();
+        Assert(cache.Count == 0 && !cache.TryGet("a", out value), "Clearing the cover cache kept an entry.");
     }
 
     private static void TestStartupDiagnosticsReport()

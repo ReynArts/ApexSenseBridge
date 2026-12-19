@@ -69,6 +69,12 @@
     <Compile Include="..\ApexSenseBridgeTray\Common\TrayStartupOptions.cs">
       <Link>Production\TrayStartupOptions.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Common\BoundedLruCache.cs">
+      <Link>Production\BoundedLruCache.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Common\CoverDecodeSize.cs">
+      <Link>Production\CoverDecodeSize.cs</Link>
+    </Compile>
     <Compile Include="..\shared\InstallLocator.cs">
       <Link>Production\InstallLocator.cs</Link>
     </Compile>

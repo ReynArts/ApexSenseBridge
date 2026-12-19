@@ -187,6 +187,8 @@
     <Compile Include="Common\HidHideBusyMessage.cs" />
     <Compile Include="Common\VirtualKeyboardService.cs" />
     <Compile Include="Common\CoverCacheService.cs" />
+    <Compile Include="Common\BoundedLruCache.cs" />
+    <Compile Include="Common\CoverDecodeSize.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
     </Compile>

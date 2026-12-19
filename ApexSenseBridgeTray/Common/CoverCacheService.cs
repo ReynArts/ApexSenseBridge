@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -8,17 +8,27 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace ApexSenseBridgeTray.Common
 {
     public static class CoverCacheService
     {
+        private const int MaximumCachedCovers = 32;
+        private const int MinimumCoverBytes = 200;
+        private static readonly TimeSpan FailedDownloadRetryDelay = TimeSpan.FromMinutes(2);
+
         private static readonly string CacheDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "ApexSenseBridge", "cache", "covers");
 
-        private static readonly ConcurrentDictionary<string, ImageSource> MemoryCache =
-            new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+        private static readonly object MemoryCacheLock = new object();
+        private static readonly BoundedLruCache<string, ImageSource> MemoryCache =
+            new BoundedLruCache<string, ImageSource>(MaximumCachedCovers, StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, List<Action<ImageSource>>> PendingDownloads =
+            new Dictionary<string, List<Action<ImageSource>>>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, DateTime> FailedDownloads =
+            new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly HttpClient HttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
 
@@ -41,84 +51,140 @@ namespace ApexSenseBridgeTray.Common
                 return null;
             }
 
-            // 1. Check in-memory cache
-            ImageSource memImage;
-            if (MemoryCache.TryGetValue(url, out memImage))
+            ImageSource cached;
+            lock (MemoryCacheLock)
             {
-                return memImage;
-            }
-
-            // 2. Check local disk cache
-            string fileName = GetCacheFileName(url);
-            string localPath = Path.Combine(CacheDir, fileName);
-
-            if (File.Exists(localPath))
-            {
-                try
+                if (MemoryCache.TryGet(url, out cached))
                 {
-                    var fileInfo = new FileInfo(localPath);
-                    if (fileInfo.Length > 200)
-                    {
-                        var bmp = LoadBitmapFromFile(localPath);
-                        if (bmp != null)
-                        {
-                            MemoryCache[url] = bmp;
-                            return bmp;
-                        }
-                    }
+                    return cached;
                 }
-                catch { }
             }
 
-            // 3. Download in background if not found locally
+            string localPath = Path.Combine(CacheDir, GetCacheFileName(url));
+            var fromDisk = LoadBitmapFromFile(localPath);
+            if (fromDisk != null)
+            {
+                lock (MemoryCacheLock)
+                {
+                    MemoryCache.Set(url, fromDisk);
+                }
+                return fromDisk;
+            }
+
+            StartDownload(url, localPath, onLoaded);
+            return null;
+        }
+
+        public static void ClearMemoryCache()
+        {
+            lock (MemoryCacheLock)
+            {
+                MemoryCache.Clear();
+            }
+        }
+
+        private static void StartDownload(string url, string localPath, Action<ImageSource> onLoaded)
+        {
+            lock (MemoryCacheLock)
+            {
+                List<Action<ImageSource>> waiting;
+                if (PendingDownloads.TryGetValue(url, out waiting))
+                {
+                    if (onLoaded != null) waiting.Add(onLoaded);
+                    return;
+                }
+                DateTime failedAt;
+                if (FailedDownloads.TryGetValue(url, out failedAt) &&
+                    DateTime.UtcNow - failedAt < FailedDownloadRetryDelay)
+                {
+                    return;
+                }
+                FailedDownloads.Remove(url);
+                waiting = new List<Action<ImageSource>>();
+                if (onLoaded != null) waiting.Add(onLoaded);
+                PendingDownloads[url] = waiting;
+            }
+
             Task.Run(async () =>
             {
+                byte[] data = null;
                 try
                 {
-                    byte[] data = await HttpClient.GetByteArrayAsync(url);
-                    if (data != null && data.Length > 200)
+                    data = await HttpClient.GetByteArrayAsync(url).ConfigureAwait(false);
+                    if (data != null && data.Length > MinimumCoverBytes)
                     {
-                        try
-                        {
-                            File.WriteAllBytes(localPath, data);
-                        }
-                        catch { }
-
-                        Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                        {
-                            try
-                            {
-                                var bmp = LoadBitmapFromBytes(data);
-                                if (bmp != null)
-                                {
-                                    MemoryCache[url] = bmp;
-                                    onLoaded?.Invoke(bmp);
-                                }
-                            }
-                            catch { }
-                        }));
+                        SaveCoverFile(localPath, data);
+                    }
+                    else
+                    {
+                        data = null;
                     }
                 }
                 catch
                 {
-                    // Fail silently, fallback placeholder stays active
+                    data = null;
                 }
+                FinishDownloadOnUiThread(url, data);
             });
+        }
 
-            return null;
+        private static void FinishDownloadOnUiThread(string url, byte[] data)
+        {
+            Dispatcher dispatcher = Application.Current != null ? Application.Current.Dispatcher : null;
+            if (dispatcher == null)
+            {
+                CompleteDownload(url, null);
+                return;
+            }
+            dispatcher.BeginInvoke(new Action(() =>
+                CompleteDownload(url, data != null ? LoadBitmapFromBytes(data) : null)));
+        }
+
+        private static void CompleteDownload(string url, ImageSource image)
+        {
+            List<Action<ImageSource>> waiting;
+            lock (MemoryCacheLock)
+            {
+                PendingDownloads.TryGetValue(url, out waiting);
+                PendingDownloads.Remove(url);
+                if (image == null)
+                {
+                    FailedDownloads[url] = DateTime.UtcNow;
+                    return;
+                }
+                MemoryCache.Set(url, image);
+            }
+            if (waiting == null) return;
+            foreach (var callback in waiting)
+            {
+                try { callback(image); }
+                catch { }
+            }
+        }
+
+        private static void SaveCoverFile(string localPath, byte[] data)
+        {
+            string partialPath = localPath + ".part";
+            try
+            {
+                File.WriteAllBytes(partialPath, data);
+                if (File.Exists(localPath)) File.Delete(localPath);
+                File.Move(partialPath, localPath);
+            }
+            catch
+            {
+                try { File.Delete(partialPath); }
+                catch { }
+            }
         }
 
         private static BitmapSource LoadBitmapFromFile(string path)
         {
             try
             {
-                var bmp = new BitmapImage();
-                bmp.BeginInit();
-                bmp.CacheOption = BitmapCacheOption.OnLoad;
-                bmp.UriSource = new Uri(path, UriKind.Absolute);
-                bmp.EndInit();
-                bmp.Freeze();
-                return bmp;
+                var info = new FileInfo(path);
+                if (!info.Exists || info.Length <= MinimumCoverBytes) return null;
+                return DecodeCover(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read));
             }
             catch
             {
@@ -130,20 +196,32 @@ namespace ApexSenseBridgeTray.Common
         {
             try
             {
-                using (var ms = new MemoryStream(bytes))
-                {
-                    var bmp = new BitmapImage();
-                    bmp.BeginInit();
-                    bmp.CacheOption = BitmapCacheOption.OnLoad;
-                    bmp.StreamSource = ms;
-                    bmp.EndInit();
-                    bmp.Freeze();
-                    return bmp;
-                }
+                return DecodeCover(() => new MemoryStream(bytes, false));
             }
             catch
             {
                 return null;
+            }
+        }
+
+        private static BitmapSource DecodeCover(Func<Stream> openStream)
+        {
+            int decodePixelWidth;
+            using (var probeStream = openStream())
+            {
+                var frame = BitmapDecoder.Create(probeStream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
+                decodePixelWidth = CoverDecodeSize.DecodePixelWidth(frame.PixelWidth, frame.PixelHeight);
+            }
+            using (var stream = openStream())
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                if (decodePixelWidth > 0) bmp.DecodePixelWidth = decodePixelWidth;
+                bmp.StreamSource = stream;
+                bmp.EndInit();
+                bmp.Freeze();
+                return bmp;
             }
         }
 
