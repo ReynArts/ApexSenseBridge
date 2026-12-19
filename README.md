@@ -1,4 +1,4 @@
-# ApexSenseBridge 1.1.0
+# ApexSenseBridge 1.2.0
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,7 +8,12 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**1.1.0 is a major update**, even though the version number only moves from
+**1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
+Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
+warning, **lowers the input latency**, fixes several APEX 6 Pro problems, and
+adds a privacy policy to the installer. See [What's new in 1.2.0](#whats-new-in-120).
+
+**1.1.0 was a major update**, even though the version number only moved from
 1.0 to 1.1. **Trigger effects have been reworked on the APEX 6 Pro and the
 APEX 5**: each DualSense effect now follows what it means (weapon breaks, Bow,
 progressive resistance, vibration, Machine, Galloping) instead of a flat
@@ -30,7 +35,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge 1.1.0](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[Download ApexSenseBridge 1.2.0](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -46,6 +51,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.0](#whats-new-in-120)
 - [What's new in 1.1.0](#whats-new-in-110)
 - [2 kHz haptics (APEX 6 Pro)](#2-khz-haptics-on-the-apex-6-pro)
 - [Stable 1.0.0 highlights](#stable-100-highlights)
@@ -57,10 +63,37 @@ content instead of being folded down. See
 - [App settings and disconnection recovery](#app-settings--recovery)
 - [Touchpad shortcuts](#touchpad-shortcuts)
 - [Security and recovery](#security-signing--crash-recovery)
+- [Code signing policy](#code-signing-policy)
+- [Privacy policy](#privacy-policy)
 - [Diagnostics](#diagnostics--cli)
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in 1.2.0
+
+1.2.0 follows 1.1.0 by six weeks. These are the changes you will notice; the
+[changelog](CHANGELOG.md) has the complete list, with measurements and issue links.
+
+### APEX 6 Pro
+
+- **🆕 New editions accepted.** Controllers that report DeviceType `0x99` (the Zenless Zone Zero edition) were refused with "unsupported APEX 6 DeviceType" and never bridged ([#124](https://github.com/ReynArts/ApexSenseBridge/issues/124), [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125), [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)). They now take the same path as the other APEX 6 Pro, with their own gyroscope axes. Contributed by Cormor ([#113](https://github.com/ReynArts/ApexSenseBridge/pull/113)); **not checked on a real `0x99` controller by the maintainer**. If your edition is still refused, open an issue with the logs.
+- **🔊 Vibration up to 200 %.** The vibration slider goes beyond 100 %, behind a Continue / Cancel warning each time you cross 100 %. See [Controller Feel & Per-Model Settings](#controller-feel--per-model-settings).
+- **🐞 Fixes.** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers.
+
+### All controllers
+
+- **⚡ Lower input latency.** The virtual-controller backend is now VIIPER v0.9.0: a new controller state reaches Windows as soon as the bridge sends it, instead of waiting for the next 1 ms tick.
+- **🎚️ Change settings during a game.** Trigger strength, vibration strength, grip mute and the touchpad profile apply at once from the Tray sliders. A first version of an [Xbox Game Bar widget](#3-xbox-game-bar-widget-optional) does the same with the controller alone.
+- **🔒 Privacy at install time.** The installer shows the [privacy policy](#privacy-policy) and lets you turn off the anonymous version statistics during setup. The README also has a [code signing policy](#code-signing-policy).
+- **🖼️ New logo.**
+
+### Good to know when upgrading
+
+- **Releases are still signed with a self-signed certificate** until the SignPath Foundation certificate is issued. Windows does not trust it, so SmartScreen may warn on first launch; verify the download against `SHA256SUMS.txt`.
+- **Not in 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)).
 
 ---
 
@@ -313,14 +346,6 @@ a command also opens the Tray app.
 - A widget for Xbox Game Bar (Win+G) shows the bridge state and, in game and with the controller alone, changes the trigger and grip strength, grip mute, trigger effects and the touchpad profile, listing the profile's gestures with the Tray's glyphs. **Remember for this game** stores the strengths as that game's tuning. It follows the Tray language. It needs the Tray running or, in the Xbox full-screen experience through Playnite (where the Tray is not started), the Playnite extension, which then answers the widget itself; in that case **Remember for this game** is not offered.
 - It is a separate MSIX package, not in the installer or the release assets yet. `scripts\build-widget.ps1` (with `-TestCertificate`, `-CertificatePath` and `-CertificatePassword`, or `-Unsigned`) builds it into `dist\widget` and writes `ApexSenseBridgeWidget-<version>-x64.zip`: the package, its framework dependencies and `Install-ApexSenseBridgeWidget.ps1`. Building needs the Visual Studio *Universal Windows Platform build tools* component.
 - Install it as the normal user with `Install-ApexSenseBridgeWidget.ps1` (Windows 10 1809 or later, Xbox Game Bar installed). A package signed with the test certificate also needs `-TrustCertificate`; `-Uninstall` removes it. Then open Game Bar and pick **ApexSenseBridge** in the widget menu.
-### Update checks and anonymous version statistics
-
-The Tray (at startup) and the Playnite extension (at Playnite startup) ask the project's relay which release is the latest. The request carries only the component and its version (for example `tray/1.1.0`) and a random installation ID generated on first use, never derived from your hardware or your account. The relay stores the version and a hash of that ID that changes every month, so installations cannot be followed from one month to the next, and it does not store IP addresses. The statistics only tell the maintainer which versions are still in use.
-
-- On by default. Turn it off with **Settings** > **Anonymous version statistics** in the Tray, or the matching checkbox in the Playnite extension settings. The installation ID is then deleted and update checks query GitHub directly.
-- If the relay is unreachable, the check falls back to GitHub.
-- Installers are still downloaded straight from GitHub Releases and checked as before (Authenticode signature, product name, version and publisher).
-- When a release provides `ApexSenseBridge-Update.zip` and the drivers are unchanged, the Tray and the Playnite extension apply it through `ApexSenseBridgeUpdater.exe` (one UAC prompt, no setup wizard) after checking its signatures and file hashes. The update waits while a game session is active, and falls back to the full setup in any doubtful case.
 
 ---
 
@@ -352,8 +377,8 @@ Its manual session can be stopped from the home toggle or tray.
 
 The home page shows session phase, owner (Tray or Playnite), game, controller,
 profile and refusal/stop reason. Per-model controller-feel settings live in Tray
-preferences: trigger strength (0–100%), grip vibration strength (0–200% on
-APEX 4/5, 0–100% on APEX 6) and audio-haptic threshold (0–95%). They apply on
+preferences: trigger strength (0–100%), grip vibration strength (0–200%) and
+audio-haptic threshold (0–95%). They apply on
 the next Tray session, except trigger and vibration strength, which also apply at once to a running Tray session; 100% preserves original strength and 0% mutes the effect.
 Standard rumble is not gated by the audio threshold.
 On APEX 4/5, values above 100% amplify existing rumble and audio-derived grip
@@ -361,7 +386,17 @@ vibrations, saturating at the existing 255 motor-command limit. Gain does not
 restore audio removed by the threshold or alter trigger resistance, timing or
 frequency. Start with a modest increase; Space Station's saved motor intensity
 still influences the result. Playnite exposes the same grip-strength setting;
-the engine caps its common strength at 100% after verifying an APEX 6 identity.
+without the Tray's per-model profile, the engine still caps an APEX 6 identity
+at 100%.
+On the APEX 6 Pro the same slider also reaches 200%, but only after you accept a
+warning: each time you move it from 100% or less to above 100%, the Tray asks
+you to Continue or Cancel. Above 100% the bridge applies a linear digital gain
+to the grip signal and clips it at the protocol's ±127 limit, so high levels add
+energy and distortion rather than a cleaner, stronger sensation. Intensities
+that are too high can, over time, wear out the motors or reduce the precision of
+the vibrations: start with a modest increase and stop if the grips get hot or
+noisy. Triggers stay capped at 100%, and the Game Bar widget stays at 100% for
+the APEX 6 Pro.
 Connect a single supported controller and wait for its verified identity before
 editing hardware settings. Controls lock on disconnect, failed identification
 or ambiguous detection. APEX 4, APEX 5 and APEX 6 profiles are saved separately
@@ -449,12 +484,51 @@ there. A step-by-step check is in
 
 ## Security, Signing & Crash Recovery
 
-- **Authenticode Signed:** All executables (`ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `viiper.exe`, `libVIIPER.dll`, installer) are signed in official release packages. Signing does not guarantee the absence of Windows SmartScreen prompts.
+- **Authenticode Signed:** All executables (`ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, the uninstaller and the installer) are signed in official release packages. Until the certificate described in the [code signing policy](#code-signing-policy) is issued, that signature comes from a self-signed certificate, which Windows does not trust. Signing does not guarantee the absence of Windows SmartScreen prompts.
 - **Auto-Recovery Watchdog & RunOnce:** If a game crashes or power is lost, controller visibility and original APEX onboard profiles are automatically restored via an armed watchdog and HKCU RunOnce registry protection.
 - **Manual Visibility Restoration:** Should you ever need to manually unhide your controller, open the Control Panel or run:
   ```powershell
   ApexSenseBridge.exe restore-controller-visibility
   ```
+
+---
+
+## Code Signing Policy
+
+**Status: the application to the [SignPath Foundation](https://signpath.org) free certificate programme for open source projects is pending.** Until the certificate is issued, official releases are signed with a self-signed certificate, which Windows does not trust. Once it is issued, releases will carry this notice:
+
+> Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **What is signed:** `ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, `ApexSenseBridge.Playnite.dll`, the installer's uninstaller and `ApexSenseBridge-Setup.exe`. The files inside `ApexSenseBridge-Update.zip` are the same signed files.
+- **What is not signed by this project:** the USBip (usbip-win2) and HidHide installers are bundled unmodified, with their own upstream signatures. `viiper.exe` and `libVIIPER.dll` are built from this repository's patched fork of VIIPER, whose source and patch are published with each release.
+- **How builds are verified:** binaries are built from this repository by the GitHub Actions workflow [`release.yml`](.github/workflows/release.yml) and sent to SignPath from that same run, so a signature means the file is the automated build of the tagged source. Build scripts and CI configuration are part of the source and go through the same review. The signed file lists are in [`signpath/`](signpath/).
+- **Manual approval:** every signing request of a release (payload, uninstaller, installer) must be approved by hand before anything is signed or published.
+
+| Role | Who |
+|---|---|
+| Authors (commit directly) | [ReynArts](https://github.com/ReynArts), maintainer and repository owner |
+| Reviewers (every contribution from anyone else, such as a pull request) | [ReynArts](https://github.com/ReynArts) |
+| Approvers (every signing request) | [ReynArts](https://github.com/ReynArts) |
+
+All team members use multi-factor authentication on SignPath and on GitHub. To check a download yourself, compare its SHA-256 with the checksum file in the release and read its signature with `Get-AuthenticodeSignature .\ApexSenseBridge-Setup.exe`. Report anything suspicious through a [GitHub issue](https://github.com/ReynArts/ApexSenseBridge/issues).
+
+---
+
+## Privacy Policy
+
+ApexSenseBridge runs on your PC. The engine and the virtual DualSense talk to each other over loopback only. The only network connections are the ones below. The two automatic ones (version check and catalogue refresh) carry no name, account, hardware identifier, game list or controller input; everything else happens only when you ask for it.
+
+| When | Where to | What is sent | How to stop it |
+|---|---|---|---|
+| The Tray starts, and Playnite starts with the extension | The project's relay (`asb-reports.reynarts.workers.dev`), then GitHub if the relay does not answer | The component and its version (for example `tray/1.1.0`) and a random installation ID generated on first use, never derived from your hardware or account | **Settings** > **Anonymous version statistics** in the Tray, or the matching checkbox in the Playnite extension settings. The ID is then deleted and the check asks GitHub directly. |
+| The Tray refreshes the game catalogue | `raw.githubusercontent.com`, then `cdn.jsdelivr.net` | A plain download of `supported_games.json`, with no identifier | Block it in your firewall; the catalogue bundled with the app keeps working |
+| You send a report from **Settings** > **Send a report** | The project's relay, or a GitHub issue you open yourself | The text you wrote and, if you ticked them, anonymized installation details and logs, shown in a preview first | Do not send one |
+| You accept an update | GitHub Releases | A download of the installer or of `ApexSenseBridge-Update.zip`, checked before it runs (Authenticode signature, product name, version and publisher, plus file hashes for the update package) | Decline the update |
+
+- **What the relay keeps:** the version and a hash of the installation ID that changes every month, so installations cannot be followed from one month to the next. It does not store IP addresses. The statistics only tell the maintainer which versions are still in use. If the relay is unreachable, the check falls back to GitHub.
+- **Updates:** when a release provides `ApexSenseBridge-Update.zip` and the drivers are unchanged, the Tray and the Playnite extension apply it through `ApexSenseBridgeUpdater.exe` (one UAC prompt, no setup wizard) after checking its signatures and file hashes. The update waits while a game session is active and falls back to the full setup in any doubtful case.
+- **Third-party components:** usbip-win2 and HidHide are local drivers and VIIPER is a local USB/IP server. ApexSenseBridge uses them over loopback and does not configure them to contact any remote system. GitHub, jsDelivr and Cloudflare (which hosts the relay) apply their own privacy policies to the requests they receive.
+- **Local data:** settings, logs and learned game associations stay in `%LOCALAPPDATA%\ApexSenseBridge`. They leave your PC only inside a report you choose to send.
 
 ---
 

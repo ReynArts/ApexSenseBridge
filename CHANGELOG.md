@@ -1,9 +1,93 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
+
+### Highlights
+
+1.2.0 follows 1.1.0 by six weeks. The sections below are the detail; in short:
+
+- **New APEX 6 Pro editions are accepted.** Controllers that report DeviceType
+  `0x99` (the Zenless Zone Zero edition, issues
+  [#124](https://github.com/ReynArts/ApexSenseBridge/issues/124),
+  [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125) and
+  [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)) are no longer
+  refused with "unsupported APEX 6 DeviceType". Thanks to Cormor for the patch.
+- **Vibration up to 200 % on the APEX 6 Pro**, behind a Continue / Cancel
+  warning, like the APEX 4 and APEX 5.
+- **Lower input latency** from the VIIPER v0.9.0 virtual-controller backend.
+- **Change strength, grip mute and touchpad profile during a game**, from the
+  Tray sliders or the first version of the Xbox Game Bar widget (the widget is a
+  separate package, not in the installer yet).
+- **APEX 6 Pro fixes:** RGB sync no longer stops the bridge
+  ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)), no more buzzing
+  while idle, a bow shot's trigger vibration stops
+  ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)), LT and RT work
+  in the Xbox Full Screen Experience, and a one-trigger effect no longer plays on
+  both triggers on firmware 9.0.7.6.
+- **Privacy and code signing:** the installer now shows the privacy policy and
+  lets you turn off the anonymous version statistics at install time, and the
+  README has a code signing policy and a privacy policy.
+- **New logo.**
 
 ### Added
 
+- **APEX 6 Pro editions with DeviceType `0x99` (features `0x9F`).** The identity
+  check refused them ("only verified Apex 6 Pro variants 0x96/0x98 may receive
+  haptic writes"), so the Zenless Zone Zero edition connected and showed its
+  battery but never bridged
+  ([#124](https://github.com/ReynArts/ApexSenseBridge/issues/124),
+  [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125),
+  [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126); the collab pad of
+  [#103](https://github.com/ReynArts/ApexSenseBridge/issues/103) may be the same
+  device, to confirm). `0x99` now takes the same path as `0x96` and `0x98`. Its
+  gyroscope axes are wired differently, so it uses its own axis order and signs
+  for the motion sensors. Contributed by Cormor in
+  [#113](https://github.com/ReynArts/ApexSenseBridge/pull/113) with a unit test of
+  the axis conversion; **not checked on a real `0x99` controller by the
+  maintainer**, whose controller is a standard APEX 6 Pro.
+- **Privacy policy and a statistics option in the installer.** SignPath Foundation
+  asks that software which sends data to a system the user did not choose
+  describes it in a privacy policy, shows that policy during installation and
+  offers an installation option to disable it. The version check goes through the
+  project's relay with an anonymous installation ID, so the setup now shows the
+  privacy policy (`installer/PRIVACY.en.txt`, `PRIVACY.fr.txt` for the French
+  wizard) before the directory page and has a **Send anonymous version
+  statistics** task, ticked by default. Unticking it (or
+  `/MERGETASKS="!anonymousstats"` in a silent install) writes
+  `HKLM\SOFTWARE\ApexSenseBridge\StatisticsOptOut`, a timestamp unique to that
+  installation. At its next start the Tray and the Playnite extension turn the
+  statistics off once per such value, delete their installation ID and then check
+  GitHub directly; the user can switch it back on and the choice is not
+  overridden again until a later setup writes a new value. The installer never
+  turns statistics on. The decision logic is `shared/InstallerChoices.cs`,
+  covered by `TestInstallerStatisticsChoice`. The two texts match the README
+  "Privacy policy" section.
+- **Code signing policy and privacy policy in the README.** The README now states
+  the SignPath Foundation status, what is signed and what is not, how builds are
+  verified, who holds the author, reviewer and approver roles, and lists every
+  network connection the program makes with what it sends and how to stop it. The
+  "Authenticode Signed" line says that the signature is self-signed until the
+  certificate is issued, and the self-signed release notice in `release.yml` no
+  longer promises a version number for the first signed release.
+- **Vibration strength above 100 % on the APEX 6 Pro, with a warning.** The
+  Tray's vibration slider (global and per game) now goes up to 200 % on the
+  APEX 6 Pro, like the APEX 4/5. Each time the slider moves from 100 % or less to
+  above 100 %, a Continue / Cancel window warns that intensities that are too
+  high can, over time, wear out the motors or reduce the precision of the
+  vibrations. Above 100 % the value and the slider turn amber and a one-line
+  warning appears under the slider (also on APEX 4/5). In the engine the grip
+  signal (native PCM, envelopes and rumble) gets a linear gain, `value * percent
+  / 100`, clipped at the protocol's ±127 limit, so high levels add energy and
+  distortion rather than a cleaner, stronger sensation. Up to 100 % the output is
+  unchanged bit for bit, triggers stay capped at 100 %, and the live tuning limit
+  and the `--controller-calibration` vibration field now accept up to 200 % for
+  the APEX 6 too. Nothing changes until the warning has been accepted once:
+  before that the Tray still sends at most 100 % to an APEX 6 Pro (a 150 % saved
+  for an APEX 5, or a per-game value, never reaches it), and without a Tray
+  profile the engine still caps an APEX 6 at 100 %. The Game Bar widget stays at
+  100 % for the APEX 6 Pro. Checked with a fake transport and the Tray unit
+  tests; not yet felt on a real APEX 6 Pro. This supersedes the "Not done" item
+  about intensity above 100 % in the 1.1.0 notes.
 - **Live tuning channel in the engine** ([#86](https://github.com/ReynArts/ApexSenseBridge/issues/86),
   first step toward an Xbox Game Bar widget). A session started with a token now
   creates a 128-byte shared mapping, `Local\ApexSenseBridge.Session.<token>.Tuning`
@@ -62,11 +146,11 @@
   silhouette, joined by a light seam. `assets/logo.png` (rounded dark plate, Tray and
   installer), `assets/app.ico` (16 to 256 px, Tray, installer, updater and executable),
   the Playnite extension icon and the Game Bar widget tiles now use it.
-  `assets/logo-transparent.png` is the version without a background, and `assets/logo.svg` and `assets/logo-plate.svg` are vector versions traced by `scripts/vectorize-logo.ps1`.
+  `assets/logo-transparent.png` is the version without a background and
+  `assets/logo.svg` / `assets/logo-plate.svg` are vector versions.
   `scripts/compose-widget-logo.ps1` rebuilds the transparent logo from
   `assets/controllers-reference.png`, `scripts/generate-app-logo.ps1` the plate logo, the icon
   and the Playnite icon, and `scripts/generate-widget-assets.ps1` the widget tiles.
-
 - **VIIPER upgraded from v0.7.0 to v0.9.0.** The patched virtual DualSense backend is rebuilt on VIIPER v0.9.0. The
   integrated `libVIIPER.dll` and the fallback `viiper.exe` now share one version,
   `v0.9.0-asb2` (they were `v0.7.0-asb14` and `v0.7.0-asb11`). The adaptive-trigger
@@ -107,7 +191,6 @@
   feedback) and the ApexSenseBridge protocol tests. **Not yet validated in games
   or on an APEX 6 Pro**: adaptive triggers, 2 kHz haptics pacing, gyroscope and
   report timing still have to be confirmed on hardware.
-
 
 ### Fixes
 
@@ -171,9 +254,8 @@
   reporting 255 until the next bridge session or a controller power cycle; the
   trigger that is parked is read at the vendor stream's rate instead of XInput's;
   the firmware dual-trigger policy "Firmware" also makes triggers digital and is
-  not covered; not yet checked in a game, wired, or in the Full Screen
-  Experience.
-
+  not covered. Checked in a game by the maintainer; not checked wired or in the
+  Full Screen Experience.
 
 ## 1.1.0
 
