@@ -470,19 +470,35 @@ closed.
 
 Outside a bridge session, a hidden `ApexSenseBridge.exe dock-profile-sync`
 helper started by the Tray polls the active profile about once a second and
-updates the digit. During a bridge session the helper releases the controller
-and the engine polls the active profile every 4 s, including a temporary
-per-game APEX slot and the restored slot at the end. The helper also pauses
-briefly while Tray runs an identity probe or another diagnostic command uses
-the controller, so those commands keep working. A dock that is unplugged and
-replugged gets the digit again when it returns.
+updates the digit. **While the Flydigi Space Station 4 desktop app is running**
+the helper does not query the controller periodically, because Space Station's
+service reflects every `0xA1` profile-status reply in its UI and the page keeps
+showing its loading spinner. Instead it watches
+`C:\Program Files\Flydigi Space Station\Logs\service_log_*.txt` for
+`ApplyOnboardConfig` entries and takes the applied `cfgId` for the digit; an
+apply without `cfgId` or the initial helper start triggers one read, and a
+10 s fallback read is used only when the log cannot be found. With the web
+Space Station in a browser, or when profiles are switched on the controller
+itself, the normal 1 s polling applies. This keeps the Space Station desktop
+page stable while still following profile changes made in it (hardware profile
+switches with the desktop app open update when the app closes or the helper is
+restarted).
+
+During a bridge session the helper releases the controller and the engine
+polls the active profile every 4 s, including a temporary per-game APEX slot
+and the restored slot at the end. The helper also pauses briefly while Tray
+runs an identity probe or another diagnostic command uses the controller, so
+those commands keep working. A dock that is unplugged and replugged gets the
+digit again when it returns.
 
 If you choose another lighting effect or custom material for the dock in
 Flydigi Space Station, Space Station replaces the digit; the next profile
 change, bridge start or Tray restart brings the digit back. Toggle the setting
 off and on to redraw it immediately. The helper writes
-`%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log`; engine-side updates
-also appear in `tray_bridge.log` as `dock_profile: bridge: ...`.
+`%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` (`Space Station desktop
+detected; watching its service log...` confirms the event-driven mode);
+engine-side updates also appear in `tray_bridge.log` as `dock_profile:
+bridge: ...`.
 
 ### Disconnection Recovery
 

@@ -392,6 +392,43 @@ driver (or let Windows reinstall the Xbox 360 controller driver) before
 retrying. Do not leave HidHide cloaking on while repairing the driver: with
 cloaking active the physical controller stays hidden when Windows binds it.
 
+### Flydigi Space Station 4 desktop page keeps refreshing
+
+Space Station 4's desktop app and `SpaceStationService` run the controller
+through the same vendor HID interface as the charging-dock helper. Every
+`0xA1` profile-status reply makes the service queue `DeviceConnectionChanged`,
+which the Electron page renders as its top-right loading spinner and a page
+reload. With a helper that polled the profile every second, the spinner was
+visible most of the time on an APEX 5; with a 5 s poll it still appeared every
+5 s.
+
+The current helper avoids this: while `Flydigi Space Station.exe` is running it
+does not query the controller periodically. It follows the app's own
+`ApplyOnboardConfig` entries in
+`C:\Program Files\Flydigi Space Station\Logs\service_log_*.txt` and updates the
+dock from the applied `cfgId`; an apply without `cfgId` (and the first read
+when the helper starts) causes one profile read, and a 10 s fallback read is
+used only if the service log cannot be found. If the page still refreshes:
+
+1. Make sure the updated engine is deployed (`ApexSenseBridge.exe` next to the
+   Tray). In `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log`, look for
+   `Space Station desktop detected; watching its service log for profile
+   switches.`
+2. If the log says `service log not found; polling the active profile every 10
+   s`, Space Station is installed elsewhere or the log directory is unreadable.
+   Send that line with your Space Station version and installation path; the
+   fallback still works but refreshes the page every 10 s.
+3. Tray identity probes and diagnostics pause the helper without sending
+   `0xA1`, so they should not refresh the page. If the spinner appears only
+   when opening a profile or changing a setting, that is Space Station's own
+   update, not the helper.
+4. Closing the Space Station desktop app stops the event-driven mode and the
+   helper returns to 1 s polling; the web Space Station in a browser does not
+   listen to the service's `DeviceConnectionChanged` events.
+5. With the desktop app open, switching the profile on the controller hardware
+   itself (not in the app) is picked up when the app closes or the helper is
+   restarted; switching in the app is followed immediately.
+
 ### Charging dock does not show the active profile digit
 
 The digit is available on a Flydigi Charging Dock 2 Pro with an APEX 5 or
@@ -404,17 +441,20 @@ APEX 6 Pro. Check, in order:
    lighting preset, animation or uploaded material chosen in Flydigi Space
    Station replaces the digit; switch back to the profile or change the
    profile once. Toggling the Tray setting off and on also redraws the digit.
-3. The helper polls the active profile about once a second (and the bridge
-   engine every 4 s during a session), so allow a few seconds after switching
-   the slot in Space Station, on the controller or in the Tray. With the bridge
-   active, a temporary per-game slot is shown and the original slot returns
-   when the session ends.
+3. The helper polls the active profile about once a second when Space Station's
+   desktop app is closed (and the bridge engine every 4 s during a session).
+   With the Space Station 4 desktop app open it follows profile switches from
+   the service log instead (see the previous section). Allow a few seconds
+   after switching the slot in Space Station, on the controller or in the Tray.
+   With the bridge active, a temporary per-game slot is shown and the original
+   slot returns when the session ends.
 4. A "Про" bank slot is shown as 1–4, like the "База" bank; the dock does not
    distinguish the bank.
 5. Check `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` for
    `active profile digit N shown on the charging dock`, `helper waiting for
-   dock` or `dock upload failed`. Engine updates during a session also appear
-   in `tray_bridge.log` as `dock_profile: bridge: ...`.
+   dock`, `dock upload failed` or `Space Station desktop detected`. Engine
+   updates during a session also appear in `tray_bridge.log` as
+   `dock_profile: bridge: ...`.
 6. Reconnect the dock if the log says it is missing; the helper redraws the
    digit when the dock returns. A Tray restart also redraws it.
 
