@@ -575,10 +575,16 @@ or of a published 1.2.0 fork release.
    2.4 GHz receivers. With only one connected controller the single-bridge
    fallback is intentional; with more than two the engine refuses: unplug the
    extra controller(s), or turn dual mode off and pick one with the controller
-   badge. The two controllers must be different models (for example APEX 5 +
-   APEX 6 Pro); two controllers with the same USB identity (two APEX 5, two
-   APEX 6 Pro) are rejected because their XInput slots cannot be matched
-   safely.
+    badge. Any supported pair works: two APEX 5, two APEX 6 Pro, or APEX 5 +
+    APEX 6 Pro. For identical models the children use mapped HID/vendor trigger
+    input instead of XInput because XInput slot matching is ambiguous; on an
+    APEX 6 Pro pair the log shows `apex6-hid+vendor-triggers+vendor-imu` and a
+    warning `Apex 6 XInput triggers unavailable ... LT/RT come from the mapped
+    HID and vendor streams`, which is expected. Their virtual DualSense
+    serial/MACs include a discriminator from the HID instance path so Steam sees
+    two distinct controllers; names for identical models can reset if a pad is
+    moved to another port. Verify triggers, sticks and vibration on both pads
+    after starting a same-model pair.
 3. Wait longer on startup: the dual supervisor starts the children one after
    the other, and the Tray allows 30 s extra. A manual dual session can take
    roughly 105 s with the manual reconnect allowance. Check

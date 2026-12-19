@@ -654,10 +654,18 @@ this experimental build**; turn the toggle off to return to a single bridge.
    controllers: with **one** connected controller it falls back to a single
    bridge, and with **more than two** the engine refuses to start (unplug the
    extra controller(s) or turn the mode off).
-   The two controllers must be **different APEX models**: two pads with the
-   same USB identity (for example two APEX 5 controllers) are rejected because
-   their XInput slots cannot be matched to the right physical controller
-   safely. An APEX 5 + APEX 6 Pro pair is the validated combination.
+   Any supported pair works: **APEX 5 + APEX 5**, **APEX 6 Pro + APEX 6 Pro**,
+   or **APEX 5 + APEX 6 Pro**. When both controllers have the same USB identity,
+   the two virtual DualSenses get distinct serial/MACs derived from their HID
+   instance paths (identical models rarely expose a HID serial number), and
+   each child uses its own mapped HID/vendor trigger input because XInput slot
+   matching is ambiguous for identical models. On an APEX 6 Pro pair the log
+   therefore shows `apex6-hid+vendor-triggers+vendor-imu` and a warning that
+   XInput triggers are unavailable (`LT/RT come from the mapped HID and vendor
+   streams`); on an APEX 5 pair triggers come from the mapped HID and the
+   independent vendor stream. Steam names for identical models are tied to the
+   HID instance path, so moving one pad to a different port can reset its name;
+   the mixed APEX 5 + APEX 6 Pro pair keeps the model-based stable identity.
 2. Check the toggle: it is on by default in this experimental build. It lives
    in **Settings → Experiment → Dual bridge (experimental)**
    (*Настройки → Эксперимент → Два моста (эксперимент)*) and on the Home page as

@@ -25,6 +25,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -126,10 +127,33 @@ std::wstring modelName(const asb::HidDeviceInfo& info) {
     return L"APEX";
 }
 
-std::string virtualIdentityFor(const asb::HidDeviceInfo& info) {
+std::uint64_t fnv1a64(const std::string& text) noexcept {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char byte : text) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+std::string virtualIdentityFor(const asb::HidDeviceInfo& info, bool sameModel) {
     std::string identity = "apex-" + asb::cli::hex16(info.vendorId) + "-" +
                            asb::cli::hex16(info.productId);
     if (!info.serial.empty()) identity += "-" + asb::cli::narrowAscii(info.serial);
+    if (sameModel) {
+        // Two controllers of the same model share VID/PID and usually expose no
+        // HID serial number. Keep their virtual Steam identities distinct with
+        // a stable discriminator from the HID instance path so Steam does not
+        // reject the second DualSense as a duplicate serial.
+        std::string discriminator = asb::cli::narrowAscii(info.path);
+        if (!info.serial.empty()) {
+            discriminator = asb::cli::narrowAscii(info.serial) + "|" + discriminator;
+        }
+        char suffix[24]{};
+        std::snprintf(suffix, sizeof(suffix), "-%08llX",
+                      static_cast<unsigned long long>(fnv1a64(discriminator) & 0xFFFFFFFFULL));
+        identity += suffix;
+    }
     return identity;
 }
 
@@ -607,16 +631,13 @@ int commandDualBridge(int argc, char** argv) {
     }
 
     const bool twoControllers = candidates.size() == 2;
-    if (twoControllers &&
+    const bool sameModel = twoControllers &&
         candidates[0].vendorId == candidates[1].vendorId &&
-        candidates[0].productId == candidates[1].productId) {
-        const std::string message =
-            "bridge-dual currently requires two different APEX models (for "
-            "example an APEX 5 and an APEX 6 Pro). Two controllers with the same "
-            "USB identity cannot be matched to their XInput slots safely.";
-        std::cerr << message << '\n';
-        publishFailed(3, message);
-        return 3;
+        candidates[0].productId == candidates[1].productId;
+    if (sameModel) {
+        std::cout << "Two identical APEX models detected; each child uses its own "
+                     "HID/vendor trigger input (XInput slot matching is ambiguous "
+                     "for identical models).\n";
     }
     std::vector<std::unique_ptr<ChildBridge>> children;
     children.reserve(2);
@@ -700,7 +721,7 @@ int commandDualBridge(int argc, char** argv) {
             argc, argv, twoControllers, child->stopFile, GetCurrentProcessId(),
             child->index);
         arguments.push_back(L"--virtual-identity");
-        arguments.push_back(widenAcp(virtualIdentityFor(candidates[index])));
+        arguments.push_back(widenAcp(virtualIdentityFor(candidates[index], sameModel)));
         if (!rumbleMirrorName.empty()) {
             arguments.push_back(L"--rumble-mirror-name");
             arguments.push_back(widenAcp(rumbleMirrorName));

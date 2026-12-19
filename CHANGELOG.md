@@ -91,6 +91,17 @@ fork build has been published yet.
   takes roughly 0.3–0.5 s instead of about a second; the summary reports
   `lightbar_last_write_ms` / `lightbar_max_write_ms`. Stored writes remain
   capped at 300 per session.
+- **Dual bridge supports same-model pairs.** Removed the different-model
+  restriction, so APEX 5 + APEX 5, APEX 6 Pro + APEX 6 Pro and APEX 5 + APEX 6
+  Pro all work. For identical models the virtual DualSense identity adds a
+  discriminator derived from the HID instance path (unique serial/MAC so Steam
+  does not reject the second pad as a duplicate), while mixed pairs keep the
+  existing model-based identity and names. XInput slot matching is ambiguous
+  for identical models, so the children use mapped HID + vendor trigger input
+  (`apex6-hid+vendor-triggers+vendor-imu` for APEX 6, `apex5-v9-mapped+
+  vendor-guarded` for APEX 5); the expected APEX 6 warning is documented.
+  Tray dual-bridge hints in all 9 languages, README and TROUBLESHOOTING now
+  list all three supported pairs.
 - **Active onboard profile as one large digit on the Flydigi Charging Dock 2
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single
