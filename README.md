@@ -470,19 +470,22 @@ closed.
 
 Outside a bridge session, a hidden `ApexSenseBridge.exe dock-profile-sync`
 helper started by the Tray polls the active profile about once a second and
-updates the digit. **While the Flydigi Space Station 4 desktop app is running**
-the helper does not query the controller periodically, because Space Station's
-service reflects every `0xA1` profile-status reply in its UI and the page keeps
-showing its loading spinner. Instead it watches
+updates the digit. **On APEX 5, while the Flydigi Space Station 4 desktop app is
+running**, the helper does not query the controller periodically, because Space
+Station's service reflects every `0xA1` profile-status reply in its UI and the
+page keeps showing its loading spinner. Instead it watches
 `C:\Program Files\Flydigi Space Station\Logs\service_log_*.txt` for
 `ApplyOnboardConfig` entries and takes the applied `cfgId` for the digit; an
 apply without `cfgId` or the initial helper start triggers one read, and a
 10 s fallback read is used only when the log cannot be found. With the web
 Space Station in a browser, or when profiles are switched on the controller
-itself, the normal 1 s polling applies. This keeps the Space Station desktop
-page stable while still following profile changes made in it (hardware profile
-switches with the desktop app open update when the app closes or the helper is
-restarted).
+itself, the normal 1 s polling applies. On **APEX 6 Pro** the helper keeps the
+normal 1 s polling even when Space Station 4 is open: APEX 6 profile replies do
+not make the service refresh the page (measured 0 % spinner) and its slot
+switches are not written to the `ApplyOnboardConfig` log. This keeps the Space
+Station desktop page stable on APEX 5 while still following profile changes
+made in it (hardware profile switches with the APEX 5 desktop app open update
+when the app closes or the helper is restarted).
 
 During a bridge session the helper releases the controller and the engine
 polls the active profile every 4 s, including a temporary per-game APEX slot

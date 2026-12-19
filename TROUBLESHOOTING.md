@@ -402,13 +402,21 @@ reload. With a helper that polled the profile every second, the spinner was
 visible most of the time on an APEX 5; with a 5 s poll it still appeared every
 5 s.
 
-The current helper avoids this: while `Flydigi Space Station.exe` is running it
-does not query the controller periodically. It follows the app's own
+On APEX 5 the current helper avoids this: while `Flydigi Space Station.exe` is
+running it does not query the controller periodically. It follows the app's own
 `ApplyOnboardConfig` entries in
 `C:\Program Files\Flydigi Space Station\Logs\service_log_*.txt` and updates the
 dock from the applied `cfgId`; an apply without `cfgId` (and the first read
 when the helper starts) causes one profile read, and a 10 s fallback read is
-used only if the service log cannot be found. If the page still refreshes:
+used only if the service log cannot be found.
+
+On APEX 6 Pro the helper keeps its normal 1 s profile polling even while Space
+Station 4 is open: APEX 6 profile replies do not make the service emit a page
+refresh (measured 0 % spinner over 20 s), and APEX 6 slot switches are not
+written to the `ApplyOnboardConfig` log. The event-driven mode is intentionally
+APEX 5-only for that reason.
+
+If the page still refreshes on APEX 5:
 
 1. Make sure the updated engine is deployed (`ApexSenseBridge.exe` next to the
    Tray). In `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log`, look for
@@ -443,9 +451,10 @@ APEX 6 Pro. Check, in order:
    profile once. Toggling the Tray setting off and on also redraws the digit.
 3. The helper polls the active profile about once a second when Space Station's
    desktop app is closed (and the bridge engine every 4 s during a session).
-   With the Space Station 4 desktop app open it follows profile switches from
-   the service log instead (see the previous section). Allow a few seconds
-   after switching the slot in Space Station, on the controller or in the Tray.
+   With the Space Station 4 desktop app open on APEX 5 it follows profile
+   switches from the service log instead (see the previous section); on
+   APEX 6 Pro it keeps polling every second. Allow a few seconds after
+   switching the slot in Space Station, on the controller or in the Tray.
    With the bridge active, a temporary per-game slot is shown and the original
    slot returns when the session ends.
 4. A "Про" bank slot is shown as 1–4, like the "База" bank; the dock does not

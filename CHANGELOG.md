@@ -8,11 +8,14 @@
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single
   large cyan-to-blue LED digit. A hidden `dock-profile-sync` helper polls the
-  active profile when no bridge is running; while the Flydigi Space Station 4
-  desktop app is open it does not poll the controller at all, and instead
-  follows `ApplyOnboardConfig` lines in Space Station's service log (one
-  profile read at startup or after a bridge), so the Space Station page no
-  longer refreshes continuously. Inside a bridge session the engine
+  active profile when no bridge is running. On APEX 5, while the Flydigi Space
+  Station 4 desktop app is open it does not poll the controller at all, and
+  instead follows `ApplyOnboardConfig` lines in Space Station's service log
+  (one profile read at startup or after a bridge), so the Space Station page
+  no longer refreshes continuously. APEX 6 keeps the normal 1 s polling: its
+  profile replies do not make SpaceStationService refresh the page (measured
+  0 % spinner), and its profile switches are not written to the
+  `ApplyOnboardConfig` service log. Inside a bridge session the engine
   polls it every 4 s so the dock follows profile changes made in Space Station
   or by the game's APEX slot. The dock is driven directly over its vendor HID
   interface (`5A A5` framing, one custom frame via commands 97/98, brightness
@@ -222,10 +225,17 @@
   10 s only if the log is missing. Tray identity probes already pause the
   helper and do not produce `0xA1` replies; they do not refresh the page. When
   the desktop app closes, the helper returns to 1 s polling (web Space Station
-  and controller-side profile changes use the same 1 s path). Verified that
-  holding the controller HID handle open without sending `0xA1` produces no
-  spinner; the event-driven mode itself still needs an APEX 5 live check once
-  the controller is reconnected.
+  and controller-side profile changes use the same 1 s path). Verified on
+  APEX 5: holding the controller HID handle open without sending `0xA1`
+  produces no spinner, and while Space Station 4.2.3.1 was open the helper
+  entered event-driven mode and followed the applied `cfgId` values
+  (digits 1 → 2 → 3 at 20:59:04/08). APEX 6 uses a different profile protocol
+  and does not emit `ApplyOnboardConfig` entries for its slot switches, so the
+  first version of the event-driven mode stopped updating digits after
+  switching from APEX 5 to APEX 6 Pro. The helper now keeps the normal 1 s
+  polling on APEX 6; measured with Space Station 4 open: spinner 0 % over 20 s,
+  and a temporary profile switch 1 → 3 → 1 was shown on the dock
+  (`active profile digit 3` then `digit 1`).
 - **Space Station's web configuration app can see the controller during a
   bridge session.** HidHide used to hide every physical APEX interface from
   the browser, so the Space Station web app (WebHID) reported no gamepad while
