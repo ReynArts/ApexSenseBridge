@@ -2033,10 +2033,51 @@ bool TemporaryPhysicalControllerIsolation::applyDeferredApexRestore(
     }
 }
 
+namespace {
+
+HANDLE createApex6TriggerParkEvent(std::uint32_t processId) noexcept {
+    try {
+        const auto name = L"Local\\ApexSenseBridge.Apex6TriggerPark." + std::to_wstring(processId);
+        return CreateEventW(nullptr, TRUE, FALSE, name.c_str());
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+void releaseParkedApex6Triggers() noexcept {
+    try {
+        std::string error;
+        for (const auto& info : flydigi::Apex5Device::findCandidates(error)) {
+            if (!flydigi::apex6::isProduct(info.vendorId, info.productId)) continue;
+            std::string deviceError;
+            auto device = flydigi::Apex5Device::open(info, deviceError);
+            if (!device || !device->verifyIdentity(deviceError) || !device->identity() ||
+                !device->identity()->isApex6()) {
+                continue;
+            }
+            (void)device->disableApex6Haptics(deviceError);
+        }
+    } catch (...) {
+    }
+}
+
+}
+
+void publishApex6TriggerPark(bool parked) noexcept {
+    static const HANDLE event = createApex6TriggerParkEvent(GetCurrentProcessId());
+    if (!event) return;
+    if (parked) {
+        SetEvent(event);
+    } else {
+        ResetEvent(event);
+    }
+}
+
 int TemporaryPhysicalControllerIsolation::watchAndRecover(
     std::uint32_t ownerProcessId,
     std::string_view sessionToken,
     std::string& error) noexcept {
+    ScopedHandle apex6TriggerPark(createApex6TriggerParkEvent(ownerProcessId));
     ScopedHandle playniteStopEvent;
     if (!sessionToken.empty()) {
         if (!isValidSessionToken(sessionToken)) {
@@ -2075,6 +2116,11 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
         WaitForSingleObject(playniteStopEvent.get(), INFINITE) != WAIT_OBJECT_0) {
         error = windowsError("Waiting for the Playnite game to stop", GetLastError());
         return 1;
+    }
+
+    if (apex6TriggerPark.valid() &&
+        WaitForSingleObject(apex6TriggerPark.get(), 0) == WAIT_OBJECT_0) {
+        releaseParkedApex6Triggers();
     }
 
     ControllerRecoveryReport report;

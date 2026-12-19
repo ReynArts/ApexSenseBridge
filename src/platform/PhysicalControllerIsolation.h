@@ -17,6 +17,8 @@ class Apex5Device;
 
 namespace asb::platform {
 
+void publishApex6TriggerPark(bool parked) noexcept;
+
 struct ControllerRecoveryReport {
     bool recovered = false;
     bool visibilityRestored = true;

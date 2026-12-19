@@ -4,6 +4,7 @@
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Protocol.h"
 #include "flydigi/Apex6Protocol.h"
+#include "platform/PhysicalControllerIsolation.h"
 
 #include <algorithm>
 #include <array>
@@ -792,8 +793,10 @@ bool Apex5Device::apex6ParkingAllowed() const noexcept {
 }
 
 void Apex5Device::forgetApex6Park() noexcept {
+    const bool wasParked = apex6Parked_ != apex6::ParkedTrigger::None;
     apex6Parked_ = apex6::ParkedTrigger::None;
     apex6::setParkedTrigger(apex6::ParkedTrigger::None);
+    if (wasParked) platform::publishApex6TriggerPark(false);
 }
 
 bool Apex5Device::syncApex6Park(apex6::TriggerRoute route, bool enableTrigger, std::string& error) {
@@ -809,6 +812,7 @@ bool Apex5Device::syncApex6Park(apex6::TriggerRoute route, bool enableTrigger, s
         if (apex6Parked_ == wanted) return true;
         apex6Parked_ = wanted;
         apex6::setParkedTrigger(wanted);
+        platform::publishApex6TriggerPark(true);
         return transport_->writeOutputReport(apex6::buildTriggerPark(parkedRoute), error);
     }
     if (apex6Parked_ == apex6::ParkedTrigger::None || now - lastParkedTriggerFrameAt_ < kParkReleaseDelay) {
