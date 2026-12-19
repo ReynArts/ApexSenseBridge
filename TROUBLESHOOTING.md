@@ -485,6 +485,27 @@ APEX 6 Pro. Check, in order:
    the helper and engine use the four built-in digits and the editor rewrites
    the file from its defaults when opened (a malformed copy is kept as
    `dock_presets.bin.bad`).
+10. **Animation controls:** the **Анимация** card in the editor has a visible
+    toolbar — **Загрузить анимацию…**, **Добавить кадр**, **Удалить кадр** and
+    **Проиграть** — with the frame-delay slider below it. **Удалить кадр** is
+    disabled while the preset has one frame; **Проиграть** needs at least two
+    frames. If those buttons are missing or hidden under the footer, an older
+    Tray build is running; replace `ApexSenseBridgeTray.exe` with the current
+    build. Animation works in every preset, including the four standard ones.
+11. **Imported GIF/image animation:** only animated **GIF** provides multiple
+    frames; PNG/JPG/JPEG/BMP are static images (one frame). GIF frames and
+    delays are read from the file (constant delays map directly; varying
+    delays are averaged); transparent/near-black pixels leave the LED
+    off; the image is cover-fitted into the triangle. Importing sets the preset
+    brightness to 100 %. A GIF with more frames than the 48-frame dock limit is
+    shortened while preserving its total length (the status line reports, for
+    example, `60 → 40 frames × 60 ms`). Importing into a standard preset 1–4
+    maps it to the matching profile slot automatically only when the preset and
+    that slot are free; an existing custom preset on the slot is kept, and a
+    custom preset must be assigned to a profile slot (or previewed with
+    **Показать на доке**). **Показать на доке** status reports the frame count,
+    brightness and delay, for example `Showing dock preset 2 (6 frames,
+    brightness 100, 100 ms)`.
 
 If a preset is upside down or hard to read, the dock's physical orientation and
 the LED row layout are fixed; the editor and built-in digits use the default

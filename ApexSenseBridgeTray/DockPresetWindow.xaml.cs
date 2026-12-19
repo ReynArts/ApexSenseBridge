@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,10 +20,10 @@ namespace ApexSenseBridgeTray
     {
         private const int LedCount = 162;
         private const double LedPitchX = 26.0;
-        private const double LedPitchY = 24.0;
+        private const double LedPitchY = 22.0;
         private const double LedRadius = 8.6;
         private const double GridCenterX = 228.0;
-        private const double GridTop = 24.0;
+        private const double GridTop = 16.0;
 
         private static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
         private static readonly string[] PaletteColors =
@@ -105,8 +106,6 @@ namespace ApexSenseBridgeTray
                 RefreshPresetList();
                 SelectPreset(0);
                 TxtStatus.Text = L("Loc_DockPresetReady", "Select a preset to edit it.");
-                BtnDeleteFrame.IsEnabled = false;
-                BtnPlayFrames.IsEnabled = false;
             }
             catch (Exception ex)
             {
@@ -531,8 +530,9 @@ namespace ApexSenseBridgeTray
                 TxtDelay.Text = current.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
                 bool custom = index >= DockPresetSet.StandardCount;
                 BtnDeletePreset.IsEnabled = custom;
-                BtnAddFrame.IsEnabled = custom;
-                SliderDelay.IsEnabled = custom;
+                BtnAddFrame.IsEnabled = true;
+                SliderDelay.IsEnabled = true;
+                BtnImportAnimation.IsEnabled = true;
                 UpdateSlotRadios();
                 RefreshFrameList();
             }
@@ -691,17 +691,16 @@ namespace ApexSenseBridgeTray
                 LstFrames.ItemsSource = null;
                 LstFrames.ItemsSource = items;
                 if (selectedFrame >= 0 && selectedFrame < items.Count) LstFrames.SelectedIndex = selectedFrame;
-                bool custom = selectedPreset >= DockPresetSet.StandardCount;
-                BtnAddFrame.IsEnabled = custom && !playing;
-                BtnDeleteFrame.IsEnabled = custom && current.Frames.Count > 1 && !playing;
-                BtnPlayFrames.IsEnabled = custom && current.Frames.Count > 1;
+                BtnAddFrame.IsEnabled = !playing && current.Frames.Count < DockPresetSet.MaxFrames;
+                BtnDeleteFrame.IsEnabled = !playing && current.Frames.Count > 1;
+                BtnPlayFrames.IsEnabled = current.Frames.Count > 1;
+                BtnImportAnimation.IsEnabled = !playing;
                 LstFrames.IsEnabled = !playing;
                 TxtAnimationInfo.Text = current.Frames.Count > 1
                     ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
                     : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
-                TxtAnimationNote.Text = custom
-                    ? L("Loc_DockPresetAnimationHint", "Animation is available in custom presets: add frames, paint each one and set the frame delay. The dock loops the frames when the preset is shown.")
-                    : L("Loc_DockPresetStandardAnimationHint", "A standard preset has one frame. Duplicate it to make a custom preset with animation.");
+                TxtAnimationNote.Text = L("Loc_DockPresetAnimationHint",
+                    "Frames and animation work in every preset, including the four standard ones: add frames, paint each one, or import a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.");
             }
             finally { updatingUi = false; }
         }
@@ -714,8 +713,7 @@ namespace ApexSenseBridgeTray
             try { LstFrames.SelectedIndex = selectedFrame; }
             finally { updatingUi = false; }
             DrawFrame(current.Frames[selectedFrame]);
-            BtnDeleteFrame.IsEnabled = selectedPreset >= DockPresetSet.StandardCount &&
-                                       current.Frames.Count > 1 && !playing;
+            BtnDeleteFrame.IsEnabled = current.Frames.Count > 1 && !playing;
         }
 
         private void OnFrameSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -726,7 +724,7 @@ namespace ApexSenseBridgeTray
             if (playing) StopPlayback();
             selectedFrame = index;
             DrawFrame(current.Frames[selectedFrame]);
-            BtnDeleteFrame.IsEnabled = selectedPreset >= DockPresetSet.StandardCount && current.Frames.Count > 1;
+            BtnDeleteFrame.IsEnabled = current.Frames.Count > 1;
         }
 
         private void OnFrameDelayChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -745,7 +743,7 @@ namespace ApexSenseBridgeTray
 
         private void OnAddFrameClick(object sender, RoutedEventArgs e)
         {
-            if (current == null || selectedPreset < DockPresetSet.StandardCount) return;
+            if (current == null) return;
             if (current.Frames.Count >= DockPresetSet.MaxFrames)
             {
                 TxtStatus.Text = F("Loc_DockPresetFrameLimit", "At most {0} frames.", DockPresetSet.MaxFrames);
@@ -763,7 +761,7 @@ namespace ApexSenseBridgeTray
 
         private void OnDeleteFrameClick(object sender, RoutedEventArgs e)
         {
-            if (current == null || selectedPreset < DockPresetSet.StandardCount || current.Frames.Count <= 1) return;
+            if (current == null || current.Frames.Count <= 1) return;
             StopPlayback();
             current.Frames.RemoveAt(selectedFrame);
             selectedFrame = Math.Max(0, Math.Min(selectedFrame, current.Frames.Count - 1));
@@ -788,6 +786,7 @@ namespace ApexSenseBridgeTray
             BtnPlayFrames.Content = L("Loc_DockPresetStop", "Stop");
             BtnAddFrame.IsEnabled = false;
             BtnDeleteFrame.IsEnabled = false;
+            BtnImportAnimation.IsEnabled = false;
             LstFrames.IsEnabled = false;
             BtnPlayFrames.IsEnabled = true;
         }
@@ -811,6 +810,125 @@ namespace ApexSenseBridgeTray
                 RefreshFrameList();
                 if (CurrentFrame != null) DrawFrame(CurrentFrame);
             }
+        }
+
+        // ---------- Importing GIF / image files ----------
+
+        private int SlotOfPreset(int presetIndex)
+        {
+            if (set == null || set.SlotMap == null || presetIndex < 0) return 0;
+            for (int slot = 0; slot < set.SlotMap.Length; slot++)
+            {
+                if (set.SlotMap[slot] == presetIndex) return slot + 1;
+            }
+            return 0;
+        }
+
+        private void OnImportAnimationClick(object sender, RoutedEventArgs e)
+        {
+            if (current == null || playing) return;
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = L("Loc_DockPresetImportDialogTitle", "Choose an animation or image file"),
+                Filter = L("Loc_DockPresetImportFilter",
+                    "Animations and images (*.gif;*.png;*.jpg;*.jpeg;*.bmp)|*.gif;*.png;*.jpg;*.jpeg;*.bmp|Animated GIF (*.gif)|*.gif|Images (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp|All files (*.*)|*.*"),
+                CheckFileExists = true,
+                Multiselect = false,
+                AddExtension = false
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            ImportAnimationFile(dialog.FileName);
+        }
+
+        private void ImportAnimationFile(string path)
+        {
+            if (current == null || set == null || string.IsNullOrWhiteSpace(path)) return;
+            string fileName = System.IO.Path.GetFileName(path);
+            DockAnimationImportResult result;
+            try
+            {
+                result = DockAnimationImporter.Import(path);
+            }
+            catch (Exception ex)
+            {
+                var message = L("Loc_DockPresetImportFailed", "Could not import the file: ") + ex.Message;
+                TxtStatus.Text = message;
+                MessageBox.Show(this, message, L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            if (result.Frames == null || result.Frames.Count == 0)
+            {
+                TxtStatus.Text = L("Loc_DockPresetImportEmpty", "The file contains no usable frames.");
+                return;
+            }
+            var question = F("Loc_DockPresetImportReplaceQuestion",
+                "Replace the frames of preset \"{0}\" with \"{1}\"?\n\n{2} frames × {3} ms will replace the current frames.",
+                current.Name, fileName, result.Frames.Count, result.FrameDelayMs);
+            if (MessageBox.Show(this, question,
+                    L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            StopPlayback();
+            current.Frames.Clear();
+            current.Frames.AddRange(result.Frames);
+            current.Brightness = 100;
+            current.FrameDelayMs = result.FrameDelayMs;
+            selectedFrame = 0;
+            updatingUi = true;
+            try
+            {
+                SliderBrightness.Value = 100;
+                TxtBrightness.Text = "100%";
+                SliderDelay.Value = result.FrameDelayMs;
+                TxtDelay.Text = result.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
+            }
+            finally { updatingUi = false; }
+
+            bool standard = selectedPreset >= 0 && selectedPreset < DockPresetSet.StandardCount;
+            int mappedSlot = SlotOfPreset(selectedPreset);
+            if (standard && mappedSlot == 0 && set.SlotMap != null)
+            {
+                int targetSlot = selectedPreset + 1;
+                // Importing an animation into a standard preset that is not
+                // assigned anywhere maps it to its own profile slot if that
+                // slot is still free; an existing custom assignment is kept.
+                if (targetSlot >= 1 && targetSlot <= set.SlotMap.Length &&
+                    set.SlotMap[targetSlot - 1] < 0)
+                {
+                    set.SlotMap[targetSlot - 1] = selectedPreset;
+                    mappedSlot = targetSlot;
+                }
+            }
+            RefreshPresetList();
+            UpdateSlotRadios();
+            RefreshFrameList();
+            SelectFrame(0);
+            MarkDirty();
+
+            var status = F("Loc_DockPresetImported",
+                "Imported {0}: {1} frames × {2} ms (source: {3} frames, {4}×{5} px).",
+                fileName, result.Frames.Count, result.FrameDelayMs,
+                result.SourceFrameCount, result.SourceWidth, result.SourceHeight);
+            if (result.Downsampled)
+            {
+                status += " " + F("Loc_DockPresetImportedDownsampled",
+                    "Shortened from {0} to {1} frames to fit the 48-frame dock limit.",
+                    result.SourceFrameCount, result.Frames.Count);
+            }
+            if (mappedSlot > 0)
+            {
+                status += " " + F("Loc_DockPresetImportAssigned",
+                    "Preset {0} is shown for profile {1}.", selectedPreset + 1, mappedSlot);
+            }
+            else
+            {
+                status += " " + L("Loc_DockPresetImportUnassigned",
+                    "Assign the preset to a profile slot to show it on the dock.");
+            }
+            TxtStatus.Text = status;
+            TxtStatus.ToolTip = status;
         }
 
         // ---------- Save / preview ----------
@@ -880,6 +998,8 @@ namespace ApexSenseBridgeTray
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8,
                     WorkingDirectory = System.IO.Path.GetDirectoryName(engine)
                 };
                 using (var process = Process.Start(startInfo))

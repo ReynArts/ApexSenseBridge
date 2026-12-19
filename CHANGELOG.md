@@ -49,11 +49,12 @@ fork build has been published yet.
   triangle is painted directly: left click/drag paints the brush colour, right
   click/drag erases, each LED keeps its own colour, the brush offers a palette,
   RGB sliders and a HEX field, and **Заполнить кадр** / **Очистить кадр** and the
-  digit buttons speed up editing. **Анимация** is available in custom presets:
-  up to 48 frames per preset, frame delay 20–1000 ms (20 ms units on the dock),
-  frame add/delete, an in-editor **Проиграть** preview and a frames/duration
-  summary. The dock loops all uploaded frames; standard presets stay
-  single-frame and can be duplicated to animate. **Показать на доке** saves the
+  digit buttons speed up editing. **Анимация** is available in every preset,
+  including the four standard ones: up to 48 frames per preset, frame delay
+  20–1000 ms (20 ms units on the dock), frame add/delete, an in-editor
+  **Проиграть** preview and a frames/duration summary. The dock loops all
+  uploaded frames; **Сбросить** restores a standard preset's default digit.
+  **Показать на доке** saves the
   presets and uploads the selected preset (including animation) immediately;
   the editor pauses the helper while open and resumes the active slot's preset
   on close. Presets are stored in `%LOCALAPPDATA%\ApexSenseBridge\dock_presets.bin`
@@ -64,6 +65,26 @@ fork build has been published yet.
   gained `dock-show-preset <1..N>` for preview. Verified by unit tests for the
   multi-frame lighting blob, preset-file parsing/fallback and slot mapping, by
   the Tray WPF regression scripts, and live on an APEX 6 Pro with the CD2 dock.
+- **Dock animation import: load a GIF/image animation for each profile.** The
+  animation card in the preset editor now has a visible **Загрузить анимацию…**
+  button next to **Добавить кадр**, **Удалить кадр** and **Проиграть**. It
+  imports an animated GIF (or a still PNG/JPG/JPEG/BMP) into the selected
+  preset: every frame is fitted (cover, centred) into the 162-LED triangle and
+  sampled per LED; transparent/near-black pixels leave the LED off; GIF frame
+  delays are read (constant delays map directly, varying delays are averaged)
+  and rounded to the dock's 20 ms grid; imported presets get
+  brightness 100 %. GIFs longer than the 48-frame dock limit are shortened
+  while preserving the total loop duration (60 frames × 40 ms becomes 40
+  frames × 60 ms), reported in the status line. Because standard presets 1–4
+  can now be animated too, importing a file into an unassigned standard preset
+  automatically maps it to its matching profile slot when that slot is free
+  (existing custom assignments are never replaced); custom presets can be
+  assigned to any slot. The file dialog accepts `*.gif;*.png;*.jpg;*.jpeg;*.bmp`.
+  Verified live on APEX 6 Pro + CD2: `pulse.gif` (6 frames × 100 ms) imported
+  into profile 2, `long.gif` (60 → 40 frames × 60 ms) into profile 3,
+  transparent `alpha.gif` (4 frames × 120 ms) into the custom profile-1 preset,
+  add/delete/play toggles, save, and preview on the dock (dock config read back
+  brightness 100, period 5).
 - **Trigger Effect Studio (APEX 6 Pro trigger effects).** The Tray now has a
   per-game trigger effect studio, opened from a game's **Параметры** page or the
   main **Trigger effect** entry. It records the actual APEX 6 trigger effects a
@@ -164,6 +185,16 @@ fork build has been published yet.
 
 ### Fixes
 
+- **The dock preset editor's animation controls are no longer clipped under
+  the footer.** The editor window was 790 px tall while the pixel matrix and
+  animation card needed more; the frame toolbar (play/add/delete) overlapped
+  the footer and was invisible, which made animation look unavailable. The
+  window is now 930 px tall, the LED triangle is slightly shorter, and the
+  animation card has its own visible toolbar row (load animation, add frame,
+  delete frame, play) plus a separate frame-delay row. Preview output from
+  `dock-show-preset` is printed without the UTF-8 preset name in the engine's
+  stdout, and the editor reads the child process output as UTF-8, so the
+  status line no longer shows mojibake for Russian preset names.
 - **Flydigi Space Station 4's desktop page no longer refreshes every second
   while the charging-dock helper runs.** SpaceStationService reacts to the
   `0xA1` mapping-status replies it sees on the shared Apex 5 vendor HID

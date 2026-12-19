@@ -687,8 +687,8 @@ int commandDockShowPreset(int argc, char** argv) {
         std::cerr << "Dock upload failed: " << error << '\n';
         return 1;
     }
-    std::cout << "Showing dock preset " << (index + 1) << " \"" << preset.name
-              << "\" (" << preset.frames.size() << " frame"
+    std::cout << "Showing dock preset " << (index + 1) << " ("
+              << preset.frames.size() << " frame"
               << (preset.frames.size() == 1 ? "" : "s") << ", brightness "
               << static_cast<unsigned>(preset.brightness) << ", "
               << preset.frameDelayMs << " ms).\n";

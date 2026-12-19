@@ -155,7 +155,7 @@ The engine options behind the studio are `--trigger-log`,
 ### APEX 6 Pro
 
 - **💡 Lightbar sync** is now available on the APEX 6 Pro and the onboard profile selector is unlocked.
-- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset. Four standard presets draw the digits 1–4; each can be edited (brightness, lit LEDs, per-LED colour), and custom presets with multiple animation frames can be added and assigned to profile slots. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
+- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset. Four standard presets draw the digits 1–4; each can be edited (brightness, lit LEDs, per-LED colour), animated with its own frames or an imported GIF/PNG/JPG/BMP, and custom presets can be added and assigned to profile slots. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit, import animations and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
@@ -501,8 +501,9 @@ With a Flydigi Charging Dock 2 Pro connected (USB `37D7:6001`), the dock's 162
 LEDs show a preset for the active APEX 5 / APEX 6 Pro onboard profile
 (slot 1–4). Four standard presets show the profile digits 1–4 as large
 cyan-to-blue digits on a dark background; each standard preset can be edited
-(brightness, which LEDs are lit and each LED's colour), and custom presets can
-be added, duplicated, renamed and assigned to profile slots.
+(brightness, which LEDs are lit and each LED's colour), animated with its own
+frames or a loaded GIF/image, and custom presets can be added, duplicated,
+renamed and assigned to profile slots.
 
 Open **Параметры → Зарядная док-станция → Редактор пресетов…**. The card is
 visible for APEX 5 / APEX 6 Pro and the editor can be opened even when automatic
@@ -516,17 +517,35 @@ display is turned off. In the editor:
   leave it unassigned. The active slot selects exactly one preset; assigning a
   preset to a slot replaces the previous preset there, and one preset can be
   assigned to several slots. Standard presets are mapped to slots 1–4 by
-  default. A slot with no assigned preset leaves the dock dark.
+  default. A slot with no assigned preset leaves the dock dark. If an
+  unassigned standard preset receives an imported animation and its own profile
+  slot is free, it is assigned to that slot automatically; an existing custom
+  assignment is never replaced.
 - **Пиксели:** the 162-LED triangle is paintable. Left click/drag paints the
   selected brush colour, right click/drag erases; each LED stores its own RGB
   colour. The brush has a 24-colour palette, RGB sliders and a HEX field.
   **Заполнить кадр**, **Очистить кадр** and the digit buttons (`1`–`4`) speed up
   editing.
 - **Яркость:** per-preset brightness 1–100 % (default 60 %).
-- **Анимация:** custom presets can hold up to 48 frames; add/delete frames,
-  paint each one, set frame delay 20–1000 ms (default 100 ms) and preview with
-  **Проиграть**. The dock loops the frames while the preset is shown. Standard
-  presets have one frame; duplicate one to animate it.
+- **Анимация:** every preset, including the four standard ones, can hold up to
+  48 frames. The animation card has clearly visible **Загрузить анимацию…**,
+  **Добавить кадр**, **Удалить кадр** and **Проиграть** buttons, plus the frame
+  delay slider (20–1000 ms, default 100 ms). Add/delete frames, paint each one,
+  and preview in the editor with **Проиграть**; the dock loops all frames while
+  the preset is shown. A standard preset can be animated directly and
+  **Сбросить** still restores its default digit.
+- **Загрузить анимацию…** imports an animated **GIF** (or a still
+  **PNG/JPG/JPEG/BMP**) into the selected preset. Each frame is fitted
+  (cover, centred) into the 162-LED triangle and sampled per LED; transparent
+  or near-black pixels leave the LED off. GIF frame delays are read (constant
+  delays map directly; varying delays are averaged) and rounded to the dock's
+  20 ms grid; the imported preset gets brightness 100 %
+  (adjustable afterwards). A GIF longer than the 48-frame dock limit is
+  shortened while keeping its total loop duration (for example, 60 frames ×
+  40 ms becomes 40 frames × 60 ms), and the status line reports the result.
+  This is the quickest way to give profile 1–4 its own Space Station-style
+  animation: select its preset (1–4) and import the GIF; for a custom preset,
+  assign it to the profile slot afterwards.
 - **Показать на доке** saves and uploads the selected preset immediately
   (including its animation); **Сохранить** writes the presets; **Закрыть**
   returns to the active profile's assigned preset. The editor pauses the dock

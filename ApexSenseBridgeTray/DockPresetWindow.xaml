@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Loc_DockPresetEditorTitle}"
         Icon="Resources/app.ico"
-        Width="1120" Height="790"
+        Width="1120" Height="930"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         WindowStyle="None"
@@ -64,6 +64,18 @@
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
                     <Setter Property="Background" Value="#3F79FF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DockAccentButton" TargetType="Button" BasedOn="{StaticResource DockButton}">
+            <Setter Property="Background" Value="#1D3564"/>
+            <Setter Property="BorderBrush" Value="#4B84FF"/>
+            <Setter Property="Foreground" Value="#DCE9FF"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#274880"/>
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -304,7 +316,7 @@
                                 </DockPanel>
                                 <Border Background="#0A0E15" BorderBrush="#222D40" BorderThickness="1" CornerRadius="10"
                                         Padding="6">
-                                    <Canvas x:Name="LedCanvas" Width="456" Height="410" Background="Transparent"
+                                    <Canvas x:Name="LedCanvas" Width="456" Height="368" Background="Transparent"
                                             MouseLeftButtonDown="OnLedMouseDown" MouseMove="OnLedMouseMove"
                                             MouseLeftButtonUp="OnLedMouseUp" MouseRightButtonDown="OnLedMouseDown"
                                             MouseRightButtonUp="OnLedMouseUp"/>
@@ -395,6 +407,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
 
@@ -404,7 +417,7 @@
                                            VerticalAlignment="Center" Margin="12,0,0,0" TextAlignment="Right"/>
                             </DockPanel>
 
-                            <ListBox x:Name="LstFrames" Grid.Row="1" Height="78" Style="{StaticResource DockListBox}"
+                            <ListBox x:Name="LstFrames" Grid.Row="1" Height="70" Style="{StaticResource DockListBox}"
                                      ItemContainerStyle="{StaticResource DockListBoxItem}"
                                      SelectionChanged="OnFrameSelectionChanged">
                                 <ListBox.ItemsPanel>
@@ -414,27 +427,30 @@
                                 </ListBox.ItemsPanel>
                             </ListBox>
 
-                            <DockPanel Grid.Row="2" Margin="0,8,0,8">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button x:Name="BtnPlayFrames" Content="{DynamicResource Loc_DockPresetPlay}"
-                                            Style="{StaticResource DockSmallButton}" Margin="0,0,5,0" Click="OnPlayFramesClick"/>
-                                    <Button x:Name="BtnAddFrame" Content="{DynamicResource Loc_DockPresetAddFrame}"
-                                            Style="{StaticResource DockSmallButton}" Margin="0,0,5,0" Click="OnAddFrameClick"/>
-                                    <Button x:Name="BtnDeleteFrame" Content="{DynamicResource Loc_DockPresetDeleteFrame}"
-                                            Style="{StaticResource DockSmallButton}" Click="OnDeleteFrameClick"/>
-                                </StackPanel>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{DynamicResource Loc_DockPresetFrameDelay}" Style="{StaticResource DockLabel}"
-                                               VerticalAlignment="Center"/>
-                                    <Slider x:Name="SliderDelay" Style="{StaticResource DockSlider}" Width="150" Minimum="20" Maximum="1000"
-                                            TickFrequency="20" IsSnapToTickEnabled="True" Margin="10,0,10,0"
-                                            ValueChanged="OnFrameDelayChanged"/>
-                                    <TextBlock x:Name="TxtDelay" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </DockPanel>
+                            <WrapPanel Grid.Row="2" Margin="0,8,0,2">
+                                <Button x:Name="BtnImportAnimation" Content="{DynamicResource Loc_DockPresetImport}"
+                                        Style="{StaticResource DockAccentButton}" Margin="0,0,6,4"
+                                        ToolTip="{DynamicResource Loc_DockPresetImportTooltip}"
+                                        Click="OnImportAnimationClick"/>
+                                <Button x:Name="BtnAddFrame" Content="{DynamicResource Loc_DockPresetAddFrame}"
+                                        Style="{StaticResource DockButton}" Margin="0,0,6,4" Click="OnAddFrameClick"/>
+                                <Button x:Name="BtnDeleteFrame" Content="{DynamicResource Loc_DockPresetDeleteFrame}"
+                                        Style="{StaticResource DockButton}" Margin="0,0,6,4" Click="OnDeleteFrameClick"/>
+                                <Button x:Name="BtnPlayFrames" Content="{DynamicResource Loc_DockPresetPlay}"
+                                        Style="{StaticResource DockButton}" Margin="0,0,6,4" Click="OnPlayFramesClick"/>
+                            </WrapPanel>
 
-                            <TextBlock x:Name="TxtAnimationNote" Grid.Row="3" Style="{StaticResource DockLabel}"
+                            <StackPanel Grid.Row="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,6">
+                                <TextBlock Text="{DynamicResource Loc_DockPresetFrameDelay}" Style="{StaticResource DockLabel}"
+                                           VerticalAlignment="Center"/>
+                                <Slider x:Name="SliderDelay" Style="{StaticResource DockSlider}" Width="170" Minimum="20" Maximum="1000"
+                                        TickFrequency="20" IsSnapToTickEnabled="True" Margin="10,0,10,0"
+                                        ValueChanged="OnFrameDelayChanged"/>
+                                <TextBlock x:Name="TxtDelay" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <TextBlock x:Name="TxtAnimationNote" Grid.Row="4" Style="{StaticResource DockLabel}"
                                        TextWrapping="Wrap" VerticalAlignment="Top"/>
                         </Grid>
                     </Border>
