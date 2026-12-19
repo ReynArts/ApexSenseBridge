@@ -446,6 +446,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         : std::unique_ptr<asb::dualsense::Apex6HapticBridge>{};
     if (apex6Bridge) {
         apex6Bridge->updateTriggerPositions(initialInput.l2, initialInput.r2);
+        device->setApex6ParkingEnabled(inputBackend.find("vendor") != std::string::npos);
     }
     auto rumbleBridge = options.routeRumble && !apex6Pro
         ? makeRumbleBridge()
@@ -1947,6 +1948,8 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (inputSourceStats.triggerSources.fallbackUsed ? "yes" : "no") << '\n'
               << "input_trigger_fallback_reports="
               << inputSourceStats.triggerSources.fallbackReports << '\n'
+              << "input_trigger_parked_reports="
+              << inputSourceStats.triggerSources.parkedReports << '\n'
               << "input_changes_sticks=" << inputSourceStats.activity.stickChanges << '\n'
               << "input_changes_l2=" << inputSourceStats.activity.l2Changes << '\n'
               << "input_changes_r2=" << inputSourceStats.activity.r2Changes << '\n'

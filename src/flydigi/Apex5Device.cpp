@@ -209,6 +209,9 @@ Apex5Device& Apex5Device::operator=(Apex5Device&& other) noexcept {
     if (!writeMutex_) writeMutex_ = std::make_unique<std::recursive_mutex>();
     lastVendorWriteAt_ = other.lastVendorWriteAt_;
     lastTriggerWriteAt_ = other.lastTriggerWriteAt_;
+    apex6ParkingEnabled_ = other.apex6ParkingEnabled_;
+    apex6Parked_ = other.apex6Parked_;
+    lastParkedTriggerFrameAt_ = other.lastParkedTriggerFrameAt_;
     apex4Pacer_ = other.apex4Pacer_;
     asyncPolicy_ = other.asyncPolicy_;
     {
@@ -258,6 +261,7 @@ bool Apex5Device::reopen(const HidDeviceInfo& info, std::string& error) {
     identityUnanswered_ = false;
     lastVendorWriteAt_ = {};
     lastTriggerWriteAt_ = {};
+    forgetApex6Park();
     apex4Pacer_ = Apex4WritePacer{configuredApex4RumbleSpacing().spacing};
     return true;
 }
@@ -663,6 +667,7 @@ bool Apex5Device::enableApex6Haptics(std::string& error, bool realtimeGrips,
                                      apex6::TriggerRoute triggerSide) {
     if (!mayWriteApex6Haptics(error)) return false;
     const auto lock = acquireWriteLock();
+    forgetApex6Park();
     bool wroteAny = false;
     auto enableReports = std::vector<apex6::Report>{};
     const auto base = apex6::buildMotorEnable(realtimeGrips);
@@ -690,6 +695,7 @@ bool Apex5Device::enableApex6Haptics(std::string& error, bool realtimeGrips,
 bool Apex5Device::setApex6TriggerSide(apex6::TriggerRoute side, std::string& error) {
     if (!mayWriteApex6Haptics(error)) return false;
     const auto lock = acquireWriteLock();
+    forgetApex6Park();
     if (side == apex6::TriggerRoute::Left || side == apex6::TriggerRoute::Right) {
         for (const auto& report : apex6::buildTriggerSideEnable(side)) {
             if (!transport_->writeOutputReport(report, error)) return false;
@@ -707,6 +713,7 @@ bool Apex5Device::writeApex6TriggerEnable(apex6::TriggerRoute side, bool enable,
         return false;
     }
     const auto lock = acquireWriteLock();
+    forgetApex6Park();
     return transport_->writeOutputReport(
         enable ? apex6::buildTriggerEnable(side) : apex6::buildTriggerDisable(side), error);
 }
@@ -721,6 +728,7 @@ bool Apex5Device::writeApex6TriggerFirmwareEffect(apex6::TriggerRoute side,
         return false;
     }
     const auto lock = acquireWriteLock();
+    forgetApex6Park();
     return transport_->writeOutputReport(*report, error);
 }
 
@@ -732,6 +740,7 @@ bool Apex5Device::writeApex6Haptics(const apex6::MotorBlock& block,
                                     bool interpolate) {
     if (!mayWriteApex6Haptics(error)) return false;
     const auto lock = acquireWriteLock();
+    if (apex6ParkingAllowed() && !syncApex6Park(route, enableTrigger, error)) return false;
     return transport_->writeOutputReport(
         apex6::buildRealtimeMotor(
             block, route, enableTrigger, enableGrips, enableGrips, interpolate),
@@ -762,8 +771,53 @@ bool Apex5Device::disableApex6Haptics(std::string& error) {
             if (firstError.empty()) firstError = std::move(writeError);
         }
     }
+    forgetApex6Park();
     if (!ok) error = std::move(firstError);
     return ok;
+}
+
+void Apex5Device::setApex6ParkingEnabled(bool enabled) noexcept {
+    const auto lock = acquireWriteLock();
+    apex6ParkingEnabled_ = enabled;
+    if (!enabled) forgetApex6Park();
+}
+
+apex6::ParkedTrigger Apex5Device::apex6ParkedTrigger() const noexcept {
+    return apex6Parked_;
+}
+
+bool Apex5Device::apex6ParkingAllowed() const noexcept {
+    return apex6ParkingEnabled_ && identity_ &&
+           identity_->apex6Firmware().main >= apex6::kFirmwareReenablesTriggers;
+}
+
+void Apex5Device::forgetApex6Park() noexcept {
+    apex6Parked_ = apex6::ParkedTrigger::None;
+    apex6::setParkedTrigger(apex6::ParkedTrigger::None);
+}
+
+bool Apex5Device::syncApex6Park(apex6::TriggerRoute route, bool enableTrigger, std::string& error) {
+    constexpr auto kParkReleaseDelay = std::chrono::milliseconds(400);
+    const auto now = std::chrono::steady_clock::now();
+    if (enableTrigger) {
+        lastParkedTriggerFrameAt_ = now;
+        if (route != apex6::TriggerRoute::Left && route != apex6::TriggerRoute::Right) return true;
+        const auto parkedRoute = route == apex6::TriggerRoute::Left ? apex6::TriggerRoute::Right
+                                                                    : apex6::TriggerRoute::Left;
+        const auto wanted = parkedRoute == apex6::TriggerRoute::Left ? apex6::ParkedTrigger::Left
+                                                                     : apex6::ParkedTrigger::Right;
+        if (apex6Parked_ == wanted) return true;
+        apex6Parked_ = wanted;
+        apex6::setParkedTrigger(wanted);
+        return transport_->writeOutputReport(apex6::buildTriggerPark(parkedRoute), error);
+    }
+    if (apex6Parked_ == apex6::ParkedTrigger::None || now - lastParkedTriggerFrameAt_ < kParkReleaseDelay) {
+        return true;
+    }
+    const auto parkedRoute = apex6Parked_ == apex6::ParkedTrigger::Left ? apex6::TriggerRoute::Left
+                                                                        : apex6::TriggerRoute::Right;
+    forgetApex6Park();
+    return transport_->writeOutputReport(apex6::buildTriggerDisable(parkedRoute), error);
 }
 
 bool Apex5Device::readProfileStatus(ProfileStatus& status, std::string& error) {

@@ -150,6 +150,29 @@
   launched by Playnite after a Full Screen Experience boot: XInput read 0, the
   fallback took over, the virtual DualSense reached 255 on both triggers and LT
   and RT worked in the game.
+- **APEX 6 Pro on firmware 9.0.7.6: a one-trigger effect no longer plays on both
+  triggers.** Since the controller firmware moved from 9.0.6.8 to 9.0.7.6, every
+  realtime frame puts any trigger without an override back into realtime mode, so
+  turning the other trigger off (`0x53 01 <side> 00`) no longer lasted: the effect
+  meant for RT was felt on LT too whenever LT was pressed. The only per-side mute
+  left is RAM mode 4, but a trigger in mode 4 reports a constant 255 whatever the
+  lever does. For a firmware of 9.0.7.6 or later, while a one-trigger effect
+  plays, the bridge now parks the other trigger in mode 4 with a one-shot that
+  never fires (`01 <other> 04 01 01 01 00`) just before the first frame, and the
+  input fusion reads both triggers from the controller's vendor stream (about 85
+  reports per second) for as long as a trigger is parked. The park is released
+  about 400 ms after the last trigger frame, and on stop. It is only used when the
+  vendor stream is running; older firmware and two-trigger effects are unchanged.
+  New log line `input_trigger_parked_reports`. Checked on an APEX 6 Pro (dongle,
+  firmware 9.0.7.6) with the engine's own device and input code: LT alone
+  `255,0`, RT alone `0,255`, both `255,255`, hands off `0,0` (also right after the
+  park is released), and the effect stayed in the right trigger only. Known
+  limits: if the engine is killed while a trigger is parked, that trigger keeps
+  reporting 255 until the next bridge session or a controller power cycle; the
+  trigger that is parked is read at the vendor stream's rate instead of XInput's;
+  the firmware dual-trigger policy "Firmware" also makes triggers digital and is
+  not covered; not yet checked in a game, wired, or in the Full Screen
+  Experience.
 
 
 ## 1.1.0

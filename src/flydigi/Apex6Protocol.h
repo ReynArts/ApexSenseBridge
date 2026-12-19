@@ -66,6 +66,9 @@ struct TriggerFirmwareEffect {
     bool operator==(const TriggerFirmwareEffect&) const = default;
 };
 
+inline constexpr TriggerFirmwareEffect kTriggerParkEffect{kTriggerFirmwareOneShot, 1, 1, 0};
+inline constexpr std::uint16_t kFirmwareReenablesTriggers = 0x9076;
+
 struct FirmwareVersions {
     std::uint16_t main = 0;
     std::uint16_t receiver = 0;
@@ -119,6 +122,7 @@ struct ProfileState {
     std::span<const std::uint8_t> report, std::uint8_t command) noexcept;
 [[nodiscard]] std::array<Report, 2> buildMotorEnable(bool realtimeGrips = true);
 [[nodiscard]] std::array<Report, 2> buildTriggerSideEnable(TriggerRoute side);
+[[nodiscard]] Report buildTriggerPark(TriggerRoute side);
 [[nodiscard]] Report buildTriggerEnable(TriggerRoute side);
 [[nodiscard]] Report buildTriggerDisable(TriggerRoute side);
 [[nodiscard]] std::optional<Report> buildTriggerFirmwareEffect(
