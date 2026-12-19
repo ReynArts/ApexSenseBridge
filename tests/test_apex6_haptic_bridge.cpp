@@ -1060,11 +1060,11 @@ void testLowFrequencyVibrationIsAPulseTrain() {
     append(positions, hold(0, 5));
     append(positions, hold(200, 60));
     const auto samples = flatten(player.play(positions));
-    int peak = 0;
+    int pulsePeak = 0;
     unsigned pulses = 0;
     unsigned zeros = 100;
     for (const auto sample : samples) {
-        peak = (std::max)(peak, std::abs(int(sample)));
+        pulsePeak = (std::max)(pulsePeak, std::abs(int(sample)));
         if (sample == 0) {
             ++zeros;
         } else {
@@ -1072,11 +1072,53 @@ void testLowFrequencyVibrationIsAPulseTrain() {
             zeros = 0;
         }
     }
-    assert(peak >= 70 && peak <= 89);
+    assert(pulsePeak >= 70 && pulsePeak <= 89);
     assert(pulses >= 5 && pulses <= 6);
 
     const auto slow = decodeNative({0x26, 0xF0, 0x03, 0x00, 0xB0, 0x6D, 0x1B, 0, 0, 31, 0});
     assert(slow.type == Apex6TriggerType::Vibration && slow.frequency == 31);
+
+    const auto gapped = decodeNative(zoneBytes(0x26, (1U << 2) | (1U << 7),
+        {0, 0, 2, 0, 0, 0, 0, 4, 0, 0}, 12));
+    assert(gapped.rhythm.zoned && gapped.rhythm.activeTo == 204);
+    assert(settledPeak(gapped, 64) > 0);
+    assert(settledPeak(gapped, 192) > settledPeak(gapped, 64));
+    Player playGapped{gapped};
+    (void)playGapped.play(hold(64, 4));
+    assert(peak(playGapped.next(120)) == 0);
+    const auto nextZone = playGapped.next(192);
+    assert(nextZone[0] == 0 && peak(nextZone) > 0);
+    assert(peak(playGapped.next(225)) == 0);
+}
+
+void testZonedPulseTrainKeepsItsCadenceNearEdges() {
+    using namespace asb::dualsense;
+    const auto jitter = [](const Apex6TriggerEffect& effect, int low, int high) {
+        Player player{effect};
+        std::vector<int> positions;
+        for (int frame = 0; frame < 64; ++frame) positions.push_back(frame % 2 ? low : high);
+        unsigned active = 0;
+        for (const auto& frame : player.play(positions)) {
+            if (peak(frame) > 0) ++active;
+        }
+        assert(player.state.trainActive && player.state.trainElapsed == 64U * 8U);
+        return active;
+    };
+    const auto fromRest = decodeNative(zoneBytes(0x26, 0x3FF, {8, 8, 8, 8, 8, 8, 8, 8, 8, 8}, 4));
+    assert(fromRest.rhythm.zoned);
+    const auto steady = jitter(fromRest, 9, 9);
+    assert(steady > 0 && steady < 32);
+    assert(jitter(fromRest, 7, 9) == steady);
+    const auto fromZone3 = decodeNative(zoneBytes(0x26, 0x3F8, {0, 0, 0, 8, 8, 8, 8, 8, 8, 8}, 4));
+    assert(jitter(fromZone3, 76, 79) <= steady);
+    assert(jitter(fromZone3, 74, 82) <= steady);
+
+    Player repress{fromRest};
+    (void)repress.play(hold(200, 10));
+    assert(peak(repress.next(0)) == 0 && !repress.state.trainActive);
+    assert(settledPeak(fromRest, 4) == 0);
+    const auto again = repress.next(200);
+    assert(again[0] == 0 && peak(again) > 0);
 }
 
 void testVibrationStartPlaysADetent() {
@@ -2390,6 +2432,7 @@ int main() {
     testRhythmTrainFollowsTheSceneCadence();
     testMachineAndGallopingDecodeToRhythm();
     testLowFrequencyVibrationIsAPulseTrain();
+    testZonedPulseTrainKeepsItsCadenceNearEdges();
     testVibrationStartPlaysADetent();
     testDiagnosticEffectsDecodeAsNativeEffects();
     testDiagnosticSweepPosition();
