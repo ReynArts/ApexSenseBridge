@@ -59,6 +59,9 @@ public:
         (void)batteryPercent;
         (void)chargeState;
     }
+    virtual void setApex6DeviceType(std::uint8_t deviceType) noexcept {
+        (void)deviceType;
+    }
 };
 
 // Uses the game-controller HID collection belonging to the same Windows
