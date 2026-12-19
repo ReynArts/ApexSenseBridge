@@ -19,10 +19,10 @@ namespace ApexSenseBridgeTray.Models
         public int GyroStrengthPercent { get; set; } = 100;
         public int GyroYawStrengthPercent { get; set; } = 100;
 
-        internal void Normalize(string model)
+        internal void Normalize(string model, int vibrationMaximum)
         {
             TriggerStrengthPercent = Math.Max(0, Math.Min(TraySettings.MaximumTriggerStrength(model), TriggerStrengthPercent));
-            VibrationStrengthPercent = Math.Max(0, Math.Min(200, VibrationStrengthPercent));
+            VibrationStrengthPercent = Math.Max(0, Math.Min(vibrationMaximum, VibrationStrengthPercent));
             HapticThresholdPercent = model == "apex6" ? 0 : Math.Max(0, Math.Min(95, HapticThresholdPercent));
             SyncLightbar = (model == "apex5" || model == "apex6") && SyncLightbar;
             LightbarBrightnessPercent = model == "apex5" || model == "apex6" ? Math.Max(0, Math.Min(100, LightbarBrightnessPercent)) : 100;
@@ -93,8 +93,10 @@ namespace ApexSenseBridgeTray.Models
         public string TriggerStudioGameProcess { get; set; }
         public bool SendVersionStats { get; set; }
         public string InstallId { get; set; }
+        public string StatisticsOptOutApplied { get; set; }
         // The support callout is introduced once, then never again.
         public bool SupportHintShown { get; set; }
+        public bool ExtendedVibrationAcknowledged { get; set; }
         public List<string> ExcludedGames { get; set; }
         public List<string> ManualFixAllowedGames { get; set; }
         public Dictionary<string, int> ApexProfileSlots { get; set; }
@@ -114,6 +116,16 @@ namespace ApexSenseBridgeTray.Models
         internal static int MaximumTriggerStrength(string model)
         {
             return model == "apex6" ? Apex6MaximumTriggerStrength : 100;
+        }
+
+        public int MaxVibrationPercent(string model)
+        {
+            return model == "apex6" && !ExtendedVibrationAcknowledged ? 100 : 200;
+        }
+
+        internal static bool CrossesExtendedVibration(string model, double previous, double requested)
+        {
+            return model == "apex6" && previous <= 100 && requested > 100;
         }
 
         public ControllerCalibration GetControllerCalibration(string model)
@@ -140,7 +152,7 @@ namespace ApexSenseBridgeTray.Models
                     };
                     ControllerCalibrations[model] = calibration;
                 }
-                calibration.Normalize(model);
+                calibration.Normalize(model, MaxVibrationPercent(model));
                 return calibration;
             }
         }
@@ -160,7 +172,7 @@ namespace ApexSenseBridgeTray.Models
                     if (tuning != null)
                     {
                         trigger = Math.Min(MaximumTriggerStrength(model), tuning.TriggerStrengthPercent);
-                        vibration = tuning.VibrationStrengthPercent;
+                        vibration = Math.Min(MaxVibrationPercent(model), tuning.VibrationStrengthPercent);
                         if (model != "apex6") threshold = tuning.HapticThresholdPercent;
                     }
                     result.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
@@ -180,6 +192,7 @@ namespace ApexSenseBridgeTray.Models
             var tuning = GetGameTuning(gameTitle);
             int trigger = tuning != null ? tuning.TriggerStrengthPercent : calibration.TriggerStrengthPercent;
             int vibration = tuning != null ? tuning.VibrationStrengthPercent : calibration.VibrationStrengthPercent;
+            vibration = Math.Min(MaxVibrationPercent(model), vibration);
             return new SessionTuningChange
             {
                 TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(MaximumTriggerStrength(model), trigger)),
@@ -387,6 +400,22 @@ namespace ApexSenseBridgeTray.Models
             {
                 SendVersionStats = enabled;
                 if (!enabled) InstallId = null;
+            }
+        }
+
+        public bool ApplyInstallerStatisticsChoice(string installerToken)
+        {
+            lock (this)
+            {
+                if (!InstallerChoices.ShouldApplyStatisticsOptOut(
+                        installerToken, StatisticsOptOutApplied))
+                {
+                    return false;
+                }
+                SendVersionStats = false;
+                InstallId = null;
+                StatisticsOptOutApplied = installerToken.Trim();
+                return true;
             }
         }
 

@@ -33,6 +33,12 @@ std::int16_t scaleAccelerometer(std::int16_t value) noexcept {
         static_cast<std::int32_t>((std::numeric_limits<std::int16_t>::max)())));
 }
 
+std::int16_t negated(std::int16_t value) noexcept {
+    return static_cast<std::int16_t>((std::min)(
+        -static_cast<std::int32_t>(value),
+        static_cast<std::int32_t>((std::numeric_limits<std::int16_t>::max)())));
+}
+
 } // namespace
 
 std::optional<dualsense::DualSenseInputState>
@@ -73,11 +79,11 @@ decodeApex5InputReport(std::span<const std::uint8_t> report,
     auto state = platform::mapXInputState(snapshot);
     if (report[15] & 0x08) state.buttons |= dualsense::button::kPs;
     state.gyroX = signedLittleEndian(report, 18);
-    state.gyroY = signedLittleEndian(report, 20);
-    state.gyroZ = signedLittleEndian(report, 22);
+    state.gyroY = signedLittleEndian(report, 22);
+    state.gyroZ = negated(signedLittleEndian(report, 20));
     state.accelX = scaleAccelerometer(signedLittleEndian(report, 24));
-    state.accelY = scaleAccelerometer(signedLittleEndian(report, 26));
-    state.accelZ = scaleAccelerometer(signedLittleEndian(report, 28));
+    state.accelY = scaleAccelerometer(signedLittleEndian(report, 28));
+    state.accelZ = negated(scaleAccelerometer(signedLittleEndian(report, 26)));
     state.batteryPercent = batteryPercent;
     state.chargeState = chargeState;
     return state;

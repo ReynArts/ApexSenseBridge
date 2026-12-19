@@ -1065,8 +1065,13 @@ std::array<std::int8_t, 8> renderApex6TriggerEffect(
         bool staying = current + kApex6TriggerRhythmReleaseMargin >= from &&
                        current <= to + kApex6TriggerRhythmReleaseMargin;
         if (effect.rhythm.zoned) {
-            rhythmDrive = pulseTrainDrive(zoneLevel(effect.zoneStrengths, current));
-            inside = staying = rhythmDrive > 0.0 && current >= kApex6TriggerContinuousReleasePosition;
+            const double margin = kApex6TriggerRhythmReleaseMargin;
+            const double level = zoneLevel(effect.zoneStrengths, current);
+            staying = current + margin >= kApex6TriggerContinuousReleasePosition &&
+                      (level > 0.0 || zoneLevel(effect.zoneStrengths, current - margin) > 0.0 ||
+                       zoneLevel(effect.zoneStrengths, current + margin) > 0.0);
+            inside = level > 0.0 && current >= kApex6TriggerContinuousReleasePosition;
+            rhythmDrive = inside || (state.trainActive && staying) ? pulseTrainDrive(level) : 0.0;
         }
         if (!state.trainActive && inside) {
             state.trainActive = true;

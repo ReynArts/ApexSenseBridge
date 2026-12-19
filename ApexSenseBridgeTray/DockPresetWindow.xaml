@@ -1,0 +1,459 @@
+<Window x:Class="ApexSenseBridgeTray.DockPresetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Loc_DockPresetEditorTitle}"
+        Icon="Resources/app.ico"
+        Width="1120" Height="790"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"
+        Loaded="OnWindowLoaded"
+        Closing="OnWindowClosing"
+        Closed="OnWindowClosed"
+        PreviewKeyDown="OnPreviewKeyDown">
+
+    <Window.Resources>
+        <Style x:Key="PanelCard" TargetType="Border">
+            <Setter Property="Background" Value="#121826"/>
+            <Setter Property="BorderBrush" Value="#273247"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="14"/>
+        </Style>
+
+        <Style x:Key="DockButton" TargetType="Button">
+            <Setter Property="Foreground" Value="#E8EDF7"/>
+            <Setter Property="Background" Value="#1B2435"/>
+            <Setter Property="BorderBrush" Value="#34415A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" CornerRadius="8" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#26334A"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#31415E"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DockPrimaryButton" TargetType="Button" BasedOn="{StaticResource DockButton}">
+            <Setter Property="Background" Value="#2F6BFF"/>
+            <Setter Property="BorderBrush" Value="#4B84FF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#3F79FF"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DockSmallButton" TargetType="Button" BasedOn="{StaticResource DockButton}">
+            <Setter Property="Padding" Value="9,4"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+
+        <Style x:Key="DockTextBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#0E1420"/>
+            <Setter Property="Foreground" Value="#E8EDF7"/>
+            <Setter Property="BorderBrush" Value="#313D54"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="FontSize" Value="12.5"/>
+        </Style>
+
+        <Style x:Key="DockListBox" TargetType="ListBox">
+            <Setter Property="Background" Value="#0E1420"/>
+            <Setter Property="BorderBrush" Value="#2B364C"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="#E8EDF7"/>
+            <Setter Property="Padding" Value="3"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        </Style>
+
+        <Style x:Key="DockListBoxItem" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="#E8EDF7"/>
+            <Setter Property="Padding" Value="8,5"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="ItemBg" CornerRadius="7" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="ItemBg" Property="Background" Value="#1C2638"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBg" Property="Background" Value="#263B61"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DockSwatchButton" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="4"
+                                BorderBrush="#4A5872" BorderThickness="1"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DockRadioPill" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#CFD9EA"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,5,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Pill" CornerRadius="7" Background="#182132" BorderBrush="#33405A"
+                                BorderThickness="1" Padding="9,5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="#2F6BFF"/>
+                                <Setter TargetName="Pill" Property="BorderBrush" Value="#5A8CFF"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Pill" Property="BorderBrush" Value="#5A8CFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="DockSlider" TargetType="Slider">
+            <Setter Property="Foreground" Value="#4B84FF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="DockLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#AEBBD0"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+
+        <Style x:Key="DockHeading" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#F2F5FA"/>
+            <Setter Property="FontSize" Value="13.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="#0D1119" CornerRadius="14" BorderBrush="#2E3A50" BorderThickness="1">
+        <Grid Margin="18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <DockPanel Grid.Row="0" Margin="4,0,2,12" MouseLeftButtonDown="OnHeaderDrag">
+                <Button DockPanel.Dock="Right" Content="&#x2715;" Style="{StaticResource DockSmallButton}"
+                        Width="34" Height="30" Padding="0" VerticalAlignment="Top" Click="OnCloseClick"/>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource Loc_DockPresetEditorTitle}" FontSize="18" FontWeight="SemiBold"
+                               Foreground="#F4F7FC"/>
+                    <TextBlock Text="{DynamicResource Loc_DockPresetEditorSubtitle}" FontSize="11.5"
+                               Foreground="#93A2BA" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Body -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="266"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: preset list and assignment -->
+                <Border Grid.Column="0" Style="{StaticResource PanelCard}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <TextBlock Text="{DynamicResource Loc_DockPresets}" Style="{StaticResource DockHeading}"/>
+                            <TextBlock x:Name="TxtPresetCount" Style="{StaticResource DockLabel}" DockPanel.Dock="Right"
+                                       VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <ListBox x:Name="LstPresets" Grid.Row="1" Style="{StaticResource DockListBox}"
+                                 ItemContainerStyle="{StaticResource DockListBoxItem}"
+                                 SelectionChanged="OnPresetSelectionChanged" Margin="0,0,0,8">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" Foreground="#EDF2FA" FontSize="12.5"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Badge}" Foreground="#86A9E8" FontSize="10.5"
+                                                   Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <WrapPanel Grid.Row="2" Margin="0,0,0,8">
+                            <Button x:Name="BtnAddPreset" Content="{DynamicResource Loc_DockPresetAdd}"
+                                    Style="{StaticResource DockSmallButton}" Margin="0,0,5,5" Click="OnAddPresetClick"/>
+                            <Button x:Name="BtnDuplicatePreset" Content="{DynamicResource Loc_DockPresetDuplicate}"
+                                    Style="{StaticResource DockSmallButton}" Margin="0,0,5,5" Click="OnDuplicatePresetClick"/>
+                            <Button x:Name="BtnDeletePreset" Content="{DynamicResource Loc_DockPresetDelete}"
+                                    Style="{StaticResource DockSmallButton}" Margin="0,0,5,5" Click="OnDeletePresetClick"/>
+                            <Button x:Name="BtnResetPreset" Content="{DynamicResource Loc_DockPresetReset}"
+                                    Style="{StaticResource DockSmallButton}" Margin="0,0,5,5" Click="OnResetPresetClick"
+                                    ToolTip="{DynamicResource Loc_DockPresetResetHint}"/>
+                        </WrapPanel>
+
+                        <StackPanel Grid.Row="3" Margin="0,0,0,8">
+                            <TextBlock Text="{DynamicResource Loc_DockPresetAssign}" Style="{StaticResource DockLabel}"
+                                       Margin="0,0,0,6"/>
+                            <WrapPanel>
+                                <RadioButton x:Name="RbSlotNone" GroupName="DockSlot" Style="{StaticResource DockRadioPill}"
+                                             Content="{DynamicResource Loc_DockPresetUnassigned}" Checked="OnSlotRadioChecked"/>
+                                <RadioButton x:Name="RbSlot1" GroupName="DockSlot" Style="{StaticResource DockRadioPill}"
+                                             Content="1" Checked="OnSlotRadioChecked"/>
+                                <RadioButton x:Name="RbSlot2" GroupName="DockSlot" Style="{StaticResource DockRadioPill}"
+                                             Content="2" Checked="OnSlotRadioChecked"/>
+                                <RadioButton x:Name="RbSlot3" GroupName="DockSlot" Style="{StaticResource DockRadioPill}"
+                                             Content="3" Checked="OnSlotRadioChecked"/>
+                                <RadioButton x:Name="RbSlot4" GroupName="DockSlot" Style="{StaticResource DockRadioPill}"
+                                             Content="4" Checked="OnSlotRadioChecked"/>
+                            </WrapPanel>
+                            <TextBlock Text="{DynamicResource Loc_DockPresetAssignHint}" Style="{StaticResource DockLabel}"
+                                       TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="4" Margin="0,0,0,8">
+                            <TextBlock Text="{DynamicResource Loc_DockPresetName}" Style="{StaticResource DockLabel}"
+                                       Margin="0,0,0,4"/>
+                            <TextBox x:Name="TxtPresetName" Style="{StaticResource DockTextBox}" MaxLength="48"
+                                     TextChanged="OnPresetNameChanged"/>
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="5" Text="{DynamicResource Loc_DockPresetStandardHint}" Style="{StaticResource DockLabel}"
+                                   TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    </Grid>
+                </Border>
+
+                <!-- Right: editor -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Pixels card -->
+                    <Border Grid.Row="0" Style="{StaticResource PanelCard}" Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{DynamicResource Loc_DockPresetPixels}" Style="{StaticResource DockHeading}"/>
+                                    <TextBlock Text="{DynamicResource Loc_DockPresetPaintHint}" Style="{StaticResource DockLabel}"
+                                               DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                </DockPanel>
+                                <Border Background="#0A0E15" BorderBrush="#222D40" BorderThickness="1" CornerRadius="10"
+                                        Padding="6">
+                                    <Canvas x:Name="LedCanvas" Width="456" Height="410" Background="Transparent"
+                                            MouseLeftButtonDown="OnLedMouseDown" MouseMove="OnLedMouseMove"
+                                            MouseLeftButtonUp="OnLedMouseUp" MouseRightButtonDown="OnLedMouseDown"
+                                            MouseRightButtonUp="OnLedMouseUp"/>
+                                </Border>
+                                <DockPanel Margin="2,10,2,0">
+                                    <TextBlock Text="{DynamicResource Loc_DockPresetBrightness}" Style="{StaticResource DockLabel}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="TxtBrightness" DockPanel.Dock="Right" Style="{StaticResource DockLabel}"
+                                               Foreground="#E8EDF7" VerticalAlignment="Center"/>
+                                    <Slider x:Name="SliderBrightness" Style="{StaticResource DockSlider}" Minimum="1" Maximum="100"
+                                            TickFrequency="1" IsSnapToTickEnabled="True" Margin="12,0,12,0"
+                                            ValueChanged="OnBrightnessChanged"/>
+                                </DockPanel>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{DynamicResource Loc_DockPresetBrush}" Style="{StaticResource DockHeading}"
+                                           Margin="0,0,0,6"/>
+                                <Border x:Name="BrushSwatch" Height="34" CornerRadius="8" Background="#8FE1FF"
+                                        BorderBrush="#41506A" BorderThickness="1" Margin="0,0,0,8"/>
+                                <WrapPanel x:Name="PalettePanel" Margin="0,0,0,6"/>
+
+                                <Grid Margin="0,4,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="16"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="34"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="R" Style="{StaticResource DockLabel}"/>
+                                    <Slider x:Name="SliderR" Grid.Row="0" Grid.Column="1" Style="{StaticResource DockSlider}"
+                                            Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="OnBrushComponentChanged" Margin="4,0"/>
+                                    <TextBlock x:Name="TxtR" Grid.Row="0" Grid.Column="2" Text="0" Style="{StaticResource DockLabel}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="G" Style="{StaticResource DockLabel}"/>
+                                    <Slider x:Name="SliderG" Grid.Row="1" Grid.Column="1" Style="{StaticResource DockSlider}"
+                                            Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="OnBrushComponentChanged" Margin="4,0"/>
+                                    <TextBlock x:Name="TxtG" Grid.Row="1" Grid.Column="2" Text="0" Style="{StaticResource DockLabel}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="B" Style="{StaticResource DockLabel}"/>
+                                    <Slider x:Name="SliderB" Grid.Row="2" Grid.Column="1" Style="{StaticResource DockSlider}"
+                                            Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            ValueChanged="OnBrushComponentChanged" Margin="4,0"/>
+                                    <TextBlock x:Name="TxtB" Grid.Row="2" Grid.Column="2" Text="0" Style="{StaticResource DockLabel}"/>
+                                </Grid>
+
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="{DynamicResource Loc_DockPresetHex}" Style="{StaticResource DockLabel}"
+                                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="TxtHex" Style="{StaticResource DockTextBox}" Width="92"
+                                             TextChanged="OnHexChanged" MaxLength="7"/>
+                                </DockPanel>
+
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button Content="{DynamicResource Loc_DockPresetFill}" Style="{StaticResource DockSmallButton}"
+                                            Margin="0,0,5,5" Click="OnFillFrameClick"/>
+                                    <Button Content="{DynamicResource Loc_DockPresetClear}" Style="{StaticResource DockSmallButton}"
+                                            Margin="0,0,5,5" Click="OnClearFrameClick"/>
+                                </WrapPanel>
+
+                                <TextBlock Text="{DynamicResource Loc_DockPresetInsertDigit}" Style="{StaticResource DockLabel}"
+                                           Margin="0,2,0,5"/>
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button Content="1" Tag="1" Style="{StaticResource DockSmallButton}" Width="34"
+                                            Margin="0,0,5,5" Click="OnInsertDigitClick"/>
+                                    <Button Content="2" Tag="2" Style="{StaticResource DockSmallButton}" Width="34"
+                                            Margin="0,0,5,5" Click="OnInsertDigitClick"/>
+                                    <Button Content="3" Tag="3" Style="{StaticResource DockSmallButton}" Width="34"
+                                            Margin="0,0,5,5" Click="OnInsertDigitClick"/>
+                                    <Button Content="4" Tag="4" Style="{StaticResource DockSmallButton}" Width="34"
+                                            Margin="0,0,5,5" Click="OnInsertDigitClick"/>
+                                </WrapPanel>
+
+                                <TextBlock Text="{DynamicResource Loc_DockPresetPixelHint}" Style="{StaticResource DockLabel}"
+                                           TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Animation card -->
+                    <Border Grid.Row="1" Style="{StaticResource PanelCard}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                                <TextBlock Text="{DynamicResource Loc_DockPresetAnimation}" Style="{StaticResource DockHeading}"/>
+                                <TextBlock x:Name="TxtAnimationInfo" DockPanel.Dock="Right" Style="{StaticResource DockLabel}"
+                                           VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            </DockPanel>
+
+                            <ListBox x:Name="LstFrames" Grid.Row="1" Height="78" Style="{StaticResource DockListBox}"
+                                     ItemContainerStyle="{StaticResource DockListBoxItem}"
+                                     SelectionChanged="OnFrameSelectionChanged">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                            </ListBox>
+
+                            <DockPanel Grid.Row="2" Margin="0,8,0,8">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="BtnPlayFrames" Content="{DynamicResource Loc_DockPresetPlay}"
+                                            Style="{StaticResource DockSmallButton}" Margin="0,0,5,0" Click="OnPlayFramesClick"/>
+                                    <Button x:Name="BtnAddFrame" Content="{DynamicResource Loc_DockPresetAddFrame}"
+                                            Style="{StaticResource DockSmallButton}" Margin="0,0,5,0" Click="OnAddFrameClick"/>
+                                    <Button x:Name="BtnDeleteFrame" Content="{DynamicResource Loc_DockPresetDeleteFrame}"
+                                            Style="{StaticResource DockSmallButton}" Click="OnDeleteFrameClick"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource Loc_DockPresetFrameDelay}" Style="{StaticResource DockLabel}"
+                                               VerticalAlignment="Center"/>
+                                    <Slider x:Name="SliderDelay" Style="{StaticResource DockSlider}" Width="150" Minimum="20" Maximum="1000"
+                                            TickFrequency="20" IsSnapToTickEnabled="True" Margin="10,0,10,0"
+                                            ValueChanged="OnFrameDelayChanged"/>
+                                    <TextBlock x:Name="TxtDelay" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <TextBlock x:Name="TxtAnimationNote" Grid.Row="3" Style="{StaticResource DockLabel}"
+                                       TextWrapping="Wrap" VerticalAlignment="Top"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Footer -->
+            <DockPanel Grid.Row="2" Margin="2,12,2,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="BtnPreview" Content="{DynamicResource Loc_DockPresetShowOnDock}"
+                            Style="{StaticResource DockButton}" Margin="0,0,8,0" Click="OnPreviewClick"/>
+                    <Button x:Name="BtnSave" Content="{DynamicResource Loc_DockPresetSave}"
+                            Style="{StaticResource DockPrimaryButton}" Margin="0,0,8,0" Click="OnSaveClick"/>
+                    <Button Content="{DynamicResource Loc_DockPresetClose}" Style="{StaticResource DockButton}"
+                            Click="OnCloseClick"/>
+                </StackPanel>
+                <TextBlock x:Name="TxtStatus" Style="{StaticResource DockLabel}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Text="{DynamicResource Loc_DockPresetReady}"/>
+            </DockPanel>
+        </Grid>
+    </Border>
+</Window>

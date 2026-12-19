@@ -81,6 +81,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="ExtendedVibrationWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="DockPresetWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="LearnedExecutablesWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -113,6 +121,14 @@
       <DependentUpon>ReportChooserWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="ExtendedVibrationWindow.xaml.cs">
+      <DependentUpon>ExtendedVibrationWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="DockPresetWindow.xaml.cs">
+      <DependentUpon>DockPresetWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="LearnedExecutablesWindow.xaml.cs">
       <DependentUpon>LearnedExecutablesWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -138,6 +154,7 @@
     <Compile Include="Services\TriggerGameDetector.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />
     <Compile Include="Services\DockProfileSyncService.cs" />
+    <Compile Include="Services\DockPresetStore.cs" />
     <Compile Include="Services\ExecutableLearningService.cs" />
     <Compile Include="Services\GameProcessSessionTracker.cs" />
     <Compile Include="Services\GameActivationPolicy.cs" />
@@ -176,6 +193,9 @@
     <Compile Include="..\shared\SessionTuning.cs">
       <Link>Common\SessionTuning.cs</Link>
     </Compile>
+    <Compile Include="..\shared\InstallerChoices.cs">
+      <Link>Common\InstallerChoices.cs</Link>
+    </Compile>
     <Compile Include="Common\NativeMethods.cs" />
     <Compile Include="Common\AppLog.cs" />
     <Compile Include="Common\TriggerStudioPaths.cs" />
@@ -190,6 +210,8 @@
     <Compile Include="Common\HidHideBusyMessage.cs" />
     <Compile Include="Common\VirtualKeyboardService.cs" />
     <Compile Include="Common\CoverCacheService.cs" />
+    <Compile Include="Common\BoundedLruCache.cs" />
+    <Compile Include="Common\CoverDecodeSize.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
     </Compile>

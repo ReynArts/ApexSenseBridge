@@ -61,6 +61,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Common\AppLog.cs">
       <Link>Production\AppLog.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Common\TriggerStudioPaths.cs">
+      <Link>Production\TriggerStudioPaths.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Common\NativeMethods.cs">
       <Link>Production\NativeMethods.cs</Link>
     </Compile>
@@ -69,6 +72,12 @@
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Common\TrayStartupOptions.cs">
       <Link>Production\TrayStartupOptions.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Common\BoundedLruCache.cs">
+      <Link>Production\BoundedLruCache.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Common\CoverDecodeSize.cs">
+      <Link>Production\CoverDecodeSize.cs</Link>
     </Compile>
     <Compile Include="..\shared\InstallLocator.cs">
       <Link>Production\InstallLocator.cs</Link>
@@ -100,6 +109,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerTestService.cs">
       <Link>Production\ControllerTestService.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\DockProfileSyncService.cs">
+      <Link>Production\DockProfileSyncService.cs</Link>
+    </Compile>
     <Compile Include="..\shared\BridgeSession.cs">
       <Link>Production\BridgeSession.cs</Link>
     </Compile>
@@ -111,6 +123,9 @@
     </Compile>
     <Compile Include="..\shared\SessionTuning.cs">
       <Link>Production\SessionTuning.cs</Link>
+    </Compile>
+    <Compile Include="..\shared\InstallerChoices.cs">
+      <Link>Production\InstallerChoices.cs</Link>
     </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

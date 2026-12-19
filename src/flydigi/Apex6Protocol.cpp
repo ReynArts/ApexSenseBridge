@@ -145,6 +145,12 @@ std::optional<Report> buildTriggerFirmwareEffect(TriggerRoute side,
     return buildCommand(kCmdMotorRoute, payload);
 }
 
+Report buildTriggerPark(TriggerRoute side) {
+    const auto report = buildTriggerFirmwareEffect(
+        side == TriggerRoute::Right ? TriggerRoute::Right : TriggerRoute::Left, kTriggerParkEffect);
+    return *report;
+}
+
 std::array<Report, 2> buildMotorDisable() {
     constexpr std::array<std::uint8_t, 3> first{0x01, 0x02, 0x00};
     constexpr std::array<std::uint8_t, 3> second{0x01, 0x12, 0x00};

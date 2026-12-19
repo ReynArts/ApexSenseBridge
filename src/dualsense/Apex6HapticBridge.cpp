@@ -359,7 +359,8 @@ Apex6HapticBridge::Apex6HapticBridge(flydigi::Apex5Device& device,
                                      unsigned gripDuckPercent, unsigned triggerCeilingPercent,
                                      unsigned sampleRateHz)
     : device_(device), hapticProcessor_(apex6HapticConfig(config)), routeGrips_(routeGrips),
-      triggerStrengthPercent_(triggerStrengthPercent), vibrationStrengthPercent_(vibrationStrengthPercent),
+      triggerStrengthPercent_(triggerStrengthPercent),
+      vibrationStrengthPercent_((std::min)(vibrationStrengthPercent, kApex6MaxVibrationPercent)),
       pcmGainPercent_(std::clamp(pcmGainPercent, 100U, 200U)),
       gripDuckPercent_((std::min)(gripDuckPercent, 100U)),
       triggerCeilingPercent_(std::clamp(triggerCeilingPercent,
@@ -777,7 +778,8 @@ void Apex6HapticBridge::setTriggerStrengthPercent(unsigned percent) noexcept {
 }
 
 void Apex6HapticBridge::setVibrationStrengthPercent(unsigned percent) noexcept {
-    vibrationStrengthPercent_.store((std::min)(percent, 200U), std::memory_order_relaxed);
+    vibrationStrengthPercent_.store((std::min)(percent, kApex6MaxVibrationPercent),
+                                    std::memory_order_relaxed);
 }
 
 void Apex6HapticBridge::setGripMute(bool mute) noexcept {
@@ -1087,12 +1089,12 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     std::uint64_t triggerLimited = 0;
     for (std::size_t index = 0; index < count; ++index) {
         if (!leftPcmActive) {
-            output[index].leftGrip = scaleApex6ActuatorStrength(
-                output[index].leftGrip, vibrationStrength, kGripCarrierPeak);
+            output[index].leftGrip = scaleApex6GripStrength(
+                output[index].leftGrip, vibrationStrength);
         }
         if (!rightPcmActive) {
-            output[index].rightGrip = scaleApex6ActuatorStrength(
-                output[index].rightGrip, vibrationStrength, kGripCarrierPeak);
+            output[index].rightGrip = scaleApex6GripStrength(
+                output[index].rightGrip, vibrationStrength);
         }
         if (gripDuckGain != kApex6GripNoDuckPermille) {
             const auto duckedLeft = applyApex6GripDuck(output[index].leftGrip, gripDuckGain);

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ApexSenseBridge VERSION 1.1.0 LANGUAGES CXX)
+project(ApexSenseBridge VERSION 1.2.0 LANGUAGES CXX)
 set(ASB_RELEASE_LABEL "${PROJECT_VERSION}")
 add_compile_definitions(ASB_RELEASE_LABEL="${ASB_RELEASE_LABEL}")
 
@@ -36,6 +36,7 @@ add_library(asb_core STATIC
     src/platform/Apex6InputFusion.cpp
     src/platform/AudioEndpointProtection.cpp
     src/platform/CompetingHapticsEngines.cpp
+    src/platform/HidHideClassFilters.cpp
     src/platform/HidTransport.cpp
     src/platform/PhysicalInputSource.h
     src/platform/SessionControl.cpp
@@ -52,6 +53,7 @@ add_library(asb_core STATIC
     src/flydigi/Apex6Lighting.cpp
     src/flydigi/Apex6Protocol.cpp
     src/flydigi/ChargingDock.cpp
+    src/flydigi/DockPresets.cpp
     src/flydigi/Apex5Device.cpp
 )
 target_include_directories(asb_core PUBLIC src)
@@ -224,6 +226,7 @@ if(BUILD_TESTING)
     add_executable(ApexSenseBridgeChargingDockTests
         tests/test_charging_dock.cpp
         src/flydigi/ChargingDock.cpp
+        src/flydigi/DockPresets.cpp
     )
     target_include_directories(ApexSenseBridgeChargingDockTests PRIVATE src)
     if(WIN32)
@@ -600,6 +603,18 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME audio_endpoint_identity_guard
              COMMAND ApexSenseBridgeAudioEndpointProtectionTests)
+
+    add_executable(ApexSenseBridgeHidHideClassFilterTests
+        tests/test_hidhide_class_filters.cpp
+        src/platform/HidHideClassFilters.cpp
+    )
+    target_include_directories(ApexSenseBridgeHidHideClassFilterTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeHidHideClassFilterTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeHidHideClassFilterTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME hidhide_class_filters COMMAND ApexSenseBridgeHidHideClassFilterTests)
 
     if(WIN32)
         add_test(NAME trigger_position_capture_analysis

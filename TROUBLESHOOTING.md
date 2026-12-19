@@ -437,18 +437,19 @@ If the page still refreshes on APEX 5:
    itself (not in the app) is picked up when the app closes or the helper is
    restarted; switching in the app is followed immediately.
 
-### Charging dock does not show the active profile digit
+### Charging dock does not show the active profile preset or digit
 
-The digit is available on a Flydigi Charging Dock 2 Pro with an APEX 5 or
+Presets are available on a Flydigi Charging Dock 2 Pro with an APEX 5 or
 APEX 6 Pro. Check, in order:
 
 1. **Параметры → Зарядная док-станция → Показывать активный профиль на
    зарядной док-станции** must be on. The card is hidden for APEX 4 and when
    no controller is detected.
-2. The dock only shows the digit while its custom lighting mode is ours. A
+2. The dock only shows the preset while its custom lighting mode is ours. A
    lighting preset, animation or uploaded material chosen in Flydigi Space
-   Station replaces the digit; switch back to the profile or change the
-   profile once. Toggling the Tray setting off and on also redraws the digit.
+   Station replaces the preset; switch back to the profile or change the
+   profile once, or click **Показать на доке** / toggle the Tray setting off and
+   on to redraw it.
 3. The helper polls the active profile about once a second when Space Station's
    desktop app is closed (and the bridge engine every 4 s during a session).
    With the Space Station 4 desktop app open on APEX 5 it follows profile
@@ -460,17 +461,36 @@ APEX 6 Pro. Check, in order:
 4. A "Про" bank slot is shown as 1–4, like the "База" bank; the dock does not
    distinguish the bank.
 5. Check `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` for
-   `active profile digit N shown on the charging dock`, `helper waiting for
-   dock`, `dock upload failed` or `Space Station desktop detected`. Engine
-   updates during a session also appear in `tray_bridge.log` as
-   `dock_profile: bridge: ...`.
+   `active profile slot N -> preset K shown on the charging dock` (or
+   `(built-in digits)` when `dock_presets.bin` is missing/invalid),
+   `has no dock preset assigned; the dock is dark`, `helper waiting for dock`,
+   `dock upload failed` or `Space Station desktop detected`. Engine updates
+   during a session also appear in `tray_bridge.log` as `dock_profile:
+   bridge: ...`.
 6. Reconnect the dock if the log says it is missing; the helper redraws the
-   digit when the dock returns. A Tray restart also redraws it.
+   preset when the dock returns. A Tray restart also redraws it.
+7. If a custom preset is not shown, open **Редактор пресетов…** and check its
+   **Показывать для профиля** assignment. The active profile slot selects
+   exactly one preset; assigning a preset to a slot replaces the previous
+   preset there. A slot assigned to **Не привязан** is intentionally dark.
+   Standard presets are mapped to slots 1–4 by default, so a newly added custom
+   preset is not shown until it is assigned to a slot or previewed with
+   **Показать на доке**.
+8. The preset editor pauses the helper while it is open and restores the active
+   slot's preset when closed. **Показать на доке** uploads the saved selected
+   preset directly (`ApexSenseBridge.exe dock-show-preset <1..N>`) and can show
+   an unassigned preset temporarily. While a bridge session is active, the
+   engine's 4 s sync may redraw the active slot's preset after a preview.
+9. If `%LOCALAPPDATA%\ApexSenseBridge\dock_presets.bin` is missing or malformed,
+   the helper and engine use the four built-in digits and the editor rewrites
+   the file from its defaults when opened (a malformed copy is kept as
+   `dock_presets.bin.bad`).
 
-If the digit is upside down or hard to read, the dock's physical orientation
-and the LED row layout are fixed; the digit is drawn for the default upright
-triangle with rows 14, 15, 16 … 3 from the top. Do not leave Space Station's
-own effects running on top of the custom mode if you want the digit visible.
+If a preset is upside down or hard to read, the dock's physical orientation and
+the LED row layout are fixed; the editor and built-in digits use the default
+upright triangle with rows 14, 15, 16 … 3 from the top. Do not leave Space
+Station's own effects running on top of the custom mode if you want the preset
+visible.
 
 ---
 

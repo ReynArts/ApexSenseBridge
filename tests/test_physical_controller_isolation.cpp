@@ -57,6 +57,37 @@ int main() {
         L"ROOT\\GENITECH_VIRTUAL_GAMEPAD_DEVICE_EVIL\\0000",
         L"hidvirtualdriver"));
 
+    using asb::platform::detail::classifyFlydigiVirtualGamepadRoot;
+    using asb::platform::detail::describeUnexpectedFlydigiVirtualGamepadRoot;
+    using asb::platform::detail::kSpaceStationProxyUnverifiedMarker;
+    using RootState = asb::platform::detail::FlydigiVirtualGamepadRootState;
+
+    const auto genitechRoot = L"ROOT\\GENITECH_VIRTUAL_GAMEPAD_DEVICE\\0001";
+    assert(classifyFlydigiVirtualGamepadRoot(genitechRoot, L"hidvirtualdriver", true) ==
+           RootState::Verified);
+    assert(classifyFlydigiVirtualGamepadRoot(genitechRoot, L"HIDVIRTUALDRIVER", false) ==
+           RootState::Verified);
+    assert(classifyFlydigiVirtualGamepadRoot(genitechRoot, L"", false) ==
+           RootState::Inactive);
+    assert(classifyFlydigiVirtualGamepadRoot(genitechRoot, L"flydigigamemap", false) ==
+           RootState::Inactive);
+    assert(classifyFlydigiVirtualGamepadRoot(genitechRoot, L"", true) ==
+           RootState::Unexpected);
+    assert(classifyFlydigiVirtualGamepadRoot(genitechRoot, L"flydigigamemap", true) ==
+           RootState::Unexpected);
+    assert(classifyFlydigiVirtualGamepadRoot(genitechRoot, L"hidvirtualdriver_evil", true) ==
+           RootState::Unexpected);
+
+    const auto orphan = describeUnexpectedFlydigiVirtualGamepadRoot(genitechRoot, L"");
+    assert(orphan.rfind(kSpaceStationProxyUnverifiedMarker, 0) == 0);
+    assert(orphan.find("driver service none, expected hidvirtualdriver, on "
+                       "ROOT\\GENITECH_VIRTUAL_GAMEPAD_DEVICE\\0001.") != std::string::npos);
+    assert(orphan.find("Device Manager") != std::string::npos);
+    const auto foreign = describeUnexpectedFlydigiVirtualGamepadRoot(
+        genitechRoot, L"flydigi\x00E9gamemap");
+    assert(foreign.find("driver service \"flydigi?gamemap\", expected") != std::string::npos);
+    assert(foreign.find("HidHide") == std::string::npos);
+
     // ApexSenseBridge/VIIPER, physical controllers, and lookalike root/service
     // identities must all remain visible.
     assert(!matchesFlydigiVirtualGamepadTopology(

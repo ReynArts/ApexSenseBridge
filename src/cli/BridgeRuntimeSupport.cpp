@@ -12,6 +12,14 @@
 
 namespace asb::cli {
 
+namespace {
+
+const char* seenDuring(std::uint64_t before, std::uint64_t after) noexcept {
+    return after > before ? "yes" : "no";
+}
+
+}
+
 bool validateIndependentTriggerStream(
     asb::platform::PhysicalInputSource& input,
     asb::dualsense::DualSenseInputState& latest,
@@ -19,6 +27,7 @@ bool validateIndependentTriggerStream(
     std::string& error) {
     error.clear();
     if (!input.requiresIndependentTriggers()) return true;
+    const auto before = input.stats();
     const auto deadline = std::chrono::steady_clock::now() + maximumWait;
     while (std::chrono::steady_clock::now() < deadline) {
         asb::dualsense::DualSenseInputState observed{};
@@ -36,8 +45,14 @@ bool validateIndependentTriggerStream(
             if (input.independentTriggersReady()) return true;
         }
     }
-    error = "The Apex 5 combined HID trigger axis has no live independent LT/RT "
-            "stream. Wake the controller and close Flydigi Space Station before retrying.";
+    const auto after = input.stats();
+    error = std::string(
+                "The Apex 5 combined HID trigger axis has no live independent LT/RT "
+                "stream. Wake the controller and close Flydigi Space Station before "
+                "retrying. Seen during the check: mapped input ") +
+            seenDuring(before.mappedReports, after.mappedReports) + ", vendor reports " +
+            seenDuring(before.vendorReports, after.vendorReports) + ", LT/RT states " +
+            seenDuring(before.vendorStates, after.vendorStates) + ".";
     return false;
 }
 

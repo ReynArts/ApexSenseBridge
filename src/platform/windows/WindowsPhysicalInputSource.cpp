@@ -528,6 +528,7 @@ private:
 class Apex6MotionStream {
 public:
     static constexpr auto kFreshness = std::chrono::milliseconds(250);
+    static constexpr auto kStall = std::chrono::seconds(3);
 
     static std::unique_ptr<Apex6MotionStream> open(
         const HidDeviceInfo& vendorInterface) {
@@ -631,7 +632,7 @@ public:
     }
 
     [[nodiscard]] bool stalled(std::chrono::steady_clock::time_point now) const noexcept {
-        return lastAt_ && now - *lastAt_ >= std::chrono::seconds(3);
+        return lastAt_ && now - *lastAt_ >= kStall;
     }
 
     void addStats(PhysicalInputSourceStats& stats) const noexcept {
@@ -741,7 +742,8 @@ public:
 
             const auto observedAt = std::chrono::steady_clock::now();
             if (motionStream_ && motionStream_->stalled(observedAt)) {
-                error = "The Apex 6 receiver is present but its previously active operator stream stopped.";
+                error = "The Apex 6 receiver is present but its previously active operator "
+                        "stream stopped.";
                 return PhysicalInputStatus::Disconnected;
             }
             const auto fused = fusion_.observe(
@@ -894,8 +896,9 @@ public:
             }
             ++stats_.reports;
 
+            const std::span<const std::uint8_t> received(report_.data(), bytesRead);
             const auto decoded = flydigi::decodeApex4InputReport(
-                std::span<const std::uint8_t>(report_.data(), bytesRead),
+                received,
                 currentBatteryPercent_.load(std::memory_order_relaxed),
                 currentChargeState_.load(std::memory_order_relaxed));
             if (!decoded) {
@@ -904,6 +907,8 @@ public:
                 continue;
             }
             state = *decoded;
+            rear::applyRearButtons(
+                flydigi::decodeApex4RearButtons(received), rearBindings_, state);
             return PhysicalInputStatus::State;
         }
     }
@@ -916,6 +921,10 @@ public:
     void setBatteryState(std::uint8_t batteryPercent, std::uint8_t chargeState) noexcept override {
         currentBatteryPercent_.store(batteryPercent, std::memory_order_relaxed);
         currentChargeState_.store(chargeState, std::memory_order_relaxed);
+    }
+    bool setRearButtonBindings(const rear::RearButtonBindings& bindings) noexcept override {
+        rearBindings_ = bindings;
+        return true;
     }
 
 private:
@@ -952,6 +961,7 @@ private:
     PhysicalInputSourceStats stats_{};
     std::atomic<std::uint8_t> currentBatteryPercent_{100};
     std::atomic<std::uint8_t> currentChargeState_{0};
+    rear::RearButtonBindings rearBindings_{};
 };
 
 class Apex5DualHidPhysicalInputSource final : public PhysicalInputSource {

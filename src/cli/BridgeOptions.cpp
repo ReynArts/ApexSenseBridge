@@ -40,6 +40,7 @@ bool parseBoundedPercent(const char* text, unsigned minimum, unsigned maximum,
 
 bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                         std::string& error) {
+    bool rearMapSeen = false;
     for (int i = 2; i < argc; ++i) {
         const std::string_view value = argv[i];
         if (value == "--controller-calibration") {
@@ -375,6 +376,17 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--apex-profile requires a profile number from 1 to 4.";
                 return false;
             }
+        } else if (value == "--rear-map") {
+            if (++i >= argc || rearMapSeen ||
+                !asb::platform::rear::parseRearMap(argv[i], options.rearButtonBindings)) {
+                error = "--rear-map expects BUTTON=ACTION pairs separated by commas, once, "
+                        "e.g. M1=R1,M2=L1,M3=R3,M4=L3. Buttons: M1, M2, M3, M4, LM, RM. "
+                        "Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, "
+                        "R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, "
+                        "DpadRight.";
+                return false;
+            }
+            rearMapSeen = true;
         } else if (!value.empty() && value.front() != '-' && !options.deviceIndex) {
             try {
                 std::size_t parsedCharacters = 0;
@@ -451,6 +463,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--verify-virtual-input] [--release-physical-controller] "
            "[--touchpad-profile NAME] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
+           "[--rear-map M1=ACTION,M2=ACTION,...] "
            "[--session-token 32HEX] [--session-owner-pid PID]";
 }
 
@@ -459,7 +472,13 @@ bool applyControllerCalibration(BridgeCommandOptions& options,
     const bool supplied = options.controllerCalibrations[0] || options.controllerCalibrations[1] ||
                           options.controllerCalibrations[2];
     if (!supplied) {
-        if (verifiedModel != "apex6") {
+        if (verifiedModel == "apex6") {
+            // Without a Tray calibration (which records the extended-vibration
+            // warning acknowledgement) an APEX 6 stays at the conventional 100%
+            // grip range; the fork keeps its 200% trigger range for APEX 6.
+            options.vibrationStrengthPercent =
+                (std::min)(options.vibrationStrengthPercent, 100U);
+        } else {
             options.triggerStrengthPercent = (std::min)(options.triggerStrengthPercent, 100U);
         }
         return true;

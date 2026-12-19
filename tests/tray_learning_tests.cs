@@ -54,6 +54,7 @@ internal static class TrayLearningTests
             TestDatabaseExecutableMissPerformance();
             TestGeneratedDatabaseExecutableCoverage();
             TestCatalogAddedDates();
+            TestCoverMemoryBudget();
             TestActivationPolicyStillAppliesAfterLearning();
             TestManualFixGamesPreservePhysicalInput();
             TestManualFixGuideEntries();
@@ -64,6 +65,9 @@ internal static class TrayLearningTests
             TestSharedBridgeArguments();
             TestControllerCalibrations();
             TestLiveTuningResolution();
+            TestExtendedVibrationGate();
+            TestInstallerStatisticsChoice();
+            TestExtendedVibrationLocalization();
             TestSessionTuningClientProtocol();
             TestAudioRoutingSettings();
             TestWidgetControlService();
@@ -1395,6 +1399,9 @@ internal static class TrayLearningTests
         var settings = serializer.Deserialize<TraySettings>(
             "{\"TriggerStrengthPercent\":35,\"VibrationStrengthPercent\":60,\"HapticThresholdPercent\":24," +
             "\"EnableRumble\":false,\"SyncLightbar\":true,\"Apex4GyroStrengthPercent\":175,\"Apex4GyroYawStrengthPercent\":225}");
+        // These fork-origin expectations cover the post-warning extended range;
+        // TestExtendedVibrationGate covers the unacknowledged gate itself.
+        settings.ExtendedVibrationAcknowledged = true;
         foreach (var status in new[] { null, "", "disconnected", "unavailable", "unsupported", "APEX5" })
             Assert(settings.GetControllerCalibration(status) == null, "An unverified model unlocked calibration.");
         var a4 = settings.GetControllerCalibration("apex4");
@@ -1969,6 +1976,9 @@ internal static class TrayLearningTests
     private static void TestLiveTuningResolution()
     {
         var settings = new TraySettings();
+        // Fork-origin boosted per-game expectations: accept the APEX 6 warning
+        // first; the unacknowledged gate is covered by TestExtendedVibrationGate.
+        settings.ExtendedVibrationAcknowledged = true;
         var a5 = settings.GetControllerCalibration("apex5");
         var a6 = settings.GetControllerCalibration("apex6");
         a6.TriggerStrengthPercent = 70;
@@ -2005,6 +2015,138 @@ internal static class TrayLearningTests
                 "Live tuning claimed success without an active Tray session.");
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestInstallerStatisticsChoice()
+    {
+        var settings = new TraySettings();
+        string firstId = Guid.NewGuid().ToString("N");
+        settings.InstallId = firstId;
+        Assert(settings.SendVersionStats,
+            "A fresh profile did not start with statistics on.");
+
+        Assert(!settings.ApplyInstallerStatisticsChoice(null) &&
+            !settings.ApplyInstallerStatisticsChoice("") && !settings.ApplyInstallerStatisticsChoice("  "),
+            "An absent installer choice changed the statistics setting.");
+        Assert(settings.SendVersionStats && settings.InstallId == firstId,
+            "An absent installer choice cleared the installation ID.");
+
+        Assert(settings.ApplyInstallerStatisticsChoice("2026-12-19 10:30:00"),
+            "The installer opt-out was not applied.");
+        Assert(!settings.SendVersionStats && settings.InstallId == null &&
+            settings.StatisticsOptOutApplied == "2026-12-19 10:30:00",
+            "The installer opt-out did not turn statistics off and delete the installation ID.");
+
+        settings.SetSendVersionStats(true);
+        Assert(!settings.ApplyInstallerStatisticsChoice("2026-12-19 10:30:00") && settings.SendVersionStats,
+            "The same installer choice was applied twice and overrode the user's later choice.");
+
+        Assert(settings.ApplyInstallerStatisticsChoice("2027-01-02 08:00:00") && !settings.SendVersionStats,
+            "A new installer opt-out was ignored.");
+
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var reloaded = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(reloaded.StatisticsOptOutApplied == "2027-01-02 08:00:00" &&
+            !reloaded.ApplyInstallerStatisticsChoice("2027-01-02 08:00:00"),
+            "The applied installer choice was not persisted.");
+    }
+
+    private static void TestExtendedVibrationGate()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>("{\"VibrationStrengthPercent\":150}");
+        Assert(!settings.ExtendedVibrationAcknowledged && settings.MaxVibrationPercent("apex6") == 100 &&
+            settings.MaxVibrationPercent("apex5") == 200 && settings.MaxVibrationPercent("apex4") == 200,
+            "The extended vibration range was open before the warning was accepted.");
+        Assert(settings.GetControllerCalibration("apex5").VibrationStrengthPercent == 150 &&
+            settings.GetControllerCalibration("apex6").VibrationStrengthPercent == 100,
+            "A legacy amplification reached the APEX 6 Pro before the warning was accepted.");
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning
+        {
+            TriggerStrengthPercent = 50, VibrationStrengthPercent = 160, HapticThresholdPercent = 0
+        });
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").VibrationStrengthPercent == 100u &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("alpha")).Contains("apex6:50:100:"),
+            "A per-game amplification reached the APEX 6 Pro before the warning was accepted.");
+
+        settings.ExtendedVibrationAcknowledged = true;
+        Assert(settings.MaxVibrationPercent("apex6") == 200, "Accepting the warning did not open the range.");
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").VibrationStrengthPercent == 160u &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("alpha")).Contains("apex6:50:160:"),
+            "A per-game amplification was not applied to the APEX 6 Pro after the warning.");
+        var a6 = settings.GetControllerCalibration("apex6");
+        a6.VibrationStrengthPercent = 150;
+        Assert(settings.BuildLiveTuning("Beta", "apex6").VibrationStrengthPercent == 150u &&
+            settings.BuildControllerCalibrationArguments().Contains("apex6:100:150:"),
+            "The extended APEX 6 Pro vibration did not reach the engine.");
+        a6.VibrationStrengthPercent = 500;
+        Assert(settings.GetControllerCalibration("apex6").VibrationStrengthPercent == 200,
+            "The extended APEX 6 Pro vibration exceeded 200%.");
+
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.ExtendedVibrationAcknowledged &&
+            restored.GetControllerCalibration("apex6").VibrationStrengthPercent == 200,
+            "The accepted warning did not survive persistence.");
+        var edited = serializer.Deserialize<TraySettings>(
+            "{\"ControllerCalibrations\":{\"apex6\":{\"VibrationStrengthPercent\":150}}}");
+        Assert(!edited.ExtendedVibrationAcknowledged &&
+            edited.GetControllerCalibration("apex6").VibrationStrengthPercent == 100,
+            "A stored extended value applied although the warning was never accepted.");
+        edited = serializer.Deserialize<TraySettings>(
+            "{\"ExtendedVibrationAcknowledged\":true,\"ControllerCalibrations\":{\"apex6\":{\"VibrationStrengthPercent\":150}}}");
+        Assert(edited.GetControllerCalibration("apex6").VibrationStrengthPercent == 150,
+            "A stored extended value was dropped although the warning was accepted.");
+
+        Assert(TraySettings.CrossesExtendedVibration("apex6", 100, 105) &&
+            TraySettings.CrossesExtendedVibration("apex6", 30, 200) &&
+            TraySettings.CrossesExtendedVibration("apex6", 80, 120) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 105, 110) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 150, 100) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 90, 100) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 150, 150) &&
+            !TraySettings.CrossesExtendedVibration("apex5", 100, 150) &&
+            !TraySettings.CrossesExtendedVibration("apex4", 100, 200) &&
+            !TraySettings.CrossesExtendedVibration(null, 100, 150),
+            "The confirmation did not appear exactly when the APEX 6 Pro slider goes above 100%.");
+    }
+
+    private static void TestExtendedVibrationLocalization()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var directory = Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        var english = serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(directory, "en.json"), Encoding.UTF8));
+        var keys = new[] { "Loc_VibrationExtendedWarning", "Loc_VibrationExtendedConfirm", "Loc_Continue", "Loc_VibrationStrengthHint" };
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = serializer.Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(directory, language + ".json"), Encoding.UTF8));
+            foreach (var key in keys)
+            {
+                object value;
+                Assert(entries.TryGetValue(key, out value) && !string.IsNullOrWhiteSpace(value as string),
+                    language + " has no " + key + ".");
+                Assert(!((string)value).Contains("\n") && !((string)value).Contains("\r"),
+                    language + " has a multi-line " + key + ".");
+                Assert(language == "en" || (string)value != (string)english[key],
+                    language + " reuses the English " + key + ".");
+            }
+            Assert(((string)entries["Loc_VibrationStrengthHint"]).Contains("200"),
+                language + " does not describe the extended range.");
+            Assert(((string)entries["Loc_VibrationExtendedConfirm"]).Contains("100"),
+                language + " does not name the 100% threshold in the confirmation.");
+        }
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        Assert(window.Contains("{DynamicResource Loc_VibrationExtendedWarning}") &&
+            window.Contains("x:Name=\"TxtVibrationExtendedWarning\"") && window.Contains("x:Name=\"TxtGameVibrationWarning\""),
+            "The settings window does not show the extended vibration warning.");
+        var dialog = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ExtendedVibrationWindow.xaml"), Encoding.UTF8);
+        Assert(dialog.Contains("{DynamicResource Loc_VibrationExtendedConfirm}") &&
+            dialog.Contains("{DynamicResource Loc_Continue}") && dialog.Contains("{DynamicResource Loc_Cancel}"),
+            "The confirmation window does not use the Continue and Cancel texts.");
+        var project = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        Assert(project.Contains("ExtendedVibrationWindow.xaml\"") && project.Contains("ExtendedVibrationWindow.xaml.cs\""),
+            "The confirmation window is not part of the Tray project.");
     }
 
     private static void TestSessionTuningClientProtocol()
@@ -2391,6 +2533,20 @@ internal static class TrayLearningTests
             "An unnamed HidHide busy error reported executables.");
         Assert(!EngineSessionManager.TryParseHidHideBusy("Temporary APEX isolation failed: HidHide is not installed.", out executables) && !EngineSessionManager.TryParseHidHideBusy(null, out executables),
             "An unrelated isolation failure was classified as HidHide busy.");
+
+        const string filterMissing = "Temporary APEX isolation failed: HidHide filter missing: HidHide is not registered as an upper filter of the XnaComposite device class, so it cannot hide the APEX from games. Repair or reinstall HidHide, then restart Windows.";
+        const string spaceStation = "Temporary APEX isolation failed: Space Station virtual gamepad unverified: driver service none, expected hidvirtualdriver, on ROOT\\GENITECH_VIRTUAL_GAMEPAD_DEVICE\\0001. Refusing temporary hiding: reinstall Flydigi Space Station, or remove that device in Device Manager, then retry.";
+        Assert(EngineSessionManager.IsolationFailureKey(filterMissing) == "Loc_HidHideFilterMissing" &&
+               !EngineSessionManager.TryParseHidHideBusy(filterMissing, out executables),
+            "A missing HidHide class filter was not given its own message.");
+        Assert(EngineSessionManager.IsolationFailureKey(spaceStation) == "Loc_SpaceStationProxyUnverified" &&
+               !EngineSessionManager.TryParseHidHideBusy(spaceStation, out executables),
+            "An unverified Space Station virtual gamepad was presented as a HidHide failure.");
+        Assert(EngineSessionManager.IsolationFailureKey("Temporary APEX isolation failed: HidHide is busy: DSX (DSX.exe) is holding the HidHide control device.") == null &&
+               EngineSessionManager.IsolationFailureKey("Temporary APEX isolation failed: HidHide is not installed.") == null &&
+               EngineSessionManager.IsolationFailureKey(null) == null &&
+               EngineSessionManager.IsolationFailureKey(string.Empty) == null,
+            "An unrelated isolation failure received a specific isolation message.");
     }
 
     private static void TestRecoveryPolicy()
@@ -3992,6 +4148,32 @@ internal static class TrayLearningTests
         }
 
         return null;
+    }
+
+    private static void TestCoverMemoryBudget()
+    {
+        Assert(CoverDecodeSize.DecodePixelWidth(1200, 1800) == 360, "A 2x library cover is not decoded at the shelf width.");
+        Assert(CoverDecodeSize.DecodePixelWidth(600, 900) == 360, "A library cover is not decoded at the shelf width.");
+        Assert(CoverDecodeSize.DecodePixelWidth(460, 215) == 0, "A landscape header is shrunk below the portrait height it fills.");
+        Assert(CoverDecodeSize.DecodePixelWidth(1920, 1080) == 960, "A large landscape image does not keep 540 pixels of height.");
+        Assert(CoverDecodeSize.DecodePixelWidth(300, 450) == 0, "A small cover is upscaled while decoding.");
+        Assert(CoverDecodeSize.DecodePixelWidth(0, 900) == 0, "An unknown image size requests a decode width.");
+
+        var cache = new BoundedLruCache<string, int>(3, StringComparer.OrdinalIgnoreCase);
+        cache.Set("a", 1);
+        cache.Set("b", 2);
+        cache.Set("c", 3);
+        int value;
+        Assert(cache.TryGet("A", out value) && value == 1, "The cover cache is not case-insensitive.");
+        cache.Set("d", 4);
+        Assert(!cache.TryGet("b", out value), "The least recently used cover was not evicted.");
+        Assert(cache.TryGet("a", out value) && cache.TryGet("c", out value) && cache.TryGet("d", out value) && cache.Count == 3,
+            "A recently used cover was evicted.");
+        cache.Set("c", 30);
+        Assert(cache.Count == 3 && cache.TryGet("c", out value) && value == 30,
+            "Replacing a cover changed the cache size or kept the old image.");
+        cache.Clear();
+        Assert(cache.Count == 0 && !cache.TryGet("a", out value), "Clearing the cover cache kept an entry.");
     }
 
     private static void TestStartupDiagnosticsReport()

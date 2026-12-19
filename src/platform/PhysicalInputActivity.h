@@ -52,6 +52,7 @@ struct PhysicalTriggerSourceStats {
     std::uint8_t vendorMaxR2 = 0;
     std::uint64_t fallbackReports = 0;
     std::uint64_t fallbackSwitches = 0;
+    std::uint64_t parkedReports = 0;
     bool fallbackUsed = false;
 };
 
@@ -66,6 +67,7 @@ inline void accumulatePhysicalTriggerSourceStats(
     total.vendorMaxR2 = (std::max)(total.vendorMaxR2, added.vendorMaxR2);
     total.fallbackReports += added.fallbackReports;
     total.fallbackSwitches += added.fallbackSwitches;
+    total.parkedReports += added.parkedReports;
     total.fallbackUsed = total.fallbackUsed || added.fallbackUsed;
 }
 

@@ -7,9 +7,18 @@
 
 namespace asb::dualsense {
 
+inline constexpr unsigned kApex6MaxVibrationPercent = 200U;
+
 template<class T>
 [[nodiscard]] T scaleEffectStrength(T value, unsigned percent) noexcept {
     return static_cast<T>(static_cast<int>(value) * static_cast<int>((std::min)(percent, 100U)) / 100);
+}
+
+[[nodiscard]] inline std::int8_t scaleApex6GripStrength(std::int8_t value, unsigned percent) noexcept {
+    const unsigned capped = (std::min)(percent, kApex6MaxVibrationPercent);
+    if (capped <= 100U) return scaleEffectStrength(value, capped);
+    const int boosted = static_cast<int>(value) * static_cast<int>(capped) / 100;
+    return static_cast<std::int8_t>(std::clamp(boosted, -127, 127));
 }
 
 // Conventional grip-motor gain only. Never use this on signed PCM samples or

@@ -6,6 +6,7 @@
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Input.h"
 #include "flydigi/Apex5Protocol.h"
+#include "platform/RearButtonBindings.h"
 
 #include <array>
 #include <cassert>
@@ -312,13 +313,48 @@ int main() {
     assert((decodedApex5->buttons & dualsense::button::kL2) != 0);
     assert((decodedApex5->buttons & dualsense::button::kR2) != 0);
     assert(decodedApex5->gyroX == -1234);
-    assert(decodedApex5->gyroY == 2345);
-    assert(decodedApex5->gyroZ == -32768);
+    assert(decodedApex5->gyroY == -32768);
+    assert(decodedApex5->gyroZ == -2345);
     assert(decodedApex5->accelX == 10000);
-    assert(decodedApex5->accelY == -10000);
-    assert(decodedApex5->accelZ == 32767);
+    assert(decodedApex5->accelY == 32767);
+    assert(decodedApex5->accelZ == 10000);
     assert(decodedApex5->batteryPercent == 100);
     assert(decodedApex5->chargeState == 0);
+
+    const auto apex5Pose = [&apex5Input](std::array<std::int16_t, 3> gyro,
+                                         std::array<std::int16_t, 3> accel) {
+        auto report = apex5Input;
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            const auto gyroWord = static_cast<std::uint16_t>(gyro[axis]);
+            const auto accelWord = static_cast<std::uint16_t>(accel[axis]);
+            report[18 + axis * 2] = static_cast<std::uint8_t>(gyroWord & 0xFF);
+            report[19 + axis * 2] = static_cast<std::uint8_t>(gyroWord >> 8);
+            report[24 + axis * 2] = static_cast<std::uint8_t>(accelWord & 0xFF);
+            report[25 + axis * 2] = static_cast<std::uint8_t>(accelWord >> 8);
+        }
+        const auto decoded = decodeApex5InputReport(report);
+        assert(decoded);
+        return *decoded;
+    };
+    const auto lyingFlat = apex5Pose({0, 0, 0}, {0, 0, 4096});
+    assert(lyingFlat.accelX == 0 && lyingFlat.accelY == 10000 && lyingFlat.accelZ == 0);
+    const auto frontEdgeRaised = apex5Pose({0, 0, 0}, {0, 2048, 3547});
+    assert(frontEdgeRaised.accelX == 0 && frontEdgeRaised.accelY == 8659 &&
+           frontEdgeRaised.accelZ == -5000);
+    const auto rightGripDown = apex5Pose({0, 0, 0}, {-4096, 0, 0});
+    assert(rightGripDown.accelX == -10000 && rightGripDown.accelY == 0 &&
+           rightGripDown.accelZ == 0);
+    const auto pitchMotion = apex5Pose({700, 0, 0}, {0, 0, 4096});
+    assert(pitchMotion.gyroX == 700 && pitchMotion.gyroY == 0 && pitchMotion.gyroZ == 0);
+    const auto flatTurnMotion = apex5Pose({0, 0, 900}, {0, 0, 4096});
+    assert(flatTurnMotion.gyroX == 0 && flatTurnMotion.gyroY == 900 &&
+           flatTurnMotion.gyroZ == 0);
+    const auto rollMotion = apex5Pose({0, 500, 0}, {0, 0, 4096});
+    assert(rollMotion.gyroX == 0 && rollMotion.gyroY == 0 && rollMotion.gyroZ == -500);
+    const auto negativeLimit = apex5Pose({0, -32768, 0}, {0, -32768, 0});
+    assert(negativeLimit.gyroZ == 32767 && negativeLimit.accelZ == 32767);
+    const auto positiveLimit = apex5Pose({0, 32767, 0}, {0, 32767, 0});
+    assert(positiveLimit.gyroZ == -32767 && positiveLimit.accelZ == -32767);
     const auto decodedApex5Custom = decodeApex5InputReport(apex5Input, 80, 2);
     assert(decodedApex5Custom);
     assert(decodedApex5Custom->batteryPercent == 80);
@@ -668,6 +704,88 @@ int main() {
 
     apex4Input[1] = 0;
     assert(!decodeApex4InputReport(apex4Input));
+
+    constexpr std::string_view apex4IdleHex =
+        "04FE660000000000000000000000000000" "7F007F007F7F000000000000000000";
+    assert(apex4IdleHex.size() == 64);
+    std::array<std::uint8_t, 32> apex4Idle{};
+    for (std::size_t index = 0; index < apex4Idle.size(); ++index) {
+        apex4Idle[index] = static_cast<std::uint8_t>(
+            (hexDigit(apex4IdleHex[index * 2]) << 4) |
+            hexDigit(apex4IdleHex[index * 2 + 1]));
+    }
+    platform::rear::RearButtonBindings issueMap{};
+    assert(platform::rear::parseRearMap("M1=R1,M2=L1,M3=R3,M4=L3", issueMap));
+    const auto idleState = decodeApex4InputReport(apex4Idle);
+    assert(idleState && idleState->buttons == 0 && idleState->dpad == 0);
+    assert(decodeApex4RearButtons(apex4Idle) == 0);
+    auto idleMapped = *idleState;
+    platform::rear::applyRearButtons(decodeApex4RearButtons(apex4Idle), issueMap, idleMapped);
+    assert(idleMapped == *idleState);
+
+    struct RearFixture {
+        std::uint8_t byte7;
+        std::uint16_t expected;
+    };
+    constexpr std::array<RearFixture, 5> rearFixtures{{
+        {0x04, dualsense::button::kR1},
+        {0x08, dualsense::button::kL1},
+        {0x10, dualsense::button::kR3},
+        {0x20, dualsense::button::kL3},
+        {0x3C, static_cast<std::uint16_t>(dualsense::button::kR1 | dualsense::button::kL1 |
+                                          dualsense::button::kR3 | dualsense::button::kL3)},
+    }};
+    for (const auto& fixture : rearFixtures) {
+        auto pressed = apex4Idle;
+        pressed[7] = fixture.byte7;
+        const auto raw = decodeApex4InputReport(pressed);
+        assert(raw && *raw == *idleState);
+        assert(decodeApex4RearButtons(pressed) == fixture.byte7);
+        auto mapped = *raw;
+        platform::rear::applyRearButtons(decodeApex4RearButtons(pressed), issueMap, mapped);
+        assert(mapped.buttons == fixture.expected);
+        assert(mapped.dpad == 0 && mapped.l2 == 0 && mapped.r2 == 0);
+        assert(mapped.lx == raw->lx && mapped.ry == raw->ry);
+    }
+
+    auto foreignBits = apex4Idle;
+    foreignBits[7] = 0x01 | 0x02 | 0x40 | 0x80;
+    platform::rear::RearButtonBindings everyKey{};
+    assert(platform::rear::parseRearMap(
+        "M1=Cross,M2=Cross,M3=Cross,M4=Cross,LM=Cross,RM=Cross", everyKey));
+    assert(decodeApex4RearButtons(foreignBits) == 0);
+    auto foreignMapped = *decodeApex4InputReport(foreignBits);
+    platform::rear::applyRearButtons(decodeApex4RearButtons(foreignBits), everyKey, foreignMapped);
+    assert(foreignMapped.buttons == 0);
+
+    auto notState = apex4Idle;
+    notState[7] = 0x04;
+    notState[1] = 0xFF;
+    assert(decodeApex4RearButtons(notState) == 0);
+    notState[1] = 0xFE;
+    assert(decodeApex4RearButtons(std::span<const std::uint8_t>(notState.data(), 31)) == 0);
+
+    auto withControls = apex4Idle;
+    withControls[7] = 0x04 | 0x20;
+    withControls[9] = 0x04 | 0x10;
+    withControls[23] = 20;
+    platform::rear::RearButtonBindings analogMap{};
+    assert(platform::rear::parseRearMap("m1=l2, M4 = dpadup ,M2=None", analogMap));
+    auto combined = *decodeApex4InputReport(withControls);
+    assert(combined.dpad == 0x02 && combined.l2 == 20);
+    platform::rear::applyRearButtons(decodeApex4RearButtons(withControls), analogMap, combined);
+    assert(combined.l2 == 0xFF && combined.r2 == 0);
+    assert((combined.buttons & dualsense::button::kL2) != 0);
+    assert((combined.buttons & dualsense::button::kCross) != 0);
+    assert(combined.dpad == (0x01 | 0x02));
+
+    auto unbound = apex4Idle;
+    unbound[7] = 0x08;
+    platform::rear::RearButtonBindings onlyM1{};
+    assert(platform::rear::parseRearMap("M1=Triangle", onlyM1));
+    auto unboundMapped = *decodeApex4InputReport(unbound);
+    platform::rear::applyRearButtons(decodeApex4RearButtons(unbound), onlyM1, unboundMapped);
+    assert(unboundMapped == *idleState);
 
     const auto readRgbReport = buildReadRgbConfig(0, 20);
     assert(readRgbReport[0] == kReportIdOut);

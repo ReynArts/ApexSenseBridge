@@ -34,5 +34,16 @@ namespace ApexSenseBridgeTray.Common
         {
             get { return Path.Combine(DataDirectory, "trigger_playback.stop"); }
         }
+
+        // Shared with the engine/helper (src/flydigi/DockPresets.cpp).
+        public static string DockPresetsPath
+        {
+            get { return Path.Combine(DataDirectory, "dock_presets.bin"); }
+        }
+
+        public static string DockEditorPausePath
+        {
+            get { return Path.Combine(DataDirectory, "dock_profile_sync.editor_pause"); }
+        }
     }
 }

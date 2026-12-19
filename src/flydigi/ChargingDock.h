@@ -29,6 +29,12 @@ using ChargingDockRgb = std::array<std::uint8_t, kChargingDockLedCount * 3>;
     std::uint8_t brightness = kChargingDockProfileBrightness,
     std::uint8_t period = 1);
 
+// Multi-frame custom animation blob (1..255 frames, each 162 RGB triples).
+[[nodiscard]] std::vector<std::uint8_t> buildChargingDockLightingBlob(
+    const std::vector<ChargingDockRgb>& frames,
+    std::uint8_t brightness = kChargingDockProfileBrightness,
+    std::uint8_t period = 1);
+
 // Direct vendor-HID transport for the CD2 dock. The dock exposes a single HID
 // interface with 64-byte reports and no report IDs; packets use the Flydigi
 // 5A A5 framing. The handle is opened shared so Space Station may keep the dock
@@ -50,6 +56,12 @@ public:
     [[nodiscard]] bool uploadRgb(const ChargingDockRgb& rgb,
                                  std::uint8_t brightness,
                                  std::string& error);
+    // Uploads an animation. The dock plays the frames in a loop; period is the
+    // frame interval in 20 ms units (1 = 20 ms, 5 = 100 ms, max 255).
+    [[nodiscard]] bool uploadFrames(const std::vector<ChargingDockRgb>& frames,
+                                    std::uint8_t brightness,
+                                    std::uint8_t period,
+                                    std::string& error);
     [[nodiscard]] bool readConfig(std::uint8_t& mode, std::uint8_t& brightness,
                                   std::string& error);
 

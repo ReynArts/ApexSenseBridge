@@ -653,6 +653,18 @@ int commandBridgeTriggers(int argc, char** argv) {
             inputSource->setApex6DeviceType(device->identity()->deviceType());
         }
     }
+    const bool rearMapAccepted =
+        inputSource->setRearButtonBindings(options.rearButtonBindings);
+    if (asb::platform::rear::hasBindings(options.rearButtonBindings)) {
+        if (rearMapAccepted) {
+            std::cout << "Rear-button map: "
+                      << asb::platform::rear::formatRearMap(options.rearButtonBindings)
+                      << '\n';
+        } else {
+            std::cerr << "Warning: --rear-map is ignored by the " << inputBackend
+                      << " input source.\n";
+        }
+    }
     asb::dualsense::DualSenseInputState initialInput{};
     if (device->identity()) {
         initialInput.batteryPercent = device->identity()->batteryPercent();
@@ -734,6 +746,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         : std::unique_ptr<asb::dualsense::Apex6HapticBridge>{};
     if (apex6Bridge) {
         apex6Bridge->updateTriggerPositions(initialInput.l2, initialInput.r2);
+        device->setApex6ParkingEnabled(inputBackend.find("vendor") != std::string::npos);
     }
     auto rumbleBridge = options.routeRumble && !apex6Pro
         ? makeRumbleBridge()
@@ -1082,6 +1095,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 inputSource->setApex6DeviceType(device->identity()->deviceType());
             }
         }
+        inputSource->setRearButtonBindings(options.rearButtonBindings);
 
         constexpr unsigned int kRequiredFreshReports = 3;
         unsigned int freshReports = 0;
@@ -1138,6 +1152,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     inputSource->setApex6DeviceType(device->identity()->deviceType());
                 }
             }
+            inputSource->setRearButtonBindings(options.rearButtonBindings);
             // Never disable controllerData or switch onboard profiles here.
             if (!device->setInputTransport(true, false, restartError) ||
                 !device->setInputTransport(true, true, restartError)) return false;
@@ -1592,7 +1607,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(1100));
                     if (!device->readProfileStatus(current, bringUpError) || current.switchBank ||
                         current.slot != *options.apexProfileSlot) {
-                        bringUpError = "the requested Apex 6 onboard slot was not retained";
+                        if (bringUpError.empty()) {
+                            bringUpError = "the requested Apex 6 onboard slot was not retained";
+                        }
                         return false;
                     }
                 }
@@ -1624,17 +1641,21 @@ int commandBridgeTriggers(int argc, char** argv) {
                 reopened->setApex6DeviceType(device->identity()->deviceType());
             }
         }
-        if (apex6Pro && !asb::cli::compatibleApex6ReattachBackend(inputBackend, reopened->backendName())) {
+        reopened->setRearButtonBindings(options.rearButtonBindings);
+        if (apex6Pro &&
+            !asb::cli::compatibleApex6ReattachBackend(inputBackend, reopened->backendName())) {
             bringUpError = "waiting for the original Apex 6 input backend";
             return false;
         }
-        const bool requireImu = apex6Pro && asb::cli::hasApex6VendorImu(reopened->backendName()) &&
-                                asb::flydigi::apex6::hasImu(device->identity()->features());
+        const bool requireImu = apex6Pro &&
+                                asb::cli::hasApex6VendorImu(reopened->backendName()) &&
+                                 asb::flydigi::apex6::hasImu(device->identity()->features());
         constexpr unsigned int kRequiredFreshReports = 3;
         unsigned int freshReports = 0;
         const auto validationDeadline =
             std::chrono::steady_clock::now() + std::chrono::milliseconds(1000);
-        while ((freshReports < kRequiredFreshReports || (requireImu && !reopened->stats().vendorStates)) &&
+        while ((freshReports < kRequiredFreshReports ||
+                (requireImu && reopened->stats().vendorStates == 0)) &&
                std::chrono::steady_clock::now() < validationDeadline && !stopRequested()) {
             asb::dualsense::DualSenseInputState sample{};
             std::string sampleError;
@@ -1654,7 +1675,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             bringUpError = "the input stream produced fewer than three reports";
             return false;
         }
-        if (requireImu && !reopened->stats().vendorStates) {
+        if (requireImu && reopened->stats().vendorStates == 0) {
             bringUpError = "no fresh Apex 6 vendor IMU report arrived after reconnection";
             return false;
         }
@@ -1673,6 +1694,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         if (apex6Pro) {
             auto writer = makeApex6Bridge();
             writer->updateTriggerPositions(fresh.l2, fresh.r2);
+            device->setApex6ParkingEnabled(inputBackend.find("vendor") != std::string::npos);
             if (!writer->start(bringUpError)) return false;
             apex6Bridge = std::move(writer);
         }
@@ -2402,6 +2424,8 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (inputSourceStats.triggerSources.fallbackUsed ? "yes" : "no") << '\n'
               << "input_trigger_fallback_reports="
               << inputSourceStats.triggerSources.fallbackReports << '\n'
+              << "input_trigger_parked_reports="
+              << inputSourceStats.triggerSources.parkedReports << '\n'
               << "input_changes_sticks=" << inputSourceStats.activity.stickChanges << '\n'
               << "input_changes_l2=" << inputSourceStats.activity.l2Changes << '\n'
               << "input_changes_r2=" << inputSourceStats.activity.r2Changes << '\n'

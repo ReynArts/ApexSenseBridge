@@ -3,6 +3,7 @@
 #include "cli/CommandSupport.h"
 #include "flydigi/Apex5Device.h"
 #include "flydigi/ChargingDock.h"
+#include "flydigi/DockPresets.h"
 
 #include <algorithm>
 #include <chrono>
@@ -333,15 +334,22 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         ? std::string{}
         : (std::filesystem::path(stopFile).parent_path() /
            L"dock_profile_sync.pause").string();
+    const std::string editorPauseFile = stopFile.empty()
+        ? std::string{}
+        : (std::filesystem::path(stopFile).parent_path() /
+           L"dock_profile_sync.editor_pause").string();
     asb::flydigi::ChargingDock dock;
     std::optional<asb::flydigi::Apex5Device> controller;
-    int lastDisplayed = -1;
+    int activeSlot = -1;
+    int shownSlot = -1;
+    std::string shownPresetSignature;
     int controllerReadFailures = 0;
     bool loggedWaitingDock = false;
     bool loggedWaitingController = false;
     bool loggedProfileError = false;
     bool loggedPaused = false;
     bool pausedForBridge = false;
+    bool pausedForEditor = false;
     bool spaceStationMode = false;
     bool spaceStationPendingRead = false;
     bool loggedSpaceStationFallback = false;
@@ -361,31 +369,60 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             std::error_code error;
             if (std::filesystem::exists(pauseFile, error)) return true;
         }
+        if (!editorPauseFile.empty()) {
+            std::error_code error;
+            if (std::filesystem::exists(editorPauseFile, error)) return true;
+        }
         return otherApexProcessRunning();
     };
-    const auto showDigit = [&](int digit, bool switchBank,
-                               const std::string& source) {
-        if (digit < 1 || digit > 4 || digit == lastDisplayed) return;
+    const auto showSlot = [&](int slot, const std::string& source) {
+        if (slot < 1 || slot > 4) return;
+        const auto signature = asb::flydigi::dockPresetsSignature();
+        if (slot == shownSlot && signature == shownPresetSignature) return;
+        const auto presets = asb::flydigi::loadDockPresets();
+        const int presetIndex = asb::flydigi::dockPresetForSlot(presets, slot);
         std::string uploadError;
-        if (dock.uploadProfileSlot(digit, uploadError)) {
-            lastDisplayed = digit;
-            appendDockLog("active profile digit " + std::to_string(digit) +
-                          " shown on the charging dock" +
-                          (switchBank ? " (switch bank)" : "") + source + ".");
+        bool uploaded = false;
+        if (presetIndex < 0) {
+            const asb::flydigi::ChargingDockRgb blank{};
+            uploaded = dock.uploadFrames({blank}, 1, 1, uploadError);
+            if (uploaded) {
+                shownSlot = slot;
+                shownPresetSignature = signature;
+                appendDockLog("active profile slot " + std::to_string(slot) +
+                              " has no dock preset assigned; the dock is dark" +
+                              source + ".");
+            }
         } else {
+            const auto& preset =
+                presets.presets[static_cast<std::size_t>(presetIndex)];
+            uploaded = dock.uploadFrames(
+                preset.frames, preset.brightness,
+                asb::flydigi::dockPresetPeriod(preset.frameDelayMs), uploadError);
+            if (uploaded) {
+                shownSlot = slot;
+                shownPresetSignature = signature;
+                appendDockLog(
+                    "active profile slot " + std::to_string(slot) + " -> preset " +
+                    std::to_string(presetIndex + 1) +
+                    " shown on the charging dock" +
+                    (presets.fromFile ? "" : " (built-in digits)") + source + ".");
+            }
+        }
+        if (!uploaded) {
             appendDockLog("dock upload failed: " + uploadError);
             dock.close();
-            lastDisplayed = -1;
+            shownSlot = -1;
+            shownPresetSignature.clear();
         }
     };
-    const auto readActiveDigit = [&](int& digit, bool& switchBank) {
+    const auto readActiveDigit = [&](int& digit) {
         asb::flydigi::ProfileStatus status{};
         std::string readError;
         if (controller->readProfileStatus(status, readError)) {
             loggedProfileError = false;
             controllerReadFailures = 0;
             digit = profileDigit(status);
-            switchBank = status.switchBank;
             return true;
         }
         if (!loggedProfileError) {
@@ -408,8 +445,15 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                 loggedWaitingController = false;
             }
             if (bridgeEngineRunning()) pausedForBridge = true;
+            if (!editorPauseFile.empty()) {
+                std::error_code editorError;
+                if (std::filesystem::exists(editorPauseFile, editorError)) {
+                    pausedForEditor = true;
+                }
+            }
             if (!loggedPaused) {
-                appendDockLog("helper paused: controller diagnostic or bridge engine is running.");
+                appendDockLog(
+                    "helper paused: controller diagnostic, preset editor or bridge engine is running.");
                 loggedPaused = true;
             }
             sleepUnlessStopped(120, shouldStop);
@@ -420,9 +464,18 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             if (pausedForBridge) {
                 // The bridge may have shown a temporary profile (or restored
                 // one); re-read and re-upload whatever is active now.
-                lastDisplayed = -1;
+                activeSlot = -1;
+                shownSlot = -1;
+                shownPresetSignature.clear();
                 pausedForBridge = false;
                 spaceStationPendingRead = true;
+            }
+            if (pausedForEditor) {
+                // The preset editor pauses the helper while it previews arbitrary
+                // presets. Redraw the active profile's preset when it closes.
+                shownSlot = -1;
+                shownPresetSignature.clear();
+                pausedForEditor = false;
             }
             appendDockLog("helper resumed.");
         }
@@ -432,7 +485,8 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                 // The dock itself is gone/replugged: its lighting state is no
                 // longer ours, so the next successful upload must happen even
                 // if the profile number did not change.
-                lastDisplayed = -1;
+                shownSlot = -1;
+                shownPresetSignature.clear();
                 if (!loggedWaitingDock) {
                     appendDockLog("helper waiting for dock: " + error);
                     loggedWaitingDock = true;
@@ -469,7 +523,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             if (!spaceStationMode) {
                 spaceStationMode = true;
                 primeSpaceStationLog(spaceStationWatch);
-                spaceStationPendingRead = lastDisplayed < 0;
+                spaceStationPendingRead = activeSlot < 0;
                 spaceStationNextFallbackRead =
                     std::chrono::steady_clock::now() + std::chrono::seconds(10);
                 spaceStationNextReadAllowed = std::chrono::steady_clock::now();
@@ -480,11 +534,9 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                          ? "service log not found, slow polling."
                          : "watching its service log for profile switches."));
             }
-            int digit = -1;
-            bool switchBank = false;
             if (!spaceStationWatch.path.empty()) {
                 const auto events = pollSpaceStationLog(spaceStationWatch);
-                if (events.digit >= 1) digit = events.digit;
+                if (events.digit >= 1) activeSlot = events.digit;
                 if (events.needRead) {
                     spaceStationPendingRead = true;
                     spaceStationNextReadAllowed = std::chrono::steady_clock::now();
@@ -506,21 +558,19 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                     }
                 }
             }
-            if (lastDisplayed < 0) spaceStationPendingRead = true;
+            if (activeSlot < 0) spaceStationPendingRead = true;
             if (spaceStationPendingRead &&
                 std::chrono::steady_clock::now() >= spaceStationNextReadAllowed) {
                 int readDigit = -1;
-                bool readSwitchBank = false;
-                if (readActiveDigit(readDigit, readSwitchBank)) {
-                    digit = readDigit;
-                    switchBank = readSwitchBank;
+                if (readActiveDigit(readDigit)) {
+                    activeSlot = readDigit;
                     spaceStationPendingRead = false;
                 } else {
                     spaceStationNextReadAllowed =
                         std::chrono::steady_clock::now() + std::chrono::seconds(2);
                 }
             }
-            if (digit >= 1) showDigit(digit, switchBank, " (Space Station)");
+            if (activeSlot >= 1) showSlot(activeSlot, " (Space Station)");
             // The desktop app reacts to profile-status replies from any client;
             // watch its log instead of polling while the app is open.
             sleepUnlessStopped(200, shouldStop);
@@ -534,8 +584,8 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                 "leaving Space Station event-driven mode; resuming periodic profile polling.");
         }
         int digit = -1;
-        bool switchBank = false;
-        if (readActiveDigit(digit, switchBank)) showDigit(digit, switchBank, "");
+        if (readActiveDigit(digit)) activeSlot = digit;
+        if (activeSlot >= 1) showSlot(activeSlot, "");
         sleepUnlessStopped(pollIntervalMs, shouldStop);
     }
     dock.close();
@@ -601,6 +651,50 @@ int commandDockProfileSync(int argc, char** argv) {
     return result;
 }
 
+int commandDockShowPreset(int argc, char** argv) {
+    if (argc != 3) {
+        std::cerr << "Usage: ApexSenseBridge dock-show-preset <1..N>\n";
+        return 2;
+    }
+    int index = 0;
+    try {
+        const long parsed = std::stol(argv[2]);
+        if (parsed < 1 || parsed > static_cast<long>(asb::flydigi::kDockPresetMaxCount)) {
+            throw std::out_of_range("preset");
+        }
+        index = static_cast<int>(parsed - 1);
+    } catch (...) {
+        std::cerr << "dock-show-preset expects a preset number from 1 to "
+                  << asb::flydigi::kDockPresetMaxCount << ".\n";
+        return 2;
+    }
+    const auto presets = asb::flydigi::loadDockPresets();
+    if (index < 0 || static_cast<std::size_t>(index) >= presets.presets.size()) {
+        std::cerr << "There is no dock preset " << (index + 1) << " (have "
+                  << presets.presets.size() << ").\n";
+        return 1;
+    }
+    const auto& preset = presets.presets[static_cast<std::size_t>(index)];
+    asb::flydigi::ChargingDock dock;
+    std::string error;
+    if (!dock.open(error)) {
+        std::cerr << error << '\n';
+        return 1;
+    }
+    if (!dock.uploadFrames(preset.frames, preset.brightness,
+                           asb::flydigi::dockPresetPeriod(preset.frameDelayMs),
+                           error)) {
+        std::cerr << "Dock upload failed: " << error << '\n';
+        return 1;
+    }
+    std::cout << "Showing dock preset " << (index + 1) << " \"" << preset.name
+              << "\" (" << preset.frames.size() << " frame"
+              << (preset.frames.size() == 1 ? "" : "s") << ", brightness "
+              << static_cast<unsigned>(preset.brightness) << ", "
+              << preset.frameDelayMs << " ms).\n";
+    return 0;
+}
+
 struct BridgeDockProfileSync::Impl {
     explicit Impl(asb::flydigi::Apex5Device& controller) : device(controller) {}
 
@@ -610,11 +704,54 @@ struct BridgeDockProfileSync::Impl {
 
     void run() {
         asb::flydigi::ChargingDock dock;
-        int lastDisplayed = -1;
+        int activeSlot = -1;
+        int shownSlot = -1;
+        std::string shownPresetSignature;
         bool loggedWaitingDock = false;
         bool loggedProfileError = false;
         const auto shouldStop = [&]() {
             return stop.load(std::memory_order_relaxed);
+        };
+        const auto showSlot = [&](int slot) {
+            if (slot < 1 || slot > 4) return;
+            const auto signature = asb::flydigi::dockPresetsSignature();
+            if (slot == shownSlot && signature == shownPresetSignature) return;
+            const auto presets = asb::flydigi::loadDockPresets();
+            const int presetIndex = asb::flydigi::dockPresetForSlot(presets, slot);
+            std::string uploadError;
+            bool uploaded = false;
+            if (presetIndex < 0) {
+                const asb::flydigi::ChargingDockRgb blank{};
+                uploaded = dock.uploadFrames({blank}, 1, 1, uploadError);
+                if (uploaded) {
+                    shownSlot = slot;
+                    shownPresetSignature = signature;
+                    appendDockLog("bridge: active profile slot " +
+                                  std::to_string(slot) +
+                                  " has no dock preset assigned; the dock is dark.");
+                }
+            } else {
+                const auto& preset =
+                    presets.presets[static_cast<std::size_t>(presetIndex)];
+                uploaded = dock.uploadFrames(
+                    preset.frames, preset.brightness,
+                    asb::flydigi::dockPresetPeriod(preset.frameDelayMs), uploadError);
+                if (uploaded) {
+                    shownSlot = slot;
+                    shownPresetSignature = signature;
+                    appendDockLog("bridge: active profile slot " +
+                                  std::to_string(slot) + " -> preset " +
+                                  std::to_string(presetIndex + 1) +
+                                  " shown on the charging dock" +
+                                  (presets.fromFile ? "." : " (built-in digits)."));
+                }
+            }
+            if (!uploaded) {
+                appendDockLog("bridge: dock upload failed: " + uploadError);
+                dock.close();
+                shownSlot = -1;
+                shownPresetSignature.clear();
+            }
         };
         while (!shouldStop()) {
             if (!dock.isOpen()) {
@@ -628,31 +765,19 @@ struct BridgeDockProfileSync::Impl {
                     continue;
                 }
                 loggedWaitingDock = false;
-                lastDisplayed = -1;
+                shownSlot = -1;
+                shownPresetSignature.clear();
             }
             asb::flydigi::ProfileStatus status{};
             std::string error;
             if (device.readProfileStatus(status, error)) {
                 loggedProfileError = false;
-                const int digit = profileDigit(status);
-                if (digit != lastDisplayed) {
-                    std::string uploadError;
-                    if (dock.uploadProfileSlot(digit, uploadError)) {
-                        lastDisplayed = digit;
-                        appendDockLog("bridge: active profile digit " +
-                                      std::to_string(digit) +
-                                      " shown on the charging dock" +
-                                      (status.switchBank ? " (switch bank)." : "."));
-                    } else {
-                        appendDockLog("bridge: dock upload failed: " + uploadError);
-                        dock.close();
-                        lastDisplayed = -1;
-                    }
-                }
+                activeSlot = profileDigit(status);
             } else if (!loggedProfileError) {
                 appendDockLog("bridge: profile read failed: " + error);
                 loggedProfileError = true;
             }
+            if (activeSlot >= 1) showSlot(activeSlot);
             // Keep the controller HID lock free for haptics and audio as much
             // as possible; profile changes during a bridge show within ~4 s.
             sleepUnlessStopped(4000, shouldStop);

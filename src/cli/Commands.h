@@ -22,5 +22,6 @@ int commandApex4PortTest(int argc, char** argv);
 int commandApex4GyroCapture(int argc, char** argv);
 int commandXInputViewTest(int argc, char** argv);
 int commandDockProfileSync(int argc, char** argv);
+int commandDockShowPreset(int argc, char** argv);
 
 } // namespace asb::cli

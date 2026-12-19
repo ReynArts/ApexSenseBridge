@@ -17,6 +17,8 @@ class Apex5Device;
 
 namespace asb::platform {
 
+void publishApex6TriggerPark(bool parked) noexcept;
+
 struct ControllerRecoveryReport {
     bool recovered = false;
     bool visibilityRestored = true;
@@ -125,6 +127,20 @@ namespace detail {
 [[nodiscard]] bool matchesFlydigiVirtualGamepadRoot(
     std::wstring_view rootInstanceId,
     std::wstring_view rootService) noexcept;
+
+enum class FlydigiVirtualGamepadRootState { Verified, Inactive, Unexpected };
+
+[[nodiscard]] FlydigiVirtualGamepadRootState classifyFlydigiVirtualGamepadRoot(
+    std::wstring_view rootInstanceId,
+    std::wstring_view rootService,
+    bool started) noexcept;
+
+inline constexpr std::string_view kSpaceStationProxyUnverifiedMarker =
+    "Space Station virtual gamepad unverified: ";
+
+[[nodiscard]] std::string describeUnexpectedFlydigiVirtualGamepadRoot(
+    std::wstring_view rootInstanceId,
+    std::wstring_view rootService);
 
 [[nodiscard]] bool matchesApexProfileRecoveryDevice(
     const HidDeviceInfo& candidate,

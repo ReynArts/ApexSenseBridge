@@ -83,7 +83,7 @@ void appendPhysicalReleaseLog(const std::string& message) {
 
 void printUsage() {
     std::cout
-        << "ApexSenseBridge 1.1.0\n\n"
+        << "ApexSenseBridge 1.2.0\n\n"
 #ifdef ASB_RELEASE_LABEL
         << "Release: " ASB_RELEASE_LABEL "\n\n"
 #endif
@@ -98,6 +98,7 @@ void printUsage() {
         << "  stop-active-sessions         Gracefully detach/restore an active bridge\n"
         << "  dock-profile-sync [--owner-pid PID] [--stop-file PATH]\n"
         << "                               Mirror the active Apex profile (1..4) on the Charging Dock 2 Pro\n"
+        << "  dock-show-preset <1..N>      Show one charging-dock preset (brightness, pixels, animation)\n"
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
@@ -121,6 +122,8 @@ void printUsage() {
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
         << "                  [--apex-profile 1..4]\n"
+        << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
+        << "                  APEX 4: sends the rear buttons as DualSense buttons. Off by default. Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, DpadRight.\n"
         << "                  [--view-hold-swipe-up]\n"
         << "                  [--session-token 32HEX] [--session-owner-pid PID]\n"
         << "                               Route adaptive triggers and optional grip/audio haptics\n"
@@ -319,6 +322,9 @@ int run(int argc, char** argv) {
     }
     if (command == "dock-profile-sync") {
         return commandDockProfileSync(argc, argv);
+    }
+    if (command == "dock-show-preset") {
+        return commandDockShowPreset(argc, argv);
     }
     if (command == "audio-devices") {
         return commandAudioDevices(argc, argv);

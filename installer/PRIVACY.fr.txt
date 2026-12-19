@@ -1,0 +1,20 @@
+﻿ApexSenseBridge - Politique de confidentialité
+
+ApexSenseBridge s'exécute sur votre PC. Son moteur et la DualSense virtuelle communiquent uniquement par la boucle locale. Le programme n'établit que les connexions réseau listées ci-dessous. Les deux connexions automatiques (vérification de version et actualisation du catalogue) ne transportent ni nom, ni compte, ni identifiant matériel, ni liste de jeux, ni commande de manette ; tout le reste n'a lieu que sur votre demande.
+
+1. Vérification de version et statistiques anonymes de version (activées par défaut)
+Au démarrage du Tray, et au démarrage de Playnite avec l'extension ApexSenseBridge, le programme interroge le relais du projet (asb-reports.reynarts.workers.dev) pour connaître la dernière version. La requête contient le composant et sa version (par exemple "tray/1.2.0") et un identifiant d'installation aléatoire généré au premier usage, jamais dérivé de votre matériel ni de votre compte. Le relais conserve la version et une empreinte de cet identifiant qui change chaque mois : on ne peut donc pas suivre une installation d'un mois à l'autre. Il ne stocke pas les adresses IP. Si le relais ne répond pas, le programme interroge directement GitHub.
+Vous pouvez le désactiver maintenant, sur la page "Tâches supplémentaires" de cette installation (décochez "Envoyer des statistiques anonymes de version"), ou à tout moment dans le Tray sous Paramètres > Statistiques anonymes de version, ou dans les paramètres de l'extension Playnite. L'identifiant d'installation est alors supprimé et la vérification de version interroge directement GitHub. Pour une installation silencieuse, ajoutez /MERGETASKS="!anonymousstats".
+
+2. Actualisation du catalogue de jeux
+Le Tray télécharge supported_games.json depuis raw.githubusercontent.com (ou cdn.jsdelivr.net). Aucun identifiant n'est envoyé.
+
+3. Rapports
+Uniquement lorsque vous appuyez sur Envoyer dans Paramètres > Envoyer un rapport. Le texte que vous avez écrit, ainsi que les informations d'installation anonymisées et les journaux que vous choisissez de joindre, sont affichés en aperçu d'abord.
+
+4. Mises à jour
+Les installeurs et les paquets de mise à jour sont téléchargés depuis les Releases GitHub après que vous avez accepté une mise à jour, et vérifiés (signature, nom du produit, version, éditeur et empreintes des fichiers) avant d'être exécutés.
+
+ApexSenseBridge ne transfère aucune autre information vers d'autres systèmes en réseau. Les composants fournis (usbip-win2, HidHide, VIIPER) sont des pilotes ou un serveur locaux, et ApexSenseBridge ne les configure pas pour contacter des systèmes distants. GitHub, jsDelivr et Cloudflare appliquent leurs propres politiques de confidentialité aux requêtes qu'ils reçoivent.
+
+Le même texte figure dans le README du projet : https://github.com/ReynArts/ApexSenseBridge#privacy-policy

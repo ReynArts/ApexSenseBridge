@@ -20,6 +20,7 @@
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Device.h"
 #include "flydigi/Apex5Protocol.h"
+#include "platform/HidHideClassFilters.h"
 #include "platform/HidTransport.h"
 #include "platform/SessionControl.h"
 
@@ -27,12 +28,14 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <cwchar>
 #include <cwctype>
 #include <filesystem>
 #include <functional>
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -1178,6 +1181,15 @@ std::wstring deviceNodeStringProperty(DEVINST node,
     return reinterpret_cast<const wchar_t*>(buffer.data());
 }
 
+bool deviceNodeStarted(DEVINST node) {
+    ULONG status = 0;
+    ULONG problem = 0;
+    if (CM_Get_DevNode_Status(&status, &problem, node, 0) != CR_SUCCESS) {
+        return true;
+    }
+    return (status & DN_STARTED) != 0;
+}
+
 bool flydigiVirtualGamepadPaths(std::vector<std::wstring>& paths,
                                 std::string& error) {
     // Register the verified bus root even before Space Station publishes a
@@ -1208,9 +1220,12 @@ bool flydigiVirtualGamepadPaths(std::vector<std::wstring>& paths,
         }
         const auto service = deviceNodeStringProperty(
             info.DevInst, DEVPKEY_Device_Service);
-        if (!detail::matchesFlydigiVirtualGamepadRoot(instance, service)) {
-            error = "A GeniTech virtual gamepad root was found, but its driver "
-                    "service identity is unexpected; refusing temporary hiding.";
+        const auto state = detail::classifyFlydigiVirtualGamepadRoot(
+            instance, service, deviceNodeStarted(info.DevInst));
+        if (state == detail::FlydigiVirtualGamepadRootState::Inactive) continue;
+        if (state == detail::FlydigiVirtualGamepadRootState::Unexpected) {
+            error = detail::describeUnexpectedFlydigiVirtualGamepadRoot(
+                instance, service);
             return false;
         }
         if (!containsCaseInsensitive(paths, instance)) {
@@ -1265,8 +1280,8 @@ bool flydigiVirtualGamepadPaths(std::vector<std::wstring>& paths,
             // guessing which virtual controller owns it.
             if (startsWithCaseInsensitive(
                     rootInstance, kGenitechVirtualGamepadRoot)) {
-                error = "A GeniTech virtual gamepad was found, but its driver "
-                        "service identity is unexpected; refusing temporary hiding.";
+                error = detail::describeUnexpectedFlydigiVirtualGamepadRoot(
+                    rootInstance, rootService);
                 return false;
             }
 
@@ -1292,6 +1307,86 @@ bool flydigiVirtualGamepadPaths(std::vector<std::wstring>& paths,
         }
     }
     return true;
+}
+
+std::optional<std::wstring> deviceClassGuid(const std::wstring& instanceId) {
+    DEVINST node = 0;
+    if (CM_Locate_DevNodeW(&node, const_cast<wchar_t*>(instanceId.c_str()),
+                           CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) {
+        return std::nullopt;
+    }
+    GUID guid{};
+    DEVPROPTYPE type = 0;
+    ULONG size = sizeof(guid);
+    if (CM_Get_DevNode_PropertyW(node, &DEVPKEY_Device_ClassGuid, &type,
+                                 reinterpret_cast<PBYTE>(&guid), &size, 0) != CR_SUCCESS ||
+        type != DEVPROP_TYPE_GUID || size != sizeof(guid)) {
+        return std::nullopt;
+    }
+    std::array<wchar_t, 40> text{};
+    const int written = std::swprintf(
+        text.data(), text.size(),
+        L"{%08lX-%04hX-%04hX-%02X%02X-%02X%02X%02X%02X%02X%02X}",
+        guid.Data1, guid.Data2, guid.Data3,
+        guid.Data4[0], guid.Data4[1], guid.Data4[2], guid.Data4[3],
+        guid.Data4[4], guid.Data4[5], guid.Data4[6], guid.Data4[7]);
+    if (written != 38) return std::nullopt;
+    return std::wstring(text.data(), static_cast<std::size_t>(written));
+}
+
+std::optional<hidhide::UpperFiltersValue> readHidHideClassUpperFilters(
+    std::wstring_view classGuid) {
+    std::wstring subKey = L"SYSTEM\\CurrentControlSet\\Control\\Class\\";
+    subKey += classGuid;
+    HKEY rawKey = nullptr;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, subKey.c_str(), 0,
+                      KEY_QUERY_VALUE | KEY_WOW64_64KEY, &rawKey) != ERROR_SUCCESS) {
+        return std::nullopt;
+    }
+    ScopedRegistryKey key(rawKey);
+    DWORD type = 0;
+    DWORD bytes = 0;
+    auto status = RegQueryValueExW(
+        key.get(), L"UpperFilters", nullptr, &type, nullptr, &bytes);
+    if (status == ERROR_FILE_NOT_FOUND) return hidhide::UpperFiltersValue{};
+    if (status != ERROR_SUCCESS || bytes > 64 * 1024) return std::nullopt;
+
+    hidhide::UpperFiltersValue value;
+    if (type == REG_SZ) {
+        value.kind = hidhide::UpperFiltersKind::String;
+    } else if (type == REG_MULTI_SZ) {
+        value.kind = hidhide::UpperFiltersKind::MultiString;
+    } else {
+        value.kind = hidhide::UpperFiltersKind::Unsupported;
+        return value;
+    }
+    std::vector<wchar_t> buffer(bytes / sizeof(wchar_t) + 1, L'\0');
+    DWORD capacity = static_cast<DWORD>(buffer.size() * sizeof(wchar_t));
+    DWORD queriedType = 0;
+    status = RegQueryValueExW(
+        key.get(), L"UpperFilters", nullptr, &queriedType,
+        reinterpret_cast<BYTE*>(buffer.data()), &capacity);
+    if (status != ERROR_SUCCESS || queriedType != type) return std::nullopt;
+    value.data.assign(buffer.data(), capacity / sizeof(wchar_t));
+    return value;
+}
+
+bool verifyHidHideClassFilters(const std::vector<std::wstring>& apexPaths,
+                               const std::vector<std::wstring>& proxyPaths,
+                               std::string& error) {
+    std::vector<std::wstring> classGuids;
+    for (const auto* paths : {&apexPaths, &proxyPaths}) {
+        for (const auto& path : *paths) {
+            if (auto guid = deviceClassGuid(path)) {
+                classGuids.push_back(std::move(*guid));
+            }
+        }
+    }
+    const auto missing = hidhide::classesMissingHidHide(
+        hidhide::filteredClassesOf(classGuids), readHidHideClassUpperFilters);
+    if (missing.empty()) return true;
+    error = hidhide::describeMissingHidHideFilter(missing);
+    return false;
 }
 
 bool setRecoveryRegistryString(HKEY key, const wchar_t* name,
@@ -2392,6 +2487,7 @@ bool TemporaryPhysicalControllerIsolation::activate(
     if (!apexGameDevicePaths(apexInterface, apexPaths, error)) return false;
     std::vector<std::wstring> flydigiProxyPaths;
     if (!flydigiVirtualGamepadPaths(flydigiProxyPaths, error)) return false;
+    if (!verifyHidHideClassFilters(apexPaths, flydigiProxyPaths, error)) return false;
     const auto executable = moduleFileName(error);
     if (executable.empty()) return false;
     const auto ntExecutable = imageNtPath(executable, error);
@@ -2702,10 +2798,51 @@ bool TemporaryPhysicalControllerIsolation::applyDeferredApexRestore(
     }
 }
 
+namespace {
+
+HANDLE createApex6TriggerParkEvent(std::uint32_t processId) noexcept {
+    try {
+        const auto name = L"Local\\ApexSenseBridge.Apex6TriggerPark." + std::to_wstring(processId);
+        return CreateEventW(nullptr, TRUE, FALSE, name.c_str());
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+void releaseParkedApex6Triggers() noexcept {
+    try {
+        std::string error;
+        for (const auto& info : flydigi::Apex5Device::findCandidates(error)) {
+            if (!flydigi::apex6::isProduct(info.vendorId, info.productId)) continue;
+            std::string deviceError;
+            auto device = flydigi::Apex5Device::open(info, deviceError);
+            if (!device || !device->verifyIdentity(deviceError) || !device->identity() ||
+                !device->identity()->isApex6()) {
+                continue;
+            }
+            (void)device->disableApex6Haptics(deviceError);
+        }
+    } catch (...) {
+    }
+}
+
+}
+
+void publishApex6TriggerPark(bool parked) noexcept {
+    static const HANDLE event = createApex6TriggerParkEvent(GetCurrentProcessId());
+    if (!event) return;
+    if (parked) {
+        SetEvent(event);
+    } else {
+        ResetEvent(event);
+    }
+}
+
 int TemporaryPhysicalControllerIsolation::watchAndRecover(
     std::uint32_t ownerProcessId,
     std::string_view sessionToken,
     std::string& error) noexcept {
+    ScopedHandle apex6TriggerPark(createApex6TriggerParkEvent(ownerProcessId));
     ScopedHandle playniteStopEvent;
     if (!sessionToken.empty()) {
         if (!isValidSessionToken(sessionToken)) {
@@ -2746,6 +2883,11 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
         return 1;
     }
 
+    if (apex6TriggerPark.valid() &&
+        WaitForSingleObject(apex6TriggerPark.get(), 0) == WAIT_OBJECT_0) {
+        releaseParkedApex6Triggers();
+    }
+
     ControllerRecoveryReport report;
     return recoverPending(report, error) ? 0 : 2;
 }
@@ -2779,6 +2921,41 @@ bool matchesFlydigiVirtualGamepadRoot(
            startsWithCaseInsensitive(
                rootInstanceId, kGenitechVirtualGamepadRoot) &&
            equalsCaseInsensitive(rootService, kGenitechVirtualGamepadService);
+}
+
+FlydigiVirtualGamepadRootState classifyFlydigiVirtualGamepadRoot(
+    std::wstring_view rootInstanceId,
+    std::wstring_view rootService,
+    bool started) noexcept {
+    if (matchesFlydigiVirtualGamepadRoot(rootInstanceId, rootService)) {
+        return FlydigiVirtualGamepadRootState::Verified;
+    }
+    return started ? FlydigiVirtualGamepadRootState::Unexpected
+                   : FlydigiVirtualGamepadRootState::Inactive;
+}
+
+std::string describeUnexpectedFlydigiVirtualGamepadRoot(
+    std::wstring_view rootInstanceId,
+    std::wstring_view rootService) {
+    const auto ascii = [](std::wstring_view text) {
+        std::string result;
+        result.reserve(text.size());
+        for (const auto character : text) {
+            result.push_back(character >= 0x20 && character < 0x7F
+                                 ? static_cast<char>(character)
+                                 : '?');
+        }
+        return result;
+    };
+    std::string message(kSpaceStationProxyUnverifiedMarker);
+    message += rootService.empty()
+                   ? std::string("driver service none")
+                   : "driver service \"" + ascii(rootService.substr(0, 64)) + '"';
+    message += ", expected hidvirtualdriver, on ";
+    message += ascii(rootInstanceId.substr(0, 200));
+    message += ". Refusing temporary hiding: reinstall Flydigi Space Station, "
+               "or remove that device in Device Manager, then retry.";
+    return message;
 }
 
 bool matchesApexProfileRecoveryDevice(

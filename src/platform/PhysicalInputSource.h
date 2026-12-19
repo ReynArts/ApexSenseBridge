@@ -3,6 +3,7 @@
 #include "core/DeviceInfo.h"
 #include "dualsense/DualSenseInput.h"
 #include "platform/PhysicalInputActivity.h"
+#include "platform/RearButtonBindings.h"
 
 #include <chrono>
 #include <cstdint>
@@ -61,6 +62,10 @@ public:
     }
     virtual void setApex6DeviceType(std::uint8_t deviceType) noexcept {
         (void)deviceType;
+    }
+    virtual bool setRearButtonBindings(const rear::RearButtonBindings& bindings) noexcept {
+        (void)bindings;
+        return false;
     }
 };
 

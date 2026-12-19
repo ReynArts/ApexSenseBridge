@@ -1,0 +1,920 @@
+using ApexSenseBridge.Common;
+using ApexSenseBridgeTray.Common;
+using ApexSenseBridgeTray.Services;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace ApexSenseBridgeTray
+{
+    public partial class DockPresetWindow : Window
+    {
+        private const int LedCount = 162;
+        private const double LedPitchX = 26.0;
+        private const double LedPitchY = 24.0;
+        private const double LedRadius = 8.6;
+        private const double GridCenterX = 228.0;
+        private const double GridTop = 24.0;
+
+        private static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+        private static readonly string[] PaletteColors =
+        {
+            "#FFFFFF", "#CFEFFF", "#8FE1FF", "#5AC8FA", "#2F6BFF", "#7C4DFF",
+            "#FF4D8D", "#FF5A5A", "#FF8A3D", "#FFD166", "#B6FF6B", "#4BE38A",
+            "#2ED3C6", "#00E5FF", "#FF3DDC", "#FF9EB8", "#9AA7BD", "#5B6B85",
+            "#3A4660", "#FFE9A8", "#FFB86B", "#E056FD", "#A0FF3D", "#FF1F1F"
+        };
+
+        private readonly double[] ledX = new double[LedCount];
+        private readonly double[] ledY = new double[LedCount];
+        private readonly Ellipse[] leds = new Ellipse[LedCount];
+        private readonly List<PresetRow> presetRows = new List<PresetRow>();
+
+        private DockPresetSet set;
+        private DockPreset current;
+        private int selectedPreset = -1;
+        private int selectedFrame;
+        private bool updatingUi;
+        private bool dirty;
+        private bool editorPaused;
+        private bool closedCleanupDone;
+        private byte brushR = 0x8F;
+        private byte brushG = 0xE1;
+        private byte brushB = 0xFF;
+        private bool painting;
+        private bool paintingErase;
+        private int lastPaintedLed = -1;
+        private DispatcherTimer playTimer;
+        private bool playing;
+        private int playFrame;
+
+        private sealed class PresetRow
+        {
+            public string Title { get; set; }
+            public string Badge { get; set; }
+        }
+
+        public DockPresetWindow()
+        {
+            InitializeComponent();
+        }
+
+        private static string L(string key, string fallback)
+        {
+            try
+            {
+                var value = LocalizationManager.Get(key);
+                if (!string.IsNullOrEmpty(value) && !string.Equals(value, key, StringComparison.Ordinal) &&
+                    !value.StartsWith("Loc_", StringComparison.Ordinal)) return value;
+            }
+            catch { }
+            return fallback;
+        }
+
+        private static string F(string key, string fallback, params object[] args)
+        {
+            try
+            {
+                var value = LocalizationManager.Format(key, args);
+                if (!string.IsNullOrEmpty(value) && !value.StartsWith("Loc_", StringComparison.Ordinal)) return value;
+            }
+            catch { }
+            try { return string.Format(fallback, args); } catch { return fallback; }
+        }
+
+        private void OnWindowLoaded(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                DockProfileSyncService.PauseForEditor();
+                editorPaused = true;
+                set = DockPresetStore.Load();
+                BuildLedGrid();
+                BuildPalette();
+                playTimer = new DispatcherTimer();
+                playTimer.Tick += OnPlayTick;
+                UpdateBrushUi();
+                RefreshPresetList();
+                SelectPreset(0);
+                TxtStatus.Text = L("Loc_DockPresetReady", "Select a preset to edit it.");
+                BtnDeleteFrame.IsEnabled = false;
+                BtnPlayFrames.IsEnabled = false;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+                Close();
+            }
+        }
+
+        private void OnWindowClosed(object sender, EventArgs e)
+        {
+            StopPlayback();
+            ResumeEditor();
+        }
+
+        private void ResumeEditor()
+        {
+            if (!editorPaused || closedCleanupDone) return;
+            closedCleanupDone = true;
+            editorPaused = false;
+            DockProfileSyncService.ResumeAfterEditor();
+        }
+
+        private void OnWindowClosing(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            StopPlayback();
+            if (dirty)
+            {
+                var answer = MessageBox.Show(this,
+                    L("Loc_DockPresetUnsavedQuestion", "Save the preset changes before closing?"),
+                    L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                    MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Cancel) { e.Cancel = true; return; }
+                if (answer == MessageBoxResult.Yes && !SavePresets(false)) { e.Cancel = true; return; }
+            }
+            ResumeEditor();
+        }
+
+        private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                OnSaveClick(null, null);
+                e.Handled = true;
+            }
+        }
+
+        private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed) return;
+            try { DragMove(); } catch { }
+        }
+
+        private void OnCloseClick(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        // ---------- LED matrix ----------
+
+        private void BuildLedGrid()
+        {
+            LedCanvas.Children.Clear();
+            int led = 0;
+            for (int row = 0; row < RowLengths.Length; row++)
+            {
+                int length = RowLengths[row];
+                for (int col = 0; col < length; col++)
+                {
+                    double x = GridCenterX + (col - (length - 1) / 2.0) * LedPitchX;
+                    double y = GridTop + row * LedPitchY;
+                    ledX[led] = x;
+                    ledY[led] = y;
+                    var ellipse = new Ellipse
+                    {
+                        Width = LedRadius * 2,
+                        Height = LedRadius * 2,
+                        Fill = new SolidColorBrush(Color.FromRgb(0x1B, 0x23, 0x32)),
+                        Stroke = new SolidColorBrush(Color.FromRgb(0x2A, 0x36, 0x4A)),
+                        StrokeThickness = 1,
+                        IsHitTestVisible = false
+                    };
+                    Canvas.SetLeft(ellipse, x - LedRadius);
+                    Canvas.SetTop(ellipse, y - LedRadius);
+                    LedCanvas.Children.Add(ellipse);
+                    leds[led] = ellipse;
+                    led++;
+                }
+            }
+        }
+
+        private int LedAt(Point point)
+        {
+            int best = -1;
+            double bestDistance = (LedRadius + 4.0) * (LedRadius + 4.0);
+            for (int index = 0; index < LedCount; index++)
+            {
+                double dx = point.X - ledX[index];
+                double dy = point.Y - ledY[index];
+                double distance = dx * dx + dy * dy;
+                if (distance <= bestDistance)
+                {
+                    bestDistance = distance;
+                    best = index;
+                }
+            }
+            return best;
+        }
+
+        private static Color FrameColor(DockPresetFrame frame, int index)
+        {
+            if (index < 0 || index >= LedCount) return Color.FromRgb(0x1B, 0x23, 0x32);
+            byte r = frame.Rgb[index * 3];
+            byte g = frame.Rgb[index * 3 + 1];
+            byte b = frame.Rgb[index * 3 + 2];
+            if (r == 0 && g == 0 && b == 0) return Color.FromRgb(0x1B, 0x23, 0x32);
+            return Color.FromRgb(r, g, b);
+        }
+
+        private void DrawFrame(DockPresetFrame frame)
+        {
+            if (frame == null) return;
+            for (int index = 0; index < LedCount; index++)
+            {
+                if (leds[index] == null) continue;
+                leds[index].Fill = new SolidColorBrush(FrameColor(frame, index));
+            }
+        }
+
+        private void UpdateLed(int index, DockPresetFrame frame)
+        {
+            if (index < 0 || index >= LedCount || leds[index] == null || frame == null) return;
+            leds[index].Fill = new SolidColorBrush(FrameColor(frame, index));
+        }
+
+        private DockPresetFrame CurrentFrame
+        {
+            get
+            {
+                if (current == null || current.Frames == null || current.Frames.Count == 0) return null;
+                if (selectedFrame < 0 || selectedFrame >= current.Frames.Count) selectedFrame = 0;
+                return current.Frames[selectedFrame];
+            }
+        }
+
+        private void OnLedMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            StopPlayback();
+            var position = e.GetPosition(LedCanvas);
+            int led = LedAt(position);
+            if (led < 0) return;
+            painting = true;
+            paintingErase = e.ChangedButton == MouseButton.Right;
+            lastPaintedLed = led;
+            ApplyPaint(led, frame, paintingErase);
+            LedCanvas.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void OnLedMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!painting) return;
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            int led = LedAt(e.GetPosition(LedCanvas));
+            if (led >= 0 && led != lastPaintedLed)
+            {
+                lastPaintedLed = led;
+                ApplyPaint(led, frame, paintingErase);
+            }
+        }
+
+        private void OnLedMouseUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!painting) return;
+            painting = false;
+            lastPaintedLed = -1;
+            try { LedCanvas.ReleaseMouseCapture(); } catch { }
+        }
+
+        private void ApplyPaint(int index, DockPresetFrame frame, bool erase)
+        {
+            if (erase) frame.SetPixel(index, 0, 0, 0);
+            else frame.SetPixel(index, brushR, brushG, brushB);
+            UpdateLed(index, frame);
+            MarkDirty();
+        }
+
+        // ---------- Color brush ----------
+
+        private void BuildPalette()
+        {
+            foreach (var hex in PaletteColors)
+            {
+                Color color;
+                if (!TryParseHex(hex, out color)) continue;
+                var button = new Button
+                {
+                    Style = (Style)FindResource("DockSwatchButton"),
+                    Background = new SolidColorBrush(color),
+                    Tag = hex,
+                    ToolTip = hex
+                };
+                button.Click += OnPaletteClick;
+                PalettePanel.Children.Add(button);
+            }
+        }
+
+        private static bool TryParseHex(string text, out Color color)
+        {
+            color = Colors.Black;
+            if (text == null) return false;
+            string value = text.Trim();
+            if (value.StartsWith("#", StringComparison.Ordinal)) value = value.Substring(1);
+            if (value.Length != 6) return false;
+            try
+            {
+                byte r = Convert.ToByte(value.Substring(0, 2), 16);
+                byte g = Convert.ToByte(value.Substring(2, 2), 16);
+                byte b = Convert.ToByte(value.Substring(4, 2), 16);
+                color = Color.FromRgb(r, g, b);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private void OnPaletteClick(object sender, RoutedEventArgs e)
+        {
+            var button = sender as Button;
+            if (button == null) return;
+            Color color;
+            if (!TryParseHex(button.Tag as string, out color)) return;
+            SetBrush(color.R, color.G, color.B);
+        }
+
+        private void SetBrush(byte r, byte g, byte b)
+        {
+            brushR = r;
+            brushG = g;
+            brushB = b;
+            UpdateBrushUi();
+        }
+
+        private void UpdateBrushUi()
+        {
+            updatingUi = true;
+            try
+            {
+                SliderR.Value = brushR;
+                SliderG.Value = brushG;
+                SliderB.Value = brushB;
+                TxtR.Text = brushR.ToString();
+                TxtG.Text = brushG.ToString();
+                TxtB.Text = brushB.ToString();
+                string hex = string.Format("#{0:X2}{1:X2}{2:X2}", brushR, brushG, brushB);
+                TxtHex.Text = hex;
+                BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
+            }
+            finally { updatingUi = false; }
+        }
+
+        private void OnBrushComponentChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingUi) return;
+            brushR = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(SliderR.Value)));
+            brushG = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(SliderG.Value)));
+            brushB = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(SliderB.Value)));
+            updatingUi = true;
+            try
+            {
+                TxtR.Text = brushR.ToString();
+                TxtG.Text = brushG.ToString();
+                TxtB.Text = brushB.ToString();
+                TxtHex.Text = string.Format("#{0:X2}{1:X2}{2:X2}", brushR, brushG, brushB);
+                BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
+            }
+            finally { updatingUi = false; }
+        }
+
+        private void OnHexChanged(object sender, TextChangedEventArgs e)
+        {
+            if (updatingUi || TxtHex == null) return;
+            Color color;
+            if (!TryParseHex(TxtHex.Text, out color)) return;
+            brushR = color.R;
+            brushG = color.G;
+            brushB = color.B;
+            updatingUi = true;
+            try
+            {
+                SliderR.Value = brushR;
+                SliderG.Value = brushG;
+                SliderB.Value = brushB;
+                TxtR.Text = brushR.ToString();
+                TxtG.Text = brushG.ToString();
+                TxtB.Text = brushB.ToString();
+                BrushSwatch.Background = new SolidColorBrush(color);
+            }
+            finally { updatingUi = false; }
+        }
+
+        // ---------- Frame actions ----------
+
+        private void OnFillFrameClick(object sender, RoutedEventArgs e)
+        {
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            StopPlayback();
+            for (int index = 0; index < LedCount; index++) frame.SetPixel(index, brushR, brushG, brushB);
+            DrawFrame(frame);
+            MarkDirty();
+        }
+
+        private void OnClearFrameClick(object sender, RoutedEventArgs e)
+        {
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            StopPlayback();
+            for (int index = 0; index < LedCount; index++) frame.SetPixel(index, 0, 0, 0);
+            DrawFrame(frame);
+            MarkDirty();
+        }
+
+        private void OnInsertDigitClick(object sender, RoutedEventArgs e)
+        {
+            var frame = CurrentFrame;
+            var button = sender as Button;
+            if (frame == null || button == null) return;
+            int digit;
+            if (!int.TryParse(button.Tag as string, out digit)) return;
+            StopPlayback();
+            var rendered = DockPresetStore.RenderDigitFrame(digit);
+            Array.Copy(rendered.Rgb, frame.Rgb, DockPresetFrame.RgbLength);
+            DrawFrame(frame);
+            MarkDirty();
+        }
+
+        private void OnBrightnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingUi || current == null) return;
+            int value = (int)Math.Max(1, Math.Min(100, Math.Round(SliderBrightness.Value)));
+            current.Brightness = value;
+            TxtBrightness.Text = value + "%";
+            MarkDirty();
+        }
+
+        // ---------- Preset list ----------
+
+        private string SlotBadge(int presetIndex)
+        {
+            var slots = new List<int>();
+            if (set != null && set.SlotMap != null)
+            {
+                for (int slot = 0; slot < set.SlotMap.Length; slot++)
+                {
+                    if (set.SlotMap[slot] == presetIndex) slots.Add(slot + 1);
+                }
+            }
+            string slotText = slots.Count == 0
+                ? L("Loc_DockPresetBadgeNone", "not assigned")
+                : F("Loc_DockPresetBadgeSlot", "profile {0}", string.Join(", ", slots));
+            bool standard = presetIndex < DockPresetSet.StandardCount;
+            return (standard ? L("Loc_DockPresetBadgeStandard", "standard")
+                             : L("Loc_DockPresetBadgeCustom", "custom")) + " · " + slotText;
+        }
+
+        private void RefreshPresetList()
+        {
+            if (set == null) return;
+            presetRows.Clear();
+            for (int index = 0; index < set.Presets.Count; index++)
+            {
+                var preset = set.Presets[index];
+                presetRows.Add(new PresetRow
+                {
+                    Title = preset.Name,
+                    Badge = SlotBadge(index)
+                });
+            }
+            updatingUi = true;
+            try
+            {
+                LstPresets.ItemsSource = null;
+                LstPresets.ItemsSource = presetRows;
+                if (selectedPreset >= 0 && selectedPreset < presetRows.Count)
+                    LstPresets.SelectedIndex = selectedPreset;
+            }
+            finally { updatingUi = false; }
+            TxtPresetCount.Text = F("Loc_DockPresetCount", "{0} / {1}", set.Presets.Count, DockPresetSet.MaxPresets);
+        }
+
+        private void OnPresetSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (updatingUi) return;
+            int index = LstPresets.SelectedIndex;
+            if (index < 0 || index == selectedPreset || set == null || index >= set.Presets.Count) return;
+            SelectPreset(index);
+        }
+
+        private void SelectPreset(int index)
+        {
+            if (set == null || index < 0 || index >= set.Presets.Count) return;
+            StopPlayback();
+            selectedPreset = index;
+            current = set.Presets[index];
+            selectedFrame = 0;
+            updatingUi = true;
+            try
+            {
+                LstPresets.SelectedIndex = index;
+                TxtPresetName.Text = current.Name;
+                SliderBrightness.Value = current.Brightness;
+                TxtBrightness.Text = current.Brightness + "%";
+                SliderDelay.Value = current.FrameDelayMs;
+                TxtDelay.Text = current.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
+                bool custom = index >= DockPresetSet.StandardCount;
+                BtnDeletePreset.IsEnabled = custom;
+                BtnAddFrame.IsEnabled = custom;
+                SliderDelay.IsEnabled = custom;
+                UpdateSlotRadios();
+                RefreshFrameList();
+            }
+            finally { updatingUi = false; }
+            SelectFrame(0);
+        }
+
+        private void OnPresetNameChanged(object sender, TextChangedEventArgs e)
+        {
+            if (updatingUi || current == null) return;
+            current.Name = TxtPresetName.Text ?? string.Empty;
+            if (selectedPreset >= 0 && selectedPreset < presetRows.Count)
+            {
+                presetRows[selectedPreset].Title = string.IsNullOrWhiteSpace(current.Name)
+                    ? L("Loc_DockPresetUnnamed", "(no name)") : current.Name;
+                LstPresets.Items.Refresh();
+            }
+            MarkDirty();
+        }
+
+        private void UpdateSlotRadios()
+        {
+            int slot = 0;
+            if (set != null && set.SlotMap != null && selectedPreset >= 0)
+            {
+                for (int index = 0; index < set.SlotMap.Length; index++)
+                {
+                    if (set.SlotMap[index] == selectedPreset) { slot = index + 1; break; }
+                }
+            }
+            RbSlotNone.IsChecked = slot == 0;
+            RbSlot1.IsChecked = slot == 1;
+            RbSlot2.IsChecked = slot == 2;
+            RbSlot3.IsChecked = slot == 3;
+            RbSlot4.IsChecked = slot == 4;
+        }
+
+        private void OnSlotRadioChecked(object sender, RoutedEventArgs e)
+        {
+            if (updatingUi || set == null || selectedPreset < 0) return;
+            int slot = 0;
+            if (sender == RbSlot1) slot = 1;
+            else if (sender == RbSlot2) slot = 2;
+            else if (sender == RbSlot3) slot = 3;
+            else if (sender == RbSlot4) slot = 4;
+            for (int index = 0; index < set.SlotMap.Length; index++)
+            {
+                if (index + 1 == slot) continue;
+                if (set.SlotMap[index] == selectedPreset) set.SlotMap[index] = -1;
+            }
+            if (slot > 0)
+            {
+                set.SlotMap[slot - 1] = selectedPreset;
+            }
+            RefreshPresetList();
+            MarkDirty();
+        }
+
+        private void OnAddPresetClick(object sender, RoutedEventArgs e)
+        {
+            if (set == null) return;
+            if (set.Presets.Count >= DockPresetSet.MaxPresets)
+            {
+                TxtStatus.Text = F("Loc_DockPresetLimit", "At most {0} presets.", DockPresetSet.MaxPresets);
+                return;
+            }
+            StopPlayback();
+            var preset = new DockPreset
+            {
+                Name = F("Loc_DockPresetNewName", "Custom preset {0}", set.Presets.Count + 1),
+                Brightness = 60,
+                FrameDelayMs = 150
+            };
+            preset.Frames.Add(DockPresetStore.BlankFrame());
+            set.Presets.Add(preset);
+            selectedPreset = set.Presets.Count - 1;
+            RefreshPresetList();
+            SelectPreset(selectedPreset);
+            MarkDirty();
+        }
+
+        private void OnDuplicatePresetClick(object sender, RoutedEventArgs e)
+        {
+            if (set == null || current == null) return;
+            if (set.Presets.Count >= DockPresetSet.MaxPresets)
+            {
+                TxtStatus.Text = F("Loc_DockPresetLimit", "At most {0} presets.", DockPresetSet.MaxPresets);
+                return;
+            }
+            StopPlayback();
+            var copy = current.Clone();
+            copy.Name = DockPresetStore.LimitName(
+                (copy.Name + " " + L("Loc_DockPresetCopySuffix", "(copy)")).Trim());
+            set.Presets.Add(copy);
+            selectedPreset = set.Presets.Count - 1;
+            RefreshPresetList();
+            SelectPreset(selectedPreset);
+            MarkDirty();
+        }
+
+        private void OnDeletePresetClick(object sender, RoutedEventArgs e)
+        {
+            if (set == null || selectedPreset < DockPresetSet.StandardCount) return;
+            StopPlayback();
+            int removed = selectedPreset;
+            set.Presets.RemoveAt(removed);
+            for (int slot = 0; slot < set.SlotMap.Length; slot++)
+            {
+                if (set.SlotMap[slot] == removed) set.SlotMap[slot] = -1;
+                else if (set.SlotMap[slot] > removed) set.SlotMap[slot]--;
+            }
+            selectedPreset = Math.Max(0, Math.Min(removed, set.Presets.Count - 1));
+            RefreshPresetList();
+            SelectPreset(selectedPreset);
+            MarkDirty();
+        }
+
+        private void OnResetPresetClick(object sender, RoutedEventArgs e)
+        {
+            if (set == null || current == null) return;
+            var answer = MessageBox.Show(this,
+                L("Loc_DockPresetResetQuestion", "Reset the selected preset to its default?"),
+                L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+            StopPlayback();
+            bool standard = selectedPreset < DockPresetSet.StandardCount;
+            current.Brightness = 60;
+            current.FrameDelayMs = 100;
+            current.Frames.Clear();
+            if (standard)
+            {
+                current.Name = F("Loc_DockPresetDefaultName", "Preset {0}", selectedPreset + 1);
+                current.Frames.Add(DockPresetStore.RenderDigitFrame(selectedPreset + 1));
+            }
+            else
+            {
+                current.Frames.Add(DockPresetStore.BlankFrame());
+            }
+            RefreshPresetList();
+            SelectPreset(selectedPreset);
+            MarkDirty();
+        }
+
+        // ---------- Frames and animation ----------
+
+        private void RefreshFrameList()
+        {
+            if (current == null) return;
+            updatingUi = true;
+            try
+            {
+                var items = new List<string>();
+                for (int index = 0; index < current.Frames.Count; index++)
+                    items.Add(F("Loc_DockPresetFrameName", "Frame {0}", index + 1));
+                LstFrames.ItemsSource = null;
+                LstFrames.ItemsSource = items;
+                if (selectedFrame >= 0 && selectedFrame < items.Count) LstFrames.SelectedIndex = selectedFrame;
+                bool custom = selectedPreset >= DockPresetSet.StandardCount;
+                BtnAddFrame.IsEnabled = custom && !playing;
+                BtnDeleteFrame.IsEnabled = custom && current.Frames.Count > 1 && !playing;
+                BtnPlayFrames.IsEnabled = custom && current.Frames.Count > 1;
+                LstFrames.IsEnabled = !playing;
+                TxtAnimationInfo.Text = current.Frames.Count > 1
+                    ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
+                    : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
+                TxtAnimationNote.Text = custom
+                    ? L("Loc_DockPresetAnimationHint", "Animation is available in custom presets: add frames, paint each one and set the frame delay. The dock loops the frames when the preset is shown.")
+                    : L("Loc_DockPresetStandardAnimationHint", "A standard preset has one frame. Duplicate it to make a custom preset with animation.");
+            }
+            finally { updatingUi = false; }
+        }
+
+        private void SelectFrame(int index)
+        {
+            if (current == null || current.Frames.Count == 0) return;
+            selectedFrame = Math.Max(0, Math.Min(index, current.Frames.Count - 1));
+            updatingUi = true;
+            try { LstFrames.SelectedIndex = selectedFrame; }
+            finally { updatingUi = false; }
+            DrawFrame(current.Frames[selectedFrame]);
+            BtnDeleteFrame.IsEnabled = selectedPreset >= DockPresetSet.StandardCount &&
+                                       current.Frames.Count > 1 && !playing;
+        }
+
+        private void OnFrameSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (updatingUi || current == null) return;
+            int index = LstFrames.SelectedIndex;
+            if (index < 0 || index >= current.Frames.Count) return;
+            if (playing) StopPlayback();
+            selectedFrame = index;
+            DrawFrame(current.Frames[selectedFrame]);
+            BtnDeleteFrame.IsEnabled = selectedPreset >= DockPresetSet.StandardCount && current.Frames.Count > 1;
+        }
+
+        private void OnFrameDelayChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingUi || current == null) return;
+            int value = (int)Math.Max(DockPresetSet.MinFrameDelayMs,
+                        Math.Min(DockPresetSet.MaxFrameDelayMs, Math.Round(SliderDelay.Value)));
+            current.FrameDelayMs = value;
+            TxtDelay.Text = value + " " + L("Loc_DockPresetMs", "ms");
+            TxtAnimationInfo.Text = current.Frames.Count > 1
+                ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
+                : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
+            if (playing && playTimer != null) playTimer.Interval = TimeSpan.FromMilliseconds(value);
+            MarkDirty();
+        }
+
+        private void OnAddFrameClick(object sender, RoutedEventArgs e)
+        {
+            if (current == null || selectedPreset < DockPresetSet.StandardCount) return;
+            if (current.Frames.Count >= DockPresetSet.MaxFrames)
+            {
+                TxtStatus.Text = F("Loc_DockPresetFrameLimit", "At most {0} frames.", DockPresetSet.MaxFrames);
+                return;
+            }
+            StopPlayback();
+            var frame = CurrentFrame;
+            var copy = frame != null ? frame.Clone() : DockPresetStore.BlankFrame();
+            current.Frames.Add(copy);
+            selectedFrame = current.Frames.Count - 1;
+            RefreshFrameList();
+            SelectFrame(selectedFrame);
+            MarkDirty();
+        }
+
+        private void OnDeleteFrameClick(object sender, RoutedEventArgs e)
+        {
+            if (current == null || selectedPreset < DockPresetSet.StandardCount || current.Frames.Count <= 1) return;
+            StopPlayback();
+            current.Frames.RemoveAt(selectedFrame);
+            selectedFrame = Math.Max(0, Math.Min(selectedFrame, current.Frames.Count - 1));
+            RefreshFrameList();
+            SelectFrame(selectedFrame);
+            MarkDirty();
+        }
+
+        private void OnPlayFramesClick(object sender, RoutedEventArgs e)
+        {
+            if (playing) { StopPlayback(); return; }
+            if (current == null || current.Frames.Count < 2) return;
+            playFrame = selectedFrame;
+            playing = true;
+            if (playTimer == null)
+            {
+                playTimer = new DispatcherTimer();
+                playTimer.Tick += OnPlayTick;
+            }
+            playTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(20, current.FrameDelayMs));
+            playTimer.Start();
+            BtnPlayFrames.Content = L("Loc_DockPresetStop", "Stop");
+            BtnAddFrame.IsEnabled = false;
+            BtnDeleteFrame.IsEnabled = false;
+            LstFrames.IsEnabled = false;
+            BtnPlayFrames.IsEnabled = true;
+        }
+
+        private void OnPlayTick(object sender, EventArgs e)
+        {
+            if (!playing || current == null || current.Frames.Count == 0) { StopPlayback(); return; }
+            if (playFrame < 0 || playFrame >= current.Frames.Count) playFrame = 0;
+            DrawFrame(current.Frames[playFrame]);
+            playFrame = (playFrame + 1) % current.Frames.Count;
+        }
+
+        private void StopPlayback()
+        {
+            if (playTimer != null) playTimer.Stop();
+            bool wasPlaying = playing;
+            playing = false;
+            if (BtnPlayFrames != null) BtnPlayFrames.Content = L("Loc_DockPresetPlay", "Play");
+            if (wasPlaying && current != null)
+            {
+                RefreshFrameList();
+                if (CurrentFrame != null) DrawFrame(CurrentFrame);
+            }
+        }
+
+        // ---------- Save / preview ----------
+
+        private void MarkDirty()
+        {
+            dirty = true;
+            if (TxtStatus != null) TxtStatus.Text = L("Loc_DockPresetUnsaved", "Unsaved changes");
+        }
+
+        private bool SavePresets(bool showStatus)
+        {
+            if (set == null) return false;
+            try
+            {
+                if (current != null && TxtPresetName != null)
+                    current.Name = (TxtPresetName.Text ?? string.Empty).Trim();
+                set.Normalize();
+                DockPresetStore.Save(set);
+                if (current != null && TxtPresetName != null)
+                {
+                    updatingUi = true;
+                    try { TxtPresetName.Text = current.Name; }
+                    finally { updatingUi = false; }
+                }
+                dirty = false;
+                RefreshPresetList();
+                if (showStatus && TxtStatus != null)
+                    TxtStatus.Text = L("Loc_DockPresetSaved", "Saved. The dock helper will apply the preset when the editor closes.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (TxtStatus != null) TxtStatus.Text = L("Loc_DockPresetSaveFailed", "Could not save presets: ") + ex.Message;
+                if (showStatus)
+                    MessageBox.Show(this, ex.Message, L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                                    MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
+            }
+        }
+
+        private void OnSaveClick(object sender, RoutedEventArgs e)
+        {
+            SavePresets(true);
+            RefreshFrameList();
+        }
+
+        private void OnPreviewClick(object sender, RoutedEventArgs e)
+        {
+            if (!SavePresets(false)) return;
+            if (selectedPreset < 0) return;
+            StopPlayback();
+            TxtStatus.Text = L("Loc_DockPresetUploading", "Uploading the preset to the dock...");
+            BtnPreview.IsEnabled = false;
+            try
+            {
+                var engine = InstallLocator.ResolveEngine();
+                if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine))
+                {
+                    TxtStatus.Text = L("Loc_DockPresetEngineMissing", "ApexSenseBridge.exe was not found.");
+                    return;
+                }
+                var startInfo = new ProcessStartInfo(engine,
+                    "dock-show-preset " + (selectedPreset + 1).ToString())
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = System.IO.Path.GetDirectoryName(engine)
+                };
+                using (var process = Process.Start(startInfo))
+                {
+                    if (process == null)
+                    {
+                        TxtStatus.Text = L("Loc_DockPresetUploadFailed", "Could not start the engine.");
+                        return;
+                    }
+                    string output = process.StandardOutput.ReadToEnd();
+                    string error = process.StandardError.ReadToEnd();
+                    if (!process.WaitForExit(45000))
+                    {
+                        try { process.Kill(); } catch { }
+                        TxtStatus.Text = L("Loc_DockPresetUploadTimeout", "The dock upload timed out.");
+                        return;
+                    }
+                    if (process.ExitCode != 0)
+                    {
+                        TxtStatus.Text = (string.IsNullOrWhiteSpace(error) ? output : error).Trim();
+                        return;
+                    }
+                    TxtStatus.Text = string.IsNullOrWhiteSpace(output)
+                        ? L("Loc_DockPresetUploaded", "The preset is shown on the dock.")
+                        : output.Trim();
+                }
+            }
+            catch (Exception ex)
+            {
+                TxtStatus.Text = ex.Message;
+            }
+            finally
+            {
+                BtnPreview.IsEnabled = true;
+            }
+        }
+    }
+}

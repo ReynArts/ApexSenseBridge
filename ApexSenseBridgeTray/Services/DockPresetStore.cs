@@ -1,0 +1,389 @@
+using ApexSenseBridgeTray.Common;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace ApexSenseBridgeTray.Services
+{
+    internal sealed class DockPresetFrame
+    {
+        internal const int LedCount = 162;
+        internal const int RgbLength = LedCount * 3;
+
+        public byte[] Rgb { get; private set; }
+
+        public DockPresetFrame()
+        {
+            Rgb = new byte[RgbLength];
+        }
+
+        public DockPresetFrame(byte[] source)
+        {
+            Rgb = new byte[RgbLength];
+            if (source != null) Array.Copy(source, Rgb, Math.Min(source.Length, RgbLength));
+        }
+
+        public DockPresetFrame Clone()
+        {
+            return new DockPresetFrame(Rgb);
+        }
+
+        public void SetPixel(int index, byte r, byte g, byte b)
+        {
+            if (index < 0 || index >= LedCount) return;
+            Rgb[index * 3] = r;
+            Rgb[index * 3 + 1] = g;
+            Rgb[index * 3 + 2] = b;
+        }
+
+        public bool IsPixelOn(int index)
+        {
+            if (index < 0 || index >= LedCount) return false;
+            return Rgb[index * 3] != 0 || Rgb[index * 3 + 1] != 0 || Rgb[index * 3 + 2] != 0;
+        }
+    }
+
+    internal sealed class DockPreset
+    {
+        public string Name { get; set; }
+        public int Brightness { get; set; }
+        public int FrameDelayMs { get; set; }
+        public List<DockPresetFrame> Frames { get; set; }
+
+        public DockPreset()
+        {
+            Name = string.Empty;
+            Brightness = 60;
+            FrameDelayMs = 100;
+            Frames = new List<DockPresetFrame>();
+        }
+
+        public DockPreset Clone()
+        {
+            var copy = new DockPreset
+            {
+                Name = Name,
+                Brightness = Brightness,
+                FrameDelayMs = FrameDelayMs
+            };
+            foreach (var frame in Frames) copy.Frames.Add(frame.Clone());
+            return copy;
+        }
+    }
+
+    internal sealed class DockPresetSet
+    {
+        internal const int StandardCount = 4;
+        internal const int MaxPresets = 64;
+        internal const int MaxFrames = 48;
+        internal const int MinFrameDelayMs = 20;
+        internal const int MaxFrameDelayMs = 1000;
+
+        public List<DockPreset> Presets { get; set; }
+        // Index 0..3 = profile slot 1..4, value = preset index or -1 for none.
+        public int[] SlotMap { get; set; }
+
+        public DockPresetSet()
+        {
+            Presets = new List<DockPreset>();
+            SlotMap = new[] { 0, 1, 2, 3 };
+        }
+
+        public void Normalize()
+        {
+            if (Presets == null) Presets = new List<DockPreset>();
+            if (SlotMap == null || SlotMap.Length != StandardCount) SlotMap = new[] { -1, -1, -1, -1 };
+            if (Presets.Count > MaxPresets) Presets.RemoveRange(MaxPresets, Presets.Count - MaxPresets);
+            foreach (var preset in Presets)
+            {
+                if (preset == null) continue;
+                preset.Name = DockPresetStore.LimitName(preset.Name);
+                if (string.IsNullOrEmpty(preset.Name)) preset.Name = "Preset";
+                preset.Brightness = Math.Max(1, Math.Min(100, preset.Brightness));
+                preset.FrameDelayMs = Math.Max(MinFrameDelayMs, Math.Min(MaxFrameDelayMs, preset.FrameDelayMs));
+                if (preset.Frames == null) preset.Frames = new List<DockPresetFrame>();
+                if (preset.Frames.Count == 0) preset.Frames.Add(new DockPresetFrame());
+                if (preset.Frames.Count > MaxFrames) preset.Frames.RemoveRange(MaxFrames, preset.Frames.Count - MaxFrames);
+            }
+            for (int slot = 0; slot < SlotMap.Length; slot++)
+            {
+                if (SlotMap[slot] < 0 || SlotMap[slot] >= Presets.Count) SlotMap[slot] = -1;
+            }
+        }
+    }
+
+    internal static class DockPresetStore
+    {
+        private static readonly byte[] Magic = Encoding.ASCII.GetBytes("ASBDPR01");
+        private const byte FormatVersion = 1;
+
+        internal static string FilePath
+        {
+            get { return TriggerStudioPaths.DockPresetsPath; }
+        }
+
+        public static DockPresetSet Load()
+        {
+            try
+            {
+                if (!File.Exists(FilePath))
+                {
+                    var created = Defaults();
+                    Save(created);
+                    return created;
+                }
+                var bytes = File.ReadAllBytes(FilePath);
+                DockPresetSet parsed;
+                if (!TryParse(bytes, out parsed))
+                {
+                    // Never leave the helper reading a malformed file: fall back
+                    // to the standard digits and rewrite a clean copy.
+                    var fallback = Defaults();
+                    try { File.Copy(FilePath, FilePath + ".bad", true); } catch { }
+                    Save(fallback);
+                    return fallback;
+                }
+                parsed.Normalize();
+                return parsed;
+            }
+            catch
+            {
+                return Defaults();
+            }
+        }
+
+        public static void Save(DockPresetSet set)
+        {
+            if (set == null) throw new ArgumentNullException("set");
+            set.Normalize();
+            if (set.Presets.Count < DockPresetSet.StandardCount) throw new InvalidOperationException("At least four presets are required.");
+            var directory = Path.GetDirectoryName(FilePath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            var bytes = Serialize(set);
+            var temp = FilePath + ".tmp";
+            File.WriteAllBytes(temp, bytes);
+            if (File.Exists(FilePath))
+            {
+                try { File.Replace(temp, FilePath, null); }
+                catch
+                {
+                    File.Copy(temp, FilePath, true);
+                    File.Delete(temp);
+                }
+            }
+            else
+            {
+                File.Move(temp, FilePath);
+            }
+        }
+
+        public static DockPresetSet Defaults()
+        {
+            var set = new DockPresetSet();
+            for (int slot = 1; slot <= DockPresetSet.StandardCount; slot++)
+            {
+                string name;
+                try { name = LocalizationManager.Format("Loc_DockPresetDefaultName", slot); }
+                catch { name = "Preset " + slot; }
+                if (string.IsNullOrWhiteSpace(name) || name.StartsWith("Loc_", StringComparison.Ordinal))
+                    name = "Preset " + slot;
+                var preset = new DockPreset
+                {
+                    Name = name,
+                    Brightness = 60,
+                    FrameDelayMs = 100
+                };
+                preset.Frames.Add(RenderDigitFrame(slot));
+                set.Presets.Add(preset);
+            }
+            set.SlotMap = new[] { 0, 1, 2, 3 };
+            return set;
+        }
+
+        public static byte[] Serialize(DockPresetSet set)
+        {
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
+            {
+                writer.Write(Magic);
+                writer.Write(FormatVersion);
+                writer.Write((byte)set.Presets.Count);
+                for (int slot = 0; slot < DockPresetSet.StandardCount; slot++)
+                {
+                    int mapped = set.SlotMap != null && slot < set.SlotMap.Length ? set.SlotMap[slot] : -1;
+                    if (mapped < 0 || mapped >= set.Presets.Count) mapped = -1;
+                    writer.Write((byte)(mapped < 0 ? 0xFF : mapped));
+                }
+                foreach (var preset in set.Presets)
+                {
+                    var nameBytes = Encoding.UTF8.GetBytes(LimitName(preset.Name));
+                    writer.Write((byte)nameBytes.Length);
+                    writer.Write(nameBytes);
+                    writer.Write((byte)Math.Max(1, Math.Min(100, preset.Brightness)));
+                    int delay = Math.Max(DockPresetSet.MinFrameDelayMs, Math.Min(DockPresetSet.MaxFrameDelayMs, preset.FrameDelayMs));
+                    writer.Write((ushort)delay);
+                    var frames = preset.Frames != null && preset.Frames.Count > 0 ? preset.Frames : new List<DockPresetFrame> { new DockPresetFrame() };
+                    writer.Write((byte)Math.Min(DockPresetSet.MaxFrames, frames.Count));
+                    for (int index = 0; index < Math.Min(DockPresetSet.MaxFrames, frames.Count); index++)
+                    {
+                        var frame = frames[index] ?? new DockPresetFrame();
+                        writer.Write(frame.Rgb, 0, DockPresetFrame.RgbLength);
+                    }
+                }
+                writer.Flush();
+                return stream.ToArray();
+            }
+        }
+
+        public static bool TryParse(byte[] bytes, out DockPresetSet set)
+        {
+            set = null;
+            if (bytes == null || bytes.Length < 14) return false;
+            for (int i = 0; i < Magic.Length; i++)
+            {
+                if (bytes[i] != Magic[i]) return false;
+            }
+            if (bytes[8] != FormatVersion) return false;
+            int presetCount = bytes[9];
+            if (presetCount < 1 || presetCount > DockPresetSet.MaxPresets) return false;
+            int position = 14;
+            var result = new DockPresetSet();
+            for (int slot = 0; slot < DockPresetSet.StandardCount; slot++)
+            {
+                byte mapped = bytes[10 + slot];
+                result.SlotMap[slot] = mapped == 0xFF ? -1 : mapped;
+            }
+            for (int index = 0; index < presetCount; index++)
+            {
+                if (position >= bytes.Length) return false;
+                int nameLength = bytes[position++];
+                if (nameLength > 63 || position + nameLength > bytes.Length) return false;
+                var preset = new DockPreset
+                {
+                    Name = Encoding.UTF8.GetString(bytes, position, nameLength)
+                };
+                position += nameLength;
+                if (position + 4 > bytes.Length) return false;
+                preset.Brightness = Math.Max(1, Math.Min(100, (int)bytes[position++]));
+                preset.FrameDelayMs = Math.Max(DockPresetSet.MinFrameDelayMs,
+                    Math.Min(DockPresetSet.MaxFrameDelayMs, bytes[position] | (bytes[position + 1] << 8)));
+                position += 2;
+                int frameCount = bytes[position++];
+                if (frameCount < 1 || frameCount > DockPresetSet.MaxFrames ||
+                    position + frameCount * DockPresetFrame.RgbLength > bytes.Length) return false;
+                for (int frame = 0; frame < frameCount; frame++)
+                {
+                    var rgb = new byte[DockPresetFrame.RgbLength];
+                    Array.Copy(bytes, position, rgb, 0, DockPresetFrame.RgbLength);
+                    position += DockPresetFrame.RgbLength;
+                    preset.Frames.Add(new DockPresetFrame(rgb));
+                }
+                result.Presets.Add(preset);
+            }
+            if (result.Presets.Count < DockPresetSet.StandardCount) return false;
+            result.Normalize();
+            set = result;
+            return true;
+        }
+
+        public static DockPresetFrame BlankFrame()
+        {
+            return new DockPresetFrame();
+        }
+
+        // The binary format stores at most 63 UTF-8 bytes and the editor shows
+        // at most 48 characters. Truncate by code point so a multi-byte name is
+        // never split in the middle of a character.
+        internal static string LimitName(string name)
+        {
+            if (name == null) return string.Empty;
+            var value = name.Trim();
+            if (value.Length > 48) value = value.Substring(0, 48);
+            while (value.Length > 0 && Encoding.UTF8.GetByteCount(value) > 63)
+                value = value.Substring(0, value.Length - 1);
+            return value;
+        }
+
+        // Mirrors renderChargingDockProfileDigit in src/flydigi/ChargingDock.cpp so
+        // the four built-in presets match the pre-editor dock digits exactly.
+        public static DockPresetFrame RenderDigitFrame(int digit)
+        {
+            digit = Math.Max(1, Math.Min(4, digit));
+            var rgb = new byte[DockPresetFrame.RgbLength];
+            int[] rowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+            int led = 0;
+            for (int row = 0; row < rowLengths.Length; row++)
+            {
+                int length = rowLengths[row];
+                for (int col = 0; col < length; col++)
+                {
+                    double x = col - (length - 1) / 2.0;
+                    double y = row;
+                    if (DigitLit(digit, x, y))
+                    {
+                        double t = Math.Max(0.0, Math.Min(1.0, (y - 1.0) / 11.0));
+                        rgb[led * 3] = (byte)Math.Round(150.0 + (45.0 - 150.0) * t);
+                        rgb[led * 3 + 1] = (byte)Math.Round(225.0 + (120.0 - 225.0) * t);
+                        rgb[led * 3 + 2] = 255;
+                    }
+                    led++;
+                }
+            }
+            return new DockPresetFrame(rgb);
+        }
+
+        private struct Segment
+        {
+            public double X1, Y1, X2, Y2, Thickness;
+        }
+
+        private static readonly Segment SegmentA = new Segment { X1 = -2.7, Y1 = 1.15, X2 = 2.7, Y2 = 1.15, Thickness = 0.80 };
+        private static readonly Segment SegmentB = new Segment { X1 = 2.9, Y1 = 1.7, X2 = 2.9, Y2 = 5.8, Thickness = 0.78 };
+        private static readonly Segment SegmentC = new Segment { X1 = 2.35, Y1 = 7.0, X2 = 2.35, Y2 = 11.2, Thickness = 0.78 };
+        private static readonly Segment SegmentD = new Segment { X1 = -2.2, Y1 = 11.85, X2 = 2.2, Y2 = 11.85, Thickness = 0.85 };
+        private static readonly Segment SegmentE = new Segment { X1 = -2.35, Y1 = 7.0, X2 = -2.35, Y2 = 11.2, Thickness = 0.78 };
+        private static readonly Segment SegmentF = new Segment { X1 = -2.9, Y1 = 1.7, X2 = -2.9, Y2 = 5.8, Thickness = 0.78 };
+        private static readonly Segment SegmentG = new Segment { X1 = -2.7, Y1 = 6.45, X2 = 2.7, Y2 = 6.45, Thickness = 0.82 };
+        private static readonly Segment Stem = new Segment { X1 = 0.45, Y1 = 1.15, X2 = 0.45, Y2 = 11.55, Thickness = 0.90 };
+        private static readonly Segment Flag = new Segment { X1 = -1.65, Y1 = 2.15, X2 = 0.45, Y2 = 1.15, Thickness = 0.80 };
+        private static readonly Segment Base = new Segment { X1 = -1.95, Y1 = 11.85, X2 = 2.15, Y2 = 11.85, Thickness = 0.90 };
+
+        private static bool DigitLit(int digit, double x, double y)
+        {
+            if (digit == 1)
+                return Distance(x, y, Stem) <= Stem.Thickness ||
+                       Distance(x, y, Flag) <= Flag.Thickness ||
+                       Distance(x, y, Base) <= Base.Thickness;
+            Segment[] segments;
+            switch (digit)
+            {
+                case 2: segments = new[] { SegmentA, SegmentB, SegmentG, SegmentE, SegmentD }; break;
+                case 3: segments = new[] { SegmentA, SegmentB, SegmentG, SegmentC, SegmentD }; break;
+                case 4: segments = new[] { SegmentF, SegmentG, SegmentB, SegmentC }; break;
+                default: return false;
+            }
+            foreach (var segment in segments)
+            {
+                if (Distance(x, y, segment) <= segment.Thickness) return true;
+            }
+            return false;
+        }
+
+        private static double Distance(double px, double py, Segment s)
+        {
+            double dx = s.X2 - s.X1;
+            double dy = s.Y2 - s.Y1;
+            double lengthSquared = dx * dx + dy * dy;
+            double t = 0.0;
+            if (lengthSquared > 0.0)
+            {
+                t = ((px - s.X1) * dx + (py - s.Y1) * dy) / lengthSquared;
+                t = Math.Max(0.0, Math.Min(1.0, t));
+            }
+            double qx = s.X1 + t * dx;
+            double qy = s.Y1 + t * dy;
+            return Math.Sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy));
+        }
+    }
+}

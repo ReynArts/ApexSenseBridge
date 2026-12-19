@@ -33,9 +33,13 @@ try {
         $statusMethod.Invoke($window, @($status))
         $connected = $status -in @("apex4", "apex5", "apex6")
         $expectedTriggerMaximum = if ($status -eq "apex6") { 200 } else { 100 }
-        $expectedVibrationMaximum = if ($connected) { 200 } else { 100 }
         if ((Get-Control "SliderTriggerStrength").Maximum -ne $expectedTriggerMaximum) { throw "Wrong trigger gain range for $status" }
-        if ((Get-Control "SliderVibrationStrength").Maximum -ne $expectedVibrationMaximum) { throw "Wrong vibration gain range for $status" }
+        if ((Get-Control "SliderVibrationStrength").Maximum -ne 200) { throw "Wrong vibration gain range for $status" }
+        if ((Get-Control "TxtVibrationExtendedWarning").Visibility -eq "Visible") { throw "The extended vibration warning is shown at 100% for $status" }
+        $supportsDockProfile = $status -in @("apex5", "apex6")
+        if (((Get-Control "CardDockProfileSync").Visibility -eq "Visible") -ne $supportsDockProfile) {
+            throw "Wrong dock profile sync visibility for $status"
+        }
         foreach ($control in @("SliderTriggerStrength", "SliderVibrationStrength", "ChkGripVibrations")) {
             if ((Get-Control $control).IsEnabled -ne $connected) { throw "$status enabled incorrect control: $control" }
         }
@@ -62,6 +66,23 @@ try {
         if (-not (Get-Control "TileSettingNotifications").IsEnabled) { throw "General preference locked offline" }
         $count++
     }
+    # Extended vibration: APEX 6 must confirm before it can exceed 100%; after
+    # acknowledgement the full 200% range is kept and the warning appears.
+    $settings.ExtendedVibrationAcknowledged = $false
+    $settings.GetControllerCalibration("apex6").VibrationStrengthPercent = 200
+    $statusMethod.Invoke($window, @("apex6"))
+    if ((Get-Control "SliderVibrationStrength").Maximum -ne 200) { throw "APEX 6 vibration slider lost its 200% range before acknowledgement" }
+    if ((Get-Control "SliderVibrationStrength").Value -ne 100) { throw "Unacknowledged APEX 6 vibration was not clamped to 100%" }
+    if ((Get-Control "TxtVibrationStrength").Text -ne "100 %") { throw "Unacknowledged APEX 6 vibration label is wrong" }
+    if ((Get-Control "TxtVibrationExtendedWarning").Visibility -eq "Visible") { throw "The extended vibration warning is shown before acknowledgement" }
+    $count++
+    $settings.ExtendedVibrationAcknowledged = $true
+    $settings.GetControllerCalibration("apex6").VibrationStrengthPercent = 150
+    $statusMethod.Invoke($window, @("apex6"))
+    if ((Get-Control "SliderVibrationStrength").Value -ne 150) { throw "Acknowledged APEX 6 extended vibration was not restored" }
+    if ((Get-Control "TxtVibrationStrength").Text -ne "150 %") { throw "Extended vibration label is wrong above 100%" }
+    if ((Get-Control "TxtVibrationExtendedWarning").Visibility -ne "Visible") { throw "The extended vibration warning is hidden above 100%" }
+    $count++
     $settings.GetControllerCalibration("apex5").TriggerStrengthPercent = 35
     $settings.GetControllerCalibration("apex6").TriggerStrengthPercent = 180
     $settings.GetControllerCalibration("apex5").VibrationStrengthPercent = 175
@@ -95,6 +116,8 @@ try {
         throw "Audio routing selectors do not display device labels"
     }
     if ([string]::IsNullOrWhiteSpace((Get-Control "TxtAudioRoutingStatus").Text)) { throw "Audio routing status is empty" }
+    if ((Get-Control "ChkDockProfileSync").IsChecked -ne $true) { throw "Dock profile sync is not enabled by default" }
+    if ($null -eq (Get-Control "BtnOpenTriggerStudio")) { throw "Trigger Effect Studio entry is missing" }
     $count++
     [string]$catalog = (@{ games = @([ordered]@{ title = "Profile Test"; normalized = "profiletest"; adaptiveTriggers = $true; hapticFeedback = $true }) } | ConvertTo-Json -Depth 4 -Compress)
     if (-not [ApexSenseBridgeTray.Services.CloudGameListService].GetMethod("ParseAndLoadJson", $flags).Invoke($service, [object[]]@($catalog))) { throw "Catalogue rejected" }
@@ -107,6 +130,12 @@ try {
     $tuning.TriggerStrengthPercent = 180
     $tuning.VibrationStrengthPercent = 190
     $settings.SetGameTuning($game.Normalized, $game.Title, $tuning)
+    $settings.ExtendedVibrationAcknowledged = $false
+    $statusMethod.Invoke($window, @("apex6"))
+    if ((Get-Control "SliderGameVibration").Value -ne 100) { throw "Unacknowledged APEX 6 per-game vibration was not clamped to 100%" }
+    if ((Get-Control "TxtGameVibrationWarning").Visibility -eq "Visible") { throw "The per-game extended vibration warning is shown before acknowledgement" }
+    $settings.ExtendedVibrationAcknowledged = $true
+    $count++
     $settings.SetApexProfileSlot($game.Normalized, 2)
     $game.SelectedApexProfileSlot = 2
     $windowType.GetMethod("UpdateDetailPane", $flags).Invoke($window, @())
@@ -123,7 +152,9 @@ try {
         if ($trigger.Maximum -ne $expectedMaximum -or $trigger.Value -ne $expectedValue) {
             throw "Wrong per-game trigger gain for $status"
         }
+        if ((Get-Control "SliderGameVibration").Maximum -ne 200) { throw "Wrong per-game vibration range for $status" }
         if ((Get-Control "SliderGameVibration").Value -ne 190) { throw "Wrong per-game vibration gain for $status" }
+        if ((Get-Control "TxtGameVibrationWarning").Visibility -ne "Visible") { throw "The per-game extended vibration warning is hidden above 100% for $status" }
         foreach ($button in @("BtnProfileLeft", "BtnProfileRight")) {
             if ((Get-Control $button).IsEnabled -eq $locked) { throw "Profile selector $button has the wrong state for $status" }
         }

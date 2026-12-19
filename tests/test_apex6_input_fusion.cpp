@@ -250,5 +250,81 @@ int main() {
         assert(result && result->l2 == 200 && result->r2 == 190);
         assert(hidOnly.fallbackActive());
     }
+
+    {
+        using asb::flydigi::apex6::ParkedTrigger;
+        using asb::flydigi::apex6::setParkedTrigger;
+        const auto triggerState = [](std::uint8_t left, std::uint8_t right) {
+            DualSenseInputState state{};
+            state.l2 = left;
+            state.r2 = right;
+            return state;
+        };
+        const auto pinnedMapped = triggerState(255, 0);
+        const auto at = Apex6InputFusion::Clock::time_point{} + 20s;
+
+        setParkedTrigger(ParkedTrigger::None);
+        Apex6InputFusion unparked(250ms);
+        auto result = unparked.observe(pinnedMapped, triggerState(255, 0), noMotionSample,
+                                       vendor(0, 200, at), at);
+        assert(result && result->l2 == 255 && result->r2 == 0);
+        assert(unparked.triggerStats().parkedReports == 0);
+
+        setParkedTrigger(ParkedTrigger::Left);
+        Apex6InputFusion desktop(250ms);
+        result = desktop.observe(pinnedMapped, triggerState(255, 200), noMotionSample,
+                                 vendor(0, 200, at), at + 1ms);
+        assert(result && result->l2 == 0 && result->r2 == 200);
+        assert((result->buttons & asb::dualsense::button::kL2) == 0);
+        assert((result->buttons & asb::dualsense::button::kR2) != 0);
+        assert(desktop.triggerStats().parkedReports == 1);
+
+        result = desktop.observe(pinnedMapped, triggerState(255, 0), noMotionSample,
+                                 vendor(180, 0, at + 10ms), at + 11ms);
+        assert(result && result->l2 == 180 && result->r2 == 0);
+        result = desktop.observe(pinnedMapped, triggerState(255, 255), noMotionSample,
+                                 vendor(255, 255, at + 20ms), at + 21ms);
+        assert(result && result->l2 == 255 && result->r2 == 255);
+        result = desktop.observe(pinnedMapped, triggerState(255, 0), noMotionSample,
+                                 vendor(0, 0, at + 30ms), at + 31ms);
+        assert(result && result->l2 == 0 && result->r2 == 0);
+        assert((result->buttons & (asb::dualsense::button::kL2 | asb::dualsense::button::kR2)) == 0);
+
+        Apex6InputFusion parkedFse(250ms);
+        result = parkedFse.observe(pinnedMapped, triggerState(0, 0), noMotionSample,
+                                   vendor(0, 210, at), at + 1ms);
+        assert(result && result->l2 == 0 && result->r2 == 210);
+        result = parkedFse.observe(pinnedMapped, triggerState(0, 0), noMotionSample,
+                                   vendor(255, 0, at + 10ms), at + 11ms);
+        assert(result && result->l2 == 255 && result->r2 == 0);
+
+        setParkedTrigger(ParkedTrigger::Right);
+        Apex6InputFusion rightParked(250ms);
+        result = rightParked.observe(triggerState(0, 255), triggerState(120, 255), noMotionSample,
+                                     vendor(120, 0, at), at + 1ms);
+        assert(result && result->l2 == 120 && result->r2 == 0);
+
+        setParkedTrigger(ParkedTrigger::Left);
+        Apex6InputFusion staleVendor(250ms);
+        result = staleVendor.observe(pinnedMapped, triggerState(255, 90), noMotionSample,
+                                     vendor(255, 255, at), at + 400ms);
+        assert(result && result->l2 == 0 && result->r2 == 90);
+
+        Apex6InputFusion lingering(250ms);
+        result = lingering.observe(pinnedMapped, triggerState(255, 0), noMotionSample,
+                                   vendor(0, 0, at), at + 1ms);
+        assert(result && result->l2 == 0);
+        setParkedTrigger(ParkedTrigger::None);
+        result = lingering.observe(pinnedMapped, triggerState(255, 0), noMotionSample,
+                                   vendor(0, 0, at + 40ms), at + 41ms);
+        assert(result && result->l2 == 0);
+        result = lingering.observe(pinnedMapped, triggerState(255, 0), noMotionSample,
+                                   vendor(0, 0, at + 90ms), at + 91ms);
+        assert(result && result->l2 == 255 && result->r2 == 0);
+        result = lingering.observe(pinnedMapped, triggerState(77, 0), noMotionSample,
+                                   vendor(0, 0, at + 100ms), at + 101ms);
+        assert(result && result->l2 == 77);
+        setParkedTrigger(ParkedTrigger::None);
+    }
     return 0;
 }

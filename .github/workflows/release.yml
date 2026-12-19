@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag, for example v1.1.0. Leave empty for a plain test run.'
+        description: 'Release tag, for example v1.2.0. Leave empty for a plain test run.'
         required: false
         default: ''
         type: string
@@ -257,7 +257,7 @@ jobs:
           }
           $notes = ($extracted -join [Environment]::NewLine).Trim()
           if ($env:GITHUB_EVENT_NAME -ne 'push') {
-            $notice = "> **This release is signed with a self-signed test certificate.** Windows shows the publisher as an unknown test certificate and SmartScreen may warn on first launch. Verify the downloads against ``SHA256SUMS.txt``. Releases signed by SignPath Foundation start with 1.1.1, and updating from this version to a signed release is supported."
+            $notice = "> **This release is signed with a self-signed test certificate.** Windows shows the publisher as an unknown test certificate and SmartScreen may warn on first launch. Verify the downloads against ``SHA256SUMS.txt``. Releases signed by SignPath Foundation will follow once its certificate is issued, and updating from this version to a signed release is supported."
             $notes = $notice + [Environment]::NewLine + [Environment]::NewLine + $notes
           }
           [System.IO.File]::WriteAllText("dist/release-notes.md", $notes, (New-Object System.Text.UTF8Encoding($false)))

@@ -2,6 +2,8 @@
 
 namespace asb::platform {
 
+void publishApex6TriggerPark(bool) noexcept {}
+
 struct TemporaryPhysicalControllerIsolation::Impl {};
 
 TemporaryPhysicalControllerIsolation::TemporaryPhysicalControllerIsolation()

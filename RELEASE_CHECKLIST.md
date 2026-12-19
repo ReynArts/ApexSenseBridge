@@ -4,10 +4,10 @@ Use this checklist for every public installer release. Driver lifecycle tests
 must run in disposable Windows virtual machines with a snapshot and a recovery
 input path; do not test USB filter removal on a development workstation.
 
-## Self-signed release (1.1.0 only)
+## Self-signed release (until the SignPath production certificate is imported: 1.1.0 and 1.2.0)
 
 - Run the "Release ApexSenseBridge" workflow manually from `dev` with the tag
-  (for example `v1.1.0`). Manual runs always use the self-signed
+  (for example `v1.2.0`). Manual runs always use the self-signed
   `test-signing` policy. Run it once with "publish" unchecked, then again with
   "publish" checked to create the release.
 - The workflow creates the tag itself; a tag created that way does not start the
@@ -74,6 +74,20 @@ input path; do not test USB filter removal on a development workstation.
   with recovery guidance and does not attempt an in-place driver replacement.
 - After every uninstall scenario and restart, verify keyboard and mouse input in
   Windows as well as controller enumeration in `joy.cpl`.
+
+## Privacy checks (SignPath Foundation condition)
+
+- The setup shows the privacy policy (`installer\PRIVACY.en.txt`, or
+  `PRIVACY.fr.txt` with the French wizard) before the directory page, and its
+  text matches the README "Privacy policy" section.
+- The "Select Additional Tasks" page has **Send anonymous version statistics**,
+  ticked by default. Leave it ticked: no `StatisticsOptOut` value under
+  `HKLM\SOFTWARE\ApexSenseBridge`, and the Tray still sends the version check.
+- Untick it (or pass `/MERGETASKS="!anonymousstats"` to a silent install): the
+  value is written, and at its next start the Tray and the Playnite extension
+  show the statistics switch off, delete their installation ID and query GitHub
+  directly. Switching it back on in the Tray survives the next start.
+- Uninstall removes the `StatisticsOptOut` value with the rest of the key.
 
 ## Update-path checks
 

@@ -2,6 +2,7 @@
 
 #include "dualsense/DualSenseInput.h"
 #include "flydigi/Apex6Imu.h"
+#include "flydigi/Apex6TriggerPark.h"
 #include "platform/PhysicalInputActivity.h"
 
 #include <chrono>
@@ -28,6 +29,8 @@ public:
     static constexpr std::uint8_t kIndependentReleaseFloor = 4;
     static constexpr auto kDeadConfirmation = std::chrono::milliseconds(120);
     static constexpr auto kVendorFreshness = std::chrono::milliseconds(100);
+    static constexpr auto kParkedVendorHold = std::chrono::milliseconds(250);
+    static constexpr auto kParkedLinger = std::chrono::milliseconds(80);
 
     explicit Apex6InputFusion(
         std::chrono::milliseconds heartbeat = std::chrono::milliseconds(250)) noexcept;
@@ -65,6 +68,10 @@ private:
     void applyFallbackTriggers(const std::optional<Apex6VendorTriggers>& vendorTriggers,
                                Clock::time_point now,
                                dualsense::DualSenseInputState& state) noexcept;
+    void applyParkedTriggers(flydigi::apex6::ParkedTrigger parked,
+                             const std::optional<Apex6VendorTriggers>& vendorTriggers,
+                             Clock::time_point now,
+                             dualsense::DualSenseInputState& state) noexcept;
 
     std::chrono::milliseconds heartbeat_;
     std::optional<dualsense::DualSenseInputState> lastMappedState_;
@@ -74,6 +81,7 @@ private:
     bool fallbackActive_ = false;
     bool independent_ = false;
     std::optional<Clock::time_point> releasedSince_;
+    Clock::time_point parkedLingerUntil_{};
     PhysicalTriggerSourceStats stats_{};
 };
 

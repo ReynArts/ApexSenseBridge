@@ -2,6 +2,7 @@
 
 #include "dualsense/TouchpadGestureProfile.h"
 #include "dualsense/VirtualDualSense.h"
+#include "platform/RearButtonBindings.h"
 
 #include <chrono>
 #include <array>
@@ -91,6 +92,7 @@ struct BridgeCommandOptions {
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.
     std::array<std::optional<ControllerCalibration>, 3> controllerCalibrations;
+    asb::platform::rear::RearButtonBindings rearButtonBindings{};
 };
 
 [[nodiscard]] bool applyControllerCalibration(

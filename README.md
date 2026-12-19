@@ -1,4 +1,4 @@
-# ApexSenseBridge 1.1.0
+# ApexSenseBridge 1.2.0
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -8,7 +8,12 @@ APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptic
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
-**1.1.0 is a major update**, even though the version number only moves from
+**1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
+Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
+warning, **lowers the input latency**, fixes several APEX 6 Pro problems, and
+adds a privacy policy to the installer. See [What's new in 1.2.0](#whats-new-in-120).
+
+**1.1.0 was a major update**, even though the version number only moved from
 1.0 to 1.1. **Trigger effects have been reworked on the APEX 6 Pro and the
 APEX 5**: each DualSense effect now follows what it means (weapon breaks, Bow,
 progressive resistance, vibration, Machine, Galloping) instead of a flat
@@ -30,7 +35,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge 1.1.0](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[Download ApexSenseBridge 1.2.0](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -46,6 +51,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.0](#whats-new-in-120)
 - [What's new in 1.1.0](#whats-new-in-110)
 - [2 kHz haptics (APEX 6 Pro)](#2-khz-haptics-on-the-apex-6-pro)
 - [Stable 1.0.0 highlights](#stable-100-highlights)
@@ -57,10 +63,37 @@ content instead of being folded down. See
 - [App settings and disconnection recovery](#app-settings--recovery)
 - [Touchpad shortcuts](#touchpad-shortcuts)
 - [Security and recovery](#security-signing--crash-recovery)
+- [Code signing policy](#code-signing-policy)
+- [Privacy policy](#privacy-policy)
 - [Diagnostics](#diagnostics--cli)
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in 1.2.0
+
+1.2.0 follows 1.1.0 by six weeks. These are the changes you will notice; the
+[changelog](CHANGELOG.md) has the complete list, with measurements and issue links.
+
+### APEX 6 Pro
+
+- **🆕 New editions accepted.** Controllers that report DeviceType `0x99` (the Zenless Zone Zero edition) were refused with "unsupported APEX 6 DeviceType" and never bridged ([#124](https://github.com/ReynArts/ApexSenseBridge/issues/124), [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125), [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)). They now take the same path as the other APEX 6 Pro, with their own gyroscope axes. Contributed by Cormor ([#113](https://github.com/ReynArts/ApexSenseBridge/pull/113)); **not checked on a real `0x99` controller by the maintainer**. If your edition is still refused, open an issue with the logs.
+- **🔊 Vibration up to 200 %.** The vibration slider goes beyond 100 %, behind a Continue / Cancel warning each time you cross 100 %. See [Controller Feel & Per-Model Settings](#controller-feel--per-model-settings).
+- **🐞 Fixes.** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers.
+
+### All controllers
+
+- **⚡ Lower input latency.** The virtual-controller backend is now VIIPER v0.9.0: a new controller state reaches Windows as soon as the bridge sends it, instead of waiting for the next 1 ms tick.
+- **🎚️ Change settings during a game.** Trigger strength, vibration strength, grip mute and the touchpad profile apply at once from the Tray sliders. A first version of an [Xbox Game Bar widget](#3-xbox-game-bar-widget-optional) does the same with the controller alone.
+- **🔒 Privacy at install time.** The installer shows the [privacy policy](#privacy-policy) and lets you turn off the anonymous version statistics during setup. The README also has a [code signing policy](#code-signing-policy).
+- **🖼️ New logo.**
+
+### Good to know when upgrading
+
+- **Releases are still signed with a self-signed certificate** until the SignPath Foundation certificate is issued. Windows does not trust it, so SmartScreen may warn on first launch; verify the download against `SHA256SUMS.txt`.
+- **Not in upstream 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)). This fork adds speaker and microphone routing, the Trigger Effect Studio and the charging-dock presets/editor (fork-only, not part of upstream 1.2.0); see [Audio Routing](#audio-routing), [Trigger Effect Studio](#trigger-effect-studio-apex-6-pro) and [Charging Dock Presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 
 ---
 
@@ -122,7 +155,7 @@ The engine options behind the studio are `--trigger-log`,
 ### APEX 6 Pro
 
 - **💡 Lightbar sync** is now available on the APEX 6 Pro and the onboard profile selector is unlocked.
-- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as one large cyan-to-blue LED digit. A hidden helper updates it within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn it off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default). The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the digit until the next profile change, bridge start or Tray restart. See [Charging dock profile digit](#charging-dock-profile-digit-flydigi-charging-dock-2-pro).
+- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset. Four standard presets draw the digits 1–4; each can be edited (brightness, lit LEDs, per-LED colour), and custom presets with multiple animation frames can be added and assigned to profile slots. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
@@ -155,7 +188,7 @@ The engine options behind the studio are `--trigger-log`,
 - **APEX 6 Pro:** the 2 kHz haptics mode is on by default. Turn it off with the **2 kHz grip haptics** switch in the Tray settings, or pass `--apex6-rate 1000`, if you prefer the previous 1 kHz stream.
 - **APEX 4:** `ASB_APEX4_RUMBLE_MS=25` restores the previous rumble spacing without rebuilding.
 - **Known limitation (APEX 6 Pro):** the firmware drives both triggers from a single signal, so when a game plays two different effects on the two triggers at the same time, the bridge plays the sum of both effects on both triggers (each trigger feels a blend). One effect on one trigger, or the same effect on both, is unaffected. A better solution is on the [roadmap](ROADMAP.md).
-- **APEX 6 Pro:** the upstream 1.1.0 release stops the bridge after a power cycle. Builds from this fork can reattach the same controller while keeping the virtual DualSense connected. See [Disconnection Recovery](#disconnection-recovery).
+- **APEX 6 Pro:** the virtual DualSense now survives a controller power cycle (added in 1.2.0): the bridge reattaches the same controller and the game keeps its virtual DualSense. See [Disconnection Recovery](#disconnection-recovery).
 
 ---
 
@@ -202,8 +235,8 @@ the 2 kHz mode was on and attach the logs.
 - **🧭 APEX 4 Native Gyroscope Decoding:** Direct 16-bit hardware gyro parsing with customizable sensitivity (25–400%) and independent yaw correction slider.
 - **🛡️ Intelligent HidHide Diagnostics:** Diagnoses access conflicts when DSX, DS4Windows, or BetterJoy hold the HidHide driver open and explicitly lists conflicting processes.
 - **🛡️ Pre-existing HidHide configuration is taken over safely:** if cloaking is already enabled (for example a manual setup in HidHide Client) or inverse mode is active, the bridge snapshots that configuration, uses its own isolation for the session and restores the original active/inverse state and lists on stop, rollback, watchdog recovery or the next start after a crash or reboot. A manual cloak that hides the physical controller is preserved after the session, so turn cloaking off or unhide the controller in HidHide Client if the physical APEX should work outside bridge sessions.
-- **🌐 Space Station web app during a bridge:** WebHID-capable browsers (Firefox, Edge, Chrome, Brave, Opera, Vivaldi, Chromium, LibreWolf, Waterfox, Floorp and standard installs including Yandex Browser) are added to HidHide's temporary whitelist for the session, so the Flydigi Space Station web app still sees the controller while the bridge hides it from games. Refresh the page after starting the bridge; the whitelist is restored on stop. A reboot or logoff with the bridge active now stops the bridge synchronously so HidHide and the temporary APEX profile are restored before Windows shuts down. Details: [Space Station web app cannot see the controller during a bridge](#space-station-web-app-cannot-see-the-controller-during-a-bridge) and [XInput Code 28 after rebooting with the bridge active](#xinput-device-shows-a-problem-code-code-28-after-rebooting-with-the-bridge-active).
-- **🔌 Charging-dock profile digit:** the active APEX 5 / APEX 6 Pro onboard profile (1–4) is drawn as one large LED digit on a Flydigi Charging Dock 2 Pro, both outside and inside bridge sessions; the toggle is in **Параметры → Зарядная док-станция**.
+- **🌐 Space Station web app during a bridge:** WebHID-capable browsers (Firefox, Edge, Chrome, Brave, Opera, Vivaldi, Chromium, LibreWolf, Waterfox, Floorp and standard installs including Yandex Browser) are added to HidHide's temporary whitelist for the session, so the Flydigi Space Station web app still sees the controller while the bridge hides it from games. Refresh the page after starting the bridge; the whitelist is restored on stop. A reboot or logoff with the bridge active now stops the bridge synchronously so HidHide and the temporary APEX profile are restored before Windows shuts down. Details: [Space Station web app cannot see the controller during a bridge](TROUBLESHOOTING.md#space-station-web-app-cannot-see-the-controller-during-a-bridge) and [XInput Code 28 after rebooting with the bridge active](TROUBLESHOOTING.md#xinput-device-shows-a-problem-code-code-28-after-rebooting-with-the-bridge-active).
+- **🔌 Charging-dock presets:** the active APEX 5 / APEX 6 Pro onboard profile (1–4) selects a preset on a Flydigi Charging Dock 2 Pro, both outside and inside bridge sessions. The four standard digit presets and custom presets are editable (brightness, pixels, per-pixel colours, animation in custom presets) in **Параметры → Зарядная док-станция → Редактор пресетов…**; the automatic-display toggle is in the same card.
 - **🕹️ Death Stranding 2 Touchpad Remapping:** Dedicated profile mapping `View/Back` to right-touchpad click (Likes, Communication) and `LB + Menu` to left-touchpad click (Photo Mode).
 - **🛡️ Guided Disconnection Recovery & Zombie Reaper:** Automatic bridge recovery guidance on controller disconnect or sleep, plus automatic orphan child process termination on startup timeout.
 - **🏎️ Built-In libVIIPER v0.9.0 Backend & Kernel USBip 0.9.8.0:** Attestation-signed Microsoft kernel driver with loopback-only communication and measured sub-2 ms report forwarding.
@@ -221,7 +254,7 @@ See the [changelog](CHANGELOG.md) for the development history and the
 | **Flydigi APEX 5** | 2.4 GHz Dongle / Wired USB | ✅ Fully Verified in Hardware & Gameplay | Full FORCEADAPT Trigger Resistance with per-zone & rhythmic emulation, Audio Haptics, 0–200% Grip Rumble Gain, Onboard Profiles 1–4 switching, survives a controller power cycle |
 | **Flydigi APEX 4** | 2.4 GHz Dongle / Wired USB (DInput) | ✅ Fully Verified in Hardware & Gameplay | Direct 16-bit Native Gyroscope with 25–400% sensitivity & yaw correction, FORCEADAPT Resistance, 0–200% Grip Rumble Gain, 32-byte/64-byte interface auto-detection |
 
-The recovery path was hardware-tested with the 2.4 GHz receiver left connected on the v1.1.0-based branch. This port to dev also handles live tuning and the vendor-trigger fallback.
+The APEX 6 Pro recovery path was hardware-tested with the 2.4 GHz receiver left connected on the fork's v1.1.0-based branch.
 
 ---
 
@@ -358,14 +391,6 @@ a command also opens the Tray app.
 - A widget for Xbox Game Bar (Win+G) shows the bridge state and, in game and with the controller alone, changes the trigger and grip strength, grip mute, trigger effects and the touchpad profile, listing the profile's gestures with the Tray's glyphs. **Remember for this game** stores the strengths as that game's tuning. It follows the Tray language. It needs the Tray running or, in the Xbox full-screen experience through Playnite (where the Tray is not started), the Playnite extension, which then answers the widget itself; in that case **Remember for this game** is not offered.
 - It is a separate MSIX package, not in the installer or the release assets yet. `scripts\build-widget.ps1` (with `-TestCertificate`, `-CertificatePath` and `-CertificatePassword`, or `-Unsigned`) builds it into `dist\widget` and writes `ApexSenseBridgeWidget-<version>-x64.zip`: the package, its framework dependencies and `Install-ApexSenseBridgeWidget.ps1`. Building needs the Visual Studio *Universal Windows Platform build tools* component.
 - Install it as the normal user with `Install-ApexSenseBridgeWidget.ps1` (Windows 10 1809 or later, Xbox Game Bar installed). A package signed with the test certificate also needs `-TrustCertificate`; `-Uninstall` removes it. Then open Game Bar and pick **ApexSenseBridge** in the widget menu.
-### Update checks and anonymous version statistics
-
-The Tray (at startup) and the Playnite extension (at Playnite startup) ask the project's relay which release is the latest. The request carries only the component and its version (for example `tray/1.1.0`) and a random installation ID generated on first use, never derived from your hardware or your account. The relay stores the version and a hash of that ID that changes every month, so installations cannot be followed from one month to the next, and it does not store IP addresses. The statistics only tell the maintainer which versions are still in use.
-
-- On by default. Turn it off with **Settings** > **Anonymous version statistics** in the Tray, or the matching checkbox in the Playnite extension settings. The installation ID is then deleted and update checks query GitHub directly.
-- If the relay is unreachable, the check falls back to GitHub.
-- Installers are still downloaded straight from GitHub Releases and checked as before (Authenticode signature, product name, version and publisher).
-- When a release provides `ApexSenseBridge-Update.zip` and the drivers are unchanged, the Tray and the Playnite extension apply it through `ApexSenseBridgeUpdater.exe` (one UAC prompt, no setup wizard) after checking its signatures and file hashes. The update waits while a game session is active, and falls back to the full setup in any doubtful case.
 
 ---
 
@@ -398,9 +423,10 @@ Its manual session can be stopped from the home toggle or tray.
 The home page shows session phase, owner (Tray or Playnite), game, controller,
 profile and refusal/stop reason. Per-model controller-feel settings live in Tray
 preferences: trigger strength (0–200% on APEX 6 Pro, 0–100% on APEX 4/5),
-grip vibration strength (0–200%) and audio-haptic threshold (0–95%). Trigger and
-grip strength can also be adjusted during a running Tray session. A setting of
-100% preserves original strength and 0% mutes the effect.
+grip vibration strength (0–200%) and audio-haptic threshold (0–95%). They apply
+on the next Tray session, except trigger and grip strength, which also apply at
+once to a running Tray session; a setting of 100% preserves original strength
+and 0% mutes the effect.
 On APEX 6 Pro, values above 100% boost trigger and grip vibrations in proportion
 to the setting, with a gradual transition near the existing output limits. The
 controller tests use the saved global APEX 6 Pro strengths. The perceived
@@ -410,7 +436,19 @@ On APEX 4/5, values above 100% amplify existing rumble and audio-derived grip
 vibrations, saturating at the existing 255 motor-command limit. Gain does not
 restore audio removed by the threshold or alter trigger resistance, timing or
 frequency. Start with a modest increase; Space Station's saved motor intensity
-still influences the result. Playnite exposes the same grip-strength setting.
+still influences the result. Playnite exposes the same grip-strength setting;
+without the Tray's per-model profile, the engine still caps an APEX 6 identity
+at 100%.
+On the APEX 6 Pro the grip slider also reaches 200%, but only after you accept a
+warning: each time you move it from 100% or less to above 100%, the Tray asks
+you to Continue or Cancel. Above 100% the bridge applies a linear digital gain
+to the grip signal and clips it at the protocol's ±127 limit, so high levels add
+energy and distortion rather than a cleaner, stronger sensation. Intensities
+that are too high can, over time, wear out the motors or reduce the precision of
+the vibrations: start with a modest increase and stop if the grips get hot or
+noisy. The vibration gain applies to the grip signal only; it does not change
+trigger strength. The Game Bar widget uses the same trigger and vibration ranges
+as the Tray; the Continue / Cancel warning is shown in the Tray.
 Connect a single supported controller and wait for its verified identity before
 editing hardware settings. Controls lock on disconnect, failed identification
 or ambiguous detection. APEX 4, APEX 5 and APEX 6 profiles are saved separately
@@ -455,27 +493,66 @@ audio endpoints:
   `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
   lists usable playback and recording endpoints.
 
-### Charging Dock Profile Digit (Flydigi Charging Dock 2 Pro)
+<a id="charging-dock-profile-digit-flydigi-charging-dock-2-pro"></a>
+
+### Charging Dock Presets (Flydigi Charging Dock 2 Pro)
 
 With a Flydigi Charging Dock 2 Pro connected (USB `37D7:6001`), the dock's 162
-LEDs show the active APEX 5 / APEX 6 Pro onboard profile (slot 1–4) as one
-large cyan-to-blue digit on a dark background. The setting is
-**Параметры → Зарядная док-станция → Показывать активный профиль на зарядной
-док-станции**; it is enabled by default, saved in `tray_settings.json` and
+LEDs show a preset for the active APEX 5 / APEX 6 Pro onboard profile
+(slot 1–4). Four standard presets show the profile digits 1–4 as large
+cyan-to-blue digits on a dark background; each standard preset can be edited
+(brightness, which LEDs are lit and each LED's colour), and custom presets can
+be added, duplicated, renamed and assigned to profile slots.
+
+Open **Параметры → Зарядная док-станция → Редактор пресетов…**. The card is
+visible for APEX 5 / APEX 6 Pro and the editor can be opened even when automatic
+display is turned off. In the editor:
+
+- **Пресеты:** the first four are standard and cannot be deleted; **Добавить**,
+  **Дублировать** and **Удалить** manage custom presets (up to 64 in total).
+  **Сбросить** restores a standard digit or clears a custom preset to one empty
+  frame; **Название** renames the selected preset.
+- **Показывать для профиля:** assign the selected preset to profile slot 1–4 or
+  leave it unassigned. The active slot selects exactly one preset; assigning a
+  preset to a slot replaces the previous preset there, and one preset can be
+  assigned to several slots. Standard presets are mapped to slots 1–4 by
+  default. A slot with no assigned preset leaves the dock dark.
+- **Пиксели:** the 162-LED triangle is paintable. Left click/drag paints the
+  selected brush colour, right click/drag erases; each LED stores its own RGB
+  colour. The brush has a 24-colour palette, RGB sliders and a HEX field.
+  **Заполнить кадр**, **Очистить кадр** and the digit buttons (`1`–`4`) speed up
+  editing.
+- **Яркость:** per-preset brightness 1–100 % (default 60 %).
+- **Анимация:** custom presets can hold up to 48 frames; add/delete frames,
+  paint each one, set frame delay 20–1000 ms (default 100 ms) and preview with
+  **Проиграть**. The dock loops the frames while the preset is shown. Standard
+  presets have one frame; duplicate one to animate it.
+- **Показать на доке** saves and uploads the selected preset immediately
+  (including its animation); **Сохранить** writes the presets; **Закрыть**
+  returns to the active profile's assigned preset. The editor pauses the dock
+  helper while open and restores the active slot's preset when it closes.
+
+Presets live in `%LOCALAPPDATA%\ApexSenseBridge\dock_presets.bin` (shared with
+the helper and engine, written by the Tray editor). If the file is missing or
+malformed, the helper and engine fall back to the four built-in digits. The
+setting **Параметры → Зарядная док-станция → Показывать активный профиль на
+зарядной док-станции** is enabled by default, saved in `tray_settings.json` and
 hidden when the detected controller has no profile slots (APEX 4 or no
-controller). No setup is needed beyond a working dock and controller; the
-bridge writes one custom lighting frame (brightness 60) over the dock's vendor
-HID interface and does not require Space Station or the Flydigi service to be
-closed.
+controller); it controls automatic display for the active profile. Turning it
+off stops the helper and the in-bridge updates, while **Показать на доке** in
+the editor still works. No setup is needed beyond a working dock and
+controller; the helper and bridge upload custom lighting frames (with optional
+animation) over the dock's vendor HID interface and do not require Space
+Station or the Flydigi service to be closed.
 
 Outside a bridge session, a hidden `ApexSenseBridge.exe dock-profile-sync`
 helper started by the Tray polls the active profile about once a second and
-updates the digit. **On APEX 5, while the Flydigi Space Station 4 desktop app is
+updates the preset. **On APEX 5, while the Flydigi Space Station 4 desktop app is
 running**, the helper does not query the controller periodically, because Space
 Station's service reflects every `0xA1` profile-status reply in its UI and the
 page keeps showing its loading spinner. Instead it watches
 `C:\Program Files\Flydigi Space Station\Logs\service_log_*.txt` for
-`ApplyOnboardConfig` entries and takes the applied `cfgId` for the digit; an
+`ApplyOnboardConfig` entries and takes the applied `cfgId` as the profile slot; an
 apply without `cfgId` or the initial helper start triggers one read, and a
 10 s fallback read is used only when the log cannot be found. With the web
 Space Station in a browser, or when profiles are switched on the controller
@@ -490,22 +567,26 @@ when the app closes or the helper is restarted).
 During a bridge session the helper releases the controller and the engine
 polls the active profile every 4 s, including a temporary per-game APEX slot
 and the restored slot at the end. The helper also pauses briefly while Tray
-runs an identity probe or another diagnostic command uses the controller, so
-those commands keep working. A dock that is unplugged and replugged gets the
-digit again when it returns.
+runs an identity probe, while the preset editor is open, or while another
+diagnostic command uses the controller, so those commands keep working. A dock
+that is unplugged and replugged gets the active preset again when it returns;
+editing and saving presets redraws the active slot's preset within about a
+second (outside a bridge) or within about four seconds (during a bridge).
 
 If you choose another lighting effect or custom material for the dock in
-Flydigi Space Station, Space Station replaces the digit; the next profile
-change, bridge start or Tray restart brings the digit back. Toggle the setting
-off and on to redraw it immediately. The helper writes
+Flydigi Space Station, Space Station replaces the preset; the next profile
+change, preset save/preview, bridge start or Tray restart brings the preset
+back. Toggle the setting off and on to redraw the active preset immediately.
+The helper writes
 `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` (`Space Station desktop
 detected; watching its service log...` confirms the event-driven mode);
 engine-side updates also appear in `tray_bridge.log` as `dock_profile:
-bridge: ...`.
+bridge: ...`. The CLI command `ApexSenseBridge.exe dock-show-preset <1..N>`
+uploads one stored preset (used by **Показать на доке**).
 
 ### Disconnection Recovery
 
-**Switching the controller off and on.** On an APEX 4, APEX 5, or (in this fork) APEX 6 Pro, turning the
+**Switching the controller off and on.** On an APEX 4, APEX 5 or APEX 6 Pro, turning the
 controller off, letting it fall asleep or unplugging it during a session does
 not end the session. The virtual DualSense stays connected with neutral input,
 so the game never sees a controller disappear, does not need to be restarted
@@ -572,12 +653,51 @@ there. A step-by-step check is in
 
 ## Security, Signing & Crash Recovery
 
-- **Authenticode Signed:** All executables (`ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `viiper.exe`, `libVIIPER.dll`, installer) are signed in official release packages. Signing does not guarantee the absence of Windows SmartScreen prompts.
+- **Authenticode Signed:** All executables (`ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, the uninstaller and the installer) are signed in official release packages. Until the certificate described in the [code signing policy](#code-signing-policy) is issued, that signature comes from a self-signed certificate, which Windows does not trust. Signing does not guarantee the absence of Windows SmartScreen prompts.
 - **Auto-Recovery Watchdog & RunOnce:** If a game crashes or power is lost, controller visibility and original APEX onboard profiles are automatically restored via an armed watchdog and HKCU RunOnce registry protection.
 - **Manual Visibility Restoration:** Should you ever need to manually unhide your controller, open the Control Panel or run:
   ```powershell
   ApexSenseBridge.exe restore-controller-visibility
   ```
+
+---
+
+## Code Signing Policy
+
+**Status: the application to the [SignPath Foundation](https://signpath.org) free certificate programme for open source projects is pending.** Until the certificate is issued, official releases are signed with a self-signed certificate, which Windows does not trust. Once it is issued, releases will carry this notice:
+
+> Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **What is signed:** `ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, `ApexSenseBridge.Playnite.dll`, the installer's uninstaller and `ApexSenseBridge-Setup.exe`. The files inside `ApexSenseBridge-Update.zip` are the same signed files.
+- **What is not signed by this project:** the USBip (usbip-win2) and HidHide installers are bundled unmodified, with their own upstream signatures. `viiper.exe` and `libVIIPER.dll` are built from this repository's patched fork of VIIPER, whose source and patch are published with each release.
+- **How builds are verified:** binaries are built from this repository by the GitHub Actions workflow [`release.yml`](.github/workflows/release.yml) and sent to SignPath from that same run, so a signature means the file is the automated build of the tagged source. Build scripts and CI configuration are part of the source and go through the same review. The signed file lists are in [`signpath/`](signpath/).
+- **Manual approval:** every signing request of a release (payload, uninstaller, installer) must be approved by hand before anything is signed or published.
+
+| Role | Who |
+|---|---|
+| Authors (commit directly) | [ReynArts](https://github.com/ReynArts), maintainer and repository owner |
+| Reviewers (every contribution from anyone else, such as a pull request) | [ReynArts](https://github.com/ReynArts) |
+| Approvers (every signing request) | [ReynArts](https://github.com/ReynArts) |
+
+All team members use multi-factor authentication on SignPath and on GitHub. To check a download yourself, compare its SHA-256 with the checksum file in the release and read its signature with `Get-AuthenticodeSignature .\ApexSenseBridge-Setup.exe`. Report anything suspicious through a [GitHub issue](https://github.com/ReynArts/ApexSenseBridge/issues).
+
+---
+
+## Privacy Policy
+
+ApexSenseBridge runs on your PC. The engine and the virtual DualSense talk to each other over loopback only. The only network connections are the ones below. The two automatic ones (version check and catalogue refresh) carry no name, account, hardware identifier, game list or controller input; everything else happens only when you ask for it.
+
+| When | Where to | What is sent | How to stop it |
+|---|---|---|---|
+| The Tray starts, and Playnite starts with the extension | The project's relay (`asb-reports.reynarts.workers.dev`), then GitHub if the relay does not answer | The component and its version (for example `tray/1.2.0`) and a random installation ID generated on first use, never derived from your hardware or account | **Settings** > **Anonymous version statistics** in the Tray, or the matching checkbox in the Playnite extension settings. The ID is then deleted and the check asks GitHub directly. |
+| The Tray refreshes the game catalogue | `raw.githubusercontent.com`, then `cdn.jsdelivr.net` | A plain download of `supported_games.json`, with no identifier | Block it in your firewall; the catalogue bundled with the app keeps working |
+| You send a report from **Settings** > **Send a report** | The project's relay, or a GitHub issue you open yourself | The text you wrote and, if you ticked them, anonymized installation details and logs, shown in a preview first | Do not send one |
+| You accept an update | GitHub Releases | A download of the installer or of `ApexSenseBridge-Update.zip`, checked before it runs (Authenticode signature, product name, version and publisher, plus file hashes for the update package) | Decline the update |
+
+- **What the relay keeps:** the version and a hash of the installation ID that changes every month, so installations cannot be followed from one month to the next. It does not store IP addresses. The statistics only tell the maintainer which versions are still in use. If the relay is unreachable, the check falls back to GitHub.
+- **Updates:** when a release provides `ApexSenseBridge-Update.zip` and the drivers are unchanged, the Tray and the Playnite extension apply it through `ApexSenseBridgeUpdater.exe` (one UAC prompt, no setup wizard) after checking its signatures and file hashes. The update waits while a game session is active and falls back to the full setup in any doubtful case.
+- **Third-party components:** usbip-win2 and HidHide are local drivers and VIIPER is a local USB/IP server. ApexSenseBridge uses them over loopback and does not configure them to contact any remote system. GitHub, jsDelivr and Cloudflare (which hosts the relay) apply their own privacy policies to the requests they receive.
+- **Local data:** settings, logs and learned game associations stay in `%LOCALAPPDATA%\ApexSenseBridge`. They leave your PC only inside a report you choose to send.
 
 ---
 

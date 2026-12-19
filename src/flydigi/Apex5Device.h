@@ -6,6 +6,7 @@
 #include "flydigi/Apex5Identity.h"
 #include "flydigi/Apex6Imu.h"
 #include "flydigi/Apex6Protocol.h"
+#include "flydigi/Apex6TriggerPark.h"
 #include "platform/HidTransport.h"
 
 #include <array>
@@ -103,6 +104,8 @@ public:
                            std::string& error,
                            bool interpolate = true);
     bool disableApex6Haptics(std::string& error);
+    void setApex6ParkingEnabled(bool enabled) noexcept;
+    [[nodiscard]] apex6::ParkedTrigger apex6ParkedTrigger() const noexcept;
     bool readRgbConfig(std::uint8_t slot,
                        std::array<std::uint8_t, kRgbConfigSize>& outConfig,
                        std::string& error);
@@ -167,6 +170,9 @@ private:
     [[nodiscard]] bool mayControlProfileSlots(std::string& error) const;
     [[nodiscard]] bool usesApex4Protocol() const noexcept;
     [[nodiscard]] bool usesApex6Protocol() const noexcept;
+    [[nodiscard]] bool apex6ParkingAllowed() const noexcept;
+    bool syncApex6Park(apex6::TriggerRoute route, bool enableTrigger, std::string& error);
+    void forgetApex6Park() noexcept;
     [[nodiscard]] std::unique_lock<std::recursive_mutex> acquireWriteLock() const noexcept;
     [[nodiscard]] bool writeSpacedOutputReport(std::span<const std::uint8_t> report,
                                                Apex4WriteKind kind,
@@ -190,6 +196,9 @@ private:
     std::chrono::steady_clock::time_point lastVendorWriteAt_{};
     std::chrono::steady_clock::time_point lastTriggerWriteAt_{};
     std::chrono::steady_clock::time_point lastApex6ProfileExchangeAt_{};
+    bool apex6ParkingEnabled_ = false;
+    apex6::ParkedTrigger apex6Parked_ = apex6::ParkedTrigger::None;
+    std::chrono::steady_clock::time_point lastParkedTriggerFrameAt_{};
     Apex4WritePacer apex4Pacer_{configuredApex4RumbleSpacing().spacing};
     AsyncWritePolicy asyncPolicy_{};
     std::thread writer_{};
