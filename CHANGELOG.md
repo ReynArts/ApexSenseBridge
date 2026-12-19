@@ -72,6 +72,17 @@ fork build has been published yet.
   (`mirrored_rumble_updates`, `apex6_mirrored_rumble_updates`) were added.
   Documented that Steam's Identify button sends no rumble to the virtual pads,
   and that a low Apex 5 vibration calibration makes it much weaker than Apex 6.
+- **RGB lightbar tuning and Tray switch for mirroring.** The Tray's lightbar
+  brightness slider (0–100%, default 100%) now sets the actual LED brightness
+  instead of only capping the Space Station value; a dimmed Space Station
+  profile (28% on the APEX 5) no longer makes the synchronized color look
+  almost unlit. The APEX 6 Pro color gap drops from 1.5 s to 200 ms and the
+  color tolerance from 12 to 6 per channel (writes still take about a second
+  and remain capped at 300 per session). Added **Mirror rumble to both
+  controllers (dual)** to Settings → Experiment (on by default, persisted,
+  passed as `--no-rumble-mirror` when off), plus 3 localization keys in all 9
+  languages and updated brightness hints. Unit tests updated for the new
+  brightness semantics.
 - **Active onboard profile as one large digit on the Flydigi Charging Dock 2
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single

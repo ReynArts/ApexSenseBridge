@@ -75,6 +75,10 @@ namespace ApexSenseBridgeTray.Models
         // once (one falls back to a single bridge). On by default in the
         // experimental dual-bridge build; the user can turn it off.
         public bool DualBridgeEnabled { get; set; }
+        // Experimental dual bridge: mirror rumble from one virtual DualSense to
+        // the other when only one controller receives it (games such as
+        // Fortnite rumble only the primary pad). On by default.
+        public bool DualRumbleMirrorEnabled { get; set; }
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
@@ -217,6 +221,7 @@ namespace ApexSenseBridgeTray.Models
             ZoneEmulation = true;
             Apex6Rate2kHz = true;
             DualBridgeEnabled = true;
+            DualRumbleMirrorEnabled = true;
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;

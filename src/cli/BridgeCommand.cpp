@@ -1521,10 +1521,10 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (lightbarBridge
                       ? "DualSense lightbar RGB synchronization enabled (brightness " +
                             std::to_string(lightbarBridge->brightness()) +
-                            "%: Space Station " +
+                            "%: slider " + std::to_string(lightbarBridge->maxBrightness()) +
+                            "%, Space Station stored " +
                             std::to_string(lightbarBridge->storedBrightness()) +
-                            "%, limit " +
-                            std::to_string(lightbarBridge->maxBrightness()) + "%).\n"
+                            "%).\n"
                       : std::string{})
               << "All APEX controls are proxied through " << inputBackend
               << " into the virtual DualSense.\n"

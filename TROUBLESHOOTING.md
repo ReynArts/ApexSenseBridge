@@ -657,11 +657,23 @@ or of a published 1.2.0 fork release.
     `Dual rumble mirroring enabled (slot 0/1)` and the report summary contains
     `mirrored_rumble_updates` / `apex6_mirrored_rumble_updates`. In a local
     two-player game the idle second pad also mirrors player 1's rumble; start
-    `bridge-dual` with `--no-rumble-mirror` to disable mirroring. Also check
-    the Apex 5 vibration strength in the Tray (a low value such as 20% makes it
+    `bridge-dual` with `--no-rumble-mirror`, or turn off **Mirror rumble to
+    both controllers (dual)** in **Settings → Experiment**, to disable
+    mirroring. Also check the Apex 5 vibration strength in the Tray (a low
+    value such as 20% makes it
     much weaker than the Apex 6 Pro), and note that Steam's Identify / "Send
     signal" button does not send a rumble report to these virtual controllers —
     test in a game or on a DualSense web tester instead.
+12. **RGB lightbar is dim or changes slowly.** The Tray's **Lightbar
+    brightness** slider (0–100%, default 100%) is now the actual LED brightness;
+    the value saved in Space Station is still shown in the summary but no
+    longer caps the slider, so a dim Space Station profile no longer hides the
+    synchronized color. On the APEX 6 Pro each color is a stored lighting write
+    that takes about a second; the bridge coalesces changes with a 200 ms gap
+    and caps at 300 writes per session, so a color change can still take about
+    a second on that controller, which is a hardware limit. Make sure "DualSense
+    Lightbar sync (RGB)" is on for the detected model and that Space Station
+    itself is not overriding the color.
 
 **How to go back to a single bridge.** Turn **Dual bridge (experimental)** off
 on the Home tile (this also stops a forced manual dual session) or in

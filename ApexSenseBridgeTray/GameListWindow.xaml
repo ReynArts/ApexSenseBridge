@@ -1076,6 +1076,22 @@
                                         </Border>
                                         <TextBlock x:Name="TxtDualBridgeHint" Text="{DynamicResource Loc_DualBridgeHint}" FontSize="11.5"
                                                    Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,0,4,6"/>
+                                        <Border x:Name="TileSettingDualRumbleMirror" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingDualRumbleMirrorToggled" ToolTip="{DynamicResource Loc_DualRumbleMirrorTooltip}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingDualRumbleMirror" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingDualRumbleMirror" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 3,9 L 8,9 L 8,5 L 13,12 L 8,19 L 8,15 L 3,15 Z M 21,9 L 16,9 L 16,5 L 11,12 L 16,19 L 16,15 L 21,15 Z"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_DualRumbleMirror}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock x:Name="TxtDualRumbleMirrorHint" Text="{DynamicResource Loc_DualRumbleMirrorHint}" FontSize="11.5"
+                                                   Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,0,4,6"/>
                                     </StackPanel>
                                 </Border>
 

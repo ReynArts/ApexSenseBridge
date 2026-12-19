@@ -619,6 +619,9 @@ namespace ApexSenseBridgeTray.Services
             var releasePhysicalController = settings != null &&
                 string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
             return arguments +
+                (settings != null && settings.DualBridgeEnabled && !settings.DualRumbleMirrorEnabled
+                    ? " --no-rumble-mirror"
+                    : string.Empty) +
                 (releasePhysicalController ? " --release-physical-controller" : string.Empty) +
                 (releasePhysicalController ? " --defer-physical-controller-stop" : string.Empty) +
                 " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +

@@ -1104,6 +1104,12 @@ internal static class TrayLearningTests
         var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
         var settings = new TraySettings();
         Assert(settings.DualBridgeEnabled, "Dual bridge mode must be on by default in the experimental build.");
+        Assert(settings.DualRumbleMirrorEnabled,
+            "Dual rumble mirroring must be on by default in the experimental dual bridge.");
+        Assert(serializer.Deserialize<TraySettings>("{}").DualRumbleMirrorEnabled,
+            "A legacy or empty settings file disabled the dual rumble mirroring default.");
+        Assert(!serializer.Deserialize<TraySettings>("{\"DualRumbleMirrorEnabled\":false}").DualRumbleMirrorEnabled,
+            "A saved preference to turn dual rumble mirroring off was ignored.");
         Assert(serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}").DualBridgeEnabled &&
                serializer.Deserialize<TraySettings>("{}").DualBridgeEnabled,
             "A legacy or empty settings file disabled the experimental dual bridge default.");
@@ -1161,6 +1167,18 @@ internal static class TrayLearningTests
                dual.Contains("--trigger-profiles") && dual.Contains("--release-physical-controller") &&
                dual.Contains("--defer-physical-controller-stop"),
             "Dual bridge mode should pass the normal Tray option set; the supervisor strips what two children cannot share.");
+        Assert(!dual.Contains("--no-rumble-mirror"),
+            "Dual rumble mirroring is on by default, so the default dual command must not disable it.");
+        dualSettings.DualRumbleMirrorEnabled = false;
+        var dualNoMirror = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(dualNoMirror.Contains(" --no-rumble-mirror"),
+            "Turning dual rumble mirroring off did not pass --no-rumble-mirror.");
+        dualSettings.DualBridgeEnabled = false;
+        var singleMirrorOff = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(!singleMirrorOff.Contains("--no-rumble-mirror"),
+            "A single-bridge command unexpectedly contains the dual-only mirror flag.");
+        dualSettings.DualBridgeEnabled = true;
+        dualSettings.DualRumbleMirrorEnabled = true;
         Assert(EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", false) == "bridge-triggers --rumble" &&
                EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", true) == "bridge-dual --rumble" &&
                EngineSessionManager.SelectBridgeCommand("bridge-triggers", true) == "bridge-dual" &&

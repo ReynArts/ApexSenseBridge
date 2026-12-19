@@ -458,12 +458,16 @@ verifying the actual hardware, not from the last model displayed in the UI.
 Gyro tuning is APEX 4-only (25–400% sensitivity and separate yaw correction);
 for APEX 4 gyro to work, the gyro must be enabled in the active Flydigi Space
 Station profile (Gyro tab). The RGB lightbar sync is available on the APEX 5 and
-the APEX 6 Pro (off by default): it writes the game color with the brightness
-saved in Flydigi Space Station, and the "Lightbar max brightness" slider (0–100%)
-caps it further. The APEX 6 Pro keeps what is written to its lighting setting
-after a power cycle, so the bridge first saves your Space Station lighting in
-`%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, sends at most one color
-every 1.5 s and 300 per session, restores your lighting when the session ends,
+the APEX 6 Pro (off by default): it writes the game color at the brightness set
+by the "Lightbar brightness" slider (0–100%, default 100%). The Space Station
+brightness is still read and reported for diagnostics, but it no longer caps the
+slider; previously a dimmed profile (for example 28% on the APEX 5) made the
+synced color look almost unlit at a 100% slider. The APEX 6 Pro keeps what is
+written to its lighting setting after a power cycle, so the bridge first saves
+your Space Station lighting in
+`%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`, coalesces color changes
+with a short 200 ms gap (a stored write itself takes about a second) and caps
+writes at 300 per session, restores your lighting when the session ends,
 and restores it at the next start if a session was killed. The APEX 6 haptic
 threshold is fixed at 0. General Tray preferences remain editable without a
 controller. Existing strength/rumble preferences migrate without being reset;
@@ -698,7 +702,9 @@ Tray adds 30 seconds to the startup timeout in dual mode.
   published back, so the two children cannot echo each other. In a local
   two-player game, if player 2's controller receives no rumble of its own, it
   also mirrors player 1's rumble; pass `--no-rumble-mirror` to `bridge-dual`
-  to disable mirroring.
+  to disable mirroring. The Tray exposes the same switch as **Mirror rumble to
+  both controllers (dual)** (*Зеркальная вибрация (dual)*) in **Settings →
+  Experiment**, on by default and passed as `--no-rumble-mirror` when off.
 - With one controller, you get one virtual DualSense as in single-bridge mode.
   The single-controller fallback keeps audio routing, dock sync, APEX profile
   switching, RGB lightbar sync and trigger trace logging; physical reconnect

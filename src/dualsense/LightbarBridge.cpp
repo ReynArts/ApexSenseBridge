@@ -16,9 +16,12 @@ namespace asb::dualsense {
 
 namespace {
 
-constexpr auto kApex6MinInterval = std::chrono::milliseconds(1500);
+// A stored Apex 6 lighting write itself takes about one second. The old 1.5 s
+// extra gap made a color change take up to 2.5 s; a short gap keeps the latest
+// color while still limiting stored writes to the same 300-per-session cap.
+constexpr auto kApex6MinInterval = std::chrono::milliseconds(200);
 constexpr std::uint64_t kApex6MaximumWrites = 300;
-constexpr int kApex6ColorTolerance = 12;
+constexpr int kApex6ColorTolerance = 6;
 
 } // namespace
 
@@ -256,7 +259,10 @@ std::string LightbarBridge::error() const {
 }
 
 std::uint8_t LightbarBridge::brightness() const noexcept {
-    return (std::min)(storedBrightness_, maxBrightness_);
+    // The Tray slider is the actual LED brightness. Keeping the Space Station
+    // value as a hidden cap made a dimmed profile (for example 28% on an
+    // APEX 5) look almost unlit even when the slider was at 100%.
+    return maxBrightness_;
 }
 
 std::uint8_t LightbarBridge::storedBrightness() const noexcept {

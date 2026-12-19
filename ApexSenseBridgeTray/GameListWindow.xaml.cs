@@ -510,7 +510,7 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage, TileSettingDualBridge,
+                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage, TileSettingDualBridge, TileSettingDualRumbleMirror,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1096,6 +1096,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingDualBridge) OnSettingDualBridgeToggled(null, null);
+                else if (item == TileSettingDualRumbleMirror) OnSettingDualRumbleMirrorToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
@@ -3323,6 +3324,17 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
+            UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
+            if (TileSettingDualRumbleMirror != null)
+            {
+                TileSettingDualRumbleMirror.IsEnabled = settings.DualBridgeEnabled;
+                TileSettingDualRumbleMirror.Opacity = settings.DualBridgeEnabled ? 1.0 : 0.45;
+            }
+            if (TxtDualRumbleMirrorHint != null)
+            {
+                TxtDualRumbleMirrorHint.IsEnabled = settings.DualBridgeEnabled;
+                TxtDualRumbleMirrorHint.Opacity = settings.DualBridgeEnabled ? 1.0 : 0.45;
+            }
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
@@ -3813,6 +3825,14 @@ namespace ApexSenseBridgeTray
             UpdateSettingsView();
             UpdateDualBridgeTile();
             UpdateDashboardStatus();
+        }
+
+        private void OnSettingDualRumbleMirrorToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualRumbleMirrorEnabled = !settings.DualRumbleMirrorEnabled;
+            settings.Save();
+            UpdateSettingsView();
         }
 
         private void OnSettingSyncLightbarToggled(object sender, MouseButtonEventArgs e)
