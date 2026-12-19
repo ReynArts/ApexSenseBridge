@@ -560,6 +560,19 @@ display is turned off. In the editor:
   (including its animation); **Сохранить** writes the presets; **Закрыть**
   returns to the active profile's assigned preset. The editor pauses the dock
   helper while open and restores the active slot's preset when it closes.
+- **Экспорт профиля…** saves the selected preset (whatever it is assigned to)
+  to a shareable file, by default `<name>.asbdockpreset` (JSON). The file
+  contains the preset name, the first assigned profile slot (0 if unassigned),
+  brightness, frame delay and all rendered LED frames (base64, 486 bytes each);
+  the local GIF source path/position is not included. **Импорт профиля…**
+  reads such a file (or a compatible `.json`) and adds it as a **new custom
+  preset** — existing presets are never overwritten. If the file carries a
+  profile slot 1–4, a question offers to assign the imported preset to that
+  profile (the previous preset of that slot stays in the list but stops being
+  shown on the dock); choose **No** to import it unassigned and assign it
+  manually. A name clash gets an `(импорт)` suffix. Imported presets contain
+  rendered frames only, so the GIF position row is available for them only
+  after reloading the original GIF file.
 
 Presets live in `%LOCALAPPDATA%\ApexSenseBridge\dock_presets.bin` (shared with
 the helper and engine, written by the Tray editor). If the file is missing or

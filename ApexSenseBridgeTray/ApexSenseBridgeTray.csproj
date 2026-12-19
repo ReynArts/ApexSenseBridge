@@ -156,6 +156,7 @@
     <Compile Include="Services\DockProfileSyncService.cs" />
     <Compile Include="Services\DockPresetStore.cs" />
     <Compile Include="Services\DockAnimationImporter.cs" />
+    <Compile Include="Services\DockPresetExchange.cs" />
     <Compile Include="Services\ExecutableLearningService.cs" />
     <Compile Include="Services\GameProcessSessionTracker.cs" />
     <Compile Include="Services\GameActivationPolicy.cs" />

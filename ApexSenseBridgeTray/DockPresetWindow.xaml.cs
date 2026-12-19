@@ -1201,6 +1201,174 @@ namespace ApexSenseBridgeTray
             TxtStatus.ToolTip = status;
         }
 
+        // ---------- Sharing a profile: export / import ----------
+
+        private string UniqueImportedName(string name)
+        {
+            string baseName;
+            if (string.IsNullOrWhiteSpace(name))
+                baseName = F("Loc_DockPresetNewName", "Custom preset {0}", set.Presets.Count + 1);
+            else
+                baseName = DockPresetExchange.LimitName(name.Trim());
+            if (baseName.Length == 0)
+                baseName = F("Loc_DockPresetNewName", "Custom preset {0}", set.Presets.Count + 1);
+            bool clash = set.Presets.Any(p => string.Equals(p.Name, baseName, StringComparison.OrdinalIgnoreCase));
+            if (clash)
+                baseName = DockPresetStore.LimitName(
+                    baseName + " " + L("Loc_DockPresetImportedSuffix", "(imported)"));
+            string candidate = baseName;
+            int counter = 2;
+            while (set.Presets.Any(p => string.Equals(p.Name, candidate, StringComparison.OrdinalIgnoreCase)))
+                candidate = DockPresetStore.LimitName(baseName + " " + counter++);
+            return candidate;
+        }
+
+        private void OnExportPresetClick(object sender, RoutedEventArgs e)
+        {
+            if (current == null || set == null) return;
+            StopPlayback();
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = L("Loc_DockPresetExportDialogTitle", "Export profile"),
+                Filter = L("Loc_DockPresetExportFilter",
+                    "Charging dock preset (*.asbdockpreset)|*.asbdockpreset|JSON (*.json)|*.json|All files (*.*)|*.*"),
+                FileName = DockPresetExchange.DefaultFileName(current.Name),
+                DefaultExt = DockPresetExchange.FileExtension,
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                var frames = new List<byte[]>();
+                foreach (var frame in current.Frames)
+                    frames.Add((byte[])frame.Rgb.Clone());
+                var data = new DockPresetExportData
+                {
+                    Name = current.Name,
+                    ProfileSlot = SlotOfPreset(selectedPreset),
+                    Brightness = current.Brightness,
+                    FrameDelayMs = current.FrameDelayMs,
+                    Frames = frames
+                };
+                File.WriteAllText(dialog.FileName, DockPresetExchange.ToJson(data),
+                                  new UTF8Encoding(false));
+                var status = F("Loc_DockPresetExported",
+                    "Exported preset «{0}» ({1} frames × {2} ms) to {3}.",
+                    current.Name, frames.Count, current.FrameDelayMs,
+                    System.IO.Path.GetFileName(dialog.FileName));
+                TxtStatus.Text = status;
+                TxtStatus.ToolTip = status;
+            }
+            catch (Exception ex)
+            {
+                var message = L("Loc_DockPresetExportFailed", "Could not export the preset: ") + ex.Message;
+                TxtStatus.Text = message;
+                MessageBox.Show(this, message, L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void OnImportPresetClick(object sender, RoutedEventArgs e)
+        {
+            if (set == null) return;
+            StopPlayback();
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = L("Loc_DockPresetImportProfileDialogTitle", "Import profile"),
+                Filter = L("Loc_DockPresetImportProfileFilter",
+                    "Charging dock preset (*.asbdockpreset;*.json)|*.asbdockpreset;*.json|JSON (*.json)|*.json|All files (*.*)|*.*"),
+                CheckFileExists = true,
+                Multiselect = false,
+                AddExtension = false
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            DockPresetExportData data;
+            try
+            {
+                var info = new FileInfo(dialog.FileName);
+                if (info.Length > DockPresetExchange.MaxFileBytes)
+                    throw new InvalidDataException("The preset file is too large.");
+                data = DockPresetExchange.FromJson(File.ReadAllText(dialog.FileName, Encoding.UTF8));
+            }
+            catch (Exception ex)
+            {
+                var message = L("Loc_DockPresetImportFileFailed", "Could not import the preset: ") + ex.Message;
+                TxtStatus.Text = message;
+                MessageBox.Show(this, message, L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+            if (set.Presets.Count >= DockPresetSet.MaxPresets)
+            {
+                var message = F("Loc_DockPresetLimit", "At most {0} presets.", DockPresetSet.MaxPresets);
+                TxtStatus.Text = message;
+                MessageBox.Show(this, message, L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                                MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            int slot = data.ProfileSlot;
+            bool assignProfile = false;
+            if (slot >= 1 && slot <= 4)
+            {
+                int holderIndex = set.SlotMap != null && slot - 1 < set.SlotMap.Length
+                    ? set.SlotMap[slot - 1] : -1;
+                string holderName = holderIndex >= 0 && holderIndex < set.Presets.Count
+                    ? set.Presets[holderIndex].Name : string.Empty;
+                var question = holderName.Length > 0
+                    ? F("Loc_DockPresetImportProfileBusyQuestion",
+                        "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}; the current preset «{4}» will stay in the list but will no longer be shown on the dock.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
+                        data.Name, data.Frames.Count, data.FrameDelayMs, slot, holderName)
+                    : F("Loc_DockPresetImportProfileFreeQuestion",
+                        "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
+                        data.Name, data.Frames.Count, data.FrameDelayMs, slot);
+                var answer = MessageBox.Show(this, question,
+                    L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                    MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                if (answer == MessageBoxResult.Cancel) return;
+                assignProfile = answer == MessageBoxResult.Yes;
+            }
+            else
+            {
+                var question = F("Loc_DockPresetImportFileQuestion",
+                    "Import preset «{0}» ({1} frames × {2} ms) as a new preset?",
+                    data.Name, data.Frames.Count, data.FrameDelayMs);
+                if (MessageBox.Show(this, question,
+                        L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
+            }
+
+            movingSource = false;
+            try { LedCanvas.ReleaseMouseCapture(); } catch { }
+            var preset = new DockPreset
+            {
+                Name = UniqueImportedName(data.Name),
+                Brightness = data.Brightness,
+                FrameDelayMs = data.FrameDelayMs
+            };
+            foreach (var rgb in data.Frames) preset.Frames.Add(new DockPresetFrame(rgb));
+            int newIndex = set.Presets.Count;
+            set.Presets.Add(preset);
+            if (assignProfile && set.SlotMap != null && slot >= 1 && slot <= set.SlotMap.Length)
+                set.SlotMap[slot - 1] = newIndex;
+            RefreshPresetList();
+            SelectPreset(newIndex);
+            MarkDirty();
+            var status = F("Loc_DockPresetImportedFile",
+                "Imported preset «{0}»: {1} frames × {2} ms.",
+                preset.Name, preset.Frames.Count, preset.FrameDelayMs);
+            if (assignProfile)
+                status += " " + F("Loc_DockPresetImportAssigned",
+                    "Preset {0} is shown for profile {1}.", newIndex + 1, slot);
+            else
+                status += " " + L("Loc_DockPresetImportUnassigned",
+                    "Assign the preset to a profile slot to show it on the dock.");
+            TxtStatus.Text = status;
+            TxtStatus.ToolTip = status;
+        }
+
         // ---------- Save / preview ----------
 
         private void MarkDirty()

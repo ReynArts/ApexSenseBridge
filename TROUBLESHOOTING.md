@@ -523,6 +523,21 @@ APEX 6 Pro. Check, in order:
     white. The list now stays dark and enabled; clicking another frame stops
     playback and selects that frame. If the list still turns white, an older
     Tray build is running.
+14. **Sharing a profile with a friend (export/import):** select the preset
+    (for example your custom preset on profile 3), click **Экспорт профиля…**
+    and send the resulting `.asbdockpreset` file. The friend opens **Редактор
+    пресетов…**, clicks **Импорт профиля…**, selects the file and answers the
+    question: **Да** adds the preset and shows it for the same profile number
+    (the friend's previous preset for that slot stays in the list but is no
+    longer shown on the dock), **Нет** adds it unassigned so it can be assigned
+    manually, **Отмена** imports nothing. Imported presets are added as new
+    custom presets and never overwrite existing ones; a name clash gets an
+    `(импорт)` suffix. The file contains only the rendered LED frames and
+    metadata — not the original GIF file — so GIF position controls are
+    available for the imported preset only after loading the GIF again. The
+    format is JSON (`format: ApexSenseBridge.DockPreset`, `version: 1`); a
+    malformed, wrong-format or too-large file is rejected with an error and
+    nothing is imported.
 
 If a preset is upside down or hard to read, the dock's physical orientation and
 the LED row layout are fixed; the editor and built-in digits use the default

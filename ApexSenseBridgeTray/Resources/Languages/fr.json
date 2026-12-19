@@ -724,5 +724,21 @@
   "Loc_DockPresetZoom": "Scale",
   "Loc_DockPresetSourceMoveHint": "The loaded GIF can be moved: turn on «Move GIF» and drag on the matrix, or change X/Y/Scale. «Center» restores the centred cover fit; painting a pixel switches back to manual LED editing.",
   "Loc_DockPresetSourceMoveActiveHint": "Move mode: left-drag on the matrix moves the GIF; turn off «Move GIF» to paint LEDs again.",
-  "Loc_DockPresetSourceMissingHint": "The source file of this GIF was not found; the saved frames are shown and the GIF position cannot be changed. Load the file again to move it."
+  "Loc_DockPresetSourceMissingHint": "The source file of this GIF was not found; the saved frames are shown and the GIF position cannot be changed. Load the file again to move it.",
+  "Loc_DockPresetExport": "Export profile…",
+  "Loc_DockPresetImportProfile": "Import profile…",
+  "Loc_DockPresetExportTooltip": "Save the selected preset/profile (all frames, animation, brightness, delay and its assigned profile) to a shareable file for a friend. The local GIF source path is not included.",
+  "Loc_DockPresetImportProfileTooltip": "Import a preset/profile file shared by a friend as a new preset. If the file carries a profile number (1–4), you can assign the imported preset to that profile.",
+  "Loc_DockPresetExportDialogTitle": "Export profile",
+  "Loc_DockPresetImportProfileDialogTitle": "Import profile",
+  "Loc_DockPresetExportFilter": "Charging dock preset (*.asbdockpreset)|*.asbdockpreset|JSON (*.json)|*.json|All files (*.*)|*.*",
+  "Loc_DockPresetImportProfileFilter": "Charging dock preset (*.asbdockpreset;*.json)|*.asbdockpreset;*.json|JSON (*.json)|*.json|All files (*.*)|*.*",
+  "Loc_DockPresetExported": "Exported preset «{0}» ({1} frames × {2} ms) to {3}.",
+  "Loc_DockPresetExportFailed": "Could not export the preset: ",
+  "Loc_DockPresetImportFileFailed": "Could not import the preset: ",
+  "Loc_DockPresetImportFileQuestion": "Import preset «{0}» ({1} frames × {2} ms) as a new preset?",
+  "Loc_DockPresetImportProfileFreeQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
+  "Loc_DockPresetImportProfileBusyQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}; the current preset «{4}» will stay in the list but will no longer be shown on the dock.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
+  "Loc_DockPresetImportedFile": "Imported preset «{0}»: {1} frames × {2} ms.",
+  "Loc_DockPresetImportedSuffix": "(imported)"
 }

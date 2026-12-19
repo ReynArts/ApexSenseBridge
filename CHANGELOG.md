@@ -99,6 +99,19 @@ fork build has been published yet.
   shown and the position row is hidden with a note. Manual painting,
   fill/clear, digit insertion or frame add/delete drops the GIF source link
   (the current frames stay as manual LED frames).
+- **Export/import of the selected profile for sharing.** The dock preset
+  editor footer has **Экспорт профиля…** and **Импорт профиля…**. Export writes
+  the selected preset to a shareable `.asbdockpreset` JSON file: name, first
+  assigned profile slot (0 = unassigned), brightness, frame delay and all
+  rendered LED frames as base64 (486 bytes each); the local GIF path and
+  position are deliberately omitted. Import validates the format/version, LED
+  count and frame sizes (1–48 frames, ≤ 512 KB file), adds the preset as a new
+  custom preset (existing presets are never overwritten) and, when the file
+  carries profile slot 1–4, asks whether to assign it to that profile; the
+  previous occupant stays in the list but is no longer shown on the dock.
+  Name clashes get an `(импорт)` suffix. Verified by a reflection round-trip
+  (including malformed JSON, wrong format/version, bad frame size and
+  >48-frame rejection) and live export/import in the editor.
 - **Trigger Effect Studio (APEX 6 Pro trigger effects).** The Tray now has a
   per-game trigger effect studio, opened from a game's **Параметры** page or the
   main **Trigger effect** entry. It records the actual APEX 6 trigger effects a
