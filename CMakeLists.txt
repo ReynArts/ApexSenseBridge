@@ -52,6 +52,7 @@ add_library(asb_core STATIC
     src/flydigi/Apex6Imu.cpp
     src/flydigi/Apex6Lighting.cpp
     src/flydigi/Apex6Protocol.cpp
+    src/flydigi/ChargingDock.cpp
     src/flydigi/Apex5Device.cpp
 )
 target_include_directories(asb_core PUBLIC src)
@@ -99,6 +100,7 @@ add_executable(ApexSenseBridge
     src/cli/CommandSupport.cpp
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
+    src/cli/DockProfileSync.cpp
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/BridgeCommand.cpp
     ${ASB_RC_FILE}
@@ -219,6 +221,19 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6LightingTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_lighting COMMAND ApexSenseBridgeApex6LightingTests)
+
+    add_executable(ApexSenseBridgeChargingDockTests
+        tests/test_charging_dock.cpp
+        src/flydigi/ChargingDock.cpp
+    )
+    target_include_directories(ApexSenseBridgeChargingDockTests PRIVATE src)
+    if(WIN32)
+        target_link_libraries(ApexSenseBridgeChargingDockTests PRIVATE setupapi hid)
+    endif()
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeChargingDockTests PRIVATE /W4 /permissive- /EHsc)
+    endif()
+    add_test(NAME charging_dock COMMAND ApexSenseBridgeChargingDockTests)
 
     add_executable(ApexSenseBridgeMotionTiltTests
         tests/test_motion_tilt.cpp

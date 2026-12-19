@@ -66,6 +66,7 @@ namespace ApexSenseBridgeTray
             navItems.Add(NavNotifications);
             navItems.Add(NavSyncLightbar);
             navItems.Add(NavManualBridge);
+            navItems.Add(NavDockProfileSync);
             navItems.Add(NavLanguage);
             navItems.Add(NavTestController);
             navItems.Add(NavTriggerStudio);
@@ -81,6 +82,7 @@ namespace ApexSenseBridgeTray
             ChkNotifications.IsChecked = settings.EnableNotifications;
             ChkSyncLightbar.IsChecked = settings.SyncLightbar;
             ChkManualBridge.IsChecked = settings.ForcedProfile == "standard";
+            ChkDockProfileSync.IsChecked = settings.DockProfileSyncEnabled;
 
             if (updateChecker != null)
             {
@@ -380,6 +382,20 @@ namespace ApexSenseBridgeTray
             ChkManualBridge.IsChecked = !ChkManualBridge.IsChecked;
         }
 
+        private void OnNavItemDockProfileSyncClick(object sender, MouseButtonEventArgs e)
+        {
+            ChkDockProfileSync.IsChecked = !ChkDockProfileSync.IsChecked;
+        }
+
+        private void OnDockProfileSyncChanged(object sender, RoutedEventArgs e)
+        {
+            if (!isInitialized) return;
+            settings.DockProfileSyncEnabled = ChkDockProfileSync.IsChecked == true;
+            settings.Save();
+            var app = Application.Current as App;
+            if (app != null) app.RefreshDockProfileSync();
+        }
+
         private async void OnUpdateDatabaseClick(object sender, RoutedEventArgs e)
         {
             TxtDatabaseInfo.Text = LocalizationManager.Get("Loc_Syncing");
@@ -627,6 +643,10 @@ namespace ApexSenseBridgeTray
             else if (item == NavManualBridge)
             {
                 ChkManualBridge.IsChecked = !ChkManualBridge.IsChecked;
+            }
+            else if (item == NavDockProfileSync)
+            {
+                ChkDockProfileSync.IsChecked = !ChkDockProfileSync.IsChecked;
             }
             else if (item == NavLanguage)
             {

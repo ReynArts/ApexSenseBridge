@@ -33,10 +33,13 @@ namespace ApexSenseBridgeTray
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
         private RegisteredWaitHandle showDashboardWait;
+        private volatile bool sessionEnding;
+        private DockProfileSyncService dockProfileSyncService;
 
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            SessionEnding += OnSessionEnding;
 
             AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {
@@ -100,6 +103,7 @@ namespace ApexSenseBridgeTray
 
                 StartupDiagnostics.Mark("session-manager");
                 sessionManager = new EngineSessionManager();
+                dockProfileSyncService = new DockProfileSyncService();
                 widgetServer = new WidgetControlServer(
                     new WidgetControlService(
                         new LiveWidgetBackend(),
@@ -124,6 +128,7 @@ namespace ApexSenseBridgeTray
 
                 StartupDiagnostics.Mark("tray-icon");
                 InitializeNotifyIcon();
+                dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
                 showDashboardWait = ThreadPool.RegisterWaitForSingleObject(showDashboardEvent,
@@ -227,6 +232,7 @@ namespace ApexSenseBridgeTray
 
                 sessionManager.SessionStopped += (reason) =>
                 {
+                    if (sessionEnding) return;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
@@ -754,6 +760,7 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();
@@ -774,6 +781,7 @@ namespace ApexSenseBridgeTray
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (showDashboardWait != null) showDashboardWait.Unregister(null);
             if (showDashboardEvent != null) showDashboardEvent.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
@@ -785,6 +793,58 @@ namespace ApexSenseBridgeTray
             if (notifyIcon != null) notifyIcon.Dispose();
             if (singleInstanceMutex != null) singleInstanceMutex.Dispose();
             base.OnExit(e);
+        }
+
+        internal void RefreshDockProfileSync()
+        {
+            try
+            {
+                if (dockProfileSyncService != null && settings != null)
+                {
+                    dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Could not apply setting: " + ex.Message);
+                }
+                catch { }
+            }
+        }
+
+        // Windows logoff/shutdown terminates processes before the engine's
+        // watchdog can restore HidHide. Stop the bridge synchronously so the
+        // engine restores the previous HidHide state before the session ends;
+        // otherwise the next boot can start with the session blacklist active,
+        // hiding the physical Apex while Windows installs or binds its drivers.
+        private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+        {
+            sessionEnding = true;
+            try
+            {
+                if (sessionManager != null && sessionManager.IsSessionActive)
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[Shutdown] Windows session ending; stopping the bridge to restore HidHide.");
+                    sessionManager.StopSession("Windows session ending");
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[Shutdown] Bridge stop completed.");
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[Shutdown] Could not stop the bridge cleanly: " + ex.Message);
+                }
+                catch { }
+            }
         }
         private static void ModernizeMenuWindow(ToolStripDropDown menu)
         {

@@ -61,6 +61,7 @@ int main() {
     assert(defaults.options.apex4GyroYawStrengthPercent == 100);
     assert(defaults.options.touchpadProfile == Profile::None);
     assert(defaults.options.zoneEmulation);
+    assert(!defaults.options.dockProfileSync);
     assert(defaults.options.triggerLogPath.empty());
     assert(defaults.options.triggerProfilesPath.empty());
     assert(defaults.options.triggerGame.empty());
@@ -76,6 +77,7 @@ int main() {
         "--trigger-log", "C:\\Logs\\trigger.jsonl",
         "--trigger-profiles", "C:\\Logs\\profiles.ini",
         "--trigger-game", "vodka.exe",
+        "--dock-profile-sync",
         "--touchpad-profile", "warframe", "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
         "--session-owner-pid", "4294967295"});
@@ -93,6 +95,7 @@ int main() {
     assert(complete.options.apex4GyroStrengthPercent == 175);
     assert(complete.options.apex4GyroYawStrengthPercent == 225);
     assert(complete.options.verifyVirtualInput);
+    assert(complete.options.dockProfileSync);
     assert(complete.options.triggerLogPath == "C:\\Logs\\trigger.jsonl");
     assert(complete.options.triggerProfilesPath == "C:\\Logs\\profiles.ini");
     assert(complete.options.triggerGame == "vodka.exe");
@@ -106,6 +109,7 @@ int main() {
     const auto usage = asb::cli::bridgeCommandUsage();
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
+    assert(usage.find("--dock-profile-sync") != std::string_view::npos);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);

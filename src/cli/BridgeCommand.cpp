@@ -3,6 +3,7 @@
 #include "cli/BridgeRuntimeSupport.h"
 #include "cli/BridgeTelemetry.h"
 #include "cli/CommandSupport.h"
+#include "cli/DockProfileSync.h"
 #include "core/ApexMotionDiagnosticGuard.h"
 #include "core/ApexProfileRestoreGuard.h"
 #include "core/Apex4GyroValidation.h"
@@ -55,9 +56,39 @@
 #include <string_view>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace asb::cli {
 
 namespace {
+
+#ifdef _WIN32
+// Signals to the charging-dock profile helper that a bridge engine owns the
+// controller. Diagnostic CLI probes do not hold this mutex.
+class BridgeEnginePresence {
+public:
+    BridgeEnginePresence() {
+        handle_ = CreateMutexW(nullptr, FALSE,
+                               L"Local\\ApexSenseBridge.BridgeEngine.v1");
+    }
+    ~BridgeEnginePresence() {
+        if (handle_ != nullptr) CloseHandle(handle_);
+    }
+    BridgeEnginePresence(const BridgeEnginePresence&) = delete;
+    BridgeEnginePresence& operator=(const BridgeEnginePresence&) = delete;
+
+private:
+    HANDLE handle_ = nullptr;
+};
+#endif
 
 struct Apex6TriggerLogSink {
     std::mutex mutex;
@@ -104,6 +135,9 @@ struct Apex6TriggerLogSink {
 int commandBridgeTriggers(int argc, char** argv) {
     const auto initializationStartedAt = std::chrono::steady_clock::now();
     g_stopRequested.store(false, std::memory_order_relaxed);
+#ifdef _WIN32
+    BridgeEnginePresence bridgeEnginePresence;
+#endif
     BridgeCommandOptions options{};
     std::string error;
     if (!parseBridgeOptions(argc, argv, options, error)) {
@@ -1258,6 +1292,14 @@ int commandBridgeTriggers(int argc, char** argv) {
                             std::to_string(options.hapticThresholdPercent) + "%\n"
                       : "")
               << (options.duration ? "Bridge running...\n" : "Bridge running; press Ctrl+C to stop cleanly.\n");
+    std::optional<asb::cli::BridgeDockProfileSync> dockProfileSync;
+    if (options.dockProfileSync && device && device->identity() &&
+        device->identity()->supportsProfileSlots()) {
+        dockProfileSync.emplace(*device);
+        dockProfileSync->start();
+        std::cout << "Dock profile sync enabled: the active onboard profile is shown "
+                     "on a connected Flydigi Charging Dock 2 Pro.\n";
+    }
     const auto started = initializedAt;
     bool disconnected = false;
     bool inputProxyFailed = false;
@@ -2094,6 +2136,12 @@ int commandBridgeTriggers(int argc, char** argv) {
     // Keep HidHide active until launch-capable controls have been released for
     // a short stable interval. The wait is bounded so disconnects and damaged
     // devices can never prevent restoration/uninstall.
+    if (dockProfileSync) {
+        // Stop polling before the temporary onboard profile is restored; the
+        // dock helper (or the next bridge) will pick up the restored slot.
+        dockProfileSync->stop();
+        dockProfileSync.reset();
+    }
     std::string profileRestoreError;
     bool profileRestored =
         restoreTemporaryApexProfile(profileRestoreError);

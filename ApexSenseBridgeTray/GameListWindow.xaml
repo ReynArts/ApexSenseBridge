@@ -1223,6 +1223,22 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Border x:Name="CardDockProfileSync" Style="{StaticResource SectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_DockProfileSection}" Style="{StaticResource SectionTitle}"/>
+                                        <Border x:Name="TileSettingDockProfileSync" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnDockProfileSyncRowClick" ToolTip="{DynamicResource Loc_DockProfileSyncHint}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkDockProfileSync" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnDockProfileSyncChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_DockProfileSync}" Style="{StaticResource RowLabel}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Loc_DockProfileSyncHint}" FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="4,0,4,2"/>
+                                    </StackPanel>
+                                </Border>
+
                                 <Border Style="{StaticResource SectionCard}">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc_SectionAudioRouting}" Style="{StaticResource SectionTitle}"/>

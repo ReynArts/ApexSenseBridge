@@ -1,6 +1,7 @@
 #include "cli/Commands.h"
 #include "cli/BridgeRuntimeSupport.h"
 #include "cli/CommandSupport.h"
+#include "cli/DockProfileSync.h"
 #include "diagnostics/HidDiagnostics.h"
 #include "dualsense/DualSenseFirmware.h"
 #include "dualsense/VirtualDualSense.h"
@@ -59,6 +60,8 @@ void printUsage() {
         << "  input-status [index] [--seconds N] [--json]\n"
         << "                               Validate the complete APEX input proxy source\n"
         << "  stop-active-sessions         Gracefully detach/restore an active bridge\n"
+        << "  dock-profile-sync [--owner-pid PID] [--stop-file PATH]\n"
+        << "                               Mirror the active Apex profile (1..4) on the Charging Dock 2 Pro\n"
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
@@ -219,6 +222,9 @@ int run(int argc, char** argv) {
     }
     if (command == "list") {
         return commandList();
+    }
+    if (command == "dock-profile-sync") {
+        return commandDockProfileSync(argc, argv);
     }
     if (command == "audio-devices") {
         return commandAudioDevices(argc, argv);

@@ -44,6 +44,9 @@ struct BridgeCommandOptions {
     unsigned int lightbarBrightnessPercent = 100;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
+    // Mirror the active onboard Apex profile (1..4) onto a connected Flydigi
+    // Charging Dock 2 Pro as one large LED digit while the bridge runs.
+    bool dockProfileSync = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     unsigned int hapticThresholdPercent = 12;

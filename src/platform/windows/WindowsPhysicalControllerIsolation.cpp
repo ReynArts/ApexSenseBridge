@@ -889,6 +889,87 @@ std::wstring imageNtPath(const std::wstring& executable,
     return std::wstring(devicePath.data()) + executable.substr(2);
 }
 
+bool isWebConfigurationBrowser(const std::wstring& name) {
+    std::wstring lowered = name;
+    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
+                   [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+    static constexpr std::wstring_view kNames[] = {
+        L"firefox.exe", L"msedge.exe", L"chrome.exe", L"brave.exe",
+        L"opera.exe", L"vivaldi.exe", L"chromium.exe", L"librewolf.exe",
+        L"waterfox.exe", L"floorp.exe",
+    };
+    for (const auto candidate : kNames) {
+        if (lowered == candidate) return true;
+    }
+    return false;
+}
+
+// Browsers that may serve the Flydigi Space Station web configuration app via
+// WebHID. They are added to the temporary HidHide whitelist for the session
+// only (and restored afterwards) so the controller stays configurable while
+// the bridge hides it from games.
+std::vector<std::wstring> webConfigurationBrowserPaths() {
+    std::vector<std::wstring> candidates;
+    ScopedHandle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+    if (snapshot.valid()) {
+        PROCESSENTRY32W entry{};
+        entry.dwSize = sizeof(entry);
+        for (BOOL more = Process32FirstW(snapshot.get(), &entry); more;
+             more = Process32NextW(snapshot.get(), &entry)) {
+            if (!isWebConfigurationBrowser(entry.szExeFile)) continue;
+            ScopedHandle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,
+                                             FALSE, entry.th32ProcessID));
+            if (!process.valid()) continue;
+            std::array<wchar_t, 32768> path{};
+            DWORD length = static_cast<DWORD>(path.size());
+            if (QueryFullProcessImageNameW(process.get(), 0, path.data(), &length)) {
+                candidates.emplace_back(path.data(), length);
+            }
+        }
+    }
+    struct BrowserInstall {
+        const wchar_t* base;
+        const wchar_t* relative;
+    };
+    constexpr BrowserInstall kInstalls[] = {
+        {L"ProgramFiles", L"\\Mozilla Firefox\\firefox.exe"},
+        {L"ProgramFiles(x86)", L"\\Mozilla Firefox\\firefox.exe"},
+        {L"ProgramFiles(x86)", L"\\Microsoft\\Edge\\Application\\msedge.exe"},
+        {L"ProgramFiles", L"\\Microsoft\\Edge\\Application\\msedge.exe"},
+        {L"ProgramFiles", L"\\Google\\Chrome\\Application\\chrome.exe"},
+        {L"ProgramFiles(x86)", L"\\Google\\Chrome\\Application\\chrome.exe"},
+        {L"LOCALAPPDATA", L"\\Google\\Chrome\\Application\\chrome.exe"},
+        {L"ProgramFiles", L"\\BraveSoftware\\Brave-Browser\\Application\\brave.exe"},
+        {L"LOCALAPPDATA", L"\\BraveSoftware\\Brave-Browser\\Application\\brave.exe"},
+        {L"LOCALAPPDATA", L"\\Programs\\Opera\\opera.exe"},
+        {L"ProgramFiles", L"\\Opera\\opera.exe"},
+        {L"LOCALAPPDATA", L"\\Yandex\\YandexBrowser\\Application\\browser.exe"},
+        {L"ProgramFiles", L"\\Yandex\\YandexBrowser\\Application\\browser.exe"},
+        {L"LOCALAPPDATA", L"\\Vivaldi\\Application\\vivaldi.exe"},
+        {L"ProgramFiles", L"\\Vivaldi\\Application\\vivaldi.exe"},
+        {L"LOCALAPPDATA", L"\\Chromium\\Application\\chrome.exe"},
+    };
+    for (const auto& install : kInstalls) {
+        std::array<wchar_t, 32768> base{};
+        const DWORD baseLength = GetEnvironmentVariableW(
+            install.base, base.data(), static_cast<DWORD>(base.size()));
+        if (baseLength == 0 || baseLength >= base.size()) continue;
+        std::wstring candidate(base.data(), baseLength);
+        candidate += install.relative;
+        std::error_code error;
+        if (!std::filesystem::is_regular_file(candidate, error)) continue;
+        candidates.push_back(std::move(candidate));
+    }
+    std::vector<std::wstring> ntPaths;
+    for (const auto& candidate : candidates) {
+        std::string ignored;
+        const auto nt = imageNtPath(candidate, ignored);
+        if (nt.empty() || containsCaseInsensitive(ntPaths, nt)) continue;
+        ntPaths.push_back(nt);
+    }
+    return ntPaths;
+}
+
 bool readRegistryString(HKEY key, const wchar_t* name,
                         std::wstring& value) {
     DWORD type = 0;
@@ -1863,6 +1944,17 @@ bool TemporaryPhysicalControllerIsolation::activate(
         if (!containsCaseInsensitive(temporaryWhitelist, service)) {
             temporaryWhitelist.push_back(service);
         }
+    }
+    const auto webBrowserPaths = webConfigurationBrowserPaths();
+    for (const auto& browser : webBrowserPaths) {
+        if (!containsCaseInsensitive(temporaryWhitelist, browser)) {
+            temporaryWhitelist.push_back(browser);
+        }
+    }
+    if (!webBrowserPaths.empty()) {
+        std::cerr << "Notice: WebHID browsers (" << webBrowserPaths.size()
+                  << ") are allowed to see the controller during this session "
+                     "for the Flydigi Space Station web configuration app.\n";
     }
     auto temporaryBlacklist = snapshot.originalInverse
         ? std::vector<std::wstring>{}

@@ -63,6 +63,9 @@ namespace ApexSenseBridgeTray.Models
         public bool EnableNotifications { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }
+        // Show the active onboard Apex profile (1..4) as one large digit on a
+        // connected Flydigi Charging Dock 2 Pro.
+        public bool DockProfileSyncEnabled { get; set; }
         public bool ZoneEmulation { get; set; }
         public bool Apex6Rate2kHz { get; set; }
         public int HapticThresholdPercent { get; set; }
@@ -198,6 +201,7 @@ namespace ApexSenseBridgeTray.Models
             EnableNotifications = true;
             EnableRumble = true;
             SyncLightbar = false;
+            DockProfileSyncEnabled = true;
             ZoneEmulation = true;
             Apex6Rate2kHz = true;
             HapticThresholdPercent = 12;

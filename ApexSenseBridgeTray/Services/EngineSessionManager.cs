@@ -603,6 +603,9 @@ namespace ApexSenseBridgeTray.Services
             return arguments +
                 " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
                 " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
+                (settings == null || settings.DockProfileSyncEnabled
+                    ? " --dock-profile-sync"
+                    : string.Empty) +
                 (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
                     ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
                     : string.Empty) +

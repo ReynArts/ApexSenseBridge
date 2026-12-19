@@ -434,6 +434,21 @@
                         </DockPanel>
                     </Border>
 
+                    <Border x:Name="NavDockProfileSync" CornerRadius="8" Background="{DynamicResource CardBackground}"
+                            BorderBrush="Transparent" BorderThickness="1.6"
+                            Padding="18,12" Margin="0,6,0,6" Cursor="Hand"
+                            ToolTip="{DynamicResource Loc_DockProfileSyncHint}"
+                            MouseLeftButtonDown="OnNavItemDockProfileSyncClick">
+                        <DockPanel>
+                            <CheckBox x:Name="ChkDockProfileSync" Style="{StaticResource ToggleSwitch}"
+                                      DockPanel.Dock="Right" VerticalAlignment="Center"
+                                      Checked="OnDockProfileSyncChanged" Unchecked="OnDockProfileSyncChanged"/>
+                            <TextBlock Text="{DynamicResource Loc_DockProfileSync}" FontSize="13" FontWeight="Medium"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                       TextWrapping="Wrap"/>
+                        </DockPanel>
+                    </Border>
+
                     <Border x:Name="NavLanguage" CornerRadius="8" Background="{DynamicResource CardBackground}"
                             BorderBrush="Transparent" BorderThickness="1.6"
                             Padding="18,12" Margin="0,0,0,6">
