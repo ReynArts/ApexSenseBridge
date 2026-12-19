@@ -62,7 +62,7 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                     const auto parsed = std::stoul(token);
                     const unsigned minimum = field == 5 || field == 6 ? 25 : 0;
                     const unsigned maximum = field == 7 ? 100 : field >= 5 ? 400 : field >= 3 ? 1 :
-                        field == 2 ? 95 : field == 1 && index != 2 ? 200 : 100;
+                        field == 2 ? 95 : field == 1 ? 200 : 100;
                     if (parsed < minimum || parsed > maximum) return false;
                     fields[field] = static_cast<unsigned>(parsed);
                 } catch (...) { return false; }

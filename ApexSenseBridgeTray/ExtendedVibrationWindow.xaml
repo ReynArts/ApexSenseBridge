@@ -1,0 +1,84 @@
+<Window x:Class="ApexSenseBridgeTray.ExtendedVibrationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Loc_Warning}"
+        Icon="Resources/app.ico"
+        Width="460" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"
+        PreviewKeyDown="OnPreviewKeyDown">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/ApexSenseBridgeTray;component/Themes/ConsoleTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="DialogChoiceButton" TargetType="Button">
+                <Setter Property="MinHeight" Value="42"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="FontSize" Value="13.5"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Card" CornerRadius="21" Background="{TemplateBinding Background}"
+                                    BorderBrush="Transparent" BorderThickness="2" Padding="18,0">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Card" Property="Opacity" Value="0.85"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="White"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border Style="{StaticResource ConsoleWindowFrame}">
+        <Grid Margin="26,20,26,24">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <DockPanel Grid.Row="0" Margin="0,0,0,14" Background="Transparent" MouseLeftButtonDown="OnWindowDrag">
+                <Button DockPanel.Dock="Right" Content="&#x2715;" Style="{StaticResource WindowCloseBtn}"
+                        VerticalAlignment="Top" Click="OnCancelClick"/>
+                <TextBlock Text="{DynamicResource Loc_Warning}" FontSize="20" FontWeight="SemiBold"
+                           Foreground="#FBBF24" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <TextBlock Grid.Row="1" Text="{DynamicResource Loc_VibrationExtendedConfirm}" FontSize="13.5"
+                       TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,22"/>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Button x:Name="BtnCancel" Grid.Column="0" Style="{StaticResource DialogChoiceButton}"
+                        Background="#1FFFFFFF" Click="OnCancelClick">
+                    <TextBlock Text="{DynamicResource Loc_Cancel}"/>
+                </Button>
+                <Button x:Name="BtnContinue" Grid.Column="2" Style="{StaticResource DialogChoiceButton}"
+                        Background="#99B45309" Click="OnContinueClick">
+                    <TextBlock Text="{DynamicResource Loc_Continue}"/>
+                </Button>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

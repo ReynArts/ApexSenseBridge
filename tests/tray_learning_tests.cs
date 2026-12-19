@@ -64,6 +64,8 @@ internal static class TrayLearningTests
             TestSharedBridgeArguments();
             TestControllerCalibrations();
             TestLiveTuningResolution();
+            TestExtendedVibrationGate();
+            TestExtendedVibrationLocalization();
             TestSessionTuningClientProtocol();
             TestWidgetControlService();
             TestWidgetControlServer();
@@ -1912,6 +1914,104 @@ internal static class TrayLearningTests
                 "Live tuning claimed success without an active Tray session.");
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestExtendedVibrationGate()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>("{\"VibrationStrengthPercent\":150}");
+        Assert(!settings.ExtendedVibrationAcknowledged && settings.MaxVibrationPercent("apex6") == 100 &&
+            settings.MaxVibrationPercent("apex5") == 200 && settings.MaxVibrationPercent("apex4") == 200,
+            "The extended vibration range was open before the warning was accepted.");
+        Assert(settings.GetControllerCalibration("apex5").VibrationStrengthPercent == 150 &&
+            settings.GetControllerCalibration("apex6").VibrationStrengthPercent == 100,
+            "A legacy amplification reached the APEX 6 Pro before the warning was accepted.");
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning
+        {
+            TriggerStrengthPercent = 50, VibrationStrengthPercent = 160, HapticThresholdPercent = 0
+        });
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").VibrationStrengthPercent == 100u &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("alpha")).Contains("apex6:50:100:"),
+            "A per-game amplification reached the APEX 6 Pro before the warning was accepted.");
+
+        settings.ExtendedVibrationAcknowledged = true;
+        Assert(settings.MaxVibrationPercent("apex6") == 200, "Accepting the warning did not open the range.");
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").VibrationStrengthPercent == 160u &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("alpha")).Contains("apex6:50:160:"),
+            "A per-game amplification was not applied to the APEX 6 Pro after the warning.");
+        var a6 = settings.GetControllerCalibration("apex6");
+        a6.VibrationStrengthPercent = 150;
+        Assert(settings.BuildLiveTuning("Beta", "apex6").VibrationStrengthPercent == 150u &&
+            settings.BuildControllerCalibrationArguments().Contains("apex6:100:150:"),
+            "The extended APEX 6 Pro vibration did not reach the engine.");
+        a6.VibrationStrengthPercent = 500;
+        Assert(settings.GetControllerCalibration("apex6").VibrationStrengthPercent == 200,
+            "The extended APEX 6 Pro vibration exceeded 200%.");
+
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.ExtendedVibrationAcknowledged &&
+            restored.GetControllerCalibration("apex6").VibrationStrengthPercent == 200,
+            "The accepted warning did not survive persistence.");
+        var edited = serializer.Deserialize<TraySettings>(
+            "{\"ControllerCalibrations\":{\"apex6\":{\"VibrationStrengthPercent\":150}}}");
+        Assert(!edited.ExtendedVibrationAcknowledged &&
+            edited.GetControllerCalibration("apex6").VibrationStrengthPercent == 100,
+            "A stored extended value applied although the warning was never accepted.");
+        edited = serializer.Deserialize<TraySettings>(
+            "{\"ExtendedVibrationAcknowledged\":true,\"ControllerCalibrations\":{\"apex6\":{\"VibrationStrengthPercent\":150}}}");
+        Assert(edited.GetControllerCalibration("apex6").VibrationStrengthPercent == 150,
+            "A stored extended value was dropped although the warning was accepted.");
+
+        Assert(TraySettings.CrossesExtendedVibration("apex6", 100, 105) &&
+            TraySettings.CrossesExtendedVibration("apex6", 30, 200) &&
+            TraySettings.CrossesExtendedVibration("apex6", 80, 120) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 105, 110) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 150, 100) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 90, 100) &&
+            !TraySettings.CrossesExtendedVibration("apex6", 150, 150) &&
+            !TraySettings.CrossesExtendedVibration("apex5", 100, 150) &&
+            !TraySettings.CrossesExtendedVibration("apex4", 100, 200) &&
+            !TraySettings.CrossesExtendedVibration(null, 100, 150),
+            "The confirmation did not appear exactly when the APEX 6 Pro slider goes above 100%.");
+    }
+
+    private static void TestExtendedVibrationLocalization()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var directory = Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        var english = serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(Path.Combine(directory, "en.json"), Encoding.UTF8));
+        var keys = new[] { "Loc_VibrationExtendedWarning", "Loc_VibrationExtendedConfirm", "Loc_Continue", "Loc_VibrationStrengthHint" };
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = serializer.Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(directory, language + ".json"), Encoding.UTF8));
+            foreach (var key in keys)
+            {
+                object value;
+                Assert(entries.TryGetValue(key, out value) && !string.IsNullOrWhiteSpace(value as string),
+                    language + " has no " + key + ".");
+                Assert(!((string)value).Contains("\n") && !((string)value).Contains("\r"),
+                    language + " has a multi-line " + key + ".");
+                Assert(language == "en" || (string)value != (string)english[key],
+                    language + " reuses the English " + key + ".");
+            }
+            Assert(((string)entries["Loc_VibrationStrengthHint"]).Contains("200"),
+                language + " does not describe the extended range.");
+            Assert(((string)entries["Loc_VibrationExtendedConfirm"]).Contains("100"),
+                language + " does not name the 100% threshold in the confirmation.");
+        }
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        Assert(window.Contains("{DynamicResource Loc_VibrationExtendedWarning}") &&
+            window.Contains("x:Name=\"TxtVibrationExtendedWarning\"") && window.Contains("x:Name=\"TxtGameVibrationWarning\""),
+            "The settings window does not show the extended vibration warning.");
+        var dialog = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ExtendedVibrationWindow.xaml"), Encoding.UTF8);
+        Assert(dialog.Contains("{DynamicResource Loc_VibrationExtendedConfirm}") &&
+            dialog.Contains("{DynamicResource Loc_Continue}") && dialog.Contains("{DynamicResource Loc_Cancel}"),
+            "The confirmation window does not use the Continue and Cancel texts.");
+        var project = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        Assert(project.Contains("ExtendedVibrationWindow.xaml\"") && project.Contains("ExtendedVibrationWindow.xaml.cs\""),
+            "The confirmation window is not part of the Tray project.");
     }
 
     private static void TestSessionTuningClientProtocol()

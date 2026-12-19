@@ -32,8 +32,8 @@ try {
     foreach ($status in @("disconnected", "unavailable", "unsupported", "apex4", "apex5", "apex6", "disconnected")) {
         $statusMethod.Invoke($window, @($status))
         $connected = $status -in @("apex4", "apex5", "apex6")
-        $expectedMaximum = if ($status -in @("apex4", "apex5")) { 200 } else { 100 }
-        if ((Get-Control "SliderVibrationStrength").Maximum -ne $expectedMaximum) { throw "Wrong vibration gain range for $status" }
+        if ((Get-Control "SliderVibrationStrength").Maximum -ne 200) { throw "Wrong vibration gain range for $status" }
+        if ((Get-Control "TxtVibrationExtendedWarning").Visibility -eq "Visible") { throw "The extended vibration warning is shown at 100% for $status" }
         foreach ($control in @("SliderTriggerStrength", "SliderVibrationStrength", "ChkGripVibrations")) {
             if ((Get-Control $control).IsEnabled -ne $connected) { throw "$status enabled incorrect control: $control" }
         }

@@ -264,7 +264,15 @@ int main() {
     assert(noRumble.succeeded);
     assert(asb::cli::applyControllerCalibration(noRumble.options, "apex6", boostError));
     assert(noRumble.options.apex6SampleRateHz == 1000 && !noRumble.options.apex6SampleRateExplicit);
-    assert(!parse({"--controller-calibration", "apex6:100:101:0:1:0:100:100"}).succeeded);
+    auto extendedApex6 = parse({"--controller-calibration", "apex6:100:150:0:1:0:100:100"});
+    assert(extendedApex6.succeeded);
+    assert(asb::cli::applyControllerCalibration(extendedApex6.options, "apex6", boostError));
+    assert(extendedApex6.options.vibrationStrengthPercent == 150);
+    auto maximumApex6 = parse({"--controller-calibration", "apex6:100:200:0:1:0:100:100"});
+    assert(maximumApex6.succeeded);
+    assert(asb::cli::applyControllerCalibration(maximumApex6.options, "apex6", boostError));
+    assert(maximumApex6.options.vibrationStrengthPercent == 200);
+    assert(!parse({"--controller-calibration", "apex6:100:201:0:1:0:100:100"}).succeeded);
     assert(!parse({"--controller-calibration", "apex5:100:201:12:1:0:100:100"}).succeeded);
 
     const auto calibrated = parse({

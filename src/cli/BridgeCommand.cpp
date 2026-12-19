@@ -1432,7 +1432,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
     const auto applyTuning = [&](const asb::platform::SessionTuningRequest& request) {
         asb::platform::SessionTuningLimits limits;
-        limits.maxVibrationPercent = apex6Pro ? 100U : 200U;
+        limits.maxVibrationPercent = 200U;
         limits.maxTouchpadProfile = static_cast<std::uint32_t>(
             asb::dualsense::TouchpadGestureProfile::AlanWake2);
         const auto change = asb::platform::interpretSessionTuningRequest(request, limits);

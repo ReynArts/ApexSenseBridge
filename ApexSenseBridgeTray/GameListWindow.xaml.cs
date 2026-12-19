@@ -2081,6 +2081,89 @@ namespace ApexSenseBridgeTray
             TxtGameTrigger.Text = ((int)SliderGameTrigger.Value) + " %";
             TxtGameVibration.Text = ((int)SliderGameVibration.Value) + " %";
             TxtGameThreshold.Text = ((int)SliderGameThreshold.Value) + " %";
+            UpdateExtendedVibrationLook(SliderGameVibration, TxtGameVibration, TxtGameVibrationWarning);
+        }
+
+        private static readonly Brush ExtendedVibrationBrush = CreateExtendedVibrationBrush();
+        private bool extendedVibrationPromptPending;
+        private bool extendedVibrationConfirmed;
+
+        private static Brush CreateExtendedVibrationBrush()
+        {
+            var brush = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static void UpdateExtendedVibrationLook(Slider slider, TextBlock value, TextBlock warning)
+        {
+            bool extended = slider.Value > 100;
+            warning.Visibility = extended ? Visibility.Visible : Visibility.Collapsed;
+            if (extended)
+            {
+                slider.Foreground = ExtendedVibrationBrush;
+                value.Foreground = ExtendedVibrationBrush;
+            }
+            else
+            {
+                slider.ClearValue(Control.ForegroundProperty);
+                value.ClearValue(TextBlock.ForegroundProperty);
+            }
+        }
+
+        private bool TryInterceptExtendedVibration(Slider slider, RoutedPropertyChangedEventArgs<double> e, bool perGame)
+        {
+            if (extendedVibrationConfirmed ||
+                !TraySettings.CrossesExtendedVibration(lastControllerStatus, e.OldValue, e.NewValue)) return false;
+            SetVibrationSliderSilently(slider, e.OldValue, perGame);
+            if (extendedVibrationPromptPending) return true;
+            extendedVibrationPromptPending = true;
+            double requested = e.NewValue;
+            Mouse.Capture(null);
+            Dispatcher.BeginInvoke(new Action(() => ConfirmExtendedVibration(slider, requested)),
+                System.Windows.Threading.DispatcherPriority.Input);
+            return true;
+        }
+
+        private void SetVibrationSliderSilently(Slider slider, double value, bool perGame)
+        {
+            if (perGame)
+            {
+                bool previous = updatingGameTuning;
+                updatingGameTuning = true;
+                try { slider.Value = value; }
+                finally { updatingGameTuning = previous; }
+                UpdateGameTuningLabels();
+            }
+            else
+            {
+                bool previous = updatingEffectSettings;
+                updatingEffectSettings = true;
+                try { slider.Value = value; }
+                finally { updatingEffectSettings = previous; }
+                UpdateEffectLabels();
+            }
+        }
+
+        private void ConfirmExtendedVibration(Slider slider, double requested)
+        {
+            bool accepted = false;
+            gamepadNav?.Stop();
+            try
+            {
+                var dialog = new ExtendedVibrationWindow { Owner = this };
+                accepted = dialog.ShowDialog() == true;
+            }
+            finally
+            {
+                gamepadNav?.Start();
+                extendedVibrationPromptPending = false;
+            }
+            if (!accepted || settings == null) return;
+            settings.ExtendedVibrationAcknowledged = true;
+            extendedVibrationConfirmed = true;
+            try { slider.Value = requested; }
+            finally { extendedVibrationConfirmed = false; }
         }
 
         private void UpdateGameTuningPanel()
@@ -2091,13 +2174,13 @@ namespace ApexSenseBridgeTray
             updatingGameTuning = true;
             try
             {
-                SliderGameVibration.Maximum = lastControllerStatus == "apex6" ? 100 : 200;
                 PnlGameThresholdRow.Visibility = lastControllerStatus == "apex6" ? Visibility.Collapsed : Visibility.Visible;
                 PnlGameTuningSliders.Visibility = tuning != null ? Visibility.Visible : Visibility.Collapsed;
                 if (tuning != null)
                 {
                     SliderGameTrigger.Value = tuning.TriggerStrengthPercent;
-                    SliderGameVibration.Value = tuning.VibrationStrengthPercent;
+                    SliderGameVibration.Value = Math.Min(tuning.VibrationStrengthPercent,
+                        settings.MaxVibrationPercent(lastControllerStatus));
                     SliderGameThreshold.Value = tuning.HapticThresholdPercent;
                 }
                 UpdateGameTuningLabels();
@@ -2127,6 +2210,7 @@ namespace ApexSenseBridgeTray
         private void OnGameTuningChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (updatingGameTuning || settings == null || !IsLoaded) return;
+            if (sender == SliderGameVibration && TryInterceptExtendedVibration(SliderGameVibration, e, true)) return;
             var game = SelectedGame;
             if (game == null) return;
             var tuning = settings.GetGameTuning(game.Normalized) ?? GlobalGameTuning();
@@ -2901,7 +2985,6 @@ namespace ApexSenseBridgeTray
             var displayed = calibration ?? new ControllerCalibration();
             updatingEffectSettings = true;
             SliderTriggerStrength.Value = displayed.TriggerStrengthPercent;
-            SliderVibrationStrength.Maximum = lastControllerStatus == "apex4" || lastControllerStatus == "apex5" ? 200 : 100;
             SliderVibrationStrength.Value = displayed.VibrationStrengthPercent;
             SliderApex4GyroStrength.Value = displayed.GyroStrengthPercent;
             SliderApex4GyroYawStrength.Value = displayed.GyroYawStrengthPercent;
@@ -2967,18 +3050,20 @@ namespace ApexSenseBridgeTray
             if (TxtTriggerStrength == null || SliderTriggerStrength == null ||
                 SliderVibrationStrength == null || SliderApex4GyroStrength == null ||
                 SliderApex4GyroYawStrength == null || SliderVibrationThreshold == null ||
-                SliderLightbarBrightness == null) return;
+                SliderLightbarBrightness == null || TxtVibrationExtendedWarning == null) return;
             TxtTriggerStrength.Text = ((int)SliderTriggerStrength.Value) + " %";
             TxtLightbarBrightness.Text = ((int)SliderLightbarBrightness.Value) + " %";
             TxtVibrationStrength.Text = ((int)SliderVibrationStrength.Value) + " %";
             TxtApex4GyroStrength.Text = ((int)SliderApex4GyroStrength.Value) + " %";
             TxtApex4GyroYawStrength.Text = ((int)SliderApex4GyroYawStrength.Value) + " %";
             TxtVibrationThreshold.Text = ((int)SliderVibrationThreshold.Value) + " %";
+            UpdateExtendedVibrationLook(SliderVibrationStrength, TxtVibrationStrength, TxtVibrationExtendedWarning);
         }
 
         private void OnEffectSettingChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (updatingEffectSettings || settings == null || !IsLoaded) return;
+            if (sender == SliderVibrationStrength && TryInterceptExtendedVibration(SliderVibrationStrength, e, false)) return;
             lock (settings)
             {
                 var calibration = settings.GetControllerCalibration(lastControllerStatus);
