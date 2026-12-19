@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cerrno>
 #include <cstdio>
 #include <cstdint>
@@ -16,6 +17,7 @@
 #include <functional>
 #include <iostream>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -166,9 +168,167 @@ int profileDigit(const asb::flydigi::ProfileStatus& status) {
     return std::clamp(static_cast<int>(status.slot) + 1, 1, 4);
 }
 
-int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stopFile) {
+#ifdef _WIN32
+bool flydigiSpaceStationAppRunning() {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    bool found = false;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more;
+         more = Process32NextW(snapshot, &entry)) {
+        if (_wcsicmp(entry.szExeFile, L"Flydigi Space Station.exe") == 0) {
+            found = true;
+            break;
+        }
+    }
+    CloseHandle(snapshot);
+    return found;
+}
+#else
+bool flydigiSpaceStationAppRunning() { return false; }
+#endif
+
+// Newest Flydigi Space Station service log. The desktop app logs
+// ApplyOnboardConfig IPC commands there; watching it lets the helper follow
+// profile switches without sending profile queries that make the app refresh.
+std::filesystem::path findSpaceStationServiceLog() {
+#ifdef _WIN32
+    const wchar_t* roots[] = {L"ProgramFiles", L"ProgramFiles(x86)"};
+    std::filesystem::path newest;
+    std::filesystem::file_time_type newestTime{};
+    bool haveTime = false;
+    for (const wchar_t* root : roots) {
+        wchar_t base[32768]{};
+        const DWORD length = GetEnvironmentVariableW(root, base, 32768);
+        if (length == 0 || length >= 32768) continue;
+        std::error_code error;
+        const auto logs = std::filesystem::path(base) /
+                          L"Flydigi Space Station" / L"Logs";
+        if (!std::filesystem::is_directory(logs, error)) continue;
+        for (std::filesystem::directory_iterator it(logs, error), end;
+             !error && it != end; it.increment(error)) {
+            const auto name = it->path().filename().wstring();
+            if (name.rfind(L"service_log_", 0) != 0) continue;
+            if (name.size() < 4 || name.compare(name.size() - 4, 4, L".txt") != 0) {
+                continue;
+            }
+            std::error_code timeError;
+            const auto modified = std::filesystem::last_write_time(
+                it->path(), timeError);
+            if (timeError) continue;
+            if (!haveTime || modified > newestTime) {
+                newest = it->path();
+                newestTime = modified;
+                haveTime = true;
+            }
+        }
+        if (haveTime) break;
+    }
+    return newest;
+#else
+    return {};
+#endif
+}
+
+struct SpaceStationLogWatch {
+    std::filesystem::path path;
+    std::uintmax_t offset = 0;
+    std::string pending;
+};
+
+void primeSpaceStationLog(SpaceStationLogWatch& watch) {
+    watch = {};
+    watch.path = findSpaceStationServiceLog();
+    if (watch.path.empty()) return;
+    std::error_code error;
+    const auto size = std::filesystem::file_size(watch.path, error);
+    if (!error) watch.offset = size;
+}
+
+struct SpaceStationLogEvents {
+    int digit = -1;
+    bool needRead = false;
+};
+
+SpaceStationLogEvents pollSpaceStationLog(SpaceStationLogWatch& watch) {
+    SpaceStationLogEvents events;
+    const auto current = findSpaceStationServiceLog();
+    if (current != watch.path) {
+        // First sighting or a new day's log: start at its end so old applies
+        // are not replayed onto the dock.
+        watch.path = current;
+        watch.offset = 0;
+        watch.pending.clear();
+        if (current.empty()) return events;
+        std::error_code sizeError;
+        const auto size = std::filesystem::file_size(current, sizeError);
+        if (!sizeError) watch.offset = size;
+        return events;
+    }
+    if (watch.path.empty()) return events;
+    std::error_code error;
+    const auto size = std::filesystem::file_size(watch.path, error);
+    if (error) return events;
+    if (size < watch.offset) {
+        watch.offset = 0;
+        watch.pending.clear();
+    }
+    if (size == watch.offset) return events;
+    std::ifstream input(watch.path, std::ios::binary);
+    if (!input) return events;
+    input.seekg(static_cast<std::streamoff>(watch.offset));
+    std::string chunk(static_cast<std::size_t>(size - watch.offset), '\0');
+    input.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    chunk.resize(static_cast<std::size_t>(input.gcount()));
+    watch.offset += chunk.size();
+    watch.pending += chunk;
+    std::size_t start = 0;
+    while (true) {
+        const auto newline = watch.pending.find('\n', start);
+        if (newline == std::string::npos) break;
+        const std::string line = watch.pending.substr(start, newline - start);
+        start = newline + 1;
+        if (line.find("IpcCommandEnum_ApplyOnboardConfig") == std::string::npos) {
+            continue;
+        }
+        const auto cfg = line.find("\"cfgId\"");
+        const auto colon = cfg == std::string::npos ? std::string::npos
+                                                    : line.find(':', cfg);
+        if (colon == std::string::npos) {
+            events.needRead = true;
+            continue;
+        }
+        std::size_t position = colon + 1;
+        while (position < line.size() &&
+               (line[position] == ' ' || line[position] == '\t')) {
+            ++position;
+        }
+        int value = 0;
+        bool any = false;
+        while (position < line.size() && line[position] >= '0' &&
+               line[position] <= '9') {
+            value = value * 10 + (line[position] - '0');
+            ++position;
+            any = true;
+            if (value > 7) break;
+        }
+        if (any && value >= 0 && value < 8) {
+            events.digit = (value % 4) + 1;
+            events.needRead = false;
+        } else {
+            events.needRead = true;
+        }
+    }
+    if (start > 0) watch.pending.erase(0, start);
+    return events;
+}
+
+int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stopFile,
+                           int pollIntervalMs) {
     appendDockLog("helper started (owner_pid=" + std::to_string(ownerProcessId) +
-                  (stopFile.empty() ? "" : ", stop_file set") + ").");
+                  (stopFile.empty() ? "" : ", stop_file set") +
+                  ", poll_ms=" + std::to_string(pollIntervalMs) + ").");
     const std::string pauseFile = stopFile.empty()
         ? std::string{}
         : (std::filesystem::path(stopFile).parent_path() /
@@ -182,6 +342,12 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     bool loggedProfileError = false;
     bool loggedPaused = false;
     bool pausedForBridge = false;
+    bool spaceStationMode = false;
+    bool spaceStationPendingRead = false;
+    bool loggedSpaceStationFallback = false;
+    SpaceStationLogWatch spaceStationWatch;
+    auto spaceStationNextFallbackRead = std::chrono::steady_clock::time_point{};
+    auto spaceStationNextReadAllowed = std::chrono::steady_clock::time_point{};
     const auto shouldStop = [&]() {
         if (g_stopRequested.load(std::memory_order_relaxed)) return true;
         if (!stopFile.empty()) {
@@ -196,6 +362,41 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             if (std::filesystem::exists(pauseFile, error)) return true;
         }
         return otherApexProcessRunning();
+    };
+    const auto showDigit = [&](int digit, bool switchBank,
+                               const std::string& source) {
+        if (digit < 1 || digit > 4 || digit == lastDisplayed) return;
+        std::string uploadError;
+        if (dock.uploadProfileSlot(digit, uploadError)) {
+            lastDisplayed = digit;
+            appendDockLog("active profile digit " + std::to_string(digit) +
+                          " shown on the charging dock" +
+                          (switchBank ? " (switch bank)" : "") + source + ".");
+        } else {
+            appendDockLog("dock upload failed: " + uploadError);
+            dock.close();
+            lastDisplayed = -1;
+        }
+    };
+    const auto readActiveDigit = [&](int& digit, bool& switchBank) {
+        asb::flydigi::ProfileStatus status{};
+        std::string readError;
+        if (controller->readProfileStatus(status, readError)) {
+            loggedProfileError = false;
+            controllerReadFailures = 0;
+            digit = profileDigit(status);
+            switchBank = status.switchBank;
+            return true;
+        }
+        if (!loggedProfileError) {
+            appendDockLog("profile read failed: " + readError);
+            loggedProfileError = true;
+        }
+        if (++controllerReadFailures >= 3) {
+            controller.reset();
+            controllerReadFailures = 0;
+        }
+        return false;
     };
     while (!shouldStop()) {
         if (pauseRequested()) {
@@ -221,6 +422,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                 // one); re-read and re-upload whatever is active now.
                 lastDisplayed = -1;
                 pausedForBridge = false;
+                spaceStationPendingRead = true;
             }
             appendDockLog("helper resumed.");
         }
@@ -256,36 +458,78 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             loggedProfileError = false;
             appendDockLog("helper opened the controller profile reader.");
         }
-        asb::flydigi::ProfileStatus status{};
-        std::string error;
-        if (controller->readProfileStatus(status, error)) {
-            loggedProfileError = false;
-            controllerReadFailures = 0;
-            const int digit = profileDigit(status);
-            if (digit != lastDisplayed) {
-                std::string uploadError;
-                if (dock.uploadProfileSlot(digit, uploadError)) {
-                    lastDisplayed = digit;
-                    appendDockLog("active profile digit " + std::to_string(digit) +
-                                  " shown on the charging dock" +
-                                  (status.switchBank ? " (switch bank)." : "."));
-                } else {
-                    appendDockLog("dock upload failed: " + uploadError);
-                    dock.close();
-                    lastDisplayed = -1;
+        if (flydigiSpaceStationAppRunning()) {
+            if (!spaceStationMode) {
+                spaceStationMode = true;
+                primeSpaceStationLog(spaceStationWatch);
+                spaceStationPendingRead = lastDisplayed < 0;
+                spaceStationNextFallbackRead =
+                    std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                spaceStationNextReadAllowed = std::chrono::steady_clock::now();
+                loggedSpaceStationFallback = false;
+                appendDockLog(
+                    std::string("Space Station desktop detected; ") +
+                    (spaceStationWatch.path.empty()
+                         ? "service log not found, slow polling."
+                         : "watching its service log for profile switches."));
+            }
+            int digit = -1;
+            bool switchBank = false;
+            if (!spaceStationWatch.path.empty()) {
+                const auto events = pollSpaceStationLog(spaceStationWatch);
+                if (events.digit >= 1) digit = events.digit;
+                if (events.needRead) {
+                    spaceStationPendingRead = true;
+                    spaceStationNextReadAllowed = std::chrono::steady_clock::now();
+                }
+            } else {
+                // The log may appear later (Space Station started while the
+                // helper was already running).
+                primeSpaceStationLog(spaceStationWatch);
+                if (spaceStationWatch.path.empty() &&
+                    std::chrono::steady_clock::now() >= spaceStationNextFallbackRead) {
+                    spaceStationPendingRead = true;
+                    spaceStationNextFallbackRead =
+                        std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                    if (!loggedSpaceStationFallback) {
+                        appendDockLog(
+                            "Space Station service log not found; polling the "
+                            "active profile every 10 s while the app is open.");
+                        loggedSpaceStationFallback = true;
+                    }
                 }
             }
-        } else {
-            if (!loggedProfileError) {
-                appendDockLog("profile read failed: " + error);
-                loggedProfileError = true;
+            if (lastDisplayed < 0) spaceStationPendingRead = true;
+            if (spaceStationPendingRead &&
+                std::chrono::steady_clock::now() >= spaceStationNextReadAllowed) {
+                int readDigit = -1;
+                bool readSwitchBank = false;
+                if (readActiveDigit(readDigit, readSwitchBank)) {
+                    digit = readDigit;
+                    switchBank = readSwitchBank;
+                    spaceStationPendingRead = false;
+                } else {
+                    spaceStationNextReadAllowed =
+                        std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                }
             }
-            if (++controllerReadFailures >= 3) {
-                controller.reset();
-                controllerReadFailures = 0;
-            }
+            if (digit >= 1) showDigit(digit, switchBank, " (Space Station)");
+            // The desktop app reacts to profile-status replies from any client;
+            // watch its log instead of polling while the app is open.
+            sleepUnlessStopped(200, shouldStop);
+            continue;
         }
-        sleepUnlessStopped(1000, shouldStop);
+        if (spaceStationMode) {
+            spaceStationMode = false;
+            spaceStationWatch = {};
+            spaceStationPendingRead = false;
+            appendDockLog(
+                "Space Station desktop closed; resuming periodic profile polling.");
+        }
+        int digit = -1;
+        bool switchBank = false;
+        if (readActiveDigit(digit, switchBank)) showDigit(digit, switchBank, "");
+        sleepUnlessStopped(pollIntervalMs, shouldStop);
     }
     dock.close();
     controller.reset();
@@ -299,6 +543,7 @@ int commandDockProfileSync(int argc, char** argv) {
     installConsoleHandler();
     std::uint32_t ownerProcessId = 0;
     std::string stopFile;
+    int pollIntervalMs = 1000;
     for (int index = 2; index < argc; ++index) {
         const std::string_view argument = argv[index];
         if (argument == "--owner-pid" && index + 1 < argc) {
@@ -311,9 +556,18 @@ int commandDockProfileSync(int argc, char** argv) {
             }
         } else if (argument == "--stop-file" && index + 1 < argc) {
             stopFile = argv[++index];
+        } else if (argument == "--poll-ms" && index + 1 < argc) {
+            try {
+                const long parsed = std::stol(argv[++index]);
+                if (parsed < 100 || parsed > 60000) throw std::out_of_range("poll");
+                pollIntervalMs = static_cast<int>(parsed);
+            } catch (...) {
+                std::cerr << "--poll-ms expects milliseconds from 100 to 60000.\n";
+                return 2;
+            }
         } else if (argument == "--help" || argument == "-h") {
             std::cout << "Usage: ApexSenseBridge dock-profile-sync "
-                         "[--owner-pid PID] [--stop-file PATH]\n";
+                         "[--owner-pid PID] [--stop-file PATH] [--poll-ms 100..60000]\n";
             return 0;
         } else {
             std::cerr << "Unknown dock-profile-sync option: " << argument << "\n";
@@ -330,7 +584,7 @@ int commandDockProfileSync(int argc, char** argv) {
         return 0;
     }
 #endif
-    const int result = runDockProfileSyncLoop(ownerProcessId, stopFile);
+    const int result = runDockProfileSyncLoop(ownerProcessId, stopFile, pollIntervalMs);
 #ifdef _WIN32
     if (helperMutex != nullptr) {
         ReleaseMutex(helperMutex);
