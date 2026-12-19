@@ -629,14 +629,26 @@ or of a published 1.2.0 fork release.
    until it restarts. If the old build is still running, replace
    `ApexSenseBridge.exe` (and `libVIIPER.dll` if it differs) with the current
    experimental folder and start the bridge again.
+   The virtual identity is now stable per physical controller, so names and
+   configs set in Steam survive bridge restarts. If only one controller is
+   visible at bridge start, the supervisor waits up to 8 seconds for the second
+   one to re-enumerate before falling back to one bridge; after restarting a
+   controller, wait until both appear in `ApexSenseBridge.exe list` before
+   starting the bridge.
 10. **A controller vibrates continuously.** Flydigi X-Haptics
     (`xHaptics Engine.exe`) is a separate audio-haptics engine that competes
     with the bridge for the APEX 6 Pro voice coils; the engine logs a warning
     when it is running. Stop the bridge, close X-Haptics (and Space Station if
     needed), then run `ApexSenseBridge.exe clear 1` for the APEX 6 Pro (`clear
-    0` for the APEX 5). If it still vibrates, switch the controller off and on
-    (or unplug/replug the receiver) to reset the voice coils, then start the
-    bridge only after X-Haptics is closed.
+    0` for the APEX 5); `clear` also zeroes XInput rumble on all four slots.
+    If it still vibrates, switch the controller off and on (or unplug/replug
+    the receiver) to reset the voice coils, then start the bridge only after
+    X-Haptics is closed. A new dual session clears latched Apex 6 voice-coil
+    state before enabling haptics, but Steam's "send vibration test" for the
+    APEX 6 Pro can still latch the voice coils in the experimental dual path:
+    stop the bridge, close Steam, run `clear 1`, and power-cycle the pad if it
+    keeps vibrating. After a bridge stop, Steam may hold the physical pad as an
+    XInput controller; closing Steam releases it.
 
 **How to go back to a single bridge.** Turn **Dual bridge (experimental)** off
 on the Home tile (this also stops a forced manual dual session) or in

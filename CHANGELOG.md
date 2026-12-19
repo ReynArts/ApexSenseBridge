@@ -53,6 +53,15 @@ fork build has been published yet.
   Also documented the Flydigi X-Haptics conflict: it shares the APEX 6 Pro voice
   coils with the bridge and can leave a controller vibrating; stop the bridge,
   close X-Haptics and run `clear 1` (or power-cycle the controller).
+- **Stable Steam identities and safer restarts.** Virtual DualSense serial/MAC
+  now derive from a stable per-controller seed (physical serial when available,
+  otherwise model/USB ID) instead of a random per-process value, so Steam
+  names/configs survive bridge restarts. `bridge-dual` waits up to 8 s for a
+  second controller to re-enumerate before falling back to one bridge.
+  `Apex6HapticBridge::start` clears latched voice-coil state before enabling
+  haptics, and `clear` also sends zero XInput rumble to all slots. Documented
+  that Steam's vibration test on the APEX 6 Pro can latch the voice coils in
+  the experimental dual path and requires stop + `clear 1` + power-cycle.
 - **Active onboard profile as one large digit on the Flydigi Charging Dock 2
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single

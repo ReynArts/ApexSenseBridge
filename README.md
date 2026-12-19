@@ -686,12 +686,20 @@ Tray adds 30 seconds to the startup timeout in dual mode.
   the bridge reports ready): if Steam was already open with the physical
   controllers, it may keep those old entries beside the two virtual DualSense
   controllers until Steam restarts.
+  The identity is **stable per physical controller** (serial when exposed,
+  otherwise model/USB ID), so names and per-controller settings saved in Steam
+  survive bridge restarts and reconnects.
 - With one controller, you get one virtual DualSense as in single-bridge mode.
   The single-controller fallback keeps audio routing, dock sync, APEX profile
   switching, RGB lightbar sync and trigger trace logging; physical reconnect
   and live tuning stay unavailable in `bridge-dual`.
 - Startup takes longer than a single bridge because the second child starts
   only after the first one is ready.
+- If only one controller is visible at bridge start, the supervisor waits up to
+  8 seconds for the second one to finish re-enumerating (for example after a
+  power cycle or a dongle reconnect) before falling back to a single bridge.
+  If the second pad is still off after that window, restart the bridge once
+  both controllers are on.
 - Some games only use the first controller or only support one local player.
   In that case turn dual mode off and use the controller badge in the top bar
   to choose the controller you want.
@@ -725,6 +733,12 @@ vibrating after a session, stop the bridge, close X-Haptics/Space Station, run
 `ApexSenseBridge.exe clear 1` (APEX 6 Pro; `0` for APEX 5) and, if needed,
 switch the controller off and on again. See
 [Dual-bridge mode troubleshooting](TROUBLESHOOTING.md#dual-bridge-mode-experimental-both-controllers-or-only-one).
+`clear` also sends zero XInput rumble to all four XInput slots, and a new
+`bridge-dual` session clears latched Apex 6 voice-coil state before enabling
+haptics. Steam's own "send vibration test" for the APEX 6 Pro is the known
+trigger for a stuck coil in the experimental dual path: stop the bridge, close
+Steam/X-Haptics, run `clear 1`, and power-cycle the controller if it keeps
+vibrating.
 
 There is no per-controller watchdog and no Tray mid-session recovery for a
 `bridge-dual` session. When two controllers are bridged, in-session reattach is

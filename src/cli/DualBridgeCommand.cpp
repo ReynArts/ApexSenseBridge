@@ -125,6 +125,33 @@ std::wstring modelName(const asb::HidDeviceInfo& info) {
     return L"APEX";
 }
 
+std::string virtualIdentityFor(const asb::HidDeviceInfo& info) {
+    std::string identity = "apex-" + asb::cli::hex16(info.vendorId) + "-" +
+                           asb::cli::hex16(info.productId);
+    if (!info.serial.empty()) identity += "-" + asb::cli::narrowAscii(info.serial);
+    return identity;
+}
+
+void zeroXInputRumble() noexcept {
+    HMODULE library = LoadLibraryW(L"xinput1_4.dll");
+    if (library == nullptr) library = LoadLibraryW(L"xinput1_3.dll");
+    if (library == nullptr) return;
+    struct Vibration {
+        std::uint16_t left;
+        std::uint16_t right;
+    };
+    using SetState = DWORD(WINAPI*)(DWORD, Vibration*);
+    const auto setState = reinterpret_cast<SetState>(
+        GetProcAddress(library, "XInputSetState"));
+    if (setState != nullptr) {
+        for (DWORD index = 0; index < 4; ++index) {
+            Vibration vibration{};
+            (void)setState(index, &vibration);
+        }
+    }
+    FreeLibrary(library);
+}
+
 std::filesystem::path makeStopFile(int slot) {
     wchar_t tempBuffer[MAX_PATH + 1]{};
     const DWORD length = GetTempPathW(MAX_PATH, tempBuffer);
@@ -158,7 +185,8 @@ std::vector<std::wstring> buildChildArguments(
         }
         if (value == "--parallel-child" || value == "--restore") continue;
         if (value == "--stop-file" || value == "--parent-pid" ||
-            value == "--session-token" || value == "--session-owner-pid") {
+            value == "--session-token" || value == "--session-owner-pid" ||
+            value == "--virtual-identity") {
             skipValue = true;
             continue;
         }
@@ -529,7 +557,23 @@ int commandDualBridge(int argc, char** argv) {
         if (!previous.notice.empty()) std::cout << previous.notice << '\n';
     }
 
-    const auto candidates = asb::cli::orderedCandidates(error);
+    // If only one controller is visible, wait briefly for the second one to
+    // finish re-enumerating (power cycle, dongle reconnect) instead of
+    // silently falling back to a single bridge while the user expects two.
+    std::vector<asb::HidDeviceInfo> candidates;
+    {
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        for (;;) {
+            std::string enumerationError;
+            auto found = asb::cli::orderedCandidates(enumerationError);
+            error = enumerationError;
+            const bool ready = found.size() >= 2 || stopRequested();
+            candidates = std::move(found);
+            if (ready || std::chrono::steady_clock::now() >= deadline) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+    }
     if (candidates.empty()) {
         const std::string message =
             error.empty() ? "No APEX 4/5/6 controller found for the dual bridge."
@@ -537,6 +581,12 @@ int commandDualBridge(int argc, char** argv) {
         std::cerr << message << '\n';
         publishFailed(3, message);
         return 3;
+    }
+    if (stopRequested()) {
+        const std::string message =
+            "Dual bridge startup was cancelled by a stop request.";
+        publishFailed(10, message);
+        return 10;
     }
     if (candidates.size() > 2) {
         const std::string message =
@@ -575,6 +625,7 @@ int commandDualBridge(int argc, char** argv) {
         std::string childStopError;
         const bool childrenOk = stopAndFinishChildren(
             children, std::chrono::seconds(10), childStopError);
+        zeroXInputRumble();
         std::string restoreError;
         bool restoreOk = true;
         if (isolation.active()) {
@@ -618,9 +669,11 @@ int commandDualBridge(int argc, char** argv) {
         child->stopFile = makeStopFile(child->index);
         std::error_code ignored;
         std::filesystem::remove(child->stopFile, ignored);
-        const auto arguments = buildChildArguments(
+        auto arguments = buildChildArguments(
             argc, argv, twoControllers, child->stopFile, GetCurrentProcessId(),
             child->index);
+        arguments.push_back(L"--virtual-identity");
+        arguments.push_back(widenAcp(virtualIdentityFor(candidates[index])));
         const std::string label = child->label;
         if (!startChild(*child, executablePath, arguments, error)) {
             std::string finalError = "Could not start bridge child [" + label +

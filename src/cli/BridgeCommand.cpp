@@ -878,6 +878,16 @@ int commandBridgeTriggers(int argc, char** argv) {
     backendOptions.captureAudioHapticsWaveform = apex6Pro;
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
+    backendOptions.virtualIdentity = options.virtualIdentity;
+    if (backendOptions.virtualIdentity.empty()) {
+        // Keep the same Steam identity across sessions for the selected
+        // physical controller (serial when exposed, otherwise model/PID).
+        const auto& info = device->info();
+        std::string identity = "apex-" + hex16(info.vendorId) + "-" +
+                               hex16(info.productId);
+        if (!info.serial.empty()) identity += "-" + narrowAscii(info.serial);
+        backendOptions.virtualIdentity = std::move(identity);
+    }
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
     std::unique_ptr<asb::platform::VirtualDualSenseAudioRouter> audioRouter;
     asb::dualsense::FeedbackRouter feedbackRouter;

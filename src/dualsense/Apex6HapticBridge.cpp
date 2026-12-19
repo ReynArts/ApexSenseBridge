@@ -378,6 +378,13 @@ bool Apex6HapticBridge::start(std::string& error) {
         if (started_) return true;
         stopping_ = false;
     }
+    // A previous session (or an interrupted one) may have left the voice-coil
+    // stream latched. Clear it before enabling the new stream so a restart
+    // cannot immediately resume a stuck vibration.
+    {
+        std::string clearError;
+        (void)device_.disableApex6Haptics(clearError);
+    }
     if (!device_.enableApex6Haptics(error, routeGrips_)) return false;
     hapticEnables_.fetch_add(1, std::memory_order_relaxed);
     std::this_thread::sleep_for(kEnableDelay);

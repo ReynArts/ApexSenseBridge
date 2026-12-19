@@ -94,6 +94,8 @@ struct BridgeCommandOptions {
     bool parallelChild = false;
     std::filesystem::path stopFile;
     std::optional<std::uint32_t> parentProcessId;
+    // Stable per-controller identity for the virtual DualSense serial/MAC.
+    std::string virtualIdentity;
     std::optional<std::uint8_t> apexProfileSlot;
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.

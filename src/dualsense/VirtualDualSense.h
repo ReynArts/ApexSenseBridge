@@ -21,6 +21,10 @@ enum class VirtualDualSenseBackend {
 struct VirtualDualSenseOptions {
     std::filesystem::path viiperExecutable;
     std::filesystem::path viiperLibrary;
+    // Stable identity used to derive the virtual DualSense serial number and
+    // pairing MAC. Steam remembers controller names/configs by that identity,
+    // so it must not change between bridge sessions for the same controller.
+    std::string virtualIdentity;
     std::uint16_t apiPort = 3242;
     VirtualDualSenseBackend backend = VirtualDualSenseBackend::Auto;
     bool captureAudioHapticsWaveform = false;

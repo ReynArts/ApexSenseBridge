@@ -100,7 +100,23 @@ std::string win32ErrorMessage(DWORD code) {
     return message.str();
 }
 
-std::string makeVirtualDualSenseSerial() {
+std::uint64_t virtualIdentityHash(const std::string& identity) {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char byte : identity) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+std::string makeVirtualDualSenseSerial(const std::string& identity) {
+    if (!identity.empty()) {
+        const auto hash = virtualIdentityHash(identity);
+        char buffer[32]{};
+        std::snprintf(buffer, sizeof(buffer), "ASB%015llX",
+                      static_cast<unsigned long long>(hash & 0x0FFFFFFFFFFFFFFFULL));
+        return std::string(buffer);
+    }
     static std::atomic<std::uint32_t> sequence{0};
     const auto now = static_cast<std::uint64_t>(
         std::chrono::steady_clock::now().time_since_epoch().count());
@@ -115,7 +131,17 @@ std::string makeVirtualDualSenseSerial() {
     return std::string(buffer);
 }
 
-std::string makeVirtualDualSenseMac() {
+std::string makeVirtualDualSenseMac(const std::string& identity) {
+    if (!identity.empty()) {
+        const auto hash = virtualIdentityHash(identity);
+        // Locally administered unicast MAC derived from the same stable seed.
+        char buffer[32]{};
+        std::snprintf(buffer, sizeof(buffer), "02:41:53:%02X:%02X:%02X",
+                      static_cast<unsigned>((hash >> 16) & 0xFF),
+                      static_cast<unsigned>((hash >> 8) & 0xFF),
+                      static_cast<unsigned>(hash & 0xFF));
+        return std::string(buffer);
+    }
     static std::atomic<std::uint32_t> sequence{0};
     const auto pid = static_cast<std::uint32_t>(GetCurrentProcessId());
     const auto extra = sequence.fetch_add(1, std::memory_order_relaxed);
@@ -210,8 +236,10 @@ public:
         }
         initializationBusUs_ = elapsedMicroseconds(busStartedAt);
 
-        const std::string virtualSerial = makeVirtualDualSenseSerial();
-        const std::string virtualMac = makeVirtualDualSenseMac();
+        const std::string virtualSerial =
+            makeVirtualDualSenseSerial(options_.virtualIdentity);
+        const std::string virtualMac =
+            makeVirtualDualSenseMac(options_.virtualIdentity);
         DSMetaState meta{};
         meta.serialNumber = virtualSerial.c_str();
         meta.macAddress = virtualMac.c_str();

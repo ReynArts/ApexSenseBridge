@@ -474,7 +474,37 @@ int commandIdentify(int argc, char** argv) {
     return 0;
 }
 
+namespace {
+
+// XInput motor state is separate from the vendor haptic stream. A launcher
+// (for example Steam's vibration test) can leave XInput motors latched; clear
+// both paths when the user asks to stop the vibration.
+void zeroXInputRumbleForClear() noexcept {
+#ifdef _WIN32
+    HMODULE library = LoadLibraryW(L"xinput1_4.dll");
+    if (library == nullptr) library = LoadLibraryW(L"xinput1_3.dll");
+    if (library == nullptr) return;
+    struct Vibration {
+        std::uint16_t left;
+        std::uint16_t right;
+    };
+    using SetState = DWORD(WINAPI*)(DWORD, Vibration*);
+    const auto setState = reinterpret_cast<SetState>(
+        GetProcAddress(library, "XInputSetState"));
+    if (setState != nullptr) {
+        for (DWORD index = 0; index < 4; ++index) {
+            Vibration vibration{};
+            (void)setState(index, &vibration);
+        }
+    }
+    FreeLibrary(library);
+#endif
+}
+
+} // namespace
+
 int commandClear(int argc, char** argv) {
+    zeroXInputRumbleForClear();
     std::string error;
     auto device = openSelected(argc, argv, error);
     if (!device) {
@@ -487,6 +517,7 @@ int commandClear(int argc, char** argv) {
             return 4;
         }
         std::cout << "Apex 6 trigger and grip haptics stopped.\n";
+        zeroXInputRumbleForClear();
         return 0;
     }
     std::string triggerError;
@@ -501,6 +532,7 @@ int commandClear(int argc, char** argv) {
         return 4;
     }
     std::cout << "LT and RT reset to Normal; grip rumble stopped.\n";
+    zeroXInputRumbleForClear();
     return 0;
 }
 

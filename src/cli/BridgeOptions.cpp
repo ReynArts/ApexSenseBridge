@@ -388,6 +388,12 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--parent-pid requires a process id.";
                 return false;
             }
+        } else if (value == "--virtual-identity") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--virtual-identity requires a non-empty value.";
+                return false;
+            }
+            options.virtualIdentity = argv[i];
         } else if (value == "--apex-profile") {
             if (++i >= argc) {
                 error = "--apex-profile requires a profile number from 1 to 4.";
