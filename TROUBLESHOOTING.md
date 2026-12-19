@@ -166,13 +166,13 @@ Enabling **Force continuous activation** before launching the game (Issue B) kee
 
 ### Issue G: The Controller Was Switched Off or Unplugged During a Game
 
-**What should happen (APEX 4 and APEX 5):** the Tray shows **Waiting for controller**, the game keeps its virtual DualSense (it receives a neutral input and does not see a disconnection), and when you switch the controller back on the bridge reattaches by itself within a few seconds. You do not need to restart the game or the bridge. The bridge waits 10 minutes by default.
+**What should happen (APEX 4, APEX 5 and, since 1.2.0, APEX 6 Pro; the APEX 6 Pro has not been checked on a real controller yet):** the Tray shows **Waiting for controller**, the game keeps its virtual DualSense (it receives a neutral input and does not see a disconnection), and when you switch the controller back on the bridge reattaches by itself within a few seconds. You do not need to restart the game or the bridge. The bridge waits 10 minutes by default.
 
 **If it did not come back:**
 1. Switch the controller on with the same connection as before (the same receiver or the same cable). Another APEX connected at the same time cannot take over the session: with several controllers only the one the bridge was using is accepted.
 2. Close Flydigi Space Station if it is running; it competes for the controller's vendor interface while the bridge asks it to identify itself.
 3. Check `tray_bridge.log` for lines starting with `Physical APEX lost`, `Waiting for the physical APEX:` (the last reason shown) and `Physical APEX reattached`. A message about controller isolation means HidHide did not accept the returning controller; the bridge then stops instead of exposing it to the game.
-4. After 10 minutes without the controller, after more than six losses within 10 minutes, or on an APEX 6 Pro, the bridge stops as before; use **Resume bridge** in the Tray and restart the game if it does not pick the new DualSense up.
+4. After 10 minutes without the controller or after more than six losses within 10 minutes, the bridge stops as before; use **Resume bridge** in the Tray and restart the game if it does not pick the new DualSense up. On an APEX 6 Pro the controller counts as lost after three seconds without a report from its vendor stream, and the returning controller must be the same one (same DeviceType, serial number and real-time haptics); if it is not, the bridge stops. A trigger effect that was playing returns with the game's next trigger command.
 
 `bridge-triggers --reattach-seconds N` changes the wait (0 to 3600 seconds); `0` disables the automatic reattachment. The telemetry file reports `physical_reattaches` and `physical_lost_ms`.
 
@@ -266,7 +266,7 @@ buttons" will not make them appear in a game's binding menu.
 
 **What the bridge forwards** (checked in the source):
 - Sticks, triggers, D-pad, face and shoulder buttons, stick clicks, View and Menu come from the controller's *mapped* gamepad state. A rear button that Space Station assigns to one of these standard buttons therefore reaches the virtual DualSense as that button.
-- The bridge decodes no rear-button field from the Flydigi vendor stream it also reads (motion, battery, PS button), so M1–M4 never appear as separate buttons.
+- The bridge decodes no rear-button field from the Flydigi vendor stream it also reads (motion, battery, PS button), so M1–M4 never appear as separate buttons. The exception is the APEX 4 in DInput mode since 1.2.0: it reports M1–M4 as raw bits, and `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3` maps each to a DualSense button, a D-pad direction or a full L2/R2. It is off by default, applies only to the APEX 4 (the engine warns on an APEX 5 or APEX 6 Pro), and has not been checked on a real APEX 4.
 - A rear button assigned to a keyboard key, mouse button or macro is not handled by the bridge. Flydigi's `SpaceStationService.exe` produces those inputs itself and stays authorized in HidHide so it can keep reading the controller.
 
 **Decision tree:**

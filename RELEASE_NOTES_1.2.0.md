@@ -1,6 +1,6 @@
 # ApexSenseBridge 1.2.0 — Release Notes
 
-ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro editions, lets the APEX 6 Pro vibrate harder, lowers the input latency and fixes several APEX 6 Pro problems. The complete list is in `CHANGELOG.md`.
+ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro editions, lets the APEX 6 Pro vibrate harder, keeps its virtual DualSense through a power cycle, lowers the input latency, fixes the APEX 5 gyro axes, maps the APEX 4 rear buttons and cuts the Tray's memory use. **Several of these changes are not yet checked on real hardware** (section 5). The complete list is in `CHANGELOG.md`.
 
 ---
 
@@ -10,20 +10,31 @@ ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro 
 - **Vibration up to 200 %:** the vibration slider (global and per game) goes beyond 100 %, like the APEX 4 and APEX 5. Each time you move it from 100 % or less to above 100 %, a Continue / Cancel window warns that intensities that are too high can, over time, wear out the motors or reduce the precision of the vibrations. Above 100 % the signal is clipped, so high levels add energy and distortion rather than a stronger peak. Triggers stay at 100 %.
 - **Fixes:** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the four motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers.
 
-## 2. All controllers
+- **Power-cycle recovery:** switching the APEX 6 Pro off and on no longer stops the bridge; the virtual DualSense stays connected and the same controller is reattached, as on the APEX 4 and APEX 5. Three seconds without a vendor report count as a disconnect. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)); the gyroscope part of that patch is not included.
+- **Slow trigger vibrations follow the game's zones:** a vibration at 30 Hz or less now pulses only in the zones the game set, each with its own strength. Based on a patch by TomHuynhSG ([#99](https://github.com/ReynArts/ApexSenseBridge/pull/99)).
 
+## 2. APEX 5 and APEX 4
+
+- **APEX 5 gyro aiming:** the gyroscope and accelerometer are now sent in the DualSense axes, which fixes the "steering wheel" aiming ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). `test-gyro` uses the same axes for every model, which also fixes the APEX 4 horizon in the Tray.
+- **APEX 4 rear buttons M1–M4 in DInput mode** ([#109](https://github.com/ReynArts/ApexSenseBridge/issues/109)): `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3` maps each to a DualSense button, a D-pad direction or a full L2/R2. Off by default, no Tray setting yet.
+- **APEX 5:** the log says which streams arrived when the LT/RT check fails ([#116](https://github.com/ReynArts/ApexSenseBridge/issues/116)); diagnostic only.
+
+## 3. All controllers
+
+- **Tray memory and game list:** covers are decoded smaller, cached and loaded only when visible, closing the dashboard frees its window (about 460 MB down to 93 MB in an offscreen test with 226 games), and the list only scrolls when the selected row is out of view. By draviken ([#122](https://github.com/ReynArts/ApexSenseBridge/pull/122), [#123](https://github.com/ReynArts/ApexSenseBridge/pull/123)).
+- **Isolation errors say what failed:** a Flydigi Space Station virtual gamepad (GeniTech) that is not started is ignored, a started one is named, and HidHide's class filters are checked before the controller is hidden ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91), based on a patch by Cormor in [#115](https://github.com/ReynArts/ApexSenseBridge/pull/115)).
 - **Lower input latency:** the virtual-controller backend is now VIIPER v0.9.0. A new controller state reaches Windows as soon as the bridge sends it instead of waiting for the next 1 ms tick.
 - **Change settings during a game:** trigger strength, vibration strength, grip mute and the touchpad profile now apply at once from the Tray sliders, without restarting the bridge. A first version of an Xbox Game Bar widget does the same with the controller alone; it is a separate package and is not in the installer yet.
 - **New logo.**
 
-## 3. Privacy and signing
+## 4. Privacy and signing
 
 - The installer now shows the privacy policy and has a **Send anonymous version statistics** option, on by default, that you can untick during setup (`/MERGETASKS="!anonymousstats"` for a silent install). The same choice stays in the Tray settings and in the Playnite extension settings.
 - The README has a **code signing policy** and a **privacy policy**. Releases are still signed with a self-signed certificate until the SignPath Foundation certificate is issued; Windows does not trust it, and SmartScreen may warn on first launch. Verify downloads against `SHA256SUMS.txt`.
 
-## 4. Known limits
+## 5. Known limits and what is not yet checked on hardware
 
-- The APEX 6 Pro does not ride out a controller power cycle.
+- **Not yet checked on real hardware:** the APEX 6 Pro power-cycle recovery, the slow trigger vibration zones, the APEX 5 gyro axes, the APEX 4 rear buttons (`--rear-map`), the `0x99` edition (including its yaw direction), vibration above 100 % on the APEX 6 Pro, the Tray memory changes in the real Tray, and the isolation messages on a PC where HidHide or the GeniTech driver is actually broken. If one of them misbehaves, please open an issue with the logs.
 - Bridging two controllers at once is not supported.
 - The 2 kHz grip haptics mode introduced in 1.1.0 has still not been tested over the long term.
 - The VIIPER v0.9.0 backend has been checked in Call of Duty and by tests; other games and long sessions are still to be confirmed on hardware.

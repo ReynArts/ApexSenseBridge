@@ -89,6 +89,18 @@ input path; do not test USB filter removal on a development workstation.
   directly. Switching it back on in the Tray survives the next start.
 - Uninstall removes the `StatisticsOptOut` value with the rest of the key.
 
+## Hardware checks pending for 1.2.0 (the CHANGELOG says "not yet checked" for each)
+
+- APEX 6 Pro: vibration at 100 / 150 / 200 % (Continue / Cancel window on each
+  crossing of 100 %); switch the controller off and on during a session and confirm
+  the virtual DualSense stays, the same controller reattaches and the triggers work;
+  a game with slow trigger vibrations (zones only).
+- APEX 5: `test-gyro` and a game with gyro aiming (no more "steering wheel").
+- APEX 4: Tray horizon at rest, and `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3`
+  in DInput mode.
+- A `0x99` edition if one is available: it bridges, and the yaw direction in a game.
+- Update from an installed 1.1.0 to the 1.2.0 build through the Tray.
+
 ## Update-path checks
 
 - Tray, Playnite and PowerShell updaters accept only

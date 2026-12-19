@@ -14,6 +14,20 @@
   refused with "unsupported APEX 6 DeviceType". Thanks to Cormor for the patch.
 - **Vibration up to 200 % on the APEX 6 Pro**, behind a Continue / Cancel
   warning, like the APEX 4 and APEX 5.
+- **The APEX 6 Pro keeps its virtual DualSense through a controller power
+  cycle**, like the APEX 4 and APEX 5, and slow trigger vibrations follow the
+  game's zones (patches by leef627 and TomHuynhSG).
+- **APEX 5 gyro aiming no longer behaves like a steering wheel** (the motion
+  sensors are sent in the DualSense axes,
+  [#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)), and the **APEX 4
+  rear buttons M1–M4** can be mapped in DInput mode with `--rear-map`
+  ([#109](https://github.com/ReynArts/ApexSenseBridge/issues/109)).
+- **The Tray uses far less memory** (about 460 MB down to 93 MB in an offscreen
+  test) and its game list stays in place, and **isolation errors say what
+  failed** ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91)).
+- **Not yet checked on real hardware:** the power-cycle recovery, the trigger
+  zones, the APEX 5 gyro axes, the APEX 4 rear buttons, the `0x99` edition and
+  vibration above 100 %. Each entry below says so.
 - **Lower input latency** from the VIIPER v0.9.0 virtual-controller backend.
 - **Change strength, grip mute and touchpad profile during a game**, from the
   Tray sliders or the first version of the Xbox Game Bar widget (the widget is a
