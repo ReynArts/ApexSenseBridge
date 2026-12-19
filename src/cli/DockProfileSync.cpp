@@ -458,7 +458,14 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             loggedProfileError = false;
             appendDockLog("helper opened the controller profile reader.");
         }
-        if (flydigiSpaceStationAppRunning()) {
+        // The Space Station 4 desktop page is disturbed by APEX 5 profile
+        // status replies on the shared vendor interface (its service turns
+        // every 0xA1 reply into DeviceConnectionChanged). APEX 6 uses a
+        // different profile protocol and keeps the normal polling path.
+        const bool apex6Controller =
+            controller && controller->identity() &&
+            controller->identity()->isApex6();
+        if (!apex6Controller && flydigiSpaceStationAppRunning()) {
             if (!spaceStationMode) {
                 spaceStationMode = true;
                 primeSpaceStationLog(spaceStationWatch);
@@ -524,7 +531,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             spaceStationWatch = {};
             spaceStationPendingRead = false;
             appendDockLog(
-                "Space Station desktop closed; resuming periodic profile polling.");
+                "leaving Space Station event-driven mode; resuming periodic profile polling.");
         }
         int digit = -1;
         bool switchBank = false;
