@@ -98,6 +98,19 @@ void RumbleBridge::poll() {
     }
 }
 
+void RumbleBridge::setMirroredRumble(std::uint8_t left, std::uint8_t right) {
+    if (failed_.load(std::memory_order_relaxed)) {
+        return;
+    }
+    const auto now = Clock::now();
+    std::lock_guard lock(stateMutex_);
+    const RumbleLevels next{left, right};
+    if (next == mirrored_) return;
+    mirrored_ = next;
+    if (left != 0 || right != 0) mirroredUpdates_.fetch_add(1, std::memory_order_relaxed);
+    writeDesiredLocked(mixedLevelsLocked(), now, true, false);
+}
+
 void RumbleBridge::setStrengthPercent(unsigned percent) {
     const auto now = Clock::now();
     std::lock_guard lock(stateMutex_);
@@ -118,8 +131,10 @@ bool RumbleBridge::expireAudioLocked(Clock::time_point now) noexcept {
 
 RumbleLevels RumbleBridge::mixedLevelsLocked() const noexcept {
     return {
-        scaleRumbleStrength((std::max)(standard_.lowFrequency, audio_.lowFrequency), strengthPercent_),
-        scaleRumbleStrength((std::max)(standard_.highFrequency, audio_.highFrequency), strengthPercent_),
+        scaleRumbleStrength((std::max)({standard_.lowFrequency, audio_.lowFrequency,
+                                        mirrored_.lowFrequency}), strengthPercent_),
+        scaleRumbleStrength((std::max)({standard_.highFrequency, audio_.highFrequency,
+                                        mirrored_.highFrequency}), strengthPercent_),
     };
 }
 
@@ -188,6 +203,7 @@ RumbleBridgeStats RumbleBridge::stats() const noexcept {
             writes_.load(std::memory_order_relaxed),
             stops_.load(std::memory_order_relaxed),
             deduplicated_.load(std::memory_order_relaxed),
+            mirroredUpdates_.load(std::memory_order_relaxed),
             writeFailures_.load(std::memory_order_relaxed),
             audioFrames_.load(std::memory_order_relaxed),
             audioActiveFrames_.load(std::memory_order_relaxed),

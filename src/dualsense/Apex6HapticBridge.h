@@ -176,6 +176,7 @@ struct Apex6HapticBridgeStats {
     std::uint64_t rumbleLeftPeak = 0;
     std::uint64_t rumbleRightPeak = 0;
     std::uint64_t rumbleIgnoredReports = 0;
+    std::uint64_t mirroredRumbleUpdates = 0;
     std::uint8_t lastIgnoredRumbleEnableBits = 0;
     std::uint64_t audioEnvelopeReports = 0;
     std::uint64_t audioEnvelopeActive = 0;
@@ -288,6 +289,9 @@ public:
     bool start(std::string& error);
     bool stop(std::string& error) noexcept;
     void handle(const DualSenseFeedback& feedback);
+    // Rumble mirrored from the other bridge-dual controller when this virtual
+    // DualSense receives no rumble of its own.
+    void setMirroredRumble(std::uint8_t left, std::uint8_t right) noexcept;
     void updateTriggerPositions(std::uint8_t left, std::uint8_t right) noexcept;
     void setDiagnosticTrigger(const ForceTriggerCommand& command) noexcept;
     void setDiagnosticEffect(TriggerSide side, const Apex6TriggerEffect& effect) noexcept;
@@ -444,6 +448,7 @@ private:
     std::atomic_uint64_t rumbleLeftPeak_{0};
     std::atomic_uint64_t rumbleRightPeak_{0};
     std::atomic_uint64_t rumbleIgnoredReports_{0};
+    std::atomic_uint64_t mirroredRumbleUpdates_{0};
     std::atomic_uint8_t lastIgnoredRumbleEnableBits_{0};
     std::atomic_uint64_t audioEnvelopeReports_{0};
     std::atomic_uint64_t audioEnvelopeActive_{0};

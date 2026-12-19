@@ -62,6 +62,16 @@ fork build has been published yet.
   haptics, and `clear` also sends zero XInput rumble to all slots. Documented
   that Steam's vibration test on the APEX 6 Pro can latch the voice coils in
   the experimental dual path and requires stop + `clear 1` + power-cycle.
+- **Dual rumble mirroring.** The two `bridge-dual` children share a small
+  shared-memory channel: each publishes the rumble it receives from its virtual
+  DualSense, and the other mirrors it when its own controller got no rumble.
+  This makes both physical pads vibrate in games such as Fortnite that accept
+  both controllers but send rumble only to the primary one. Mirrored values are
+  not echoed back; `bridge-dual --no-rumble-mirror` disables the feature for
+  local two-player sessions. Summary counters
+  (`mirrored_rumble_updates`, `apex6_mirrored_rumble_updates`) were added.
+  Documented that Steam's Identify button sends no rumble to the virtual pads,
+  and that a low Apex 5 vibration calibration makes it much weaker than Apex 6.
 - **Active onboard profile as one large digit on the Flydigi Charging Dock 2
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single

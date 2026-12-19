@@ -689,6 +689,16 @@ Tray adds 30 seconds to the startup timeout in dual mode.
   The identity is **stable per physical controller** (serial when exposed,
   otherwise model/USB ID), so names and per-controller settings saved in Steam
   survive bridge restarts and reconnects.
+- **One game, one rumble source.** Many games (for example Fortnite) accept
+  input from both controllers but send rumble only to the first one. In a
+  two-controller session the first child publishes the rumble it receives, and
+  the second child mirrors it whenever its own virtual DualSense received no
+  rumble. Both physical controllers therefore vibrate in single-player games
+  where the game rumbles only controller 1. Mirrored values are never
+  published back, so the two children cannot echo each other. In a local
+  two-player game, if player 2's controller receives no rumble of its own, it
+  also mirrors player 1's rumble; pass `--no-rumble-mirror` to `bridge-dual`
+  to disable mirroring.
 - With one controller, you get one virtual DualSense as in single-bridge mode.
   The single-controller fallback keeps audio routing, dock sync, APEX profile
   switching, RGB lightbar sync and trigger trace logging; physical reconnect
@@ -739,6 +749,14 @@ haptics. Steam's own "send vibration test" for the APEX 6 Pro is the known
 trigger for a stuck coil in the experimental dual path: stop the bridge, close
 Steam/X-Haptics, run `clear 1`, and power-cycle the controller if it keeps
 vibrating.
+
+Steam's controller page **Identify / "Send signal"** button is unreliable for
+these virtual DualSense controllers: Steam does not send a rumble report for it,
+so nothing vibrates even though the bridge and web DualSense testers work. Test
+vibration in a game (or on the website); "Vibration in game" must be on in
+Steam. The Apex 5's own vibration strength is whatever the Tray calibration
+says (for example 20% by default in some setups); raise it in the Tray's APEX 5
+settings if it feels much weaker than the Apex 6 Pro.
 
 There is no per-controller watchdog and no Tray mid-session recovery for a
 `bridge-dual` session. When two controllers are bridged, in-session reattach is

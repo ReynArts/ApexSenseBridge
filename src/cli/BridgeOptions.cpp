@@ -394,6 +394,18 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.virtualIdentity = argv[i];
+        } else if (value == "--rumble-mirror-name") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--rumble-mirror-name requires a non-empty value.";
+                return false;
+            }
+            options.rumbleMirrorName = argv[i];
+        } else if (value == "--rumble-mirror-slot") {
+            if (++i >= argc || (std::string_view(argv[i]) != "0" && std::string_view(argv[i]) != "1")) {
+                error = "--rumble-mirror-slot requires 0 or 1.";
+                return false;
+            }
+            options.rumbleMirrorSlot = std::string_view(argv[i]) == "1" ? 1 : 0;
         } else if (value == "--apex-profile") {
             if (++i >= argc) {
                 error = "--apex-profile requires a profile number from 1 to 4.";

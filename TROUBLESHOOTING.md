@@ -649,6 +649,19 @@ or of a published 1.2.0 fork release.
     stop the bridge, close Steam, run `clear 1`, and power-cycle the pad if it
     keeps vibrating. After a bridge stop, Steam may hold the physical pad as an
     XInput controller; closing Steam releases it.
+11. **In a game, only the first controller vibrates.** Games such as Fortnite
+    read input from both controllers but send rumble only to the primary one
+    (XInput slot 0 = the first virtual DualSense, usually the Apex 5). The
+    bridge mirrors that rumble to the second controller when the second one
+    received no rumble of its own; the log shows
+    `Dual rumble mirroring enabled (slot 0/1)` and the report summary contains
+    `mirrored_rumble_updates` / `apex6_mirrored_rumble_updates`. In a local
+    two-player game the idle second pad also mirrors player 1's rumble; start
+    `bridge-dual` with `--no-rumble-mirror` to disable mirroring. Also check
+    the Apex 5 vibration strength in the Tray (a low value such as 20% makes it
+    much weaker than the Apex 6 Pro), and note that Steam's Identify / "Send
+    signal" button does not send a rumble report to these virtual controllers —
+    test in a game or on a DualSense web tester instead.
 
 **How to go back to a single bridge.** Turn **Dual bridge (experimental)** off
 on the Home tile (this also stops a forced manual dual session) or in

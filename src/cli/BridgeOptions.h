@@ -96,6 +96,9 @@ struct BridgeCommandOptions {
     std::optional<std::uint32_t> parentProcessId;
     // Stable per-controller identity for the virtual DualSense serial/MAC.
     std::string virtualIdentity;
+    // Internal bridge-dual rumble mirroring channel; empty in normal sessions.
+    std::string rumbleMirrorName;
+    int rumbleMirrorSlot = -1;
     std::optional<std::uint8_t> apexProfileSlot;
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.

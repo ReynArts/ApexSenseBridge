@@ -763,6 +763,20 @@ void Apex6HapticBridge::setDiagnosticGrips(
     wakeLocked();
 }
 
+void Apex6HapticBridge::setMirroredRumble(
+    std::uint8_t left, std::uint8_t right) noexcept {
+    if (!routeGrips_) return;
+    std::lock_guard lock(stateMutex_);
+    if (rumbleLow_ == left && rumbleHigh_ == right) return;
+    rumbleLow_ = left;
+    rumbleHigh_ = right;
+    if (left != 0 || right != 0) {
+        mirroredRumbleUpdates_.fetch_add(1, std::memory_order_relaxed);
+    }
+    diagnosticGripCarrier_ = false;
+    wakeLocked();
+}
+
 void Apex6HapticBridge::setDualPolicy(Apex6DualPolicy policy) noexcept {
     std::lock_guard lock(stateMutex_);
     dualPolicy_ = policy;
@@ -1485,6 +1499,7 @@ Apex6HapticBridgeStats Apex6HapticBridge::stats() const noexcept {
     result.rumbleLeftPeak = rumbleLeftPeak_.load(std::memory_order_relaxed);
     result.rumbleRightPeak = rumbleRightPeak_.load(std::memory_order_relaxed);
     result.rumbleIgnoredReports = rumbleIgnoredReports_.load(std::memory_order_relaxed);
+    result.mirroredRumbleUpdates = mirroredRumbleUpdates_.load(std::memory_order_relaxed);
     result.lastIgnoredRumbleEnableBits =
         lastIgnoredRumbleEnableBits_.load(std::memory_order_relaxed);
     result.audioEnvelopeReports = audioEnvelopeReports_.load(std::memory_order_relaxed);

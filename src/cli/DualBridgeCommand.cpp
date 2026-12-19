@@ -17,6 +17,7 @@
 #include "cli/Commands.h"
 #include "cli/BridgeOptions.h"
 #include "cli/CommandSupport.h"
+#include "core/DualRumbleMirror.h"
 #include "platform/PhysicalControllerIsolation.h"
 #include "platform/SessionControl.h"
 
@@ -183,10 +184,14 @@ std::vector<std::wstring> buildChildArguments(
             skipValue = false;
             continue;
         }
-        if (value == "--parallel-child" || value == "--restore") continue;
+        if (value == "--parallel-child" || value == "--restore" ||
+            value == "--no-rumble-mirror") {
+            continue;
+        }
         if (value == "--stop-file" || value == "--parent-pid" ||
             value == "--session-token" || value == "--session-owner-pid" ||
-            value == "--virtual-identity") {
+            value == "--virtual-identity" || value == "--rumble-mirror-name" ||
+            value == "--rumble-mirror-slot") {
             skipValue = true;
             continue;
         }
@@ -621,11 +626,33 @@ int commandDualBridge(int argc, char** argv) {
     const std::wstring executablePath = currentExecutablePath();
     std::string cleanupError;
     asb::platform::TemporaryDualControllerIsolation isolation;
+    asb::core::DualRumbleMirror rumbleMirror;
+    std::string rumbleMirrorName;
+    if (twoControllers) {
+        bool mirrorEnabled = true;
+        for (int i = 2; i < argc; ++i) {
+            if (std::string_view(argv[i]) == "--no-rumble-mirror") {
+                mirrorEnabled = false;
+            }
+        }
+        if (mirrorEnabled) {
+            rumbleMirrorName = "Local\\ApexSenseBridgeDualRumble_" +
+                               std::to_string(GetCurrentProcessId());
+            if (!rumbleMirror.create(rumbleMirrorName)) {
+                std::cerr << "Warning: could not create the dual rumble mirror channel; "
+                             "continuing without rumble mirroring.\n";
+                rumbleMirrorName.clear();
+            } else {
+                std::cout << "Dual rumble mirroring enabled for two controllers.\n";
+            }
+        }
+    }
     const auto cleanup = [&]() {
         std::string childStopError;
         const bool childrenOk = stopAndFinishChildren(
             children, std::chrono::seconds(10), childStopError);
         zeroXInputRumble();
+        rumbleMirror.close();
         std::string restoreError;
         bool restoreOk = true;
         if (isolation.active()) {
@@ -674,6 +701,12 @@ int commandDualBridge(int argc, char** argv) {
             child->index);
         arguments.push_back(L"--virtual-identity");
         arguments.push_back(widenAcp(virtualIdentityFor(candidates[index])));
+        if (!rumbleMirrorName.empty()) {
+            arguments.push_back(L"--rumble-mirror-name");
+            arguments.push_back(widenAcp(rumbleMirrorName));
+            arguments.push_back(L"--rumble-mirror-slot");
+            arguments.push_back(std::to_wstring(index));
+        }
         const std::string label = child->label;
         if (!startChild(*child, executablePath, arguments, error)) {
             std::string finalError = "Could not start bridge child [" + label +

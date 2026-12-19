@@ -8,6 +8,7 @@
 #include "core/ApexProfileRestoreGuard.h"
 #include "core/Apex4GyroValidation.h"
 #include "core/TriggerResetGuard.h"
+#include "core/DualRumbleMirror.h"
 #include "core/RumbleResetGuard.h"
 #include "diagnostics/HidDiagnostics.h"
 #include "cli/PhysicalReattach.h"
@@ -891,11 +892,24 @@ int commandBridgeTriggers(int argc, char** argv) {
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
     std::unique_ptr<asb::platform::VirtualDualSenseAudioRouter> audioRouter;
     asb::dualsense::FeedbackRouter feedbackRouter;
+    asb::core::DualRumbleMirror dualRumbleMirror;
+    const bool dualRumbleMirrorActive =
+        !options.rumbleMirrorName.empty() && options.rumbleMirrorSlot >= 0 &&
+        dualRumbleMirror.open(options.rumbleMirrorName, options.rumbleMirrorSlot);
+    if (dualRumbleMirrorActive) {
+        std::cout << "Dual rumble mirroring enabled (slot "
+                  << options.rumbleMirrorSlot << ").\n";
+    }
     const auto makeFeedbackSink = [&]() -> asb::dualsense::FeedbackRouter::Sink {
         return [apex6 = apex6Bridge.get(),
                 adaptive = adaptiveBridge.get(),
                 rumble = rumbleBridge.get(),
-                lightbar = lightbarBridge.get()](const asb::dualsense::DualSenseFeedback& feedback) {
+                lightbar = lightbarBridge.get(),
+                mirror = dualRumbleMirrorActive ? &dualRumbleMirror : nullptr](
+                   const asb::dualsense::DualSenseFeedback& feedback) {
+            if (mirror && feedback.requestsRumbleUpdate()) {
+                mirror->publish(feedback.rumbleLeft, feedback.rumbleRight);
+            }
             if (apex6) apex6->handle(feedback);
             if (adaptive) adaptive->handle(feedback);
             if (rumble) rumble->handle(feedback);
@@ -2046,6 +2060,8 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
     publishTuning(0);
 
+    std::uint8_t mirroredRumbleLeft = 0;
+    std::uint8_t mirroredRumbleRight = 0;
     while (!stopRequested()) {
         if (sessionTuning) {
             asb::platform::SessionTuningRequest tuningRequest;
@@ -2084,6 +2100,24 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
         }
         if (rumbleBridge) rumbleBridge->poll();
+        if (dualRumbleMirrorActive) {
+            const auto nowMs = asb::core::DualRumbleMirror::nowMs();
+            const auto other = dualRumbleMirror.other();
+            const auto own = dualRumbleMirror.own();
+            const auto fresh = [nowMs](const asb::core::DualRumbleSample& sample) {
+                return sample.timestampMs != 0 && nowMs - sample.timestampMs <= 200 &&
+                       (sample.left != 0 || sample.right != 0);
+            };
+            const bool mirrorWanted = fresh(other) && !fresh(own);
+            const std::uint8_t targetLeft = mirrorWanted ? other.left : 0;
+            const std::uint8_t targetRight = mirrorWanted ? other.right : 0;
+            if (targetLeft != mirroredRumbleLeft || targetRight != mirroredRumbleRight) {
+                if (rumbleBridge) rumbleBridge->setMirroredRumble(targetLeft, targetRight);
+                if (apex6Bridge) apex6Bridge->setMirroredRumble(targetLeft, targetRight);
+                mirroredRumbleLeft = targetLeft;
+                mirroredRumbleRight = targetRight;
+            }
+        }
         asb::dualsense::DualSenseInputState input{};
         const auto inputWait = inputSource->eventDriven()
             ? std::chrono::milliseconds(8)
@@ -2786,6 +2820,7 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "apex6_rumble_updates=" << apex6Stats.rumbleUpdates << '\n'
               << "apex6_rumble_active_updates=" << apex6Stats.rumbleActiveUpdates << '\n'
               << "apex6_rumble_ignored_reports=" << apex6Stats.rumbleIgnoredReports << '\n'
+              << "apex6_mirrored_rumble_updates=" << apex6Stats.mirroredRumbleUpdates << '\n'
               << "apex6_rumble_ignored_last_flags="
               << static_cast<unsigned>(apex6Stats.lastIgnoredRumbleEnableBits) << '\n'
               << "apex6_audio_envelope_reports=" << apex6Stats.audioEnvelopeReports << '\n'
@@ -2850,6 +2885,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                       ? "enabled" : "disabled") << '\n';
     if (!apex6Pro) {
         std::cout << "rumble_updates=" << rumbleStats.updates << '\n'
+                  << "mirrored_rumble_updates=" << rumbleStats.mirroredUpdates << '\n'
               << "rumble_writes=" << rumbleStats.writes << '\n'
               << "rumble_stops=" << rumbleStats.stops << '\n'
               << "rumble_deduplicated=" << rumbleStats.deduplicated << '\n'
