@@ -111,6 +111,9 @@
     <Compile Include="..\shared\SessionTuning.cs">
       <Link>Production\SessionTuning.cs</Link>
     </Compile>
+    <Compile Include="..\shared\InstallerChoices.cs">
+      <Link>Production\InstallerChoices.cs</Link>
+    </Compile>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <ItemGroup>

@@ -80,10 +80,11 @@ namespace ApexSenseBridgeTray.Models
         public string Language { get; set; }
         public bool SendVersionStats { get; set; }
         public string InstallId { get; set; }
+        public string StatisticsOptOutApplied { get; set; }
         // The support callout is introduced once, then never again.
         public bool SupportHintShown { get; set; }
-        public List<string> ExcludedGames { get; set; }
         public bool ExtendedVibrationAcknowledged { get; set; }
+        public List<string> ExcludedGames { get; set; }
         public List<string> ManualFixAllowedGames { get; set; }
         public Dictionary<string, int> ApexProfileSlots { get; set; }
         public Dictionary<string, GameTuning> GameTunings { get; set; }
@@ -99,7 +100,6 @@ namespace ApexSenseBridgeTray.Models
             return model == "apex4" || model == "apex5" || model == "apex6";
         }
 
-        public ControllerCalibration GetControllerCalibration(string model)
         public int MaxVibrationPercent(string model)
         {
             return model == "apex6" && !ExtendedVibrationAcknowledged ? 100 : 200;
@@ -110,6 +110,7 @@ namespace ApexSenseBridgeTray.Models
             return model == "apex6" && previous <= 100 && requested > 100;
         }
 
+        public ControllerCalibration GetControllerCalibration(string model)
         {
             if (!IsCalibrationModel(model)) return null;
             lock (this)
@@ -374,6 +375,22 @@ namespace ApexSenseBridgeTray.Models
             {
                 SendVersionStats = enabled;
                 if (!enabled) InstallId = null;
+            }
+        }
+
+        public bool ApplyInstallerStatisticsChoice(string installerToken)
+        {
+            lock (this)
+            {
+                if (!InstallerChoices.ShouldApplyStatisticsOptOut(
+                        installerToken, StatisticsOptOutApplied))
+                {
+                    return false;
+                }
+                SendVersionStats = false;
+                InstallId = null;
+                StatisticsOptOutApplied = installerToken.Trim();
+                return true;
             }
         }
 

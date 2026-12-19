@@ -1,0 +1,20 @@
+ApexSenseBridge - Privacy policy
+
+ApexSenseBridge runs on your PC. Its engine and the virtual DualSense talk to each other over loopback only. The program makes only the network connections listed below. The two automatic ones (version check and catalogue refresh) carry no name, account, hardware identifier, game list or controller input; everything else happens only when you ask for it.
+
+1. Version check and anonymous version statistics (on by default)
+When the Tray starts, and when Playnite starts with the ApexSenseBridge extension, the program asks the project's relay (asb-reports.reynarts.workers.dev) which release is the latest. The request carries the component and its version (for example "tray/1.2.0") and a random installation ID generated on first use, never derived from your hardware or your account. The relay keeps the version and a hash of that ID that changes every month, so installations cannot be followed from one month to the next. It does not store IP addresses. If the relay does not answer, the program asks GitHub directly.
+You can turn this off now, on the "Select Additional Tasks" page of this setup (uncheck "Send anonymous version statistics"), or at any time in the Tray under Settings > Anonymous version statistics, or in the Playnite extension settings. The installation ID is then deleted and the version check asks GitHub directly. For a silent installation, pass /MERGETASKS="!anonymousstats".
+
+2. Game catalogue refresh
+The Tray downloads supported_games.json from raw.githubusercontent.com (or cdn.jsdelivr.net). No identifier is sent.
+
+3. Reports
+Only when you press Send in Settings > Send a report. The text you wrote, and the anonymized installation details and logs you choose to attach, are shown in a preview first.
+
+4. Updates
+Installers and update packages are downloaded from GitHub Releases after you accept an update, and are checked (signature, product name, version, publisher and file hashes) before they run.
+
+ApexSenseBridge does not transfer any other information to other networked systems. The bundled components (usbip-win2, HidHide, VIIPER) are local drivers or a local server, and ApexSenseBridge does not configure them to contact remote systems. GitHub, jsDelivr and Cloudflare apply their own privacy policies to the requests they receive.
+
+The same text is in the project README: https://github.com/ReynArts/ApexSenseBridge#privacy-policy

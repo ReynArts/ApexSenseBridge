@@ -84,6 +84,9 @@
     <Compile Include="..\..\shared\InstallLocator.cs">
       <Link>InstallLocator.cs</Link>
     </Compile>
+    <Compile Include="..\..\shared\InstallerChoices.cs">
+      <Link>InstallerChoices.cs</Link>
+    </Compile>
     <Compile Include="..\..\shared\BridgeSession.cs">
       <Link>BridgeSession.cs</Link>
     </Compile>

@@ -171,6 +171,9 @@
     <Compile Include="..\shared\SessionTuning.cs">
       <Link>Common\SessionTuning.cs</Link>
     </Compile>
+    <Compile Include="..\shared\InstallerChoices.cs">
+      <Link>Common\InstallerChoices.cs</Link>
+    </Compile>
     <Compile Include="Common\NativeMethods.cs" />
     <Compile Include="Common\AppLog.cs" />
     <Compile Include="Common\StartupDiagnostics.cs" />

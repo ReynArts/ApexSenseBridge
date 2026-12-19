@@ -40,6 +40,7 @@ RestartIfNeededByRun=yes
 UninstallDisplayIcon={app}\Resources\app.ico
 SetupIconFile=..\assets\app.ico
 LicenseFile=..\LICENSE
+InfoBeforeFile=PRIVACY.en.txt
 WizardStyle=modern
 #ifdef SignBuild
 SignTool=asbsign
@@ -52,7 +53,7 @@ SignedUninstallerDir=..\build-signpath\signed-uninstaller-cache
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"; InfoBeforeFile: "PRIVACY.fr.txt"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
@@ -76,6 +77,12 @@ korean.StartupGroup=시작 옵션:
 english.ShortcutsGroup=Shortcuts:
 french.ShortcutsGroup=Raccourcis :
 korean.ShortcutsGroup=바로 가기:
+english.PrivacyGroup=Privacy:
+french.PrivacyGroup=Confidentialité :
+korean.PrivacyGroup=개인정보:
+english.AnonymousStats=Send anonymous version statistics (see the privacy policy shown before; can be changed later in the Tray settings)
+french.AnonymousStats=Envoyer des statistiques anonymes de version (voir la politique de confidentialité affichée avant ; modifiable ensuite dans les paramètres du Tray)
+korean.AnonymousStats=익명 버전 통계 보내기 (앞서 표시된 개인정보 정책 참조, 나중에 Tray 설정에서 변경 가능)
 english.LaunchTray=Launch ApexSenseBridge Tray (system tray)
 french.LaunchTray=Lancer ApexSenseBridge Tray (Barre des tâches)
 korean.LaunchTray=ApexSenseBridge Tray 실행 (시스템 트레이)
@@ -83,6 +90,7 @@ korean.LaunchTray=ApexSenseBridge Tray 실행 (시스템 트레이)
 [Tasks]
 Name: "startwithwindows"; Description: "{cm:StartWithWindows}"; GroupDescription: "{cm:StartupGroup}"
 Name: "desktopicon"; Description: "{cm:DesktopIcon}"; GroupDescription: "{cm:ShortcutsGroup}"; Flags: unchecked
+Name: "anonymousstats"; Description: "{cm:AnonymousStats}"; GroupDescription: "{cm:PrivacyGroup}"
 
 [Files]
 Source: "..\APEX6_DUALSENSE_VALIDATION.md"; DestDir: "{app}\Docs"; Flags: ignoreversion
@@ -143,6 +151,7 @@ Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: string; ValueName: 
 Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: string; ValueName: "HidHideOriginalInf"; ValueData: "HidHide.inf"; Flags: uninsdeletevalue
 Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: dword; ValueName: "OwnsHidHide"; ValueData: "{code:HidHideOwnership}"; Flags: uninsdeletevalue
 Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: string; ValueName: "CertificatesInstalled"; ValueData: "none (upstream packages use signed drivers)"; Flags: uninsdeletevalue
+Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: string; ValueName: "StatisticsOptOut"; ValueData: "{code:StatisticsOptOutToken}"; Flags: uninsdeletevalue; Tasks: not anonymousstats
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ApexSenseBridgeTray"; ValueType: string; ValueData: """{app}\ApexSenseBridgeTray.exe"""; Flags: uninsdeletevalue; Tasks: startwithwindows
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\RunOnce"; ValueName: "!ApexSenseBridgeRestoreControllerVisibility"; Flags: uninsdeletevalue
 
@@ -198,6 +207,11 @@ end;
 function HidHideUninstallKey: String;
 begin
   Result := 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{#HidHideProductCodePascal}';
+end;
+
+function StatisticsOptOutToken(Param: String): String;
+begin
+  Result := GetDateTimeString('yyyy/mm/dd hh:nn:ss', '-', ':');
 end;
 
 function HasCommandLineParameter(const Wanted: String): Boolean;

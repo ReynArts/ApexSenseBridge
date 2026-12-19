@@ -184,6 +184,7 @@ namespace ApexSenseBridge
         private bool autoCheckUpdates = true;
         private bool sendVersionStats = true;
         private string installId = string.Empty;
+        private string statisticsOptOutApplied = string.Empty;
         private bool enableAutomaticProfiles = true;
         private DateTime? lastUpdateCheckUtc;
         private List<GameBridgeProfile> profiles = new List<GameBridgeProfile>();
@@ -212,6 +213,7 @@ namespace ApexSenseBridge
             }
         }
         public string InstallId { get => installId; set => SetValue(ref installId, value); }
+        public string StatisticsOptOutApplied { get => statisticsOptOutApplied; set => SetValue(ref statisticsOptOutApplied, value); }
         public bool EnableAutomaticProfiles { get => enableAutomaticProfiles; set => SetValue(ref enableAutomaticProfiles, value); }
         public DateTime? LastUpdateCheckUtc { get => lastUpdateCheckUtc; set => SetValue(ref lastUpdateCheckUtc, value); }
         public List<GameBridgeProfile> Profiles
@@ -522,6 +524,14 @@ namespace ApexSenseBridge
 
         internal string StatsInstallId()
         {
+            var installerToken = InstallerChoices.ReadStatisticsOptOut();
+            if (InstallerChoices.ShouldApplyStatisticsOptOut(
+                    installerToken, Settings.StatisticsOptOutApplied))
+            {
+                Settings.SendVersionStats = false;
+                Settings.StatisticsOptOutApplied = installerToken.Trim();
+                SaveNow();
+            }
             if (!Settings.SendVersionStats) return null;
             Guid parsed;
             if (string.IsNullOrEmpty(Settings.InstallId) || !Guid.TryParseExact(Settings.InstallId, "N", out parsed))

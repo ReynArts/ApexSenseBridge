@@ -64,6 +64,10 @@ namespace ApexSenseBridgeTray
             {
                 StartupDiagnostics.Mark("settings");
                 settings = TraySettings.Load();
+                if (settings.ApplyInstallerStatisticsChoice(InstallerChoices.ReadStatisticsOptOut()))
+                {
+                    settings.Save();
+                }
                 StartupDiagnostics.Mark("localization");
                 LocalizationManager.Initialize(settings.Language);
                 StartupDiagnostics.Mark("theme");

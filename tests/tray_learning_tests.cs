@@ -65,6 +65,7 @@ internal static class TrayLearningTests
             TestControllerCalibrations();
             TestLiveTuningResolution();
             TestExtendedVibrationGate();
+            TestInstallerStatisticsChoice();
             TestExtendedVibrationLocalization();
             TestSessionTuningClientProtocol();
             TestWidgetControlService();
@@ -1914,6 +1915,40 @@ internal static class TrayLearningTests
                 "Live tuning claimed success without an active Tray session.");
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestInstallerStatisticsChoice()
+    {
+        var settings = new TraySettings();
+        string firstId = Guid.NewGuid().ToString("N");
+        settings.InstallId = firstId;
+        Assert(settings.SendVersionStats,
+            "A fresh profile did not start with statistics on.");
+
+        Assert(!settings.ApplyInstallerStatisticsChoice(null) &&
+            !settings.ApplyInstallerStatisticsChoice("") && !settings.ApplyInstallerStatisticsChoice("  "),
+            "An absent installer choice changed the statistics setting.");
+        Assert(settings.SendVersionStats && settings.InstallId == firstId,
+            "An absent installer choice cleared the installation ID.");
+
+        Assert(settings.ApplyInstallerStatisticsChoice("2026-12-19 10:30:00"),
+            "The installer opt-out was not applied.");
+        Assert(!settings.SendVersionStats && settings.InstallId == null &&
+            settings.StatisticsOptOutApplied == "2026-12-19 10:30:00",
+            "The installer opt-out did not turn statistics off and delete the installation ID.");
+
+        settings.SetSendVersionStats(true);
+        Assert(!settings.ApplyInstallerStatisticsChoice("2026-12-19 10:30:00") && settings.SendVersionStats,
+            "The same installer choice was applied twice and overrode the user's later choice.");
+
+        Assert(settings.ApplyInstallerStatisticsChoice("2027-01-02 08:00:00") && !settings.SendVersionStats,
+            "A new installer opt-out was ignored.");
+
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var reloaded = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(reloaded.StatisticsOptOutApplied == "2027-01-02 08:00:00" &&
+            !reloaded.ApplyInstallerStatisticsChoice("2027-01-02 08:00:00"),
+            "The applied installer choice was not persisted.");
     }
 
     private static void TestExtendedVibrationGate()
