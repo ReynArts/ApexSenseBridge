@@ -1326,6 +1326,13 @@ int commandBridgeTriggers(int argc, char** argv) {
         virtualDualSense->close();
         return failSession(11, "Could not start the APEX feedback writer: " + error);
     }
+    if (apex6Pro) {
+        // A previous session (or an interrupted one) may have left the
+        // voice-coil stream latched. Clear it before enabling a new stream so
+        // a bridge restart cannot immediately resume a stuck vibration.
+        std::string clearError;
+        (void)device->disableApex6Haptics(clearError);
+    }
     if (apex6Bridge && !apex6Bridge->start(error)) {
         virtualDualSense->close();
         return failSession(11, "Could not start the Apex 6 haptic stream: " + error);
@@ -1819,6 +1826,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             auto writer = makeApex6Bridge();
             writer->updateTriggerPositions(fresh.l2, fresh.r2);
             device->setApex6ParkingEnabled(inputBackend.find("vendor") != std::string::npos);
+            std::string clearError;
+            (void)device->disableApex6Haptics(clearError);
             if (!writer->start(bringUpError)) return false;
             apex6Bridge = std::move(writer);
         }
