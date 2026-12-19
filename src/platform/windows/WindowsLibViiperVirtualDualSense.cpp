@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
@@ -30,6 +31,21 @@ struct USBServerConfig {
     std::uint64_t connectionTimeoutMilliseconds;
     std::uint64_t deviceHandlerConnectTimeoutMilliseconds;
     std::uint32_t writeBatchFlushIntervalMilliseconds;
+};
+
+// Layout of DSMetaState in libVIIPER's C API (lib/viiper/dualsense.go).
+// Steam/SDL identify PlayStation pads by the pairing MAC (feature report 0x09)
+// and the serial (feature report 0x81); the libVIIPER C API creates the device
+// directly without the TCP API's duplicate-serial dedupe, so every child
+// process must provide its own identity or Steam merges both virtual pads.
+struct DSMetaState {
+    const char* serialNumber;
+    const char* macAddress;
+    const char* board;
+    std::uint8_t batteryStatus;
+    double temperatureCelsius;
+    double batteryVoltage;
+    const char* shellColor;
 };
 
 using RawOutputCallback = void(__cdecl*)(std::uintptr_t,
@@ -82,6 +98,39 @@ std::string win32ErrorMessage(DWORD code) {
     std::ostringstream message;
     message << "Win32 error " << code;
     return message.str();
+}
+
+std::string makeVirtualDualSenseSerial() {
+    static std::atomic<std::uint32_t> sequence{0};
+    const auto now = static_cast<std::uint64_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    std::uint64_t value =
+        (static_cast<std::uint64_t>(GetCurrentProcessId()) << 32) ^ now ^
+        (static_cast<std::uint64_t>(sequence.fetch_add(1, std::memory_order_relaxed)) *
+         0x9E3779B97F4A7C15ULL);
+    value &= 0x0FFFFFFFFFFFFFFFULL;
+    char buffer[32]{};
+    std::snprintf(buffer, sizeof(buffer), "ASB%015llX",
+                  static_cast<unsigned long long>(value));
+    return std::string(buffer);
+}
+
+std::string makeVirtualDualSenseMac() {
+    static std::atomic<std::uint32_t> sequence{0};
+    const auto pid = static_cast<std::uint32_t>(GetCurrentProcessId());
+    const auto extra = sequence.fetch_add(1, std::memory_order_relaxed);
+    const std::uint8_t bytes[6] = {
+        0x02,
+        0x41,
+        0x53,
+        static_cast<std::uint8_t>((pid >> 16) & 0xFF),
+        static_cast<std::uint8_t>((pid >> 8) & 0xFF),
+        static_cast<std::uint8_t>((pid + extra * 37) & 0xFF),
+    };
+    char buffer[32]{};
+    std::snprintf(buffer, sizeof(buffer), "%02X:%02X:%02X:%02X:%02X:%02X",
+                  bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]);
+    return std::string(buffer);
 }
 
 template <typename Function>
@@ -161,6 +210,16 @@ public:
         }
         initializationBusUs_ = elapsedMicroseconds(busStartedAt);
 
+        const std::string virtualSerial = makeVirtualDualSenseSerial();
+        const std::string virtualMac = makeVirtualDualSenseMac();
+        DSMetaState meta{};
+        meta.serialNumber = virtualSerial.c_str();
+        meta.macAddress = virtualMac.c_str();
+        meta.board = nullptr;
+        meta.batteryStatus = 0;
+        meta.temperatureCelsius = 0.0;
+        meta.batteryVoltage = 0.0;
+        meta.shellColor = "01";
         const auto deviceStartedAt = std::chrono::steady_clock::now();
         if (!createDualSenseDevice_(serverHandle_,
                                     &deviceHandle_,
@@ -168,7 +227,7 @@ public:
                                     1,
                                     0,
                                     0,
-                                    nullptr) ||
+                                    &meta) ||
             deviceHandle_ == 0) {
             error = "Integrated libVIIPER could not create or attach the virtual "
                     "DualSense. Verify the usbip-win2 UDE driver.";

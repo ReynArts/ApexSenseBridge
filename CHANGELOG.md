@@ -42,6 +42,17 @@ fork build has been published yet.
   not part of upstream 1.2.0, and no 1.2.0 fork build has been published yet.
   The Tray WPF regression scripts and `tray_learning_tests` cover the toggle,
   navigation, command selection and localization parity.
+- **Unique virtual DualSense identity for Steam.** Each integrated-libVIIPER
+  child now passes its own serial number and pairing MAC through `DSMetaState`.
+  Previously both children used libVIIPER's default identity (the C API creates
+  devices directly and bypasses the TCP API's duplicate-serial dedupe), so
+  Steam logged `Ignoring PlayStation controller due to duplicate serial number`
+  and showed only one controller. Verified in Steam's `controller.txt`: both
+  virtual pads are opened and reserve XInput slots under distinct identities.
+  Start the dual bridge before Steam, or restart Steam after it is ready.
+  Also documented the Flydigi X-Haptics conflict: it shares the APEX 6 Pro voice
+  coils with the bridge and can leave a controller vibrating; stop the bridge,
+  close X-Haptics and run `clear 1` (or power-cycle the controller).
 - **Active onboard profile as one large digit on the Flydigi Charging Dock 2
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single

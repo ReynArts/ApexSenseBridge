@@ -616,6 +616,27 @@ or of a published 1.2.0 fork release.
    snapshot; `restore-controller-visibility` (used by the installer/updater)
    also checks the dual snapshot. The next `bridge-dual` start also recovers a
    stale dual snapshot.
+9. **Steam shows only one controller.** Earlier dual builds gave both virtual
+   DualSenses the same default pairing MAC/serial (the in-process libVIIPER C
+   API bypasses the TCP API's serial dedupe), so Steam logged `Ignoring
+   PlayStation controller due to duplicate serial number`. The current build
+   passes a unique serial and pairing MAC to each virtual DualSense. In
+   `D:\Steam\logs\controller.txt` (or your Steam `logs\controller.txt`) both
+   virtual pads should now be opened without that message, each reserving its
+   own XInput slot. **Start the dual bridge before Steam, or restart Steam once
+   the bridge is ready**; a Steam instance that was already holding the
+   physical pads can keep them listed beside the two virtual DualSense pads
+   until it restarts. If the old build is still running, replace
+   `ApexSenseBridge.exe` (and `libVIIPER.dll` if it differs) with the current
+   experimental folder and start the bridge again.
+10. **A controller vibrates continuously.** Flydigi X-Haptics
+    (`xHaptics Engine.exe`) is a separate audio-haptics engine that competes
+    with the bridge for the APEX 6 Pro voice coils; the engine logs a warning
+    when it is running. Stop the bridge, close X-Haptics (and Space Station if
+    needed), then run `ApexSenseBridge.exe clear 1` for the APEX 6 Pro (`clear
+    0` for the APEX 5). If it still vibrates, switch the controller off and on
+    (or unplug/replug the receiver) to reset the voice coils, then start the
+    bridge only after X-Haptics is closed.
 
 **How to go back to a single bridge.** Turn **Dual bridge (experimental)** off
 on the Home tile (this also stops a forced manual dual session) or in

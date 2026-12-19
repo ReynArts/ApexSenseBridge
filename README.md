@@ -680,6 +680,12 @@ Tray adds 30 seconds to the startup timeout in dual mode.
 - With two controllers, Windows and the game see **two separate virtual
   DualSense controllers** (check `joy.cpl`). The Tray status shows the combined
   model names (for example `Apex 5 + Apex 6 Pro`).
+- Each virtual DualSense gets its **own pairing MAC and serial number**, so
+  Steam no longer treats the second pad as a duplicate serial and merges it
+  into the first. Start the dual bridge **before** Steam (or restart Steam once
+  the bridge reports ready): if Steam was already open with the physical
+  controllers, it may keep those old entries beside the two virtual DualSense
+  controllers until Steam restarts.
 - With one controller, you get one virtual DualSense as in single-bridge mode.
   The single-controller fallback keeps audio routing, dock sync, APEX profile
   switching, RGB lightbar sync and trigger trace logging; physical reconnect
@@ -711,6 +717,14 @@ RGB lightbar sync is still active per model: the Tray passes each model's
 calibration (including its Lightbar sync setting) to both children, and each
 controller synchronises its own LEDs. Only the global `--sync-lightbar` CLI
 flag is stripped in two-controller mode.
+
+Flydigi **X-Haptics** (`xHaptics Engine.exe`) competes with the bridge for the
+APEX 6 Pro voice coils, and the engine logs a warning when it is running. Close
+X-Haptics (or Space Station) before a dual session. If a controller keeps
+vibrating after a session, stop the bridge, close X-Haptics/Space Station, run
+`ApexSenseBridge.exe clear 1` (APEX 6 Pro; `0` for APEX 5) and, if needed,
+switch the controller off and on again. See
+[Dual-bridge mode troubleshooting](TROUBLESHOOTING.md#dual-bridge-mode-experimental-both-controllers-or-only-one).
 
 There is no per-controller watchdog and no Tray mid-session recovery for a
 `bridge-dual` session. When two controllers are bridged, in-session reattach is
