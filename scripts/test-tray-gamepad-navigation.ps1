@@ -81,13 +81,19 @@ try {
     $names = Get-Names (Call "GetSettingsCol0Items" @($true))
     if ($names -match "TileSettingAdaptive|TileSettingHaptic") { throw "Disabled criteria are navigable: $names" }
     if ($names -notmatch "BtnOpenControllerTest" -or $names -notmatch "BtnCheckUpdates") { throw "Missing general actions: $names" }
+    if ($names -notmatch "TileSettingLanguage,TileSettingDualBridge,BtnOpenControllerTest") {
+        throw "Dual bridge toggle is missing from the general column: $names"
+    }
     $count++
 
     # Home row 0: action tiles, replaced by recovery buttons when a session awaits a decision.
     if ((Get-Names (Call "GetDashboardActionItems" @($true))) -ne "") { throw "Hidden home tab is navigable" }
     Call "SetCurrentTab" @([int]0)
     $names = Get-Names (Call "GetDashboardActionItems" @($true))
-    if ($names -ne "TileManualBridge,TileJumpGames,TileJumpLearned") { throw "Home actions: $names" }
+    if ($names -ne "TileManualBridge,TileDualBridge,TileJumpGames,TileJumpLearned") { throw "Home actions: $names" }
+    if ((Get-Control "TileDualBridge") -eq $null -or (Get-Control "TileSettingDualBridge") -eq $null) {
+        throw "Dual bridge tiles are missing"
+    }
     (Get-Control "PnlSessionRecovery").Visibility = "Visible"
     $names = Get-Names (Call "GetDashboardActionItems" @($true))
     if ($names -ne "BtnResumeSession,BtnDismissRecovery") { throw "Recovery actions: $names" }

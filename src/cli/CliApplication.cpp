@@ -127,6 +127,10 @@ void printUsage() {
         << "                  [--view-hold-swipe-up]\n"
         << "                  [--session-token 32HEX] [--session-owner-pid PID]\n"
         << "                               Route adaptive triggers and optional grip/audio haptics\n"
+        << "  bridge-dual [bridge-triggers options] [--restore]\n"
+        << "                               EXPERIMENTAL: bridge one or two APEX controllers at once\n"
+        << "                               (starts one virtual DualSense per controller; --restore only\n"
+        << "                               restores controller visibility after an interrupted dual session)\n"
         << "  test-rt [index]              Gentle RT FORCEADAPT test (~1.5 s)\n"
         << "  test-trigger [index] [--side lt|rt|both] [--mode resistance|weapon|vibration|bow|normal]\n"
         << "                       [--level 1..4] [--seconds N] [--sweep] [--apex6-strength 0..200]\n"
@@ -211,6 +215,15 @@ int run(int argc, char** argv) {
         const bool controllerOk =
             asb::platform::TemporaryPhysicalControllerIsolation::recoverPending(
                 controllerRecovery, controllerError);
+        std::string dualRecoveryError;
+        const bool dualOk =
+            asb::platform::TemporaryDualControllerIsolation::recoverPending(
+                dualRecoveryError);
+        if (!dualOk) {
+            std::cerr << "Dual-controller visibility recovery failed: "
+                      << dualRecoveryError << '\n';
+            return 11;
+        }
         if (!controllerRecovery.visibilityRestored) {
             std::cerr << "Controller visibility recovery failed: "
                       << controllerError << '\n';
@@ -222,7 +235,8 @@ int run(int argc, char** argv) {
                       << controllerError
                       << "\nWake the controller and run this command again.\n";
         } else if (!controllerRecovery.recovered) {
-            std::cout << "No pending controller visibility recovery was found.\n";
+            std::cout << "No pending single-controller recovery was found "
+                         "(dual-controller recovery was also checked).\n";
         } else if (controllerRecovery.notice.empty()) {
             std::cout << "The original controller visibility and Apex profile state were restored.\n";
         } else {
@@ -343,6 +357,9 @@ int run(int argc, char** argv) {
     }
     if (command == "bridge-triggers") {
         return commandBridgeTriggers(argc, argv);
+    }
+    if (command == "bridge-dual") {
+        return commandDualBridge(argc, argv);
     }
     if (command == "test-rt") {
         return commandTestRt(argc, argv);

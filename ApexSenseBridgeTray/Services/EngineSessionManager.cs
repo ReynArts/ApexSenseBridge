@@ -17,6 +17,9 @@ namespace ApexSenseBridgeTray.Services
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
         private const int ManualBridgeReconnectAllowanceSeconds = 45;
+        // bridge-dual starts its children one after the other so their virtual
+        // DualSense readiness probes cannot claim each other's device.
+        private const int DualBridgeStartupAllowanceSeconds = 30;
         private static readonly Regex ExecutableInParentheses =
             new Regex(@"\(([^()\s]+\.exe)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -408,19 +411,19 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
+                bool dualBridge = settings != null && settings.DualBridgeEnabled;
                 var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
-                    ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
-                RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
+                    DeviceIndexArgumentForSession(settings);
+                RaiseLogMessage(string.Format(
+                    dualBridge ? "Starting dual bridge: {0} {1}" : "Starting bridge: {0} {1}",
+                    enginePath, args));
 
                 // Forced manual sessions reconnect the physical controller before
                 // creating the virtual DualSense and again when stopping. A UAC
                 // prompt or a slow USB port reconnect can add delay, so keep the
-                // startup watchdog clear of that window.
-                bool manualBridge = settings != null &&
-                    string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
-                int timeoutSec = Math.Max(MinimumInitializationSeconds,
-                    settings != null ? settings.InitializationTimeoutSeconds : 20) +
-                    (manualBridge ? ManualBridgeReconnectAllowanceSeconds : 0);
+                // startup watchdog clear of that window. Dual mode starts two
+                // bridge children sequentially and gets its own allowance.
+                int timeoutSec = StartupTimeoutSeconds(settings);
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -606,6 +609,7 @@ namespace ApexSenseBridgeTray.Services
                 speakerAudioGainPercent: settings != null ? settings.SpeakerAudioGainPercent : 50,
                 microphoneAudioRouting: settings != null && settings.MicrophoneAudioRoutingEnabled,
                 microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null);
+            arguments = SelectBridgeCommand(arguments, settings != null && settings.DualBridgeEnabled);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             // A manual bridge is commonly started after the game already opened
@@ -628,6 +632,44 @@ namespace ApexSenseBridgeTray.Services
                 (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);
+        }
+
+        // bridge-dual accepts the same option surface as bridge-triggers (the
+        // engine strips options that cannot be shared by two children). Only the
+        // command token changes; the positional device index is never appended
+        // in dual mode because the supervisor selects both controllers itself.
+        internal static string SelectBridgeCommand(string arguments, bool dualBridge)
+        {
+            if (!dualBridge || string.IsNullOrEmpty(arguments)) return arguments;
+            const string singleCommand = "bridge-triggers";
+            if (arguments == singleCommand) return "bridge-dual";
+            if (arguments.StartsWith(singleCommand + " ", StringComparison.Ordinal))
+                return "bridge-dual" + arguments.Substring(singleCommand.Length);
+            return arguments;
+        }
+
+        internal static string DeviceIndexArgumentForSession(TraySettings settings)
+        {
+            return DeviceIndexArgumentForSession(settings, ControllerDetectionService.ReadCandidate);
+        }
+
+        internal static string DeviceIndexArgumentForSession(
+            TraySettings settings, ControllerDetectionService.CandidateReader reader)
+        {
+            if (settings != null && settings.DualBridgeEnabled) return string.Empty;
+            return ControllerSelection.DeviceIndexArgument(
+                settings != null ? settings.SelectedControllerKey : null, reader);
+        }
+
+        internal static int StartupTimeoutSeconds(TraySettings settings)
+        {
+            bool manualBridge = settings != null &&
+                string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+            bool dualBridge = settings != null && settings.DualBridgeEnabled;
+            return Math.Max(MinimumInitializationSeconds,
+                settings != null ? settings.InitializationTimeoutSeconds : 20) +
+                (manualBridge ? ManualBridgeReconnectAllowanceSeconds : 0) +
+                (dualBridge ? DualBridgeStartupAllowanceSeconds : 0);
         }
     }
 }

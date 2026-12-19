@@ -104,6 +104,7 @@ add_executable(ApexSenseBridge
     src/cli/DockProfileSync.cpp
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/BridgeCommand.cpp
+    src/cli/DualBridgeCommand.cpp
     ${ASB_RC_FILE}
 )
 target_link_libraries(ApexSenseBridge PRIVATE asb_core)

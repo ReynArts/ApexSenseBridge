@@ -315,7 +315,9 @@
 
                         <Grid x:Name="PnlDashboardCounts" Grid.Row="1" Margin="0,0,0,16" Height="88">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.5*"/>
+                                <ColumnDefinition Width="1.65*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="1.35*"/>
                                 <ColumnDefinition Width="12"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="12"/>
@@ -340,7 +342,26 @@
                                 </DockPanel>
                             </Border>
 
-                            <Border x:Name="TileJumpGames" Grid.Column="2" Style="{StaticResource ConsoleTile}"
+                            <Border x:Name="TileDualBridge" Grid.Column="2" Style="{StaticResource ConsoleTile}"
+                                    MouseLeftButtonDown="OnToggleDualBridgeClick">
+                                <DockPanel LastChildFill="True">
+                                    <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,10,0" Background="#33A855F7">
+                                        <Path Data="M 9,2 L 2,11 L 6,11 L 5,18 L 12,9 L 8,9 Z M 19,4 L 12,13 L 16,13 L 15,20 L 22,11 L 18,11 Z"
+                                              Style="{StaticResource IconPath}" Width="17" Height="17"/>
+                                    </Border>
+                                    <Border x:Name="BadgeDualBridgeToggle" DockPanel.Dock="Right" CornerRadius="12" Width="46" Height="26"
+                                            Background="{DynamicResource ControlBackground}"
+                                            BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.5" VerticalAlignment="Center">
+                                        <Ellipse x:Name="DotDualBridgeToggle" Width="18" Height="18" HorizontalAlignment="Left" Margin="4,0,0,0"
+                                                 Fill="{DynamicResource TextMuted}"/>
+                                    </Border>
+                                    <TextBlock Text="{DynamicResource Loc_DualBridge}" FontSize="13" Foreground="White"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"
+                                               ToolTip="{DynamicResource Loc_DualBridgeTooltip}"/>
+                                </DockPanel>
+                            </Border>
+
+                            <Border x:Name="TileJumpGames" Grid.Column="4" Style="{StaticResource ConsoleTile}"
                                     MouseLeftButtonDown="OnJumpToGamesClick">
                                 <DockPanel>
                                     <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0">
@@ -355,7 +376,7 @@
                                 </DockPanel>
                             </Border>
 
-                            <Border x:Name="TileJumpLearned" Grid.Column="4" Style="{StaticResource ConsoleTile}"
+                            <Border x:Name="TileJumpLearned" Grid.Column="6" Style="{StaticResource ConsoleTile}"
                                     MouseLeftButtonDown="OnJumpToLearnedClick">
                                 <DockPanel>
                                     <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0">
@@ -1032,6 +1053,29 @@
                                                 <TextBlock Text="{DynamicResource Loc_Language}" Style="{StaticResource RowLabel}"/>
                                             </DockPanel>
                                         </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource SectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_SectionExperimental}" Style="{StaticResource SectionTitle}"/>
+
+                                        <Border x:Name="TileSettingDualBridge" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingDualBridgeToggled" ToolTip="{DynamicResource Loc_DualBridgeTooltip}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingDualBridge" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingDualBridge" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 9,2 L 2,11 L 6,11 L 5,18 L 12,9 L 8,9 Z M 19,4 L 12,13 L 16,13 L 15,20 L 22,11 L 18,11 Z"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_DualBridge}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock x:Name="TxtDualBridgeHint" Text="{DynamicResource Loc_DualBridgeHint}" FontSize="11.5"
+                                                   Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,0,4,6"/>
                                     </StackPanel>
                                 </Border>
 

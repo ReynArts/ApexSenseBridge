@@ -49,7 +49,10 @@ constexpr wchar_t kHidHideDevice[] = L"\\\\.\\HidHide";
 constexpr const wchar_t* kRecoveryKey = detail::kRecoveryRegistryKey.data();
 constexpr const wchar_t* kDeferredRestoreKey =
     detail::kDeferredApexRestoreRegistryKey.data();
+constexpr const wchar_t* kDualRecoveryKey =
+    detail::kDualRecoveryRegistryKey.data();
 constexpr DWORD kDeferredRestoreVersion = 1;
+constexpr DWORD kDualRecoveryVersion = 1;
 constexpr char kDeferredApexNotice[] =
     "The original Apex 5 profile and input settings will be restored "
     "automatically the next time that controller is awake and connected the "
@@ -157,6 +160,18 @@ struct RecoverySnapshot {
     DWORD apexVendorId = 0;
     DWORD apexProductId = 0;
     DWORD apexUsagePage = 0;
+};
+
+// The dual-bridge marker stores only the HidHide configuration it took over.
+// APEX onboard profiles and input-transport settings are restored by the
+// per-controller bridge children and are deliberately absent here.
+struct DualRecoverySnapshot {
+    DWORD ownerProcessId = 0;
+    DWORD phase = kPhasePrepared;
+    bool originalActive = false;
+    bool originalInverse = false;
+    std::vector<std::wstring> originalWhitelist;
+    std::vector<std::wstring> originalBlacklist;
 };
 
 using RestoreOutcome = detail::ApexRestoreOutcome;
@@ -2197,6 +2212,184 @@ bool recoverPendingImpl(detail::ApexRecoveryMode mode,
     return recovered;
 }
 
+bool writeDualRecoverySnapshot(const DualRecoverySnapshot& snapshot,
+                               std::string& error) {
+    HKEY rawKey = nullptr;
+    DWORD disposition = 0;
+    const auto status = RegCreateKeyExW(
+        HKEY_CURRENT_USER, kDualRecoveryKey, 0, nullptr, 0,
+        KEY_QUERY_VALUE | KEY_SET_VALUE, nullptr, &rawKey, &disposition);
+    if (status != ERROR_SUCCESS) {
+        error = windowsError("Creating the dual-controller recovery marker", status);
+        return false;
+    }
+    ScopedRegistryKey key(rawKey);
+    if (disposition != REG_CREATED_NEW_KEY) {
+        error = "A dual-controller recovery marker already exists.";
+        return false;
+    }
+    if (!setRegistryDword(key.get(), L"Version", kDualRecoveryVersion, error) ||
+        !setRegistryDword(key.get(), L"OwnerProcessId", snapshot.ownerProcessId, error) ||
+        !setRegistryDword(key.get(), L"Phase", snapshot.phase, error) ||
+        !setRegistryDword(key.get(), L"OriginalActive",
+                          snapshot.originalActive ? 1 : 0, error) ||
+        !setRegistryDword(key.get(), L"OriginalInverse",
+                          snapshot.originalInverse ? 1 : 0, error) ||
+        !setRegistryList(key.get(), L"OriginalWhitelist", snapshot.originalWhitelist,
+                         error) ||
+        !setRegistryList(key.get(), L"OriginalBlacklist", snapshot.originalBlacklist,
+                         error)) {
+        RegDeleteTreeW(HKEY_CURRENT_USER, kDualRecoveryKey);
+        return false;
+    }
+    return true;
+}
+
+bool readDualRecoverySnapshot(DualRecoverySnapshot& snapshot, bool& exists,
+                              std::string& error) {
+    exists = false;
+    HKEY rawKey = nullptr;
+    const auto status = RegOpenKeyExW(
+        HKEY_CURRENT_USER, kDualRecoveryKey, 0, KEY_QUERY_VALUE, &rawKey);
+    if (status == ERROR_FILE_NOT_FOUND) return true;
+    if (status != ERROR_SUCCESS) {
+        error = windowsError("Opening the dual-controller recovery marker", status);
+        return false;
+    }
+    exists = true;
+    ScopedRegistryKey key(rawKey);
+    DWORD version = 0;
+    DWORD active = 0;
+    DWORD inverse = 0;
+    if (!getRegistryDword(key.get(), L"Version", version, error) ||
+        !getRegistryDword(key.get(), L"OwnerProcessId", snapshot.ownerProcessId, error) ||
+        !getRegistryDword(key.get(), L"Phase", snapshot.phase, error) ||
+        !getRegistryDword(key.get(), L"OriginalActive", active, error) ||
+        !getRegistryDword(key.get(), L"OriginalInverse", inverse, error) ||
+        !getRegistryList(key.get(), L"OriginalWhitelist", snapshot.originalWhitelist,
+                         error) ||
+        !getRegistryList(key.get(), L"OriginalBlacklist", snapshot.originalBlacklist,
+                         error)) {
+        return false;
+    }
+    if (version != kDualRecoveryVersion) {
+        error = "The dual-controller recovery marker version is unsupported.";
+        return false;
+    }
+    if (active > 1 || inverse > 1 || snapshot.ownerProcessId == 0 ||
+        (snapshot.phase != kPhasePrepared &&
+         snapshot.phase != kPhaseConfigurationMayHaveChanged)) {
+        error = "The dual-controller recovery marker contains invalid values.";
+        return false;
+    }
+    snapshot.originalActive = active != 0;
+    snapshot.originalInverse = inverse != 0;
+    return true;
+}
+
+bool setDualRecoveryPhase(DWORD phase, std::string& error) {
+    HKEY rawKey = nullptr;
+    const auto status = RegOpenKeyExW(
+        HKEY_CURRENT_USER, kDualRecoveryKey, 0, KEY_SET_VALUE, &rawKey);
+    if (status != ERROR_SUCCESS) {
+        error = windowsError("Updating the dual-controller recovery marker", status);
+        return false;
+    }
+    ScopedRegistryKey key(rawKey);
+    return setRegistryDword(key.get(), L"Phase", phase, error);
+}
+
+void clearDualRecoveryRegistration() noexcept {
+    RegDeleteTreeW(HKEY_CURRENT_USER, kDualRecoveryKey);
+}
+
+bool finalizeDualRecovery(DWORD ownerProcessId, std::string& error) {
+    DualRecoverySnapshot current{};
+    bool exists = false;
+    if (!readDualRecoverySnapshot(current, exists, error)) return false;
+    if (!exists) return true;
+    if (current.ownerProcessId != ownerProcessId) {
+        error = "The dual-controller recovery marker was replaced by another "
+                "process; refusing to delete it.";
+        return false;
+    }
+    clearDualRecoveryRegistration();
+    return true;
+}
+
+bool samePathSetCaseInsensitive(const std::vector<std::wstring>& expected,
+                                const std::vector<std::wstring>& actual) {
+    const auto contained = [](const std::vector<std::wstring>& left,
+                              const std::vector<std::wstring>& right) {
+        return std::all_of(left.begin(), left.end(), [&right](const auto& path) {
+            return containsCaseInsensitive(right, path);
+        });
+    };
+    return contained(expected, actual) && contained(actual, expected);
+}
+
+bool writeAndVerifyOriginalHidHide(const DualRecoverySnapshot& snapshot,
+                                   std::string& error) {
+    ScopedHandle device;
+    if (!openHidHide(device, error)) return false;
+    for (int attempt = 1; attempt <= kRestoreAttempts; ++attempt) {
+        std::string attemptError;
+        const bool written =
+            setBoolean(device.get(), kIoctlSetActive, false, "active state",
+                       attemptError) &&
+            setList(device.get(), kIoctlSetBlacklist, snapshot.originalBlacklist,
+                    "device list", attemptError) &&
+            setList(device.get(), kIoctlSetWhitelist, snapshot.originalWhitelist,
+                    "application list", attemptError) &&
+            setBoolean(device.get(), kIoctlSetInverse, snapshot.originalInverse,
+                       "inverse state", attemptError) &&
+            setBoolean(device.get(), kIoctlSetActive, snapshot.originalActive,
+                       "active state", attemptError);
+        if (!written) {
+            error = attemptError;
+            continue;
+        }
+        bool effectiveActive = false;
+        bool effectiveInverse = false;
+        std::vector<std::wstring> effectiveWhitelist;
+        std::vector<std::wstring> effectiveBlacklist;
+        if (!getBoolean(device.get(), kIoctlGetActive, effectiveActive,
+                        "active state after restore", attemptError) ||
+            !getBoolean(device.get(), kIoctlGetInverse, effectiveInverse,
+                        "inverse state after restore", attemptError) ||
+            !getList(device.get(), kIoctlGetWhitelist, effectiveWhitelist,
+                     "application list after restore", attemptError) ||
+            !getList(device.get(), kIoctlGetBlacklist, effectiveBlacklist,
+                     "device list after restore", attemptError)) {
+            error = attemptError;
+            continue;
+        }
+        if (effectiveActive == snapshot.originalActive &&
+            effectiveInverse == snapshot.originalInverse &&
+            samePathSetCaseInsensitive(snapshot.originalWhitelist,
+                                       effectiveWhitelist) &&
+            samePathSetCaseInsensitive(snapshot.originalBlacklist,
+                                       effectiveBlacklist)) {
+            return true;
+        }
+        error = "HidHide did not retain the complete original configuration "
+                "after restore.";
+    }
+    return false;
+}
+
+bool restoreDualHidHideConfiguration(const DualRecoverySnapshot& snapshot,
+                                     std::string& error) {
+    // A marker written before any HidHide change was applied only proves a
+    // crash during activation; the original state is still in effect, so leave
+    // a configuration changed afterwards by the user alone.
+    if (snapshot.phase != kPhasePrepared &&
+        !writeAndVerifyOriginalHidHide(snapshot, error)) {
+        return false;
+    }
+    return finalizeDualRecovery(snapshot.ownerProcessId, error);
+}
+
 } // namespace
 
 bool restartPhysicalControllerInputs(
@@ -2794,6 +2987,278 @@ bool TemporaryPhysicalControllerIsolation::applyDeferredApexRestore(
         return false;
     } catch (...) {
         error = "Unexpected failure while restoring the deferred Apex 5 settings.";
+        return false;
+    }
+}
+
+struct TemporaryDualControllerIsolation::Impl {
+    bool active = false;
+};
+
+TemporaryDualControllerIsolation::TemporaryDualControllerIsolation()
+    : impl_(std::make_unique<Impl>()) {}
+
+TemporaryDualControllerIsolation::~TemporaryDualControllerIsolation() {
+    std::string ignored;
+    (void)restore(ignored);
+}
+
+bool TemporaryDualControllerIsolation::activate(
+    const std::vector<HidDeviceInfo>& apexInterfaces,
+    std::string& error,
+    const std::function<bool()>& stopRequested) {
+    error.clear();
+    if (!impl_) return false;
+    if (impl_->active) return true;
+
+    if (apexInterfaces.empty()) {
+        error = "Dual-controller isolation requires at least one APEX interface.";
+        return false;
+    }
+    for (const auto& apexInterface : apexInterfaces) {
+        if (apexInterface.instanceId.empty()) {
+            error = "The Apex dual-isolation target is invalid.";
+            return false;
+        }
+    }
+
+    // Reject a live owner before touching any marker. A stale single-controller
+    // snapshot is unwound before a stale dual snapshot: a single session
+    // started after a crashed dual session saved the dual configuration as its
+    // "original", so restoring it first lets the dual snapshot restore the true
+    // original configuration afterwards.
+    DualRecoverySnapshot staleDual{};
+    bool staleDualExists = false;
+    if (!readDualRecoverySnapshot(staleDual, staleDualExists, error)) return false;
+    if (staleDualExists && processIsRunning(staleDual.ownerProcessId)) {
+        error = "Another ApexSenseBridge process owns the active dual-controller "
+                "isolation.";
+        return false;
+    }
+    RecoverySnapshot staleSingle{};
+    bool staleSingleExists = false;
+    if (!readRecoverySnapshot(staleSingle, staleSingleExists, error)) return false;
+    if (staleSingleExists && processIsRunning(staleSingle.ownerProcessId)) {
+        error = "Another ApexSenseBridge process owns the active controller isolation.";
+        return false;
+    }
+    if (staleSingleExists) {
+        ControllerRecoveryReport staleRecovery;
+        if (!recoverPendingImpl(detail::ApexRecoveryMode::StaleSession,
+                                staleRecovery, error)) {
+            return false;
+        }
+        if (!staleRecovery.notice.empty()) std::cerr << staleRecovery.notice << '\n';
+    }
+    if (staleDualExists) {
+        std::string recoveryError;
+        if (!restoreDualHidHideConfiguration(staleDual, recoveryError)) {
+            error = "Recovering the previous dual-controller isolation failed: " +
+                    recoveryError;
+            return false;
+        }
+    }
+
+    ScopedHandle device;
+    if (!openHidHide(device, error, detail::kHidHideActivationOpenWindow,
+                     stopRequested)) {
+        return false;
+    }
+    if (!verifyHidHideUpperFilters(error)) return false;
+
+    DualRecoverySnapshot snapshot{};
+    snapshot.ownerProcessId = GetCurrentProcessId();
+    if (!getBoolean(device.get(), kIoctlGetActive, snapshot.originalActive,
+                    "active state", error) ||
+        !getBoolean(device.get(), kIoctlGetInverse, snapshot.originalInverse,
+                    "inverse state", error) ||
+        !getList(device.get(), kIoctlGetWhitelist, snapshot.originalWhitelist,
+                 "application list", error) ||
+        !getList(device.get(), kIoctlGetBlacklist, snapshot.originalBlacklist,
+                 "device list", error)) {
+        return false;
+    }
+    if (snapshot.originalActive || snapshot.originalInverse) {
+        // Same takeover policy as the single-controller isolation: the snapshot
+        // already holds the user's state and recovery restores it on clean
+        // stop, rollback or next start. In inverse mode the saved blacklist is
+        // an allow-list, so it is not carried into the normal-mode temporary
+        // blacklist.
+        std::cerr << "Notice: HidHide already has a user-managed "
+                  << (snapshot.originalInverse ? "inverse " : "")
+                  << "configuration; ApexSenseBridge takes it over temporarily "
+                     "and restores it when the dual-bridge session ends.\n";
+    }
+
+    std::vector<std::wstring> apexPaths;
+    for (const auto& apexInterface : apexInterfaces) {
+        if (!apexGameDevicePaths(apexInterface, apexPaths, error)) return false;
+    }
+    std::vector<std::wstring> flydigiProxyPaths;
+    if (!flydigiVirtualGamepadPaths(flydigiProxyPaths, error)) return false;
+    if (!verifyHidHideClassFilters(apexPaths, flydigiProxyPaths, error)) return false;
+    const auto executable = moduleFileName(error);
+    if (executable.empty()) return false;
+    const auto ntExecutable = imageNtPath(executable, error);
+    if (ntExecutable.empty()) return false;
+
+    auto temporaryWhitelist = snapshot.originalWhitelist;
+    if (!containsCaseInsensitive(temporaryWhitelist, ntExecutable)) {
+        temporaryWhitelist.push_back(ntExecutable);
+    }
+    for (const auto& service : flydigiSpaceStationServiceNtPaths()) {
+        if (!containsCaseInsensitive(temporaryWhitelist, service)) {
+            temporaryWhitelist.push_back(service);
+        }
+    }
+    const auto webBrowserPaths = webConfigurationBrowserPaths();
+    for (const auto& browser : webBrowserPaths) {
+        if (!containsCaseInsensitive(temporaryWhitelist, browser)) {
+            temporaryWhitelist.push_back(browser);
+        }
+    }
+    if (!webBrowserPaths.empty()) {
+        std::cerr << "Notice: WebHID browsers (" << webBrowserPaths.size()
+                  << ") are allowed to see the controllers during this session "
+                     "for the Flydigi Space Station web configuration app.\n";
+    }
+    auto temporaryBlacklist = snapshot.originalInverse
+        ? std::vector<std::wstring>{}
+        : snapshot.originalBlacklist;
+    for (const auto& path : apexPaths) {
+        if (!containsCaseInsensitive(temporaryBlacklist, path)) {
+            temporaryBlacklist.push_back(path);
+        }
+    }
+    // Space Station's GeniTech bus can expose DualSense and XInput proxies.
+    // Hide only gamepad collections under that fully verified bus so games see
+    // VIIPER's current-firmware DualSense without duplicate controller input.
+    for (const auto& path : flydigiProxyPaths) {
+        if (!containsCaseInsensitive(temporaryBlacklist, path)) {
+            temporaryBlacklist.push_back(path);
+        }
+    }
+
+    if (stopRequested && stopRequested()) {
+        error = "Dual-controller isolation was cancelled.";
+        return false;
+    }
+    if (!writeDualRecoverySnapshot(snapshot, error)) return false;
+    if (!setDualRecoveryPhase(kPhaseConfigurationMayHaveChanged, error)) {
+        clearDualRecoveryRegistration();
+        return false;
+    }
+    snapshot.phase = kPhaseConfigurationMayHaveChanged;
+
+    bool configured =
+        setBoolean(device.get(), kIoctlSetInverse, false,
+                   "inverse state", error) &&
+        setList(device.get(), kIoctlSetWhitelist, temporaryWhitelist,
+                "application list", error) &&
+        setList(device.get(), kIoctlSetBlacklist, temporaryBlacklist,
+                "device list", error) &&
+        setBoolean(device.get(), kIoctlSetActive, true, "active state", error);
+
+    // Do not report Ready based only on successful IOCTL return values. Read
+    // the effective state back so a driver/service race cannot start the
+    // virtual DualSenses with the physical or Space Station proxy controllers
+    // still exposed.
+    bool effectiveActive = false;
+    bool effectiveInverse = false;
+    std::vector<std::wstring> effectiveWhitelist;
+    std::vector<std::wstring> effectiveBlacklist;
+    if (configured) {
+        configured =
+            getBoolean(device.get(), kIoctlGetActive, effectiveActive,
+                       "active state after activation", error) &&
+            getBoolean(device.get(), kIoctlGetInverse, effectiveInverse,
+                       "inverse state after activation", error) &&
+            getList(device.get(), kIoctlGetWhitelist, effectiveWhitelist,
+                    "application list after activation", error) &&
+            getList(device.get(), kIoctlGetBlacklist, effectiveBlacklist,
+                    "device list after activation", error);
+    }
+    if (configured) {
+        const bool whitelistComplete = std::all_of(
+            temporaryWhitelist.begin(), temporaryWhitelist.end(),
+            [&effectiveWhitelist](const auto& path) {
+                return containsCaseInsensitive(effectiveWhitelist, path);
+            });
+        const bool blacklistComplete = std::all_of(
+            temporaryBlacklist.begin(), temporaryBlacklist.end(),
+            [&effectiveBlacklist](const auto& path) {
+                return containsCaseInsensitive(effectiveBlacklist, path);
+            });
+        configured = effectiveActive && !effectiveInverse &&
+                     whitelistComplete && blacklistComplete;
+        if (!configured) {
+            error = "HidHide did not retain the complete temporary dual-controller "
+                    "isolation configuration; refusing to report the bridge Ready.";
+        }
+    }
+
+    if (!configured) {
+        const auto activationError = error;
+        // Release the control device before reopening it for the rollback.
+        device.reset();
+        std::string rollbackError;
+        if (!restoreDualHidHideConfiguration(snapshot, rollbackError)) {
+            error = activationError + "; automatic rollback also failed: " +
+                    rollbackError;
+        } else {
+            error = activationError;
+        }
+        return false;
+    }
+
+    impl_->active = true;
+    return true;
+}
+
+bool TemporaryDualControllerIsolation::restore(std::string& error) noexcept {
+    if (!impl_) return true;
+    error.clear();
+    try {
+        DualRecoverySnapshot snapshot{};
+        bool exists = false;
+        if (!readDualRecoverySnapshot(snapshot, exists, error)) return false;
+        if (!exists) {
+            impl_->active = false;
+            return true;
+        }
+        if (snapshot.ownerProcessId != GetCurrentProcessId()) {
+            error = "The dual-controller recovery marker belongs to another "
+                    "ApexSenseBridge process; refusing to restore its isolation.";
+            return false;
+        }
+        if (!restoreDualHidHideConfiguration(snapshot, error)) return false;
+        impl_->active = false;
+        return true;
+    } catch (...) {
+        error = "Unexpected failure while restoring dual-controller visibility.";
+        return false;
+    }
+}
+
+bool TemporaryDualControllerIsolation::active() const noexcept {
+    return impl_ && impl_->active;
+}
+
+bool TemporaryDualControllerIsolation::recoverPending(std::string& error) noexcept {
+    error.clear();
+    try {
+        DualRecoverySnapshot snapshot{};
+        bool exists = false;
+        if (!readDualRecoverySnapshot(snapshot, exists, error)) return false;
+        if (!exists) return true;
+        if (processIsRunning(snapshot.ownerProcessId)) {
+            error = "Another ApexSenseBridge process owns the active dual-controller "
+                    "isolation.";
+            return false;
+        }
+        return restoreDualHidHideConfiguration(snapshot, error);
+    } catch (...) {
+        error = "Unexpected failure while restoring dual-controller visibility.";
         return false;
     }
 }

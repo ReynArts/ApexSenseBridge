@@ -8,6 +8,40 @@ fork build has been published yet.
 
 ### Added
 
+- **Experimental dual-bridge mode: two APEX controllers at once.** A new
+  **Dual bridge (experimental)** (**Два моста (эксперимент)**) switch in
+  **Settings → Experiment** and a matching Home action tile let the Tray bridge
+  two connected APEX controllers at the same time. In this experimental build
+  the switch is **on by default**; turn it off to return to the normal
+  single-bridge path. With two controllers (for example an APEX 5 and an
+  APEX 6 Pro) the engine command `bridge-dual` starts one bridge child per
+  controller and creates one virtual DualSense for each; with one controller it
+  falls back to a single bridge, and more than two are refused. Clicking the
+  Home tile starts or restarts a forced manual dual session immediately and
+  stops it when turned off; the manual bridge tile, the prepared launch and
+  normal game launch start both controllers automatically while the toggle is
+  on. The Tray passes its normal `bridge-triggers` option set (including all
+  per-model calibration profiles and the manual reconnect flags), omits the
+  positional device index and adds 30 s to the startup timeout for the
+  sequential child startup; `tray_bridge.log` records `Starting dual bridge:
+  ...`. The engine supervisor strips options two children cannot share safely:
+  in two-controller mode audio routing, charging-dock sync, APEX onboard
+  profile switching and the trigger trace log are disabled, and the per-game
+  APEX profile slot is ignored; RGB lightbar sync continues per model through
+  the per-model calibration (only the global `--sync-lightbar` flag is
+  stripped). Physical reconnect/reattach
+  around bridge start/stop and live tuning are unavailable in every
+  `bridge-dual` session (the single-controller fallback keeps the other
+  single-bridge features, including in-session reattach). With two controllers,
+  one falling off stops the pair, and there is no per-controller watchdog or
+  Tray mid-session recovery.
+  Settings, hint and tooltip strings are translated in English and Russian,
+  with the English text synced to the other seven locale files; the README has
+  a new [Dual-bridge mode section](README.md#dual-bridge-mode-experimental)
+  and the troubleshooting guide a dual-bridge item. Experimental and fork-only:
+  not part of upstream 1.2.0, and no 1.2.0 fork build has been published yet.
+  The Tray WPF regression scripts and `tray_learning_tests` cover the toggle,
+  navigation, command selection and localization parity.
 - **Active onboard profile as one large digit on the Flydigi Charging Dock 2
   Pro.** A connected CD2 dock (`37D7:6001`, 162 RGB LEDs in 16 rows) now shows
   the controller's active APEX 5 / APEX 6 Pro onboard profile (1–4) as a single

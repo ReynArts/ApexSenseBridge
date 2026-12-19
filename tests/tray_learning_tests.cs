@@ -63,6 +63,8 @@ internal static class TrayLearningTests
             TestManualBridgeModeIsNotPersisted();
             TestTrayStartupOptions();
             TestSharedBridgeArguments();
+            TestDualBridgeSettingsAndArguments();
+            TestDualBridgeLocalization();
             TestControllerCalibrations();
             TestLiveTuningResolution();
             TestExtendedVibrationGate();
@@ -1095,6 +1097,186 @@ internal static class TrayLearningTests
                "bridge-triggers --touchpad-profile none --trigger-strength 100 --vibration-strength 100 " +
                "--apex4-gyro-strength 100 --apex4-gyro-yaw-strength 100",
             "The shared bridge argument contract did not preserve minimal defaults.");
+    }
+
+    private static void TestDualBridgeSettingsAndArguments()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        Assert(settings.DualBridgeEnabled, "Dual bridge mode must be on by default in the experimental build.");
+        Assert(serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}").DualBridgeEnabled &&
+               serializer.Deserialize<TraySettings>("{}").DualBridgeEnabled,
+            "A legacy or empty settings file disabled the experimental dual bridge default.");
+        Assert(!serializer.Deserialize<TraySettings>("{\"DualBridgeEnabled\":false}").DualBridgeEnabled,
+            "A saved preference to turn dual bridge mode off was ignored.");
+        var disabledSettings = new TraySettings { DualBridgeEnabled = false };
+        Assert(serializer.Serialize(disabledSettings).Contains("\"DualBridgeEnabled\":false"),
+            "A disabled dual bridge mode is not part of the persisted settings.");
+        var restoredDisabled = serializer.Deserialize<TraySettings>(serializer.Serialize(disabledSettings));
+        restoredDisabled.ResetTransientState();
+        Assert(!restoredDisabled.DualBridgeEnabled && restoredDisabled.ForcedProfile == "none",
+            "Restarting the Tray re-enabled dual bridge mode against the saved preference.");
+        settings.DualBridgeEnabled = true;
+        Assert(serializer.Serialize(settings).Contains("\"DualBridgeEnabled\":true"),
+            "Dual bridge mode is not part of the persisted settings.");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.DualBridgeEnabled, "Dual bridge mode did not survive serialization.");
+        restored.ResetTransientState();
+        Assert(restored.DualBridgeEnabled && restored.ForcedProfile == "none",
+            "Restarting the Tray lost the durable dual bridge preference or kept the transient manual mode.");
+
+        // bridge-dual keeps the normal bridge-triggers option set; the engine
+        // strips the options two children cannot share. Only the command token
+        // and the (omitted) positional device index change in the Tray.
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        var dualSettings = new TraySettings
+        {
+            ForcedProfile = "standard",
+            SpeakerAudioRoutingEnabled = true,
+            SpeakerAudioOutputDeviceId = "{0.0.0.00000000}.{aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee}",
+            SpeakerAudioGainPercent = 175,
+            MicrophoneAudioRoutingEnabled = true,
+            MicrophoneAudioDeviceId = "{0.0.1.00000000}.{11111111-2222-3333-4444-555555555555}",
+            TriggerStudioGameProcess = "AlphaGame.exe"
+        };
+        dualSettings.GetControllerCalibration("apex5").TriggerStrengthPercent = 35;
+        dualSettings.GetControllerCalibration("apex6").TriggerStrengthPercent = 180;
+        dualSettings.GetControllerCalibration("apex6").VibrationStrengthPercent = 150;
+
+        dualSettings.DualBridgeEnabled = false;
+        var single = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        dualSettings.DualBridgeEnabled = true;
+        var dual = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(single.StartsWith("bridge-triggers ", StringComparison.Ordinal) &&
+               dual.StartsWith("bridge-dual ", StringComparison.Ordinal),
+            "Dual bridge mode did not select the bridge-dual command.");
+        Assert(dual == "bridge-dual" + single.Substring("bridge-triggers".Length),
+            "Dual bridge mode changed options other than the command token.");
+        Assert(dual.Contains("--controller-calibration apex4:") &&
+               dual.Contains("--controller-calibration apex5:") &&
+               dual.Contains("--controller-calibration apex6:"),
+            "Dual bridge mode dropped the per-model calibration arguments.");
+        Assert(dual.Contains("--audio-routing") && dual.Contains("--microphone-routing") &&
+               dual.Contains("--dock-profile-sync") && dual.Contains("--trigger-log") &&
+               dual.Contains("--trigger-profiles") && dual.Contains("--release-physical-controller") &&
+               dual.Contains("--defer-physical-controller-stop"),
+            "Dual bridge mode should pass the normal Tray option set; the supervisor strips what two children cannot share.");
+        Assert(EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", false) == "bridge-triggers --rumble" &&
+               EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", true) == "bridge-dual --rumble" &&
+               EngineSessionManager.SelectBridgeCommand("bridge-triggers", true) == "bridge-dual" &&
+               EngineSessionManager.SelectBridgeCommand("other --rumble", true) == "other --rumble" &&
+               EngineSessionManager.SelectBridgeCommand(null, true) == null,
+            "The bridge command token replacement is wrong.");
+
+        string pathA = @"\\?\hid#vid_37d7&pid_2403&mi_02&col03#8&aaaa&0&0002#{4d1e55b2}";
+        string pathB = @"\\?\hid#vid_37d7&pid_2401&mi_02&col03#8&bbbb&0&0002#{4d1e55b2}";
+        string listing;
+        string listingState = ControllerDetectionService.ParseCandidate(
+            "Found 2 candidate(s):\r\n\r\n" +
+            FabricatedCandidate(0, "Flydigi APEX 6 Pro", "0x37D7:0x2403", 64, pathA) +
+            FabricatedCandidate(1, "Flydigi APEX 5", "0x37D7:0x2401", 33, pathB), out listing);
+        Assert(listingState == ControllerDetectionService.Ambiguous, "The two-controller listing was not parsed.");
+        var keys = ControllerDetectionService.SplitCandidates(listing).Select(ControllerDetectionService.KeyOf).ToArray();
+        Func<string, string, ControllerDetectionService.CandidateReader> reader = (candidate, status) =>
+            delegate(out string fingerprint) { fingerprint = candidate; return status; };
+        var indexSettings = new TraySettings
+        {
+            SelectedControllerKey = keys.Length > 1 ? keys[1] : null,
+            DualBridgeEnabled = false
+        };
+        var ambiguousReader = reader(listing, ControllerDetectionService.Ambiguous);
+        Assert(EngineSessionManager.DeviceIndexArgumentForSession(indexSettings, ambiguousReader) == " 1",
+            "Single-bridge selection lost its positional controller index.");
+        indexSettings.DualBridgeEnabled = true;
+        Assert(EngineSessionManager.DeviceIndexArgumentForSession(indexSettings, ambiguousReader) == "",
+            "Dual bridge mode appended a positional controller index.");
+        Assert(EngineSessionManager.DeviceIndexArgumentForSession(null, ambiguousReader) == "",
+            "A session without settings appended a controller index.");
+
+        var timeoutSettings = new TraySettings { DualBridgeEnabled = false };
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 30 &&
+               EngineSessionManager.StartupTimeoutSeconds(null) == 30,
+            "The automatic single-bridge startup timeout changed.");
+        timeoutSettings.InitializationTimeoutSeconds = 60;
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 60,
+            "The configured single-bridge startup timeout changed.");
+        timeoutSettings.ForcedProfile = "standard";
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 105,
+            "The manual single-bridge reconnect allowance changed.");
+        timeoutSettings.DualBridgeEnabled = true;
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 135,
+            "A manual dual bridge did not add the 30 s dual startup allowance.");
+        timeoutSettings.ForcedProfile = "none";
+        Assert(EngineSessionManager.StartupTimeoutSeconds(timeoutSettings) == 90,
+            "An automatic dual bridge did not add the 30 s dual startup allowance.");
+        Assert(EngineSessionManager.StartupTimeoutSeconds(new TraySettings()) == 60,
+            "The experimental dual-by-default settings did not get the dual startup allowance.");
+    }
+
+    private static void TestDualBridgeLocalization()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var directory = Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        var english = serializer.Deserialize<Dictionary<string, object>>(
+            File.ReadAllText(Path.Combine(directory, "en.json"), Encoding.UTF8));
+        var keys = new[] { "Loc_SectionExperimental", "Loc_DualBridge", "Loc_DualBridgeTooltip", "Loc_DualBridgeHint" };
+        Assert((string)english["Loc_DualBridge"] == "Dual bridge (experimental)",
+            "The English dual-bridge title changed.");
+        Assert(((string)english["Loc_DualBridgeHint"]).Contains("two") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("APEX 5") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("APEX 6 Pro") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("Audio routing") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("dock") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("profile") &&
+               ((string)english["Loc_DualBridgeHint"]).Contains("On by default in this experimental build"),
+            "The English dual-bridge hint no longer explains the requirement, default and limitations.");
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = serializer.Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(directory, language + ".json"), Encoding.UTF8));
+            Assert(entries.Count == english.Count,
+                language + " does not have the same localization key count as English.");
+            foreach (var key in english.Keys)
+                Assert(entries.ContainsKey(key), language + " is missing " + key + ".");
+            foreach (var key in keys)
+            {
+                object value;
+                Assert(entries.TryGetValue(key, out value) && !string.IsNullOrWhiteSpace(value as string),
+                    language + " has no " + key + ".");
+                Assert(!((string)value).Contains("\n") && !((string)value).Contains("\r"),
+                    language + " has a multi-line " + key + ".");
+                if (language == "ru")
+                    Assert((string)value != (string)english[key], "Russian reuses the English " + key + ".");
+                else
+                    Assert((string)value == (string)english[key],
+                        language + " should fall back to the English " + key + ".");
+            }
+        }
+        var russian = serializer.Deserialize<Dictionary<string, object>>(
+            File.ReadAllText(Path.Combine(directory, "ru.json"), Encoding.UTF8));
+        Assert((string)russian["Loc_DualBridge"] == "Два моста (эксперимент)",
+            "The Russian dual-bridge title changed.");
+        Assert(((string)russian["Loc_DualBridgeHint"]).Contains("APEX 5") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("APEX 6 Pro") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("док-станции") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("по умолчанию") &&
+               ((string)russian["Loc_DualBridgeHint"]).Contains("выключите переключателем"),
+            "The Russian dual-bridge hint dropped the controller example, default or dock limitation.");
+
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
+        Assert(window.Contains("x:Name=\"TileDualBridge\"") &&
+               window.Contains("x:Name=\"TileSettingDualBridge\"") &&
+               window.Contains("{DynamicResource Loc_DualBridgeHint}") &&
+               window.Contains("{DynamicResource Loc_DualBridge}") &&
+               window.Contains("{DynamicResource Loc_SectionExperimental}"),
+            "The Tray does not expose the dual-bridge settings row and home tile.");
+        var code = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        Assert(code.Contains("if (TileDualBridge != null) items.Add(TileDualBridge);") &&
+               code.Contains("TileSettingLanguage, TileSettingDualBridge") &&
+               code.Contains("OnToggleDualBridgeClick") &&
+               code.Contains("OnSettingDualBridgeToggled"),
+            "The dual-bridge tiles are not wired into navigation or handlers.");
     }
 
     private static void TestGameExecutableSettings()

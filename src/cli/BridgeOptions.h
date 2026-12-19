@@ -88,6 +88,12 @@ struct BridgeCommandOptions {
     std::optional<unsigned int> xinputIndex;
     std::optional<std::string> sessionToken;
     std::optional<std::uint32_t> sessionOwnerProcessId;
+    // Experimental dual-bridge child mode: the bridge-dual supervisor owns
+    // session ownership and physical isolation for every controller, so the
+    // child skips both and watches the supervisor process and stop file.
+    bool parallelChild = false;
+    std::filesystem::path stopFile;
+    std::optional<std::uint32_t> parentProcessId;
     std::optional<std::uint8_t> apexProfileSlot;
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.

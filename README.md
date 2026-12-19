@@ -61,6 +61,7 @@ content instead of being folded down. See
 - [Installation and first session](#installation--getting-started)
 - [Standalone and Playnite usage](#usage-modes)
 - [App settings and disconnection recovery](#app-settings--recovery)
+- [Dual-bridge mode (experimental)](#dual-bridge-mode-experimental)
 - [Touchpad shortcuts](#touchpad-shortcuts)
 - [Security and recovery](#security-signing--crash-recovery)
 - [Code signing policy](#code-signing-policy)
@@ -93,7 +94,7 @@ content instead of being folded down. See
 ### Good to know when upgrading
 
 - **Releases are still signed with a self-signed certificate** until the SignPath Foundation certificate is issued. Windows does not trust it, so SmartScreen may warn on first launch; verify the download against `SHA256SUMS.txt`.
-- **Not in upstream 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)). This fork adds speaker and microphone routing, the Trigger Effect Studio and the charging-dock presets/editor (fork-only, not part of upstream 1.2.0); see [Audio Routing](#audio-routing), [Trigger Effect Studio](#trigger-effect-studio-apex-6-pro) and [Charging Dock Presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
+- **Not in upstream 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)). This fork adds speaker and microphone routing, the Trigger Effect Studio, the charging-dock presets/editor and an experimental [dual-bridge mode](#dual-bridge-mode-experimental) (fork-only, not part of upstream 1.2.0); see [Audio Routing](#audio-routing), [Trigger Effect Studio](#trigger-effect-studio-apex-6-pro) and [Charging Dock Presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 
 ---
 
@@ -625,6 +626,117 @@ detected; watching its service log...` confirms the event-driven mode);
 engine-side updates also appear in `tray_bridge.log` as `dock_profile:
 bridge: ...`. The CLI command `ApexSenseBridge.exe dock-show-preset <1..N>`
 uploads one stored preset (used by **Показать на доке**).
+
+<a id="dual-bridge-mode-experimental"></a>
+
+### Dual-Bridge Mode (Experimental)
+
+This fork can bridge **two connected APEX controllers at once**. Each bridged
+controller gets its own virtual DualSense, so Windows and games see two
+PlayStation controllers (for example for local multiplayer or a two-player
+setup). This is an experimental fork-only path: it is not part of upstream
+1.2.0, no 1.2.0 fork build has been published yet, and it does not have the
+normal recovery and long-session guarantees. Dual mode is **on by default in
+this experimental build**; turn the toggle off to return to a single bridge.
+
+**How to start two bridges**
+
+1. Connect **two supported APEX controllers** (for example an APEX 5 and an
+   APEX 6 Pro) over USB or their 2.4 GHz receivers. The mode accepts one or two
+   controllers: with **one** connected controller it falls back to a single
+   bridge, and with **more than two** the engine refuses to start (unplug the
+   extra controller(s) or turn the mode off).
+   The two controllers must be **different APEX models**: two pads with the
+   same USB identity (for example two APEX 5 controllers) are rejected because
+   their XInput slots cannot be matched to the right physical controller
+   safely. An APEX 5 + APEX 6 Pro pair is the validated combination.
+2. Check the toggle: it is on by default in this experimental build. It lives
+   in **Settings → Experiment → Dual bridge (experimental)**
+   (*Настройки → Эксперимент → Два моста (эксперимент)*) and on the Home page as
+   the **Dual bridge (experimental)** (*Два моста (эксперимент)*) tile next to
+   the manual bridge tile; turn it off to return to a single bridge.
+   - The Settings toggle changes the mode for the next session only.
+   - Clicking the Home tile turns dual mode on and immediately starts a forced
+     manual dual session, or restarts a running forced manual session so it
+     runs dual. Clicking it again turns dual mode off and stops a forced manual
+     session; an automatic game session that is already running is left alone.
+3. While dual mode is on, any manual bridge start (the **Force continuous
+   activation** tile, the Home dual tile, or `--force-always-on`) and any
+   automatic game launch start both controllers through the engine command
+   `bridge-dual`. The normal `bridge-triggers` path is used again as soon as
+   the toggle is off.
+
+`bridge-dual` accepts the same options as `bridge-triggers` except the
+positional device index, which the supervisor chooses itself. The Tray passes
+its normal option set, including all per-model calibration profiles; each
+child selects the profile matching its own verified controller. The Tray log
+`tray_bridge.log` records `Starting dual bridge: ...`; the engine logs
+`[C0 ...]` / `[C1 ...]` child output and `Dual bridge ready: ...` when the
+controllers are bridged. Because the children start one after the other, the
+Tray adds 30 seconds to the startup timeout in dual mode.
+
+**What to expect**
+
+- With two controllers, Windows and the game see **two separate virtual
+  DualSense controllers** (check `joy.cpl`). The Tray status shows the combined
+  model names (for example `Apex 5 + Apex 6 Pro`).
+- With one controller, you get one virtual DualSense as in single-bridge mode.
+  The single-controller fallback keeps audio routing, dock sync, APEX profile
+  switching, RGB lightbar sync and trigger trace logging; physical reconnect
+  and live tuning stay unavailable in `bridge-dual`.
+- Startup takes longer than a single bridge because the second child starts
+  only after the first one is ready.
+- Some games only use the first controller or only support one local player.
+  In that case turn dual mode off and use the controller badge in the top bar
+  to choose the controller you want.
+
+**Experimental limitations**
+
+Physical controller reconnect/reattach around bridge start/stop
+(`--release-physical-controller`, `--defer-physical-controller-stop`) is
+disabled for every `bridge-dual` session, including the single-controller
+fallback. Live controller-feel tuning is also unavailable in `bridge-dual`:
+Tray sliders are saved and apply to the next session.
+
+When two controllers are bridged, the engine strips options that two children
+cannot share safely. The following are **disabled** in that mode:
+
+- Speaker and microphone audio routing.
+- Flydigi Charging Dock 2 Pro profile sync and presets.
+- APEX onboard profile switching (`--apex-profile`); the controller's current
+  onboard profile is used as-is, and the per-game APEX profile slot is ignored.
+- The trigger-effect trace log.
+
+RGB lightbar sync is still active per model: the Tray passes each model's
+calibration (including its Lightbar sync setting) to both children, and each
+controller synchronises its own LEDs. Only the global `--sync-lightbar` CLI
+flag is stripped in two-controller mode.
+
+There is no per-controller watchdog and no Tray mid-session recovery for a
+`bridge-dual` session. When two controllers are bridged, in-session reattach is
+disabled too: if one controller is switched off, unplugged or falls asleep, its
+child exits, the supervisor stops the other bridge and the session ends; the
+virtual DualSense controllers disappear. Stop and restart the bridge (and the
+game, if it cannot reacquire a controller) to try again. With the
+single-controller fallback, the normal single-bridge reconnect/reattach
+behavior applies. If a dual session was killed, the next `bridge-dual`
+start recovers the stale dual-isolation snapshot, and
+`ApexSenseBridge.exe bridge-dual --restore` can restore controller visibility
+manually; the installer/updater recovery command
+`restore-controller-visibility` also checks the dual snapshot.
+
+**Going back to a single bridge**
+
+Turn **Dual bridge (experimental)** off in **Settings → Experiment**, or click
+the Home tile (which also stops a forced manual dual session). Stop a running
+manual dual session if one is active. The next session uses the normal
+single-bridge path with the controller chosen by the controller badge. An
+automatic game session that was already running in dual mode continues until
+the game exits.
+
+See [Dual-bridge mode troubleshooting](TROUBLESHOOTING.md#dual-bridge-mode-experimental-both-controllers-or-only-one)
+for what to try if only one controller is bridged or the second virtual
+DualSense is missing.
 
 ### Disconnection Recovery
 

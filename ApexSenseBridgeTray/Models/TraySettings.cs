@@ -70,6 +70,11 @@ namespace ApexSenseBridgeTray.Models
         public bool DockProfileSyncEnabled { get; set; }
         public bool ZoneEmulation { get; set; }
         public bool Apex6Rate2kHz { get; set; }
+        // Experimental: when on, every bridge session uses the engine's
+        // bridge-dual command so two connected APEX controllers are bridged at
+        // once (one falls back to a single bridge). On by default in the
+        // experimental dual-bridge build; the user can turn it off.
+        public bool DualBridgeEnabled { get; set; }
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
@@ -211,6 +216,7 @@ namespace ApexSenseBridgeTray.Models
             DockProfileSyncEnabled = true;
             ZoneEmulation = true;
             Apex6Rate2kHz = true;
+            DualBridgeEnabled = true;
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;

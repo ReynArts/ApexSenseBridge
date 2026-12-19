@@ -119,6 +119,35 @@ try {
     if ((Get-Control "ChkDockProfileSync").IsChecked -ne $true) { throw "Dock profile sync is not enabled by default" }
     if ($null -eq (Get-Control "BtnOpenTriggerStudio")) { throw "Trigger Effect Studio entry is missing" }
     $count++
+    # Experimental dual bridge: on by default in this build and reflected in Settings and on the home tile.
+    if (-not $settings.DualBridgeEnabled) { throw "Dual bridge mode is disabled by default in the experimental build" }
+    $dualHint = Get-Control "TxtDualBridgeHint"
+    if ([string]::IsNullOrWhiteSpace($dualHint.Text) -or $dualHint.Text -eq "Loc_DualBridgeHint") {
+        throw "Dual bridge hint is not localized"
+    }
+    if ($dualHint.Text -notmatch "On by default") { throw "Dual bridge hint does not mention the experimental default" }
+    if ($null -eq (Get-Control "TileSettingDualBridge") -or $null -eq (Get-Control "TileDualBridge")) {
+        throw "Dual bridge tiles are missing"
+    }
+    if ((Get-Control "DotSettingDualBridge").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right -or
+        (Get-Control "DotDualBridgeToggle").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right) {
+        throw "Dual bridge controls are not shown as on by default"
+    }
+    $settings.DualBridgeEnabled = $false
+    $windowType.GetMethod("UpdateSettingsView", $flags).Invoke($window, @())
+    $windowType.GetMethod("UpdateDualBridgeTile", $flags).Invoke($window, @())
+    if ((Get-Control "DotSettingDualBridge").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Left -or
+        (Get-Control "DotDualBridgeToggle").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Left) {
+        throw "Disabled dual bridge mode stayed visually enabled"
+    }
+    $settings.DualBridgeEnabled = $true
+    $windowType.GetMethod("UpdateSettingsView", $flags).Invoke($window, @())
+    $windowType.GetMethod("UpdateDualBridgeTile", $flags).Invoke($window, @())
+    if ((Get-Control "DotSettingDualBridge").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right -or
+        (Get-Control "DotDualBridgeToggle").HorizontalAlignment -ne [Windows.HorizontalAlignment]::Right) {
+        throw "Enabled dual bridge mode was not reflected in the UI"
+    }
+    $count++
     [string]$catalog = (@{ games = @([ordered]@{ title = "Profile Test"; normalized = "profiletest"; adaptiveTriggers = $true; hapticFeedback = $true }) } | ConvertTo-Json -Depth 4 -Compress)
     if (-not [ApexSenseBridgeTray.Services.CloudGameListService].GetMethod("ParseAndLoadJson", $flags).Invoke($service, [object[]]@($catalog))) { throw "Catalogue rejected" }
     $windowType.GetMethod("LoadGames", $flags).Invoke($window, @())

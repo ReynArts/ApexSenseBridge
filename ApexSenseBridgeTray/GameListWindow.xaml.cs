@@ -382,6 +382,7 @@ namespace ApexSenseBridgeTray
             if (!navigableOnly || PnlSessionRecovery == null || PnlSessionRecovery.Visibility != Visibility.Visible)
             {
                 if (TileManualBridge != null) items.Add(TileManualBridge);
+                if (TileDualBridge != null) items.Add(TileDualBridge);
                 if (TileJumpGames != null) items.Add(TileJumpGames);
                 if (TileJumpLearned != null) items.Add(TileJumpLearned);
             }
@@ -509,7 +510,7 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage, TileSettingDualBridge,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1040,6 +1041,7 @@ namespace ApexSenseBridgeTray
                     var items = GetDashboardActionItems();
                     var item = dashboardJumpCol >= 0 && dashboardJumpCol < items.Length ? items[dashboardJumpCol] : null;
                     if (item == TileManualBridge) OnToggleManualBridgeClick(null, null);
+                    else if (item == TileDualBridge) OnToggleDualBridgeClick(null, null);
                     else if (item == TileJumpGames) SetCurrentTab(1);
                     else if (item == TileJumpLearned) SetCurrentTab(2);
                     else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -1093,6 +1095,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
+                else if (item == TileSettingDualBridge) OnSettingDualBridgeToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
@@ -1332,7 +1335,9 @@ namespace ApexSenseBridgeTray
                 BtnHeaderController.IsEnabled = hasChoice;
                 BtnHeaderController.ToolTip = !hasChoice ? null
                     : BridgeInUse()
-                        ? LocalizationManager.Format("Loc_ControllerBridgedOneOfMany", shortLabel, connectedControllers)
+                        ? (settings != null && settings.DualBridgeEnabled
+                            ? LocalizationManager.Get("Loc_DualBridgeTooltip")
+                            : LocalizationManager.Format("Loc_ControllerBridgedOneOfMany", shortLabel, connectedControllers))
                         : LocalizationManager.Get("Loc_ControllerPickerHint");
             }
             if (IconHeaderChevron != null)
@@ -1568,6 +1573,7 @@ namespace ApexSenseBridgeTray
             }
 
             UpdateManualBridgeTile();
+            UpdateDualBridgeTile();
             UpdateTabTitles();
         }
 
@@ -1636,20 +1642,131 @@ namespace ApexSenseBridgeTray
             UpdateDashboardStatus();
         }
 
+        private void UpdateHomeToggle(Border badge, Ellipse dot, bool isOn)
+        {
+            if (badge != null)
+            {
+                badge.Background = isOn ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBackground");
+                badge.BorderBrush = isOn ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBorder");
+            }
+            if (dot != null)
+            {
+                dot.HorizontalAlignment = isOn ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                dot.Margin = isOn ? new Thickness(0, 0, 4, 0) : new Thickness(4, 0, 0, 0);
+                dot.Fill = isOn ? Brushes.White : (Brush)FindResource("TextMuted");
+            }
+        }
+
         private void UpdateManualBridgeTile()
         {
-            bool isManual = settings != null && settings.ForcedProfile == "standard";
-            if (BadgeManualBridgeToggle != null)
+            UpdateHomeToggle(BadgeManualBridgeToggle, DotManualBridgeToggle,
+                settings != null && settings.ForcedProfile == "standard");
+        }
+
+        private void UpdateDualBridgeTile()
+        {
+            UpdateHomeToggle(BadgeDualBridgeToggle, DotDualBridgeToggle,
+                settings != null && settings.DualBridgeEnabled);
+        }
+
+        private bool dualBridgeTogglePending;
+
+        private void OnToggleDualBridgeClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleDualBridge();
+        }
+
+        // The dual-bridge home tile is both a mode switch and a quick manual
+        // session control. Turning it on starts (or restarts) a forced manual
+        // session so both controllers are bridged at once; turning it off stops
+        // a forced manual session and leaves automatic game sessions alone.
+        private async void ToggleDualBridge()
+        {
+            if (settings == null || dualBridgeTogglePending) return;
+            dualBridgeTogglePending = true;
+            try
             {
-                BadgeManualBridgeToggle.Background = isManual ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBackground");
-                BadgeManualBridgeToggle.BorderBrush = isManual ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBorder");
+                bool enable = !settings.DualBridgeEnabled;
+                monitorService?.CancelPreparedLaunch();
+
+                if (enable)
+                {
+                    settings.DualBridgeEnabled = true;
+                    settings.Save();
+                    UpdateDualBridgeTile();
+                    UpdateSettingsView();
+
+                    if (sessionManager != null)
+                    {
+                        // Let an in-flight start/stop finish so the decision uses
+                        // the settled session state.
+                        await WaitForSessionIdleAsync();
+                        bool manualForced = string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+                        bool sessionActive = sessionManager.IsSessionActive;
+                        if (sessionActive && !manualForced)
+                        {
+                            // An automatic game session keeps its bridge; dual
+                            // mode applies to the next session.
+                            monitorService?.ForceCheck();
+                        }
+                        else
+                        {
+                            if (sessionActive)
+                                await Task.Run(() => sessionManager.StopSession("Restarting manual bridge in dual mode"));
+                            settings.ForcedProfile = "standard";
+                            settings.Save();
+                            string error = null;
+                            bool started = await Task.Run(() => sessionManager.StartSession(
+                                LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error));
+                            if (!started)
+                            {
+                                settings.ForcedProfile = "none";
+                                settings.Save();
+                                MessageBox.Show(this,
+                                    error != null && error.StartsWith("Loc_") ? LocalizationManager.Get(error) : error,
+                                    "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    settings.DualBridgeEnabled = false;
+                    settings.Save();
+                    UpdateDualBridgeTile();
+                    UpdateSettingsView();
+
+                    bool manualForced = sessionManager != null &&
+                        string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+                    if (manualForced)
+                    {
+                        settings.ForcedProfile = "none";
+                        settings.Save();
+                        if (sessionManager.IsSessionActive || sessionManager.IsBusy)
+                            await Task.Run(() => sessionManager.StopSession("Dual bridge disabled"));
+                        monitorService?.ForceCheck();
+                    }
+                }
             }
-            if (DotManualBridgeToggle != null)
+            catch (Exception ex)
             {
-                DotManualBridgeToggle.HorizontalAlignment = isManual ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-                DotManualBridgeToggle.Margin = isManual ? new Thickness(0, 0, 4, 0) : new Thickness(4, 0, 0, 0);
-                DotManualBridgeToggle.Fill = isManual ? Brushes.White : (Brush)FindResource("TextMuted");
+                try { AppLog.WriteLine("tray_crash.log", "[DualBridge] " + ex); } catch { }
             }
+            finally
+            {
+                dualBridgeTogglePending = false;
+                UpdateDualBridgeTile();
+                UpdateDashboardStatus();
+                UpdateSettingsView();
+            }
+        }
+
+        private async Task WaitForSessionIdleAsync()
+        {
+            // A dual manual start can legitimately take over a minute (two
+            // sequential children plus the manual reconnect allowance).
+            for (int attempt = 0; attempt < 600 && sessionManager != null && sessionManager.IsBusy; ++attempt)
+                await Task.Delay(200);
         }
 
         private void OnToggleManualBridgeClick(object sender, MouseButtonEventArgs e)
@@ -3205,6 +3322,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
+            UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
@@ -3685,6 +3803,16 @@ namespace ApexSenseBridgeTray
             settings.SetSendVersionStats(!settings.SendVersionStats);
             settings.Save();
             UpdateSettingsView();
+        }
+
+        private void OnSettingDualBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualBridgeEnabled = !settings.DualBridgeEnabled;
+            settings.Save();
+            UpdateSettingsView();
+            UpdateDualBridgeTile();
+            UpdateDashboardStatus();
         }
 
         private void OnSettingSyncLightbarToggled(object sender, MouseButtonEventArgs e)

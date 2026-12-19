@@ -545,6 +545,86 @@ upright triangle with rows 14, 15, 16 … 3 from the top. Do not leave Space
 Station's own effects running on top of the custom mode if you want the preset
 visible.
 
+<a id="dual-bridge-mode-experimental-both-controllers-or-only-one"></a>
+
+### Dual-bridge mode (experimental): both controllers or only one
+
+**What it does.** With **Dual bridge (experimental)** (**Два моста (эксперимент)**)
+turned on, ApexSenseBridge launches the engine command `bridge-dual`. With two
+connected APEX controllers (for example an APEX 5 and an APEX 6 Pro) it bridges
+both: each physical controller drives its own virtual DualSense, and the Tray
+status shows the combined model names (for example `Apex 5 + Apex 6 Pro`). With
+one controller it falls back to a single bridge (one virtual DualSense); with
+more than two it refuses to start. This is an experimental fork-only feature,
+**on by default in the experimental dual-bridge build**; the toggle still lets
+you turn it off and return to a single bridge. **v1.2.0 (9) is not published**:
+the dual-bridge build is a local development build, not part of upstream 1.2.0
+or of a published 1.2.0 fork release.
+
+**If only one controller is bridged or the second virtual DualSense is missing:**
+
+1. Check the toggle: **Settings → Experiment → Dual bridge (experimental)**
+   (*Настройки → Эксперимент → Два моста (эксперимент)*) or the Home tile
+   **Два моста (эксперимент)**. It is on by default in this build. The Settings
+   row only changes the mode for the next session; the Home tile also starts
+   or restarts a forced manual dual session, and turning it off stops that
+   session. Turning the toggle off returns the next session to the normal
+   single bridge.
+2. Confirm both controllers are connected and enumerated: check the controller
+   badge in the top bar and **Test APEX**. Connect them over USB or their
+   2.4 GHz receivers. With only one connected controller the single-bridge
+   fallback is intentional; with more than two the engine refuses: unplug the
+   extra controller(s), or turn dual mode off and pick one with the controller
+   badge. The two controllers must be different models (for example APEX 5 +
+   APEX 6 Pro); two controllers with the same USB identity (two APEX 5, two
+   APEX 6 Pro) are rejected because their XInput slots cannot be matched
+   safely.
+3. Wait longer on startup: the dual supervisor starts the children one after
+   the other, and the Tray allows 30 s extra. A manual dual session can take
+   roughly 105 s with the manual reconnect allowance. Check
+   `%LOCALAPPDATA%\ApexSenseBridge\logs\tray_bridge.log` for
+   `Starting dual bridge:`, the `[C0 ...]` / `[C1 ...]` child lines and the
+   engine's `Dual bridge ready: ...` line.
+4. In `joy.cpl` you should see **two** virtual DualSense controllers while both
+   are bridged. A game that only uses the first controller, or only supports a
+   single local player, ignores the second one; that is a game limitation, not
+   a bridge failure.
+5. When two controllers are bridged, if one controller is switched off,
+   unplugged or falls asleep during the session, its child exits and the
+   supervisor stops the other bridge too; the pair ends. In-session reattach is
+   disabled in two-controller mode and there is no Tray mid-session recovery:
+   stop and restart the bridge (and the game, if it does not reacquire a
+   controller). With only one controller connected (the single-bridge
+   fallback), the normal single-bridge reconnect/reattach behavior applies.
+6. Features that do not work in dual mode: physical reconnect/reattach around
+   bridge start/stop and live tuning are unavailable in `bridge-dual` (Tray
+   sliders are saved and apply to the next session). While two controllers are
+   bridged, audio routing (speaker/microphone), Flydigi Charging Dock 2 Pro
+   sync/presets, APEX onboard profile switching, RGB lightbar sync and the
+   trigger-effect trace log are also disabled, and the per-game APEX profile
+   slot is ignored. RGB lightbar sync itself still works per model: both
+   children receive their model's calibration (including its Lightbar sync
+   setting), and only the global `--sync-lightbar` flag is stripped. With one
+   controller the fallback keeps audio routing, dock sync, profile switching,
+   RGB lightbar sync and trigger trace logging.
+7. The Home page has a dual-bridge tile next to the manual bridge tile and
+   Settings has an **Experiment** section; if the toggle, its hint or the
+   **Experiment** section is missing, an older Tray build is running. Replace
+   `ApexSenseBridgeTray.exe` with the current build.
+8. If a dual session was killed, run `ApexSenseBridge.exe bridge-dual --restore`
+   to recover both the dual-isolation snapshot and any single-controller
+   snapshot; `restore-controller-visibility` (used by the installer/updater)
+   also checks the dual snapshot. The next `bridge-dual` start also recovers a
+   stale dual snapshot.
+
+**How to go back to a single bridge.** Turn **Dual bridge (experimental)** off
+on the Home tile (this also stops a forced manual dual session) or in
+**Settings → Experiment** (applies to the next session; stop a running manual
+dual session if needed). An automatic game session that was already running in
+dual mode keeps running until the game exits. The next session uses the normal
+single-bridge `bridge-triggers` path and the controller selected with the
+controller badge.
+
 ---
 
 ## 5. Driver Installation Issues, USBip Stability & Portable Version
