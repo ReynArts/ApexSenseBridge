@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-18T10:22:07.401142+00:00",
+  "updatedAt": "2026-12-19T09:53:37.493185+00:00",
   "totalGames": 229,
   "discordExecutableGames": 137,
   "games": [
@@ -395,7 +395,7 @@
       "profile": "standard",
       "steamAppId": 1938090,
       "steamAppIdVerified": true,
-      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/cdd2e375176da1f904a11940576790732d6ccbc0/library_capsule_2x.jpg?t=1797010951",
+      "iconUrl": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1938090/cdd2e375176da1f904a11940576790732d6ccbc0/library_capsule_2x.jpg?t=1797617946",
       "executables": [
         "cod.exe"
       ],
