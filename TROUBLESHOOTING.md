@@ -557,9 +557,9 @@ status shows the combined model names (for example `Apex 5 + Apex 6 Pro`). With
 one controller it falls back to a single bridge (one virtual DualSense); with
 more than two it refuses to start. This is an experimental fork-only feature,
 **on by default in the experimental dual-bridge build**; the toggle still lets
-you turn it off and return to a single bridge. **v1.2.0 (9) is not published**:
-the dual-bridge build is a local development build, not part of upstream 1.2.0
-or of a published 1.2.0 fork release.
+you turn it off and return to a single bridge. This build is published as the
+**`v1.2.0-9` pre-release**; the dual-bridge mode is a fork-only experiment, not
+part of upstream 1.2.0.
 
 **If only one controller is bridged or the second virtual DualSense is missing:**
 

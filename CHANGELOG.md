@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (9) — pre-release (`v1.2.0-9`)
 
-Fork build on top of upstream 1.2.0. The next fork prerelease is `1.2.0-audio.*`;
-nothing in this section is part of the upstream 1.2.0 release, and no 1.2.0
-fork build has been published yet.
+Fork build on top of upstream 1.2.0. This section lists the fork-only changes
+published as the `v1.2.0-9` pre-release; none of it is part of the upstream
+1.2.0 release. The source version stays 1.2.0, as in `v1.1.0-audio.*`.
 
 ### Added
 
@@ -39,7 +39,7 @@ fork build has been published yet.
   with the English text synced to the other seven locale files; the README has
   a new [Dual-bridge mode section](README.md#dual-bridge-mode-experimental)
   and the troubleshooting guide a dual-bridge item. Experimental and fork-only:
-  not part of upstream 1.2.0, and no 1.2.0 fork build has been published yet.
+  not part of upstream 1.2.0; published as the `v1.2.0-9` pre-release.
   The Tray WPF regression scripts and `tray_learning_tests` cover the toggle,
   navigation, command selection and localization parity.
 - **Unique virtual DualSense identity for Steam.** Each integrated-libVIIPER

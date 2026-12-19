@@ -1,30 +1,211 @@
-# ApexSenseBridge 1.2.0 — Release Notes
+# ApexSenseBridge 1.2.0 (9) — предрелиз (`v1.2.0-9`)
 
-ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro editions, lets the APEX 6 Pro vibrate harder, lowers the input latency and fixes several APEX 6 Pro problems. The complete list is in `CHANGELOG.md`.
+Предрелизная сборка форка на базе upstream **ApexSenseBridge 1.2.0**. Включает
+всё из upstream 1.2.0, все функции `v1.1.0-audio.1`–`v1.1.0-audio.8` и
+экспериментальный режим **двух геймпадов одновременно** (APEX 5 + APEX 5,
+APEX 6 Pro + APEX 6 Pro, APEX 5 + APEX 6 Pro). Тег `v1.2.0-9` — предрелизная
+метка; версия исходников остаётся **1.2.0**.
+
+**Коротко о главном**
+
+- **Два геймпада одновременно:** два физических APEX → два виртуальных
+  DualSense; одинаковые и смешанные пары; зеркальная вибрация для игр вроде
+  Fortnite.
+- **Steam видит оба контроллера:** у каждого виртуального DualSense свой
+  serial/MAC; имена сохраняются между запусками; второй геймпад больше не
+  теряется при перезапуске моста.
+- **RGB:** яркость теперь задаёт ползунок Tray (Apex 5 больше не «почти без
+  подсветки»), цвет на Apex 6 меняется за ~0.3–0.5 с вместо ~1 с.
+- **Звук DualSense:** маршрутизация динамика на выбранное устройство и
+  физического микрофона в виртуальный DualSense.
+- **Зарядная док-станция CD2:** активный профиль одной большой цифрой, редактор
+  из 4 стандартных и до 60 пользовательских пресетов, GIF-анимации, экспорт и
+  импорт профилей.
+- **Trigger Effect Studio** для APEX 6 Pro: свои эффекты триггеров по играм.
+- **Upstream 1.2.0:** новые издания APEX 6 Pro `0x99`, вибрация до 200 %,
+  триггеры по смыслу, VIIPER 0.9.0 с меньшей задержкой, живая настройка,
+  Game Bar widget, приватность и подпись.
 
 ---
 
-## 1. Flydigi APEX 6 Pro
+## 1. Два геймпада одновременно (dual, эксперимент)
 
-- **New editions accepted:** controllers that report DeviceType `0x99` (the Zenless Zone Zero edition, issues [#124](https://github.com/ReynArts/ApexSenseBridge/issues/124), [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125) and [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)) are no longer refused with "unsupported APEX 6 DeviceType". Their gyroscope axes are wired differently and are converted accordingly. Contributed by Cormor ([#113](https://github.com/ReynArts/ApexSenseBridge/pull/113)); not checked on a real `0x99` controller by the maintainer.
-- **Vibration up to 200 %:** the vibration slider (global and per game) goes beyond 100 %, like the APEX 4 and APEX 5. Each time you move it from 100 % or less to above 100 %, a Continue / Cancel window warns that intensities that are too high can, over time, wear out the motors or reduce the precision of the vibrations. Above 100 % the signal is clipped, so high levels add energy and distortion rather than a stronger peak. Triggers stay at 100 %.
-- **Fixes:** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the four motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers.
+- **Включение:** **Настройки → Эксперимент → Два моста (эксперимент)** или
+  плитка **«Два моста (эксперимент)»** на главной. В этой сборке включено по
+  умолчанию; выключение возвращает обычный одиночный мост. Плитка на главной
+  сразу запускает/перезапускает ручной dual-сеанс.
+- **Команда движка `bridge-dual`:** запускает по одному дочернему мосту на
+  контроллер; с одним контроллером откатывается к одному мосту, с более чем
+  двумя — отказывается запускаться.
+- **Поддерживаемые пары:** `APEX 5 + APEX 5`, `APEX 6 Pro + APEX 6 Pro`,
+  `APEX 5 + APEX 6 Pro`.
+- **Одинаковые модели:** у каждого виртуального DualSense свой serial/MAC
+  (добавляется дискриминатор из HID-пути); XInput-слоты одинаковых моделей
+  неразличимы, поэтому курки берутся из HID/vendor-потока
+  (`apex6-hid+vendor-triggers+vendor-imu` у Apex 6, `apex5-v9-mapped+
+  vendor-guarded` у Apex 5). Предупреждение Apex 6 про XInput в логе —
+  ожидаемое.
+- **Смешанная пара:** идентичность по модели, имена Steam сохраняются.
+- **Steam:** уникальные serial/MAC исправили `duplicate serial number` — Steam
+  открывает оба DualSense. Запускайте мост **до** Steam (или перезапустите
+  Steam после «Мост готов»).
+- **Ожидание второго геймпада:** при запуске мост ждёт до 8 с появления
+  второго контроллера, прежде чем откатиться к одному мосту.
+- **Зеркальная вибрация:** если игра шлёт rumble только первому геймпаду
+  (Fortnite), второй повторяет её; зеркальные значения обратно не публикуются.
+  Переключатель **Настройки → Эксперимент → Зеркальная вибрация (dual)**
+  (включён по умолчанию, сохраняется); при выключении передаётся
+  `--no-rumble-mirror`.
+- **Ограничение зеркалирования:** в локальной игре на двоих вибрация первого
+  может переходить на второй геймпад; отключите переключателем.
+- **RGB в dual:** яркость — из ползунка Tray; Apex 6 — хранимая запись
+  (~0.3–0.5 с, до 300 записей за сеанс); Apex 5 — 100 % яркости вместо
+  прежних 28 % из Space Station.
+- **Безопасность Apex 6:** `clear 1` останавливает голосовые катушки и
+  обнуляет XInput-вибрацию; новый запуск моста предварительно сбрасывает
+  зависшее состояние катушек; при залипании — power-cycle контроллера.
+- **X-Haptics:** закрывайте Flydigi X-Haptics на время dual-сеанса — он
+  конкурирует за катушки Apex 6 Pro.
+- **Ограничения dual:** аудио-роутинг, синхронизация дока, переключение
+  профилей APEX и журнал триггеров в двухмостовом режиме отключены; при
+  отключении одного контроллера сессия завершается; нет живого watchdog и
+  живой подстройки; физическое переподключение недоступно.
+- **Steam «Отправить сигнал»:** кнопка Identify не шлёт rumble виртуальным
+  DualSense — это особенность Steam; проверяйте вибрацию в игре или на сайте
+  тестера DualSense.
+- **Apex 5 слабее по вибрации:** в вашей калибровке у Apex 5 сила 20 %;
+  поднимите «Вибрация» в Tray для Apex 5 до 100 % и перезапустите мост.
 
-## 2. All controllers
+## 2. Upstream 1.2.0
 
-- **Lower input latency:** the virtual-controller backend is now VIIPER v0.9.0. A new controller state reaches Windows as soon as the bridge sends it instead of waiting for the next 1 ms tick.
-- **Change settings during a game:** trigger strength, vibration strength, grip mute and the touchpad profile now apply at once from the Tray sliders, without restarting the bridge. A first version of an Xbox Game Bar widget does the same with the controller alone; it is a separate package and is not in the installer yet.
-- **New logo.**
+### APEX 6 Pro
 
-## 3. Privacy and signing
+- **Новые издания `0x99`** (Zenless Zone Zero и др.) принимаются; оси гироскопа
+  пересчитываются. На реальном `0x99` проверял не мейнтейнер.
+- **Вибрация до 200 %** (глобально и по играм) с предупреждением
+  Continue / Cancel при переходе выше 100 %; выше 100 % сигнал клиппится.
+- **Триггеры по смыслу:** Weapon, Bow, Vibration, Rhythm, Machine, Galloping и
+  др. переводятся в вибрацию по значению эффекта, а не плоским buzz; 12
+  оружейных пресетов.
+- **Сила триггеров до 200 %** на APEX 6 Pro.
+- **Исправления:** RGB-синхронизация больше не роняет мост (#87); моторы не
+  жужжат в простое; вибрация выстрела из лука останавливается, даже если игра
+  повторяет «off» (#90); LT/RT работают в Xbox Full Screen Experience;
+  одно-триггерный эффект на прошивке 9.0.7.6 не играет на обоих триггерах;
+  парк триггера снимается при убийстве движка; медленные вибрации следуют
+  зонам игры (#99); виртуальный DualSense переживает power-cycle (#112).
 
-- The installer now shows the privacy policy and has a **Send anonymous version statistics** option, on by default, that you can untick during setup (`/MERGETASKS="!anonymousstats"` for a silent install). The same choice stays in the Tray settings and in the Playnite extension settings.
-- The README has a **code signing policy** and a **privacy policy**. Releases are still signed with a self-signed certificate until the SignPath Foundation certificate is issued; Windows does not trust it, and SmartScreen may warn on first launch. Verify downloads against `SHA256SUMS.txt`.
+### Все контроллеры
 
-## 4. Known limits
+- **VIIPER 0.9.0:** ниже задержка ввода (состояние уходит в Windows сразу, а не
+  по тику 1 мс), исправления очереди/2 кГц/микрофона.
+- **Живая настройка:** сила триггеров/вибрации, mute и профиль тачпада
+  применяются из Tray во время игры.
+- **Xbox Game Bar widget** (отдельный пакет, пока не в установщике): состояние
+  моста и живая настройка с геймпада.
+- **Новый логотип**; **приватность и подпись:** политика, экран приватности в
+  установщике, опция анонимной статистики, политика подписи в README.
+- **Апекс 5:** исправлены оси гироскопа/акселерометра (#121); зонная и
+  ритмическая эмуляция триггеров по умолчанию; порог/яркость подсветки.
+- **APEX 4:** задние кнопки M1–M4 в DInput через `--rear-map` (#109).
+- **Tray:** меньше памяти на обложках (~93 МБ вместо ~460 МБ), список не
+  прыгает, обложки грузятся атомарно; понятные ошибки изоляции HidHide (#91).
 
-- The APEX 6 Pro does not ride out a controller power cycle.
-- Bridging two controllers at once is not supported.
-- The 2 kHz grip haptics mode introduced in 1.1.0 has still not been tested over the long term.
-- The VIIPER v0.9.0 backend has been checked in Call of Duty and by tests; other games and long sessions are still to be confirmed on hardware.
-- Speaker and microphone routing of the DualSense, free-form touchpad input and other requested features are not in 1.2.0; see [`ROADMAP.md`](ROADMAP.md).
+## 3. Форк-функции (из `v1.1.0-audio.1`–`audio.8`)
+
+- **Звук DualSense:** динамик виртуального DualSense → выбранное устройство
+  (усиление 0–2×); физический микрофон → микрофон DualSense. Настройки в Tray
+  → «Аудио».
+- **Trigger Effect Studio:** редактор эффектов триггеров APEX 6 Pro по играм:
+  пресеты, зоны, кривые, пороги, запись/воспроизведение, импорт/экспорт.
+- **Зарядная док-станция CD2:** активный профиль APEX 5/6 Pro одной большой
+  цифрой; в простое — помощник `dock-profile-sync`, в сессии — движок.
+- **Редактор пресетов дока:** 4 стандартных пресета (цифры 1–4) + до 60
+  пользовательских; кисть, RGB/HEX, заливка/очистка, до 48 кадров, задержка
+  20–1000 мс, предпросмотр, назначение на слоты.
+- **GIF/анимации в доке:** загрузка GIF/изображения, перемещение/масштаб/
+  центрирование, экспорт и импорт выбранного профиля.
+- **Space Station WebHID:** веб-версия Space Station видит контроллер во время
+  моста; страница Space Station 4 больше не перезагружается каждую секунду при
+  работе помощника дока.
+- **Запуск/остановка моста:** импульс фокуса (`WM_SIZE`) и возврат фокуса без
+  сворачивания игры; одно переподключение USB при остановке; HidHide
+  восстанавливается при завершении Windows; уже настроенный HidHide
+  перехватывается и возвращается.
+- **APEX 6 Pro триггеры:** базовые Feedback-эффекты по умолчанию рендерятся
+  нативно, без лишнего kickdown/click.
+- **VIIPER `v0.9.0-asb3`:** экспорт микрофонного аудио для маршрутизации.
+- **Локализация:** 9 языков, включая новые переключатели dual и подсказки.
+
+## 4. Исправления (одной строкой)
+
+- Steam видел только один DualSense — исправлено уникальными serial/MAC.
+- Имена и профили Steam сбрасывались — стабильная идентичность по контроллеру.
+- Второй геймпад терялся после перезапуска моста — ожидание до 8 с.
+- Бесконечная вибрация Apex 6 после вибротеста — сброс катушек при старте,
+  `clear` с XInput-нулём, power-cycle при залипании.
+- Вибрация только на первом геймпаде (Fortnite) — зеркалирование.
+- Apex 5 почти без RGB — яркость из ползунка вместо 28 % из Space Station.
+- Apex 6 RGB с задержкой — интервал кадров записи 220→60 мс, пауза 200→50 мс,
+  допуск 12→6; ~0.3–0.5 с на цвет.
+- `test-rgb` ложно писал таймаут — порог 500 мс → 3 с.
+- `bridge-dual` отклонял одинаковые модели — поддержаны 5+5 и 6+6.
+- Ошибка `RGB write`/`test-rgb` на Apex 6 — исправлено.
+- Flydigi X-Haptics и залипшие катушки — закрывать X-Haptics, `clear 1`,
+  power-cycle при необходимости.
+- Ошибки изоляции HidHide показывают реальную причину; GeniTech-устройство без
+  службы игнорируется.
+- APEX 5 gyro «как руль» — оси приведены к DualSense.
+- APEX 6 Pro: трение/залипание триггеров, парк при убийстве движка, power-cycle.
+- Tray: утечка памяти обложек и прыжки списка исправлены.
+- Space Station 4: страница больше не обновляется каждую секунду.
+- Windows shutdown: HidHide и профиль APEX восстанавливаются.
+- Запущенная игра: возврат физического геймпада без сворачивания и потери
+  управления.
+
+## 5. Ограничения
+
+- 2 кГц haptics Apex 6 Pro и новые издания `0x99` не проверялись долгими
+  сессиями/на реальном `0x99` мейнтейнером.
+- Viewer/игры с двумя локальными игроками: зеркалирование вибрации может
+  дублировать вибрацию первого на второго — отключите в Tray.
+- В dual-режиме нет звука, дока, профилей APEX, журнала триггеров, живого
+  watchdog и переподключения; при отключении одного геймпада сеанс
+  завершается.
+- Apex 6 Power-cycle в dual не поддерживается; в одиночном режиме — есть.
+- Одинаковые пары (`5+5`, `6+6`) реализованы, но проверены только сборкой и
+  тестами: в рабочей среде был один APEX 5 и один APEX 6 Pro. Нужна проверка на
+  втором геймпаде той же модели.
+- Steam «Отправить сигнал» (Identify) не шлёт rumble; проверяйте в игре/на
+  сайте тестера.
+- Apex 6 RGB — хранимая запись: ~0.3–0.5 с, лимит 300 записей за сеанс; после
+  лимита цвет фиксируется до конца сеанса.
+
+## 6. Проверка
+
+- `ctest --test-dir build-win -C Release`: **48/48** (включая `rumble_bridge`,
+  `bridge_options`, `apex6_haptic_bridge`, `apex6_lighting`, `session_control_windows`).
+- Tray learning tests: **8645/8645**; Tray и движок собраны из текущих исходников.
+- Живые проверки: смешанная пара APEX 5 + APEX 6 Pro — Steam открывает оба
+  DualSense, зеркалирование и RGB работают; одиночный режим APEX 6 Pro;
+  `test-rgb 1` — Red/Green/Blue/White и восстановление подсветки; Steam
+  `duplicate serial` отсутствует; имена Steam сохраняются.
+- **Не проверено на железе:** одинаковые пары `APEX 5 + APEX 5` и
+  `APEX 6 Pro + APEX 6 Pro` (нет второго такого контроллера в рабочей среде).
+
+## 7. Установка
+
+1. Скачайте `ApexSenseBridge-Portable.zip` и `SHA256SUMS.txt` из этого выпуска.
+2. Проверьте SHA-256 архива; распакуйте поверх папки `ApexSenseBridge-Portable`
+   или в новую папку. Настройки, профили и логи в
+   `%LOCALAPPDATA%\ApexSenseBridge` сохраняются.
+3. Запустите `Start-ApexSenseBridge.cmd` или `ApexSenseBridgeTray.exe`.
+4. Для двух геймпадов: **Настройки → Эксперимент → Два моста** (включено по
+   умолчанию), закройте Steam, запустите мост, дождитесь «Мост готов» и
+   запустите Steam.
+
+Portable-сборка не подписана; Windows SmartScreen может предупредить при первом
+запуске. SHA-256 архива — в `SHA256SUMS.txt` рядом с архивом и в описании
+выпуска.
+
+Ссылка на выпуск: https://github.com/flippo2kk/ApexSenseBridge/releases/tag/v1.2.0-9
