@@ -213,5 +213,13 @@ int main() {
     const auto missing = loadDockPresets(tempPath);
     assert(!missing.fromFile);
     assert(dockPresetsSignature(tempPath) == "defaults");
+
+    // Charging on the dock: pause profile uploads so the dock's charging
+    // animation is not replaced by a profile digit. Wired charging/full is not
+    // the dock and must not pause the sync.
+    assert(shouldPauseDockSyncForCharging(false, true));
+    assert(!shouldPauseDockSyncForCharging(true, true));
+    assert(!shouldPauseDockSyncForCharging(false, false));
+    assert(!shouldPauseDockSyncForCharging(true, false));
     return 0;
 }

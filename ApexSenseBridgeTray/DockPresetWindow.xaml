@@ -553,10 +553,6 @@
                                               Style="{StaticResource DockToggleButton}" Margin="0,0,6,4"
                                               Checked="OnOnionSkinChanged" Unchecked="OnOnionSkinChanged"
                                               ToolTip="{DynamicResource Loc_DockPresetOnionTooltip}"/>
-                                <Button x:Name="BtnFireEffect" Content="{DynamicResource Loc_DockPresetFireEffect}"
-                                        Style="{StaticResource DockAccentButton}" Margin="0,0,6,4"
-                                        Click="OnFireEffectClick"
-                                        ToolTip="{DynamicResource Loc_DockPresetFireEffectTooltip}"/>
                             </WrapPanel>
 
                             <StackPanel Grid.Row="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,6">

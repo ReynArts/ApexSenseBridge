@@ -6,6 +6,7 @@
 #include "flydigi/DockPresets.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cctype>
 #include <cerrno>
@@ -18,9 +19,11 @@
 #include <functional>
 #include <iostream>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -168,6 +171,114 @@ bool openProfileController(std::optional<asb::flydigi::Apex5Device>& controller,
 int profileDigit(const asb::flydigi::ProfileStatus& status) {
     return std::clamp(static_cast<int>(status.slot) + 1, 1, 4);
 }
+
+// Refreshes the controller's charging state for the dock-sync loops. The
+// wireless controller's charging state is the signal that the dock is playing
+// its own charging animation (Space Station "battery display"); while it is
+// charging, profile uploads must not replace that animation with a digit.
+// Apex 6 exposes charging in its device-info reply, Apex 5 in its identity
+// reply. Polls are short and bounded so the dock worker never stalls.
+struct ControllerChargeMonitor {
+    bool charging = false;
+    bool chargingKnown = true;
+    bool wired = false;
+    bool apex6 = false;
+    bool waiting = false;
+    int failedProbes = 0;
+    std::chrono::steady_clock::time_point nextProbe{};
+    std::chrono::steady_clock::time_point deadline{};
+
+    void seed(const asb::flydigi::Apex5Device& device) {
+        waiting = false;
+        charging = false;
+        chargingKnown = true;
+        failedProbes = 0;
+        wired = false;
+        apex6 = false;
+        const auto& identity = device.identity();
+        const auto now = std::chrono::steady_clock::now();
+        if (!identity) {
+            nextProbe = now;
+            return;
+        }
+        wired = identity->isWired();
+        apex6 = identity->isApex6();
+        // An Apex 6 identity read may not contain a battery/charging reading
+        // yet. Be conservative (pause) until the first device-info probe
+        // answers; an Apex 5 identity read always carries the charge bits.
+        chargingKnown = !(apex6 && !identity->hasBatteryLevel());
+        charging = !chargingKnown || asb::flydigi::shouldPauseDockSyncForCharging(
+            wired, identity->isCharging());
+        nextProbe = chargingKnown ? now + std::chrono::seconds(3) : now;
+    }
+
+    void tick(asb::flydigi::Apex5Device& device) {
+        const auto now = std::chrono::steady_clock::now();
+        if (wired) {
+            charging = false;
+            return;
+        }
+        std::string error;
+        if (!waiting) {
+            if (now < nextProbe) return;
+            nextProbe = now + std::chrono::seconds(3);
+            if (apex6) {
+                if (device.requestApex6Info(error)) {
+                    waiting = true;
+                    deadline = now + std::chrono::milliseconds(350);
+                } else if (++failedProbes >= 3) {
+                    chargingKnown = true;
+                    charging = false;
+                }
+                return;
+            }
+            // Apex 5: request the identity/battery reply and read a bounded
+            // number of raw vendor reports looking for it.
+            if (!device.requestBatteryRefresh(error)) return;
+            const auto until = now + std::chrono::milliseconds(300);
+            std::array<std::uint8_t, 64> buffer{};
+            while (std::chrono::steady_clock::now() < until) {
+                std::size_t bytesRead = 0;
+                const auto status = device.readRawInputReport(
+                    std::span<std::uint8_t>(buffer.data(), buffer.size()),
+                    std::chrono::milliseconds(40), bytesRead, error);
+                if (status == asb::platform::HidReadStatus::Timeout) continue;
+                if (status == asb::platform::HidReadStatus::Error) return;
+                const auto parsed = asb::flydigi::Apex5Identity::parseReply(
+                    std::span<const std::uint8_t>(buffer.data(), bytesRead));
+                if (parsed) {
+                    chargingKnown = true;
+                    failedProbes = 0;
+                    charging = asb::flydigi::shouldPauseDockSyncForCharging(
+                        false, parsed->isCharging());
+                    return;
+                }
+            }
+            return;
+        }
+        if (!apex6) {
+            waiting = false;
+            return;
+        }
+        std::optional<asb::flydigi::Apex5Identity> reading;
+        const auto outcome = device.pollApex6Info(8, reading, error);
+        if (outcome == asb::flydigi::Apex6InfoPoll::Reply && reading) {
+            if (reading->hasBatteryLevel()) {
+                chargingKnown = true;
+                charging = asb::flydigi::shouldPauseDockSyncForCharging(
+                    false, reading->isCharging());
+            }
+            failedProbes = 0;
+            waiting = false;
+        } else if (outcome == asb::flydigi::Apex6InfoPoll::Failed || now >= deadline) {
+            waiting = false;
+            if (++failedProbes >= 3 && !chargingKnown) {
+                chargingKnown = true;
+                charging = false;
+            }
+        }
+    }
+};
 
 #ifdef _WIN32
 bool flydigiSpaceStationAppRunning() {
@@ -348,6 +459,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     bool loggedWaitingController = false;
     bool loggedProfileError = false;
     bool loggedPaused = false;
+    bool loggedCharging = false;
     bool pausedForBridge = false;
     bool pausedForEditor = false;
     bool spaceStationMode = false;
@@ -356,6 +468,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     SpaceStationLogWatch spaceStationWatch;
     auto spaceStationNextFallbackRead = std::chrono::steady_clock::time_point{};
     auto spaceStationNextReadAllowed = std::chrono::steady_clock::time_point{};
+    ControllerChargeMonitor chargeMonitor;
     const auto shouldStop = [&]() {
         if (g_stopRequested.load(std::memory_order_relaxed)) return true;
         if (!stopFile.empty()) {
@@ -510,7 +623,34 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             loggedWaitingController = false;
             controllerReadFailures = 0;
             loggedProfileError = false;
+            chargeMonitor.seed(*controller);
             appendDockLog("helper opened the controller profile reader.");
+        }
+        // Charging on the dock: Space Station's battery display owns the LEDs
+        // (the dock plays its charging animation). Pause uploads and don't even
+        // read the profile until charging ends, so a profile digit cannot flash
+        // for a second over the charging animation.
+        chargeMonitor.tick(*controller);
+        if (chargeMonitor.charging) {
+            // Keep the already-open dock handle untouched (no reads/writes);
+            // closing it here would make the loop reopen it on every slice and
+            // flood the log.
+            activeSlot = -1;
+            shownSlot = -1;
+            shownPresetSignature.clear();
+            if (chargeMonitor.chargingKnown && !loggedCharging) {
+                loggedCharging = true;
+                appendDockLog("controller is charging: dock preset uploads paused so the charging animation can play.");
+            }
+            sleepUnlessStopped(500, shouldStop);
+            continue;
+        }
+        if (loggedCharging) {
+            loggedCharging = false;
+            activeSlot = -1;
+            shownSlot = -1;
+            shownPresetSignature.clear();
+            appendDockLog("controller charging ended: resuming dock preset sync.");
         }
         // The Space Station 4 desktop page is disturbed by APEX 5 profile
         // status replies on the shared vendor interface (its service turns
@@ -696,9 +836,16 @@ int commandDockShowPreset(int argc, char** argv) {
 }
 
 struct BridgeDockProfileSync::Impl {
-    explicit Impl(asb::flydigi::Apex5Device& controller) : device(controller) {}
+    Impl(asb::flydigi::Apex5Device& controller,
+         std::function<bool()> charging,
+         std::function<bool()> chargingKnown)
+        : device(controller),
+          controllerCharging(std::move(charging)),
+          controllerChargingKnown(std::move(chargingKnown)) {}
 
     asb::flydigi::Apex5Device& device;
+    std::function<bool()> controllerCharging;
+    std::function<bool()> controllerChargingKnown;
     std::atomic<bool> stop{false};
     std::thread thread;
 
@@ -709,6 +856,7 @@ struct BridgeDockProfileSync::Impl {
         std::string shownPresetSignature;
         bool loggedWaitingDock = false;
         bool loggedProfileError = false;
+        bool loggedCharging = false;
         const auto shouldStop = [&]() {
             return stop.load(std::memory_order_relaxed);
         };
@@ -754,6 +902,40 @@ struct BridgeDockProfileSync::Impl {
             }
         };
         while (!shouldStop()) {
+            bool rawCharging = false;
+            bool chargingKnown = true;
+            try {
+                rawCharging = controllerCharging && controllerCharging();
+                chargingKnown = !controllerChargingKnown || controllerChargingKnown();
+            } catch (...) {
+                rawCharging = false;
+                chargingKnown = true;
+            }
+            const bool wired = device.identity() && device.identity()->isWired();
+            if (!chargingKnown ||
+                asb::flydigi::shouldPauseDockSyncForCharging(wired, rawCharging)) {
+                // The dock plays its own charging animation while the
+                // wireless controller charges. Leave the dock closed (no
+                // reads/writes) so no profile digit flashes over it; the
+                // preset is redrawn once charging ends.
+                if (dock.isOpen()) dock.close();
+                activeSlot = -1;
+                shownSlot = -1;
+                shownPresetSignature.clear();
+                if (chargingKnown && !loggedCharging) {
+                    loggedCharging = true;
+                    appendDockLog("bridge: controller is charging; dock preset uploads paused so the charging animation can play.");
+                }
+                sleepUnlessStopped(chargingKnown ? 1500 : 500, shouldStop);
+                continue;
+            }
+            if (loggedCharging) {
+                loggedCharging = false;
+                activeSlot = -1;
+                shownSlot = -1;
+                shownPresetSignature.clear();
+                appendDockLog("bridge: controller charging ended; resuming dock preset sync.");
+            }
             if (!dock.isOpen()) {
                 std::string error;
                 if (!dock.open(error)) {
@@ -786,8 +968,12 @@ struct BridgeDockProfileSync::Impl {
     }
 };
 
-BridgeDockProfileSync::BridgeDockProfileSync(asb::flydigi::Apex5Device& device)
-    : impl_(std::make_unique<Impl>(device)) {}
+BridgeDockProfileSync::BridgeDockProfileSync(
+    asb::flydigi::Apex5Device& device,
+    std::function<bool()> controllerCharging,
+    std::function<bool()> controllerChargingKnown)
+    : impl_(std::make_unique<Impl>(device, std::move(controllerCharging),
+                                     std::move(controllerChargingKnown))) {}
 
 BridgeDockProfileSync::~BridgeDockProfileSync() { stop(); }
 

@@ -66,7 +66,6 @@ internal static class TrayLearningTests
             TestDualBridgeSettingsAndArguments();
             TestDualBridgeLocalization();
             TestDockColorTools();
-            TestDockFireGenerator();
             TestControllerCalibrations();
             TestLiveTuningResolution();
             TestExtendedVibrationGate();
@@ -1282,7 +1281,23 @@ internal static class TrayLearningTests
                ((string)russian["Loc_DualBridgeHint"]).Contains("док-станции") &&
                ((string)russian["Loc_DualBridgeHint"]).Contains("по умолчанию") &&
                ((string)russian["Loc_DualBridgeHint"]).Contains("выключите переключателем"),
-            "The Russian dual-bridge hint dropped the controller example, default or dock limitation.");
+             "The Russian dual-bridge hint dropped the controller example, default or dock limitation.");
+        Assert((string)english["Loc_DockPresetOnion"] == "Onion Skin",
+            "The English onion-skin toggle must be named Onion Skin.");
+        Assert((string)russian["Loc_DockPresetOnion"] == "Показывать предыдущий кадр",
+            "The Russian onion-skin toggle must be named Показывать предыдущий кадр.");
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = serializer.Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(directory, language + ".json"), Encoding.UTF8));
+            Assert(!entries.ContainsKey("Loc_DockPresetFireEffect") &&
+                   !entries.ContainsKey("Loc_DockPresetFireConfirm") &&
+                   !entries.ContainsKey("Loc_DockPresetFireDone"),
+                language + " still contains removed campfire localization.");
+            if (language != "ru")
+                Assert((string)entries["Loc_DockPresetOnion"] == "Onion Skin",
+                    language + " must fall back to the English Onion Skin label.");
+        }
 
         var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8);
         Assert(window.Contains("x:Name=\"TileDualBridge\"") &&
@@ -4479,63 +4494,6 @@ internal static class TrayLearningTests
         Assert(!DockColorTools.IsLit(0, 0, 0) && DockColorTools.IsLit(1, 0, 0) &&
                DockColorTools.IsLit(0, 0, 1),
             "only a pure black LED counts as off");
-    }
-
-    private static void TestDockFireGenerator()
-    {
-        const int framesCount = 16;
-        var frames = DockFireGenerator.Generate(framesCount, 12345);
-        Assert(frames.Count == framesCount, "campfire generator must return 16 frames");
-        int[] litPerFrame = new int[framesCount];
-        bool anyBright = false;
-        for (int f = 0; f < frames.Count; f++)
-        {
-            var rgb = frames[f];
-            Assert(rgb.Length == 486, "campfire frame " + f + " has wrong RGB length");
-            for (int i = 0; i < 162; i++)
-            {
-                byte r = rgb[i * 3], g = rgb[i * 3 + 1], b = rgb[i * 3 + 2];
-                if (r == 0 && g == 0 && b == 0) continue;
-                litPerFrame[f]++;
-                Assert(r >= g && g >= b,
-                    "campfire must use a warm palette (R>=G>=B), frame " + f + " LED " + i);
-                if (r >= 250 && g >= 200) anyBright = true;
-            }
-        }
-        for (int f = 0; f < framesCount; f++)
-        {
-            Assert(litPerFrame[f] >= 25, "campfire frame " + f + " has only " + litPerFrame[f] + " lit LEDs");
-            Assert(frames[f][160 * 3] != 0 || frames[f][160 * 3 + 1] != 0 || frames[f][160 * 3 + 2] != 0,
-                "the bottom-centre core LED must be lit in every frame");
-        }
-        Assert(anyBright, "campfire must contain a bright yellow/white hot core");
-        int differentPairs = 0;
-        for (int f = 0; f < framesCount - 1; f++)
-        {
-            bool differs = false;
-            for (int i = 0; i < 486 && !differs; i++)
-                differs = frames[f][i] != frames[f + 1][i];
-            if (differs) differentPairs++;
-        }
-        Assert(differentPairs >= framesCount - 2,
-            "campfire frames must animate (only " + differentPairs + " of 15 adjacent pairs differ)");
-
-        var same = DockFireGenerator.Generate(framesCount, 12345);
-        for (int f = 0; f < framesCount; f++)
-        {
-            for (int i = 0; i < 486; i++)
-                Assert(same[f][i] == frames[f][i], "campfire generator must be deterministic for a seed");
-        }
-        var other = DockFireGenerator.Generate(framesCount, 54321);
-        bool seedDiffers = false;
-        for (int i = 0; i < 486 && !seedDiffers; i++)
-            seedDiffers = other[0][i] != frames[0][i];
-        Assert(seedDiffers, "a different seed must produce a different campfire");
-        Assert(DockFireGenerator.Generate(0, 1).Count == 1, "frame count must be clamped to at least 1");
-        Assert(DockFireGenerator.Generate(99, 1).Count == DockFireGenerator.MaxFrameCount,
-            "frame count must be clamped to the 48-frame dock limit");
-        Assert(DockFireGenerator.HeatAt(0, framesCount, 12345, 160) > 0.3,
-            "the bottom-centre core must be hot");
     }
 
     private static void Assert(bool condition, string message)

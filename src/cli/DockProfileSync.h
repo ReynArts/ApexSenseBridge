@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -17,10 +18,16 @@ namespace asb::cli {
 int commandDockProfileSync(int argc, char** argv);
 
 // Polls the active profile while the bridge engine owns the controller and
-// updates the dock digit when it changes.
+// updates the dock digit when it changes. While the wireless controller is
+// charging, the dock's own charging animation (Space Station's "battery
+// display" option) belongs on the LEDs, so uploads are paused until charging
+// ends. `controllerCharging` is polled by the worker thread.
 class BridgeDockProfileSync {
 public:
-    explicit BridgeDockProfileSync(asb::flydigi::Apex5Device& device);
+    explicit BridgeDockProfileSync(
+        asb::flydigi::Apex5Device& device,
+        std::function<bool()> controllerCharging = {},
+        std::function<bool()> controllerChargingKnown = {});
     ~BridgeDockProfileSync();
     BridgeDockProfileSync(const BridgeDockProfileSync&) = delete;
     BridgeDockProfileSync& operator=(const BridgeDockProfileSync&) = delete;

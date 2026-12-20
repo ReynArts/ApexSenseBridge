@@ -563,7 +563,7 @@ display is turned off. In the editor:
   brush colour, and right-drag draws the shape in black (erases). **↶** /
   **↷** (or **Ctrl+Z** / **Ctrl+Y** outside text fields) undo and redo up to
   40 actions: brush strokes, fill/clear, digit insertion, colour replacement,
-  shape drawing, frame add/delete, GIF import, reset and the campfire effect;
+  shape drawing, frame add/delete, GIF import and reset;
   the frame, brightness and delay are restored too. Colour groups and selection
   obey the same undo history.
 - **Анимация:** every preset, including the four standard ones, can hold up to
@@ -572,18 +572,11 @@ display is turned off. In the editor:
   delay slider (20–1000 ms, default 100 ms). **Добавить кадр** adds a **copy of
   the current frame** (so you can tweak it into the next animation frame);
   delete frames, paint each one, and preview in the editor with **Проиграть**;
-  the dock loops all frames while the preset is shown. **Призрак** (onion skin)
-  shows the previous frame as a dim ghost in the LEDs that are off in the
-  current frame — helpful when drawing the next frame. A standard preset can be
-  animated directly and **Сбросить** still restores its default digit.
-- **Костёр:** the **Костёр** button creates a procedural campfire animation
-  (16 frames × 90 ms, physical brightness 100 %, warm linear-correct palette,
-  flickering flame tongues and sparks; the wide top of the triangle is the
-  flame, the hot core is at the bottom). It replaces the preset's frames after
-  confirmation; the generated frames are ordinary editable frames, **Проиграть**
-  previews them, **Сохранить** stores them and **Отменить** restores the
-  previous frames. Pressing **Костёр** again after confirmation generates a new
-  random fire.
+  the dock loops all frames while the preset is shown. **Показывать предыдущий
+  кадр** (English UI: **Onion Skin**) shows the previous frame as a dim ghost
+  in the LEDs that are off in the current frame — helpful when drawing the
+  next frame. A standard preset can be animated directly and **Сбросить** still
+  restores its default digit.
 - **Загрузить анимацию…** imports an animated **GIF** (or a still
   **PNG/JPG/JPEG/BMP**) into the selected preset. Each frame is fitted
   (cover, centred) into the 162-LED triangle and sampled per LED; transparent
@@ -610,6 +603,12 @@ display is turned off. In the editor:
   (including its animation); **Сохранить** writes the presets; **Закрыть**
   returns to the active profile's assigned preset. The editor pauses the dock
   helper while open and restores the active slot's preset when it closes.
+  While the **wireless controller is charging** on the dock (and Space Station's
+  **Дисплей батареи / Battery display** is enabled), the automatic dock sync
+  pauses its uploads and does not touch the dock, so the dock's own charging
+  animation plays without a profile digit flashing over it. When charging ends,
+  the active profile's preset is shown again automatically. An explicit
+  **Показать на доке** still uploads on demand.
 - **Экспорт профиля…** saves the selected preset (whatever it is assigned to)
   to a shareable file, by default `<name>.asbdockpreset` (JSON). The file
   contains the preset name, the first assigned profile slot (0 if unassigned),

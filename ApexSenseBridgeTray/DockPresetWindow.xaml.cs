@@ -1375,7 +1375,6 @@ namespace ApexSenseBridgeTray
                 BtnMoveSource.IsEnabled = activeSource != null && !playing;
                 BtnCenterSource.IsEnabled = activeSource != null;
                 if (BtnOnionSkin != null) BtnOnionSkin.IsEnabled = !playing && current.Frames.Count > 1;
-                if (BtnFireEffect != null) BtnFireEffect.IsEnabled = !playing;
                 TxtAnimationInfo.Text = current.Frames.Count > 1
                     ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
                     : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
@@ -1475,7 +1474,6 @@ namespace ApexSenseBridgeTray
             BtnMoveSource.IsEnabled = false;
             BtnPlayFrames.IsEnabled = true;
             if (BtnOnionSkin != null) BtnOnionSkin.IsEnabled = false;
-            if (BtnFireEffect != null) BtnFireEffect.IsEnabled = false;
         }
 
         private void OnPlayTick(object sender, EventArgs e)
@@ -1504,61 +1502,6 @@ namespace ApexSenseBridgeTray
             if (updatingUi) return;
             onionSkin = BtnOnionSkin != null && BtnOnionSkin.IsChecked == true;
             if (CurrentFrame != null) DrawFrame(CurrentFrame);
-        }
-
-        private void OnFireEffectClick(object sender, RoutedEventArgs e)
-        {
-            if (current == null) return;
-            StopPlayback();
-            bool hasContent = current.Frames.Count > 1;
-            if (!hasContent && CurrentFrame != null)
-            {
-                for (int index = 0; index < LedCount; index++)
-                {
-                    if (DockColorTools.IsLit(CurrentFrame.Rgb[index * 3], CurrentFrame.Rgb[index * 3 + 1],
-                            CurrentFrame.Rgb[index * 3 + 2]))
-                    {
-                        hasContent = true;
-                        break;
-                    }
-                }
-            }
-            if (hasContent)
-            {
-                var question = F("Loc_DockPresetFireConfirm",
-                    "Replace the frames of preset \"{0}\" with the \"Campfire\" animation ({1} frames)?\n\nThe current frames can be restored with Undo.",
-                    current.Name, DockFireGenerator.DefaultFrameCount);
-                if (MessageBox.Show(this, question,
-                        L("Loc_DockPresetEditorTitle", "Charging dock presets"),
-                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                    return;
-            }
-            PushUndo();
-            InvalidateSourceForCurrent();
-            int seed = Environment.TickCount ^ (int)DateTime.Now.Ticks;
-            var generated = DockFireGenerator.Generate(DockFireGenerator.DefaultFrameCount, seed);
-            current.Frames.Clear();
-            foreach (var rgb in generated) current.Frames.Add(new DockPresetFrame(rgb));
-            current.Brightness = DockColorTools.MaxBrightnessByte;
-            current.FrameDelayMs = DockFireGenerator.DefaultDelayMs;
-            selectedFrame = 0;
-            updatingUi = true;
-            try
-            {
-                SliderBrightness.Value = 100;
-                TxtBrightness.Text = "100%";
-                SliderDelay.Value = DockFireGenerator.DefaultDelayMs;
-                TxtDelay.Text = DockFireGenerator.DefaultDelayMs + " " + L("Loc_DockPresetMs", "ms");
-                if (BtnMoveSource != null) BtnMoveSource.IsChecked = false;
-            }
-            finally { updatingUi = false; }
-            RefreshFrameList();
-            SelectFrame(0);
-            MarkDirty();
-            TxtStatus.Text = F("Loc_DockPresetFireDone",
-                "Campfire: {0} frames x {1} ms. Press Play; Undo restores the previous frames.",
-                current.Frames.Count, current.FrameDelayMs);
-            UpdateUndoUi();
         }
 
         // ---------- Importing GIF / image files ----------

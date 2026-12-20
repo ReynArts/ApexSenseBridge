@@ -20,20 +20,27 @@
     of LEDs instead of a single LED.
   - **Undo / Redo** buttons (**↶** / **↷**, **Ctrl+Z** / **Ctrl+Y**) for up to
     40 actions: brush strokes, shapes, fill/clear, digits, colour replacement,
-    frame add/delete, GIF import, reset and campfire generation. Undo restores
-    the frame's LEDs, selected frame, brightness and delay.
-  - **Призрак** (onion skin): shows the previous frame as a dim ghost on LEDs
-    that are off in the current frame, for frame-by-frame animation.
-  - **Костёр**: one-click procedural campfire animation — 16 frames × 90 ms,
-    physical brightness 100 %, linear-correct warm fire palette, flickering
-    tongues and looping sparks. Frames are ordinary editable frames; **Отменить**
-    restores the previous frames, and pressing **Костёр** again generates a new
-    random fire.
+    frame add/delete, GIF import and reset. Undo restores the frame's LEDs,
+    selected frame, brightness and delay.
+  - **Показывать предыдущий кадр** (English UI: **Onion Skin**): shows the
+    previous frame as a dim ghost on LEDs that are off in the current frame,
+    for frame-by-frame animation.
   - **Добавить кадр** is now explicitly documented (tooltip) as adding a copy of
     the current frame, the basis for frame-by-frame animation.
 
 ### Fixed
 
+- **Charging animation is no longer interrupted by a profile digit.** While the
+  wireless controller is charging on the dock, the bridge's dock-profile sync
+  and the outside-bridge helper now pause automatically (closing the dock
+  handle / skipping profile reads and uploads) so the dock's own charging
+  animation (Space Station's **Дисплей батареи** / battery display) plays
+  without a profile digit flashing over it. The charging state is read from
+  the controller (Apex 6 device-info replies every 4 s while dock sync is on;
+  Apex 5 identity replies; helper probes both), wired controllers are ignored,
+  and the active preset is restored as soon as charging ends. Logs report
+  `dock preset uploads paused so the charging animation can play.` and
+  `controller charging ended; resuming dock preset sync.`
 - **Dock preview and colour picker now match the physical dock.** The dock
   drives its LEDs from linear values and its maximum brightness is protocol
   byte 60, while the editor previewed raw sRGB bytes at full brightness and

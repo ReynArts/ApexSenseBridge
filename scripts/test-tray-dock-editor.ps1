@@ -266,16 +266,21 @@ try {
 
         # 8. Onion skin draws the previous frame as a ghost on dark LEDs without
         # changing the current frame's stored bytes.
-        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
-        $frame.SetPixel(0, 255, 255, 255)
-        Call "DrawFrame" @($frame)
-        $blankFrame = $frame.Clone()
+        $preset.Frames.Clear()
+        $whiteFrame = $frame.Clone()
+        for ($i = 0; $i -lt 162; $i++) { $whiteFrame.SetPixel($i, 0, 0, 0) }
+        $whiteFrame.SetPixel(0, 255, 255, 255)
+        $blankFrame = $whiteFrame.Clone()
         for ($i = 0; $i -lt 162; $i++) { $blankFrame.SetPixel($i, 0, 0, 0) }
+        $preset.Frames.Add($whiteFrame)
         $preset.Frames.Add($blankFrame)
         Call "RefreshFrameList" @()
         Call "SelectFrame" @(1)
         $frame = Get-Field "CurrentFrame"
         Assert ((Get-Field "BtnOnionSkin").IsEnabled) "the onion toggle stayed disabled with two frames"
+        Assert ((Get-Field "BtnOnionSkin").Content -eq "Onion Skin") `
+            "the onion toggle label is '$((Get-Field 'BtnOnionSkin').Content)', expected Onion Skin"
+        Assert ($windowType.GetField("BtnFireEffect", $flags) -eq $null) "the campfire button must be removed"
         (Get-Field "BtnOnionSkin").IsChecked = $true
         Call "OnOnionSkinChanged" @($null, $null)
         $ghost = $leds[0].Fill.Color
@@ -288,37 +293,6 @@ try {
         $dark = $leds[0].Fill.Color
         Assert ($dark.R -eq 0x1B -and $dark.G -eq 0x23 -and $dark.B -eq 0x32) `
             "turning onion skin off did not restore the dark cell"
-        $preset.Frames.RemoveAt($preset.Frames.Count - 1)
-        Call "RefreshFrameList" @()
-        Call "SelectFrame" @(0)
-        $frame = Get-Field "CurrentFrame"
-        $count++
-
-        # 9. Campfire generator through the editor (a single blank frame does
-        # not ask for confirmation); generated frames are editable and undone.
-        Call "ClearHistory" @()
-        $preset.Frames.Clear()
-        $blankFrame = $frame.Clone()
-        for ($i = 0; $i -lt 162; $i++) { $blankFrame.SetPixel($i, 0, 0, 0) }
-        $preset.Frames.Add($blankFrame)
-        Call "RefreshFrameList" @()
-        Call "SelectFrame" @(0)
-        Call "OnFireEffectClick" @($null, $null)
-        Assert ($preset.Frames.Count -eq 16) "campfire created $($preset.Frames.Count) frames instead of 16"
-        Assert ($preset.FrameDelayMs -eq 90 -and $preset.Brightness -eq 60) `
-            "campfire delay/brightness were $($preset.FrameDelayMs)/$($preset.Brightness)"
-        Assert ((Get-Field "SliderBrightness").Value -eq 100) "campfire brightness label was not 100%"
-        $fireFrame = Get-Field "CurrentFrame"
-        $fireLit = 0
-        for ($i = 0; $i -lt 162; $i++) {
-            if ($fireFrame.Rgb[$i * 3] -ne 0 -or $fireFrame.Rgb[$i * 3 + 1] -ne 0 -or $fireFrame.Rgb[$i * 3 + 2] -ne 0) { $fireLit++ }
-        }
-        Assert ($fireLit -gt 20) "campfire frame has only $fireLit lit LEDs"
-        Assert ((Get-Field "BtnUndo").IsEnabled) "campfire generation did not create an undo point"
-        Call "OnUndoClick" @($null, $null)
-        Assert ($preset.Frames.Count -eq 1) "undo of campfire did not restore the single frame"
-        Call "OnRedoClick" @($null, $null)
-        Assert ($preset.Frames.Count -eq 16) "redo of campfire did not restore 16 frames"
         $count++
     }
     finally {

@@ -17,6 +17,17 @@ inline constexpr std::array<int, kChargingDockRowCount> kChargingDockRowLengths{
 };
 inline constexpr std::uint8_t kChargingDockProfileBrightness = 60;
 
+// While the wireless controller is charging on the dock and Space Station's
+// battery display is enabled, the dock plays its own charging animation. The
+// profile sync must leave the LEDs alone during that time so a profile digit
+// never flashes over the charging animation. A wired controller may report
+// "charging/full" simply because it is connected by cable; that must not pause
+// the dock.
+[[nodiscard]] inline constexpr bool shouldPauseDockSyncForCharging(
+    bool controllerWired, bool controllerCharging) noexcept {
+    return !controllerWired && controllerCharging;
+}
+
 using ChargingDockRgb = std::array<std::uint8_t, kChargingDockLedCount * 3>;
 
 // One large profile digit (1..4) rendered into the dock's LED layout, row-major.

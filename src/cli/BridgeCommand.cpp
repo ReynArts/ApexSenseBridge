@@ -13,6 +13,7 @@
 #include "diagnostics/HidDiagnostics.h"
 #include "cli/PhysicalReattach.h"
 #include "dualsense/DualSenseFirmware.h"
+#include "dualsense/DualSenseInput.h"
 #include "dualsense/FeedbackRouter.h"
 #include "dualsense/VirtualDualSense.h"
 #include "dualsense/VirtualDualSenseStartup.h"
@@ -1562,10 +1563,30 @@ int commandBridgeTriggers(int argc, char** argv) {
                             std::to_string(options.hapticThresholdPercent) + "%\n"
                       : "")
               << (options.duration ? "Bridge running...\n" : "Bridge running; press Ctrl+C to stop cleanly.\n");
+    std::atomic<bool> dockControllerCharging{false};
+    std::atomic<bool> dockChargingKnown{true};
     std::optional<asb::cli::BridgeDockProfileSync> dockProfileSync;
     if (options.dockProfileSync && device && device->identity() &&
         device->identity()->supportsProfileSlots()) {
-        dockProfileSync.emplace(*device);
+        // The identity read at bridge start is not a reliable charging signal
+        // for Apex 6 (it can still report the pre-charge state for a moment).
+        // Treat every Apex 6 start as "possibly charging" and pause the dock
+        // upload until the first battery/charge refresh gives a fresh answer.
+        // Otherwise the profile digit would be uploaded for a second at bridge
+        // start while the controller is already charging on the dock.
+        const bool chargeStateUnknown = device->identity()->isApex6();
+        dockControllerCharging.store(
+            chargeStateUnknown ||
+                initialInput.chargeState != asb::dualsense::chargeStatus::kDischarging,
+            std::memory_order_relaxed);
+        dockChargingKnown.store(!chargeStateUnknown, std::memory_order_relaxed);
+        dockProfileSync.emplace(*device,
+            [&dockControllerCharging]() {
+                return dockControllerCharging.load(std::memory_order_relaxed);
+            },
+            [&dockChargingKnown]() {
+                return dockChargingKnown.load(std::memory_order_relaxed);
+            });
         dockProfileSync->start();
         std::cout << "Dock profile sync enabled: the active onboard profile is shown "
                      "on a connected Flydigi Charging Dock 2 Pro.\n";
@@ -1625,8 +1646,40 @@ int commandBridgeTriggers(int argc, char** argv) {
     auto lastBatteryRefreshAt = std::chrono::steady_clock::now();
     constexpr auto kBatteryRefreshInterval = std::chrono::seconds(15);
     constexpr bool kApex6PeriodicBatteryRefresh = true;
-    asb::flydigi::Apex6BatteryRefresher apex6BatteryRefresher(std::chrono::steady_clock::now());
+    asb::flydigi::Apex6BatteryRefresherConfig apex6BatteryConfig;
+    if (options.dockProfileSync) {
+        // The dock must leave the LEDs to its own charging animation while the
+        // wireless controller charges. Refresh the charge state more often
+        // when dock sync is on so a save/profile change during charging cannot
+        // flash a profile digit over the charging animation.
+        apex6BatteryConfig.interval = std::chrono::milliseconds(4000);
+    }
+    const auto apex6RefreshStart = options.dockProfileSync
+        ? std::chrono::steady_clock::now() - apex6BatteryConfig.interval
+        : std::chrono::steady_clock::now();
+    asb::flydigi::Apex6BatteryRefresher apex6BatteryRefresher(
+        apex6RefreshStart, apex6BatteryConfig);
     bool apex6BatteryRefreshDisableReported = false;
+    bool dockChargeStateKnown = !(device && device->identity() &&
+        device->identity()->isApex6());
+    const auto updateDockChargingState = [&]() {
+        if (!options.dockProfileSync) return;
+        if (device && device->identity() && device->identity()->isApex6() &&
+            apex6BatteryRefresher.disabledReason() !=
+                asb::flydigi::Apex6BatteryRefreshDisabled::None) {
+            // The battery refresh was switched off for this session; don't
+            // risk freezing the dock sync in the charging state forever.
+            dockChargeStateKnown = true;
+            dockChargingKnown.store(true, std::memory_order_relaxed);
+            dockControllerCharging.store(false, std::memory_order_relaxed);
+            return;
+        }
+        if (!dockChargeStateKnown) return;
+        dockChargingKnown.store(true, std::memory_order_relaxed);
+        const bool rawCharging = lastPhysicalInput &&
+            lastPhysicalInput->chargeState != asb::dualsense::chargeStatus::kDischarging;
+        dockControllerCharging.store(rawCharging, std::memory_order_relaxed);
+    };
     asb::platform::PhysicalInputFreshnessWatchdog inputFreshness(
         std::chrono::seconds(1), started);
     asb::Apex4GyroValidation apex4GyroValidation;
@@ -1951,10 +2004,19 @@ int commandBridgeTriggers(int argc, char** argv) {
                     }
                     const auto resumedAt = std::chrono::steady_clock::now();
                     lastPhysicalInput = fresh;
+                    if (options.dockProfileSync && device->identity() &&
+                        device->identity()->isApex6()) {
+                        dockChargeStateKnown = false;
+                        dockChargingKnown.store(false, std::memory_order_relaxed);
+                        dockControllerCharging.store(true, std::memory_order_relaxed);
+                    }
+                    updateDockChargingState();
                     lastForwardedInput = fresh;
                     lastInputForwardedAt = resumedAt;
                     lastBatteryRefreshAt = resumedAt;
-                    apex6BatteryRefresher.reset(resumedAt);
+                    apex6BatteryRefresher.reset(options.dockProfileSync
+                        ? resumedAt - apex6BatteryConfig.interval
+                        : resumedAt);
                     apex6BatteryRefreshDisableReported = false;
                     inputFreshness.observeFreshState(resumedAt);
                     independentTriggerLoss.streamReady();
@@ -2085,9 +2147,15 @@ int commandBridgeTriggers(int argc, char** argv) {
             (void)device->requestBatteryRefresh(refreshError);
         }
         if (kApex6PeriodicBatteryRefresh && device->identity() && device->identity()->isApex6()) {
-            if (const auto reading = apex6BatteryRefresher.tick(*device, loopNow);
-                reading && reading->hasBatteryLevel()) {
+            const auto reading = apex6BatteryRefresher.tick(*device, loopNow);
+            if (reading && reading->hasBatteryLevel()) {
                 inputSource->setBatteryState(reading->batteryPercent(), reading->chargeState());
+                dockChargeStateKnown = true;
+                dockChargingKnown.store(true, std::memory_order_relaxed);
+                if (dockProfileSync) {
+                    dockControllerCharging.store(reading->isCharging(),
+                                                 std::memory_order_relaxed);
+                }
             }
             if (!apex6BatteryRefreshDisableReported &&
                 apex6BatteryRefresher.disabledReason() !=
@@ -2204,6 +2272,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 ++buttonTransitions;
             }
             lastPhysicalInput = input;
+            updateDockChargingState();
             mappedTouchpadHold.observe(
                 (input.buttons & asb::dualsense::button::kTouchpadClick) != 0,
                 inputObservedAt);

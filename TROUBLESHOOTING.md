@@ -562,21 +562,30 @@ APEX 6 Pro. Check, in order:
     independent of an imported GIF source, like painting does.
 17. **Drawing and editing mistakes:** use **↶** / **↷** or **Ctrl+Z** /
     **Ctrl+Y** (outside text fields) to undo/redo brush strokes, shapes,
-    fill/clear, digit insertion, colour replacement, frame add/delete, import,
-    reset and campfire generation. For larger areas pick **Кисть**, **Линия**,
+    fill/clear, digit insertion, colour replacement, frame add/delete, import
+    and reset. For larger areas pick **Кисть**, **Линия**,
     **Прямоуг.** or **Овал** under the palette and set **Толщина** 1–5;
     rectangles/ovals are filled, right-drag draws the shape in black. The
     number of stored LEDs and undo steps are reported in the status line or
     button state.
-18. **Making an animated campfire:** open a custom preset (or any preset you
-    want to replace), press **Костёр** in the animation card and confirm. The
-    editor creates 16 editable frames at 90 ms and physical brightness 100 %;
-    press **Проиграть** to preview, **Сохранить** and **Показать на доке** to
-    upload. To draw your own animation frame by frame: draw frame 1, press
-    **Добавить кадр** (it duplicates the current frame), tweak it, turn on
-    **Призрак** to see the previous frame as a dim ghost on unlit LEDs, and
-    repeat. **Костёр** again generates a new random fire; **Отменить** brings
-    back the frames before generation.
+18. **Drawing a frame-by-frame animation:** draw frame 1, press **Добавить
+    кадр** (it duplicates the current frame), tweak it, turn on **Показывать
+    предыдущий кадр** (English UI: **Onion Skin**) to see the previous frame as
+    a dim ghost on unlit LEDs, and repeat. **Проиграть** previews the loop;
+    **Сохранить** and **Показать на доке** upload it. **Отменить** returns to
+    the previous frame/state; the campfire generator from earlier development
+    builds has been removed.
+19. **A profile digit flashes for a second while charging / the charging
+    animation is interrupted:** with Space Station's **Дисплей батареи**
+    (Battery display) enabled, the dock plays its own charging animation while
+    the wireless controller charges. The bridge and the helper now detect the
+    controller's charging state and pause automatic dock preset uploads (and
+    close the dock handle) for the whole charging period; when charging ends
+    the active profile's preset is restored. Logs show `dock preset uploads
+    paused so the charging animation can play.` / `controller charging ended:
+    resuming dock preset sync.` A wired controller's charging/full state is
+    ignored because it is not dock charging. **Показать на доке** in the editor
+    is still an explicit one-shot upload.
 
 If a preset is upside down or hard to read, the dock's physical orientation and
 the LED row layout are fixed; the editor and built-in digits use the default
