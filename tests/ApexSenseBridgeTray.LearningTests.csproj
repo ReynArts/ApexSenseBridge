@@ -112,6 +112,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\DockProfileSyncService.cs">
       <Link>Production\DockProfileSyncService.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\DockColorTools.cs">
+      <Link>Production\DockColorTools.cs</Link>
+    </Compile>
     <Compile Include="..\shared\BridgeSession.cs">
       <Link>Production\BridgeSession.cs</Link>
     </Compile>

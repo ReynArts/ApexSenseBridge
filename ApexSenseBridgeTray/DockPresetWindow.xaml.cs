@@ -53,6 +53,9 @@ namespace ApexSenseBridgeTray
         private bool painting;
         private bool paintingErase;
         private int lastPaintedLed = -1;
+        private bool replaceMode;
+        private DockPresetFrame selectionFrame;
+        private readonly HashSet<int> selectedLeds = new HashSet<int>();
         private DispatcherTimer playTimer;
         private bool playing;
         private int playFrame;
@@ -226,30 +229,54 @@ namespace ApexSenseBridgeTray
             return best;
         }
 
-        private static Color FrameColor(DockPresetFrame frame, int index)
+        private Color FrameColor(DockPresetFrame frame, int index)
         {
             if (index < 0 || index >= LedCount) return Color.FromRgb(0x1B, 0x23, 0x32);
             byte r = frame.Rgb[index * 3];
             byte g = frame.Rgb[index * 3 + 1];
             byte b = frame.Rgb[index * 3 + 2];
             if (r == 0 && g == 0 && b == 0) return Color.FromRgb(0x1B, 0x23, 0x32);
-            return Color.FromRgb(r, g, b);
+            int brightness = current != null ? current.Brightness : 60;
+            byte previewR, previewG, previewB;
+            DockColorTools.ApplyBrightness(r, g, b, brightness, out previewR, out previewG, out previewB);
+            return Color.FromRgb(previewR, previewG, previewB);
+        }
+
+        private bool IsSelectedLed(DockPresetFrame frame, int index)
+        {
+            return replaceMode && selectionFrame != null &&
+                   ReferenceEquals(selectionFrame, frame) && selectedLeds.Contains(index);
+        }
+
+        private void ApplyLedVisual(int index, DockPresetFrame frame)
+        {
+            if (index < 0 || index >= LedCount || leds[index] == null || frame == null) return;
+            bool selected = IsSelectedLed(frame, index);
+            leds[index].Fill = new SolidColorBrush(FrameColor(frame, index));
+            leds[index].Stroke = new SolidColorBrush(selected
+                ? Color.FromRgb(0xFF, 0xD1, 0x66)
+                : Color.FromRgb(0x2A, 0x36, 0x4A));
+            leds[index].StrokeThickness = selected ? 2.4 : 1.0;
         }
 
         private void DrawFrame(DockPresetFrame frame)
         {
             if (frame == null) return;
+            if (!ReferenceEquals(frame, selectionFrame))
+            {
+                selectedLeds.Clear();
+                selectionFrame = frame;
+                UpdateReplaceCount();
+            }
             for (int index = 0; index < LedCount; index++)
             {
-                if (leds[index] == null) continue;
-                leds[index].Fill = new SolidColorBrush(FrameColor(frame, index));
+                ApplyLedVisual(index, frame);
             }
         }
 
         private void UpdateLed(int index, DockPresetFrame frame)
         {
-            if (index < 0 || index >= LedCount || leds[index] == null || frame == null) return;
-            leds[index].Fill = new SolidColorBrush(FrameColor(frame, index));
+            ApplyLedVisual(index, frame);
         }
 
         private DockPresetFrame CurrentFrame
@@ -278,6 +305,13 @@ namespace ApexSenseBridgeTray
             }
             int led = LedAt(position);
             if (led < 0) return;
+            if (replaceMode)
+            {
+                StopPlayback();
+                ToggleColorGroup(led, frame, e.ChangedButton == MouseButton.Right);
+                e.Handled = true;
+                return;
+            }
             // Painting makes the LED frames independent of the imported GIF.
             InvalidateSourceForCurrent();
             painting = true;
@@ -350,6 +384,155 @@ namespace ApexSenseBridgeTray
             else frame.SetPixel(index, brushR, brushG, brushB);
             UpdateLed(index, frame);
             MarkDirty();
+        }
+
+        // ---------- Replacing a colour group in the current frame ----------
+
+        private void OnReplaceModeChanged(object sender, RoutedEventArgs e)
+        {
+            if (updatingUi) return;
+            bool want = BtnReplaceColor != null && BtnReplaceColor.IsChecked == true;
+            if (want && playing) StopPlayback();
+            replaceMode = want;
+            painting = false;
+            lastPaintedLed = -1;
+            try { LedCanvas.ReleaseMouseCapture(); } catch { }
+            if (replaceMode && moveMode)
+            {
+                moveMode = false;
+                movingSource = false;
+                updatingUi = true;
+                try { if (BtnMoveSource != null) BtnMoveSource.IsChecked = false; }
+                finally { updatingUi = false; }
+            }
+            selectedLeds.Clear();
+            selectionFrame = null;
+            if (ReplacePanel != null)
+                ReplacePanel.Visibility = replaceMode ? Visibility.Visible : Visibility.Collapsed;
+            if (TxtPaintHint != null)
+                TxtPaintHint.Text = replaceMode
+                    ? L("Loc_DockPresetReplaceHint",
+                        "Click selects a colour group; right click removes it.")
+                    : L("Loc_DockPresetPaintHint", "Left click/drag paints, right click erases");
+            if (LedCanvas != null)
+                LedCanvas.Cursor = moveMode ? Cursors.SizeAll : Cursors.Cross;
+            UpdateReplaceCount();
+            if (CurrentFrame != null) DrawFrame(CurrentFrame);
+            if (replaceMode)
+                TxtStatus.Text = L("Loc_DockPresetReplaceModeOn",
+                    "Colour replacement: select a colour group on the canvas, then replace it with the brush colour.");
+            else
+                TxtStatus.Text = L("Loc_DockPresetReady", "Select a preset to edit it.");
+        }
+
+        private int ColorTolerance()
+        {
+            return SliderColorTolerance != null
+                ? (int)Math.Max(0, Math.Min(64, Math.Round(SliderColorTolerance.Value)))
+                : 16;
+        }
+
+        private void UpdateReplaceCount()
+        {
+            if (TxtReplaceCount == null) return;
+            if (!replaceMode)
+            {
+                TxtReplaceCount.Text = string.Empty;
+                return;
+            }
+            TxtReplaceCount.Text = selectedLeds.Count == 0
+                ? L("Loc_DockPresetReplaceNone", "No colours selected")
+                : F("Loc_DockPresetReplaceSelected", "Selected LEDs: {0}", selectedLeds.Count);
+        }
+
+        private void ToggleColorGroup(int led, DockPresetFrame frame, bool removeOnly)
+        {
+            if (frame == null || led < 0 || led >= LedCount) return;
+            byte r = frame.Rgb[led * 3];
+            byte g = frame.Rgb[led * 3 + 1];
+            byte b = frame.Rgb[led * 3 + 2];
+            int tolerance = ColorTolerance();
+            var group = new List<int>();
+            for (int index = 0; index < LedCount; index++)
+            {
+                if (DockColorTools.IsSameColorGroup(r, g, b,
+                        frame.Rgb[index * 3], frame.Rgb[index * 3 + 1], frame.Rgb[index * 3 + 2],
+                        tolerance))
+                {
+                    group.Add(index);
+                }
+            }
+            if (selectionFrame == null || !ReferenceEquals(selectionFrame, frame))
+            {
+                selectedLeds.Clear();
+                selectionFrame = frame;
+            }
+            bool allSelected = group.Count > 0 && group.All(index => selectedLeds.Contains(index));
+            if (removeOnly || allSelected)
+            {
+                foreach (int index in group) selectedLeds.Remove(index);
+            }
+            else
+            {
+                foreach (int index in group) selectedLeds.Add(index);
+            }
+            foreach (int index in group) ApplyLedVisual(index, frame);
+            UpdateReplaceCount();
+        }
+
+        private void OnColorToleranceChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (TxtTolerance != null) TxtTolerance.Text = "\u00B1" + ColorTolerance();
+        }
+
+        private void OnSelectAllColoredClick(object sender, RoutedEventArgs e)
+        {
+            if (!replaceMode) return;
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            StopPlayback();
+            selectedLeds.Clear();
+            selectionFrame = frame;
+            for (int index = 0; index < LedCount; index++)
+            {
+                if (DockColorTools.IsLit(frame.Rgb[index * 3], frame.Rgb[index * 3 + 1], frame.Rgb[index * 3 + 2]))
+                    selectedLeds.Add(index);
+            }
+            DrawFrame(frame);
+            UpdateReplaceCount();
+        }
+
+        private void OnClearColorSelectionClick(object sender, RoutedEventArgs e)
+        {
+            StopPlayback();
+            selectedLeds.Clear();
+            selectionFrame = null;
+            if (CurrentFrame != null) DrawFrame(CurrentFrame);
+            UpdateReplaceCount();
+        }
+
+        private void OnApplyColorReplaceClick(object sender, RoutedEventArgs e)
+        {
+            if (!replaceMode) return;
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            if (selectedLeds.Count == 0)
+            {
+                TxtStatus.Text = L("Loc_DockPresetReplaceSelectFirst",
+                    "Select a colour group or use \"All lit\" first.");
+                UpdateReplaceCount();
+                return;
+            }
+            StopPlayback();
+            int replaced = selectedLeds.Count;
+            InvalidateSourceForCurrent();
+            foreach (int index in selectedLeds) frame.SetPixel(index, brushR, brushG, brushB);
+            selectedLeds.Clear();
+            selectionFrame = null;
+            DrawFrame(frame);
+            MarkDirty();
+            TxtStatus.Text = F("Loc_DockPresetReplaceDone", "Replaced LEDs: {0}", replaced);
+            UpdateReplaceCount();
         }
 
         // ---------- Color brush ----------
@@ -473,6 +656,8 @@ namespace ApexSenseBridgeTray
             if (frame == null) return;
             StopPlayback();
             InvalidateSourceForCurrent();
+            selectedLeds.Clear();
+            selectionFrame = null;
             for (int index = 0; index < LedCount; index++) frame.SetPixel(index, brushR, brushG, brushB);
             DrawFrame(frame);
             MarkDirty();
@@ -484,6 +669,8 @@ namespace ApexSenseBridgeTray
             if (frame == null) return;
             StopPlayback();
             InvalidateSourceForCurrent();
+            selectedLeds.Clear();
+            selectionFrame = null;
             for (int index = 0; index < LedCount; index++) frame.SetPixel(index, 0, 0, 0);
             DrawFrame(frame);
             MarkDirty();
@@ -498,6 +685,8 @@ namespace ApexSenseBridgeTray
             if (!int.TryParse(button.Tag as string, out digit)) return;
             StopPlayback();
             InvalidateSourceForCurrent();
+            selectedLeds.Clear();
+            selectionFrame = null;
             var rendered = DockPresetStore.RenderDigitFrame(digit);
             Array.Copy(rendered.Rgb, frame.Rgb, DockPresetFrame.RgbLength);
             DrawFrame(frame);
@@ -510,6 +699,7 @@ namespace ApexSenseBridgeTray
             int value = (int)Math.Max(1, Math.Min(100, Math.Round(SliderBrightness.Value)));
             current.Brightness = value;
             TxtBrightness.Text = value + "%";
+            if (CurrentFrame != null) DrawFrame(CurrentFrame);
             MarkDirty();
         }
 
@@ -843,6 +1033,8 @@ namespace ApexSenseBridgeTray
         {
             if (playing) { StopPlayback(); return; }
             if (current == null || current.Frames.Count < 2) return;
+            selectedLeds.Clear();
+            selectionFrame = null;
             playFrame = selectedFrame;
             playing = true;
             if (playTimer == null)
@@ -1013,6 +1205,16 @@ namespace ApexSenseBridgeTray
             if (updatingUi) return;
             bool want = BtnMoveSource.IsChecked == true && activeSource != null;
             if (want && playing) StopPlayback();
+            if (want && replaceMode && BtnReplaceColor != null)
+            {
+                BtnReplaceColor.IsChecked = false;
+            }
+            if (want)
+            {
+                selectedLeds.Clear();
+                selectionFrame = null;
+                if (CurrentFrame != null) DrawFrame(CurrentFrame);
+            }
             moveMode = want;
             movingSource = false;
             if (LedCanvas != null) LedCanvas.Cursor = moveMode ? Cursors.SizeAll : Cursors.Cross;

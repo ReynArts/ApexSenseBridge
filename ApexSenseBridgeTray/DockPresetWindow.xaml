@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Loc_DockPresetEditorTitle}"
         Icon="Resources/app.ico"
-        Width="1120" Height="970"
+        Width="1120" Height="1010"
         WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize"
         WindowStyle="None"
@@ -345,7 +345,7 @@
                             <StackPanel Grid.Column="0">
                                 <DockPanel Margin="0,0,0,6">
                                     <TextBlock Text="{DynamicResource Loc_DockPresetPixels}" Style="{StaticResource DockHeading}"/>
-                                    <TextBlock Text="{DynamicResource Loc_DockPresetPaintHint}" Style="{StaticResource DockLabel}"
+                                    <TextBlock x:Name="TxtPaintHint" Text="{DynamicResource Loc_DockPresetPaintHint}" Style="{StaticResource DockLabel}"
                                                DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 </DockPanel>
                                 <Border Background="#0A0E15" BorderBrush="#222D40" BorderThickness="1" CornerRadius="10"
@@ -353,7 +353,8 @@
                                     <Canvas x:Name="LedCanvas" Width="456" Height="368" Background="Transparent"
                                             MouseLeftButtonDown="OnLedMouseDown" MouseMove="OnLedMouseMove"
                                             MouseLeftButtonUp="OnLedMouseUp" MouseRightButtonDown="OnLedMouseDown"
-                                            MouseRightButtonUp="OnLedMouseUp"/>
+                                            MouseRightButtonUp="OnLedMouseUp"
+                                            ToolTip="{DynamicResource Loc_DockPresetPreviewHint}"/>
                                 </Border>
                                 <DockPanel Margin="2,10,2,0">
                                     <TextBlock Text="{DynamicResource Loc_DockPresetBrightness}" Style="{StaticResource DockLabel}"
@@ -362,16 +363,21 @@
                                                Foreground="#E8EDF7" VerticalAlignment="Center"/>
                                     <Slider x:Name="SliderBrightness" Style="{StaticResource DockSlider}" Minimum="1" Maximum="100"
                                             TickFrequency="1" IsSnapToTickEnabled="True" Margin="12,0,12,0"
-                                            ValueChanged="OnBrightnessChanged"/>
+                                            ValueChanged="OnBrightnessChanged"
+                                            ToolTip="{DynamicResource Loc_DockPresetPreviewHint}"/>
                                 </DockPanel>
+                                <TextBlock Text="{DynamicResource Loc_DockPresetPreviewHint}" Style="{StaticResource DockLabel}"
+                                           Foreground="#7F8FA8" FontSize="10.5" TextWrapping="Wrap" Margin="2,2,2,0"/>
                             </StackPanel>
 
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="{DynamicResource Loc_DockPresetBrush}" Style="{StaticResource DockHeading}"
                                            Margin="0,0,0,6"/>
                                 <Border x:Name="BrushSwatch" Height="34" CornerRadius="8" Background="#8FE1FF"
-                                        BorderBrush="#41506A" BorderThickness="1" Margin="0,0,0,8"/>
-                                <WrapPanel x:Name="PalettePanel" Margin="0,0,0,6"/>
+                                        BorderBrush="#41506A" BorderThickness="1" Margin="0,0,0,8"
+                                        ToolTip="{DynamicResource Loc_DockPresetPreviewHint}"/>
+                                <WrapPanel x:Name="PalettePanel" Margin="0,0,0,6"
+                                           ToolTip="{DynamicResource Loc_DockPresetPreviewHint}"/>
 
                                 <Grid Margin="0,4,0,6">
                                     <Grid.ColumnDefinitions>
@@ -413,7 +419,37 @@
                                             Margin="0,0,5,5" Click="OnFillFrameClick"/>
                                     <Button Content="{DynamicResource Loc_DockPresetClear}" Style="{StaticResource DockSmallButton}"
                                             Margin="0,0,5,5" Click="OnClearFrameClick"/>
+                                    <ToggleButton x:Name="BtnReplaceColor" Content="{DynamicResource Loc_DockPresetReplaceColor}"
+                                                  Style="{StaticResource DockToggleButton}" Margin="0,0,5,5"
+                                                  ToolTip="{DynamicResource Loc_DockPresetReplaceTooltip}"
+                                                  Checked="OnReplaceModeChanged" Unchecked="OnReplaceModeChanged"/>
                                 </WrapPanel>
+
+                                <StackPanel x:Name="ReplacePanel" Visibility="Collapsed" Margin="0,0,0,6">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                        <TextBlock Text="{DynamicResource Loc_DockPresetReplaceTolerance}" Style="{StaticResource DockLabel}"
+                                                   VerticalAlignment="Center"/>
+                                        <Slider x:Name="SliderColorTolerance" Style="{StaticResource DockSlider}" Width="110"
+                                                Minimum="0" Maximum="64" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Value="16" Margin="8,0,8,0" ValueChanged="OnColorToleranceChanged"/>
+                                        <TextBlock x:Name="TxtTolerance" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
+                                                   VerticalAlignment="Center" Text="±16"/>
+                                    </StackPanel>
+                                    <WrapPanel>
+                                        <Button x:Name="BtnSelectAllColored" Content="{DynamicResource Loc_DockPresetReplaceAll}"
+                                                Style="{StaticResource DockSmallButton}" Margin="0,0,5,5"
+                                                Click="OnSelectAllColoredClick"
+                                                ToolTip="{DynamicResource Loc_DockPresetReplaceAllTooltip}"/>
+                                        <Button x:Name="BtnClearColorSelection" Content="{DynamicResource Loc_DockPresetReplaceClear}"
+                                                Style="{StaticResource DockSmallButton}" Margin="0,0,5,5"
+                                                Click="OnClearColorSelectionClick"/>
+                                        <Button x:Name="BtnApplyColorReplace" Content="{DynamicResource Loc_DockPresetReplaceApply}"
+                                                Style="{StaticResource DockAccentButton}" Margin="0,0,5,5"
+                                                Click="OnApplyColorReplaceClick"
+                                                ToolTip="{DynamicResource Loc_DockPresetReplaceApplyTooltip}"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="TxtReplaceCount" Style="{StaticResource DockLabel}" Margin="0,1,0,0"/>
+                                </StackPanel>
 
                                 <TextBlock Text="{DynamicResource Loc_DockPresetInsertDigit}" Style="{StaticResource DockLabel}"
                                            Margin="0,2,0,5"/>

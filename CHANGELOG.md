@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Dock preset editor: replace a group of colours in one frame.** A new
+  **Заменить цвет** mode in the preset editor selects colour groups on the
+  canvas instead of painting: click an LED to select all LEDs within the
+  **Допуск цвета** tolerance (0 = exact, default ±16), click more LEDs to add
+  groups, or **Все цветные** to select every lit LED of the current frame.
+  Right click removes a group, **Снять выделение** clears the selection, and
+  **Заменить на цвет кисти** recolours all selected LEDs in one step. Selected
+  LEDs are outlined in amber. The change applies only to the current frame and
+  drops an imported GIF source link, like manual painting.
+
+### Fixed
+
+- **Dock preview colours now match the dock brightness.** The editor canvas
+  used to show raw full-bright RGB while the dock applied the preset brightness
+  (default 60 %), so the preview looked brighter and different from the dock,
+  and the brightness slider did not change the preview. The canvas now dims in
+  linear light and converts back to sRGB, matching the dock's PWM brightness;
+  the brush swatch/palette keep the raw colour, and the slider redraws the
+  preview immediately. The editor window is slightly taller (1010 px) for the
+  new replace controls.
+
 ## 1.2.0 (9) — pre-release (`v1.2.0-9`)
 
 Fork build on top of upstream 1.2.0. This section lists the fork-only changes

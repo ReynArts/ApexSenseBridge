@@ -538,6 +538,23 @@ APEX 6 Pro. Check, in order:
     format is JSON (`format: ApexSenseBridge.DockPreset`, `version: 1`); a
     malformed, wrong-format or too-large file is rejected with an error and
     nothing is imported.
+15. **Preview colours look different from the dock:** the editor now shows the
+    preset brightness in the canvas (linear-light dimming converted back to
+    sRGB), so a 60 % preset looks dimmer in the preview than its raw brush
+    colour, just as it does on the dock. The brush swatch and palette show the
+    raw colour; the **Яркость** slider redraws the preview immediately. If the
+    preview still differs noticeably from the physical dock, check that the
+    preset was saved and uploaded with **Показать на доке** (Space Station can
+    overwrite the dock until the next upload).
+16. **Replacing a group of colours without repainting:** turn on **Заменить
+    цвет** under the pixel matrix. Left click an LED to select all LEDs of its
+    colour group within the **Допуск цвета** slider (0 = exact, default ±16);
+    click more LEDs to add more groups, or press **Все цветные** to select every
+    lit LED of the current frame. Right click an LED removes its group;
+    **Снять выделение** clears everything. Pick the new colour with the
+    palette/RGB/HEX brush controls, then press **Заменить на цвет кисти**.
+    The replacement applies only to the current frame and makes the frames
+    independent of an imported GIF source, like painting does.
 
 If a preset is upside down or hard to read, the dock's physical orientation and
 the LED row layout are fixed; the editor and built-in digits use the default

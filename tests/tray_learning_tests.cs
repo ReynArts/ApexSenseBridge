@@ -65,6 +65,7 @@ internal static class TrayLearningTests
             TestSharedBridgeArguments();
             TestDualBridgeSettingsAndArguments();
             TestDualBridgeLocalization();
+            TestDockColorTools();
             TestControllerCalibrations();
             TestLiveTuningResolution();
             TestExtendedVibrationGate();
@@ -4419,6 +4420,38 @@ internal static class TrayLearningTests
             Thread.CurrentThread.CurrentUICulture = previousUiCulture;
             StartupDiagnostics.ResetForTests();
         }
+    }
+
+    private static void TestDockColorTools()
+    {
+        byte r, g, b;
+        DockColorTools.ApplyBrightness(255, 255, 255, 100, out r, out g, out b);
+        Assert(r == 255 && g == 255 && b == 255, "100% brightness must keep the exact colour");
+        DockColorTools.ApplyBrightness(255, 255, 255, 60, out r, out g, out b);
+        Assert(r == g && g == b && r >= 200 && r <= 206,
+            "60% dock brightness must dim white in linear light (gamma-aware preview), got " + r);
+        DockColorTools.ApplyBrightness(255, 0, 0, 60, out r, out g, out b);
+        Assert(r >= 200 && r <= 206 && g == 0 && b == 0,
+            "dimmed red must stay red and use the gamma-aware curve, got " + r + "," + g + "," + b);
+        DockColorTools.ApplyBrightness(0, 0, 0, 60, out r, out g, out b);
+        Assert(r == 0 && g == 0 && b == 0, "black must stay black at any brightness");
+        DockColorTools.ApplyBrightness(128, 64, 32, 50, out r, out g, out b);
+        Assert(r > 64 && r < 128 && g > 32 && g < 64 && b > 16 && b < 32,
+            "gamma-aware dimming must be brighter than linear byte scaling but darker than the raw value");
+        DockColorTools.ApplyBrightness(10, 20, 30, 0, out r, out g, out b);
+        Assert(r == 0 && g == 0 && b == 0, "0% brightness must be black");
+
+        Assert(DockColorTools.IsSameColorGroup(10, 20, 30, 10, 20, 30, 0),
+            "exact colours must match at tolerance 0");
+        Assert(!DockColorTools.IsSameColorGroup(10, 20, 30, 11, 20, 30, 0),
+            "different colours must not match at tolerance 0");
+        Assert(DockColorTools.IsSameColorGroup(10, 20, 30, 20, 25, 40, 16),
+            "nearby shades must be grouped within the tolerance");
+        Assert(!DockColorTools.IsSameColorGroup(10, 20, 30, 20, 25, 40, 5),
+            "shades outside the tolerance must not be grouped");
+        Assert(!DockColorTools.IsLit(0, 0, 0) && DockColorTools.IsLit(1, 0, 0) &&
+               DockColorTools.IsLit(0, 0, 1),
+            "only a pure black LED counts as off");
     }
 
     private static void Assert(bool condition, string message)

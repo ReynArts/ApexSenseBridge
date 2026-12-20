@@ -534,8 +534,18 @@ display is turned off. In the editor:
   selected brush colour, right click/drag erases; each LED stores its own RGB
   colour. The brush has a 24-colour palette, RGB sliders and a HEX field.
   **Заполнить кадр**, **Очистить кадр** and the digit buttons (`1`–`4`) speed up
-  editing.
-- **Яркость:** per-preset brightness 1–100 % (default 60 %).
+  editing. **Заменить цвет** switches the matrix into colour-replacement mode:
+  click an LED to select its whole colour group (within the **Допуск цвета**
+  tolerance; right click removes the group), add more groups with further
+  clicks, or use **Все цветные** to select every lit LED in the current frame.
+  **Заменить на цвет кисти** turns all selected LEDs into the current brush
+  colour without repainting them one by one; **Снять выделение** clears the
+  selection. Selected LEDs are outlined in amber.
+- **Яркость:** per-preset brightness 1–100 % (default 60 %). The canvas applies
+  the same brightness to its colours as the dock (linear-light dimming, shown
+  as sRGB), so the preview matches the dock instead of showing raw full-bright
+  colours; the brush swatch and palette still show the raw colour you paint.
+  Changing the brightness slider immediately redraws the preview.
 - **Анимация:** every preset, including the four standard ones, can hold up to
   48 frames. The animation card has clearly visible **Загрузить анимацию…**,
   **Добавить кадр**, **Удалить кадр** and **Проиграть** buttons, plus the frame
