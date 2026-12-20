@@ -13,6 +13,24 @@
   **Заменить на цвет кисти** recolours all selected LEDs in one step. Selected
   LEDs are outlined in amber. The change applies only to the current frame and
   drops an imported GIF source link, like manual painting.
+- **More drawing and animation tools in the dock preset editor.**
+  - **Кисть / Линия / Прямоуг. / Овал** shape tools with **Толщина** 1–5;
+    rectangles and ovals are filled with the visible brush colour, right-drag
+    draws a shape in black. The brush itself now paints a round neighbourhood
+    of LEDs instead of a single LED.
+  - **Undo / Redo** buttons (**↶** / **↷**, **Ctrl+Z** / **Ctrl+Y**) for up to
+    40 actions: brush strokes, shapes, fill/clear, digits, colour replacement,
+    frame add/delete, GIF import, reset and campfire generation. Undo restores
+    the frame's LEDs, selected frame, brightness and delay.
+  - **Призрак** (onion skin): shows the previous frame as a dim ghost on LEDs
+    that are off in the current frame, for frame-by-frame animation.
+  - **Костёр**: one-click procedural campfire animation — 16 frames × 90 ms,
+    physical brightness 100 %, linear-correct warm fire palette, flickering
+    tongues and looping sparks. Frames are ordinary editable frames; **Отменить**
+    restores the previous frames, and pressing **Костёр** again generates a new
+    random fire.
+  - **Добавить кадр** is now explicitly documented (tooltip) as adding a copy of
+    the current frame, the basis for frame-by-frame animation.
 
 ### Fixed
 

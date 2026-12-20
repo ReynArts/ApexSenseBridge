@@ -50,6 +50,13 @@ try {
     Assert ($preset -ne $null) "the editor did not load a preset"
     $frame = Get-Field "CurrentFrame"
     Assert ($frame -ne $null) "the editor did not select a frame"
+    $originalFrameBytes = New-Object System.Collections.ArrayList
+    foreach ($f in $preset.Frames) { [void]$originalFrameBytes.Add([byte[]]$f.Rgb.Clone()) }
+    $originalBrightness = $preset.Brightness
+    $originalDelay = $preset.FrameDelayMs
+    $originalSelected = Get-Field "selectedFrame"
+    $frameCtor = $frame.GetType().GetConstructor(
+        [Reflection.BindingFlags]"Instance,Public,NonPublic", $null, [Type[]]@([byte[]]), $null)
 
     # Save the in-memory frame so the test never writes the user's presets.
     $saved = New-Object byte[] $frame.Rgb.Length
@@ -178,10 +185,154 @@ try {
         Assert ($fill.R -eq 255 -and $fill.G -ge 26 -and $fill.G -le 31 -and $fill.B -ge 26 -and $fill.B -le 31) `
             "sRGB 255,31,31 previewed as $($fill.R),$($fill.G),$($fill.B), expected soft red"
         $count++
+
+        # 6. Brush size 3 paints a neighbourhood; undo/redo restore the frame.
+        Call "ClearHistory" @()
+        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
+        Call "DrawFrame" @($frame)
+        Call "SetBrush" @([byte]255, [byte]0, [byte]0)
+        (Get-Field "SliderBrushSize").Value = 3
+        Call "OnBrushSizeChanged" @($null, $null)
+        Assert ((Get-Field "TxtBrushSize").Text -eq "3") "brush size label did not update"
+        Call "PushUndo" @()
+        Call "ApplyPaint" @(0, $frame, $false)
+        $litAfterPaint = 0
+        for ($i = 0; $i -lt 162; $i++) {
+            if ($frame.Rgb[$i * 3] -ne 0 -or $frame.Rgb[$i * 3 + 1] -ne 0 -or $frame.Rgb[$i * 3 + 2] -ne 0) { $litAfterPaint++ }
+        }
+        Assert ($litAfterPaint -gt 1) "brush size 3 painted only $litAfterPaint LED(s)"
+        Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[1] -eq 0 -and $frame.Rgb[2] -eq 0) `
+            "brush size 3 did not paint the centre LED red"
+        $afterPaint = New-Object byte[] $frame.Rgb.Length
+        [Array]::Copy($frame.Rgb, $afterPaint, $afterPaint.Length)
+        Call "OnUndoClick" @($null, $null)
+        $frame = Get-Field "CurrentFrame"
+        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) {
+            Assert ($frame.Rgb[$i] -eq 0) "undo did not restore the frame"
+        }
+        Assert (-not (Get-Field "BtnUndo").IsEnabled -and (Get-Field "BtnRedo").IsEnabled) `
+            "undo/redo button state was not updated"
+        Call "OnRedoClick" @($null, $null)
+        $frame = Get-Field "CurrentFrame"
+        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) {
+            Assert ($frame.Rgb[$i] -eq $afterPaint[$i]) "redo did not restore the painted frame"
+        }
+        (Get-Field "SliderBrushSize").Value = 1
+        Call "OnBrushSizeChanged" @($null, $null)
+        $count++
+
+        # 7. Shape tools: a dragged oval fills a region; undo/redo work; the
+        # line/rectangle helpers return sensible LED sets.
+        Call "ClearHistory" @()
+        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
+        Call "DrawFrame" @($frame)
+        Call "SetBrush" @([byte]0, [byte]255, [byte]0)
+        (Get-Field "BtnToolEllipse").IsChecked = $true
+        Call "OnToolChanged" @((Get-Field "BtnToolEllipse"), $null)
+        Assert ((Get-Field "paintTool").ToString() -eq "Ellipse") `
+            "the oval tool was not selected, got $((Get-Field 'paintTool').ToString())"
+        Call "BeginShape" @(0, $frame, $false)
+        Call "ApplyShapePreview" @($frame, 80)
+        Call "OnLedMouseUp" @($null, $null)
+        $frame = Get-Field "CurrentFrame"
+        $ovalLit = 0
+        for ($i = 0; $i -lt 162; $i++) {
+            if ($frame.Rgb[$i * 3] -ne 0 -or $frame.Rgb[$i * 3 + 1] -ne 0 -or $frame.Rgb[$i * 3 + 2] -ne 0) { $ovalLit++ }
+        }
+        Assert ($ovalLit -gt 5) "the dragged oval filled only $ovalLit LED(s)"
+        Assert (-not (Get-Field "shapeDragging")) "the shape drag did not finish"
+        $ovalBytes = New-Object byte[] $frame.Rgb.Length
+        [Array]::Copy($frame.Rgb, $ovalBytes, $ovalBytes.Length)
+        Call "OnUndoClick" @($null, $null)
+        $frame = Get-Field "CurrentFrame"
+        Assert ($frame.Rgb[0] -eq 0 -and $frame.Rgb[1] -eq 0) "undo of the oval did not restore the frame"
+        Call "OnRedoClick" @($null, $null)
+        $frame = Get-Field "CurrentFrame"
+        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) {
+            Assert ($frame.Rgb[$i] -eq $ovalBytes[$i]) "redo of the oval did not restore the shape"
+        }
+        $toolType = $windowType.GetNestedType("PaintTool", [Reflection.BindingFlags]"NonPublic")
+        $lineTool = [Enum]::Parse($toolType, "Line")
+        $rectTool = [Enum]::Parse($toolType, "Rectangle")
+        $lineIndices = @(Call "ShapeLedIndices" @(0, 50, $lineTool, 1))
+        Assert ($lineIndices.Count -ge 2 -and ($lineIndices -contains 0)) `
+            "the line helper returned $($lineIndices.Count) LEDs"
+        $rectIndices = @(Call "ShapeLedIndices" @(0, 50, $rectTool, 1))
+        Assert ($rectIndices.Count -gt 10) "the rectangle helper returned $($rectIndices.Count) LEDs"
+        (Get-Field "BtnToolBrush").IsChecked = $true
+        Call "OnToolChanged" @((Get-Field "BtnToolBrush"), $null)
+        Assert ((Get-Field "paintTool").ToString() -eq "Brush") "the brush tool was not restored"
+        $count++
+
+        # 8. Onion skin draws the previous frame as a ghost on dark LEDs without
+        # changing the current frame's stored bytes.
+        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
+        $frame.SetPixel(0, 255, 255, 255)
+        Call "DrawFrame" @($frame)
+        $blankFrame = $frame.Clone()
+        for ($i = 0; $i -lt 162; $i++) { $blankFrame.SetPixel($i, 0, 0, 0) }
+        $preset.Frames.Add($blankFrame)
+        Call "RefreshFrameList" @()
+        Call "SelectFrame" @(1)
+        $frame = Get-Field "CurrentFrame"
+        Assert ((Get-Field "BtnOnionSkin").IsEnabled) "the onion toggle stayed disabled with two frames"
+        (Get-Field "BtnOnionSkin").IsChecked = $true
+        Call "OnOnionSkinChanged" @($null, $null)
+        $ghost = $leds[0].Fill.Color
+        Assert ($ghost.R -gt 60 -and $ghost.G -gt 60) `
+            "the onion ghost was not visible, got $($ghost.R),$($ghost.G),$($ghost.B)"
+        Assert ($frame.Rgb[0] -eq 0 -and $frame.Rgb[1] -eq 0 -and $frame.Rgb[2] -eq 0) `
+            "the onion ghost modified the current frame data"
+        (Get-Field "BtnOnionSkin").IsChecked = $false
+        Call "OnOnionSkinChanged" @($null, $null)
+        $dark = $leds[0].Fill.Color
+        Assert ($dark.R -eq 0x1B -and $dark.G -eq 0x23 -and $dark.B -eq 0x32) `
+            "turning onion skin off did not restore the dark cell"
+        $preset.Frames.RemoveAt($preset.Frames.Count - 1)
+        Call "RefreshFrameList" @()
+        Call "SelectFrame" @(0)
+        $frame = Get-Field "CurrentFrame"
+        $count++
+
+        # 9. Campfire generator through the editor (a single blank frame does
+        # not ask for confirmation); generated frames are editable and undone.
+        Call "ClearHistory" @()
+        $preset.Frames.Clear()
+        $blankFrame = $frame.Clone()
+        for ($i = 0; $i -lt 162; $i++) { $blankFrame.SetPixel($i, 0, 0, 0) }
+        $preset.Frames.Add($blankFrame)
+        Call "RefreshFrameList" @()
+        Call "SelectFrame" @(0)
+        Call "OnFireEffectClick" @($null, $null)
+        Assert ($preset.Frames.Count -eq 16) "campfire created $($preset.Frames.Count) frames instead of 16"
+        Assert ($preset.FrameDelayMs -eq 90 -and $preset.Brightness -eq 60) `
+            "campfire delay/brightness were $($preset.FrameDelayMs)/$($preset.Brightness)"
+        Assert ((Get-Field "SliderBrightness").Value -eq 100) "campfire brightness label was not 100%"
+        $fireFrame = Get-Field "CurrentFrame"
+        $fireLit = 0
+        for ($i = 0; $i -lt 162; $i++) {
+            if ($fireFrame.Rgb[$i * 3] -ne 0 -or $fireFrame.Rgb[$i * 3 + 1] -ne 0 -or $fireFrame.Rgb[$i * 3 + 2] -ne 0) { $fireLit++ }
+        }
+        Assert ($fireLit -gt 20) "campfire frame has only $fireLit lit LEDs"
+        Assert ((Get-Field "BtnUndo").IsEnabled) "campfire generation did not create an undo point"
+        Call "OnUndoClick" @($null, $null)
+        Assert ($preset.Frames.Count -eq 1) "undo of campfire did not restore the single frame"
+        Call "OnRedoClick" @($null, $null)
+        Assert ($preset.Frames.Count -eq 16) "redo of campfire did not restore 16 frames"
+        $count++
     }
     finally {
-        [Array]::Copy($saved, $frame.Rgb, $saved.Length)
-        $preset.Brightness = 60
+        try {
+            $preset.Frames.Clear()
+            foreach ($bytes in $originalFrameBytes) {
+                $preset.Frames.Add($frameCtor.Invoke([object[]]@(,$bytes)))
+            }
+            $preset.Brightness = $originalBrightness
+            $preset.FrameDelayMs = $originalDelay
+            Call "ClearHistory" @()
+            Call "RefreshFrameList" @()
+            Call "SelectFrame" @($originalSelected)
+        } catch { }
         $windowType.GetField("dirty", $flags).SetValue($window, $false)
         try { Call "ResumeEditor" @() } catch { }
         try { $window.Close() } catch { }

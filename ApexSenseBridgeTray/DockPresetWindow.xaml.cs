@@ -26,6 +26,8 @@ namespace ApexSenseBridgeTray
         private const double GridTop = 16.0;
 
         private static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+        // Logical grid-step radius for brush/figure thickness 1..5.
+        private static readonly double[] BrushRadii = { 0.0, 1.05, 1.55, 2.10, 2.70 };
         private static readonly string[] PaletteColors =
         {
             "#FFFFFF", "#CFEFFF", "#8FE1FF", "#5AC8FA", "#2F6BFF", "#7C4DFF",
@@ -65,6 +67,34 @@ namespace ApexSenseBridgeTray
         private bool moveMode;
         private bool movingSource;
         private Point lastMovePoint;
+        private int brushSize = 1;
+        private PaintTool paintTool = PaintTool.Brush;
+        private bool shapeDragging;
+        private int shapeStartLed = -1;
+        private int shapeCurrentLed = -1;
+        private bool shapeErase;
+        private byte[] shapeBaseRgb;
+        private bool onionSkin;
+        private readonly List<PresetHistoryEntry> undoHistory = new List<PresetHistoryEntry>();
+        private readonly List<PresetHistoryEntry> redoHistory = new List<PresetHistoryEntry>();
+        private const int UndoLimit = 40;
+        private const int MaxBrushSize = 5;
+
+        private enum PaintTool
+        {
+            Brush,
+            Line,
+            Rectangle,
+            Ellipse
+        }
+
+        private sealed class PresetHistoryEntry
+        {
+            public int SelectedFrame;
+            public int Brightness;
+            public int FrameDelayMs;
+            public List<byte[]> Frames;
+        }
 
         private sealed class PresetRow
         {
@@ -165,6 +195,21 @@ namespace ApexSenseBridgeTray
                 OnSaveClick(null, null);
                 e.Handled = true;
             }
+            else if (!(Keyboard.FocusedElement is TextBox) &&
+                     (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            {
+                if (e.Key == Key.Z)
+                {
+                    if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift) OnRedo();
+                    else OnUndo();
+                    e.Handled = true;
+                }
+                else if (e.Key == Key.Y)
+                {
+                    OnRedo();
+                    e.Handled = true;
+                }
+            }
         }
 
         private void OnHeaderDrag(object sender, MouseButtonEventArgs e)
@@ -235,9 +280,34 @@ namespace ApexSenseBridgeTray
             byte r = frame.Rgb[index * 3];
             byte g = frame.Rgb[index * 3 + 1];
             byte b = frame.Rgb[index * 3 + 2];
-            if (r == 0 && g == 0 && b == 0) return Color.FromRgb(0x1B, 0x23, 0x32);
             int physicalBrightness = DockColorTools.BrightnessByteToPercent(
                 current != null ? current.Brightness : DockColorTools.MaxBrightnessByte);
+            if (r == 0 && g == 0 && b == 0)
+            {
+                // Onion skin: show the previous frame's lit LEDs as a dim ghost
+                // where the current frame is dark.
+                if (onionSkin && !playing && current != null && current.Frames.Count > 1 &&
+                    selectedFrame > 0 && selectedFrame < current.Frames.Count &&
+                    ReferenceEquals(frame, CurrentFrame))
+                {
+                    var previous = current.Frames[selectedFrame - 1];
+                    if (previous != null)
+                    {
+                        byte pr = previous.Rgb[index * 3];
+                        byte pg = previous.Rgb[index * 3 + 1];
+                        byte pb = previous.Rgb[index * 3 + 2];
+                        if (pr != 0 || pg != 0 || pb != 0)
+                        {
+                            byte gr, gg, gb;
+                            DockColorTools.PreviewColor(pr, pg, pb,
+                                Math.Max(1, (int)Math.Round(physicalBrightness * 0.08)),
+                                out gr, out gg, out gb);
+                            return Color.FromRgb(gr, gg, gb);
+                        }
+                    }
+                }
+                return Color.FromRgb(0x1B, 0x23, 0x32);
+            }
             byte previewR, previewG, previewB;
             DockColorTools.PreviewColor(r, g, b, physicalBrightness,
                 out previewR, out previewG, out previewB);
@@ -314,6 +384,13 @@ namespace ApexSenseBridgeTray
                 e.Handled = true;
                 return;
             }
+            if (paintTool != PaintTool.Brush)
+            {
+                BeginShape(led, frame, e.ChangedButton == MouseButton.Right);
+                e.Handled = true;
+                return;
+            }
+            PushUndo();
             // Painting makes the LED frames independent of the imported GIF.
             InvalidateSourceForCurrent();
             painting = true;
@@ -354,6 +431,18 @@ namespace ApexSenseBridgeTray
                 MarkDirty();
                 return;
             }
+            if (shapeDragging)
+            {
+                var shapeFrame = CurrentFrame;
+                if (shapeFrame == null) return;
+                int shapeLed = LedAt(e.GetPosition(LedCanvas));
+                if (shapeLed >= 0 && shapeLed != shapeCurrentLed)
+                {
+                    shapeCurrentLed = shapeLed;
+                    ApplyShapePreview(shapeFrame, shapeLed);
+                }
+                return;
+            }
             if (!painting) return;
             var frame = CurrentFrame;
             if (frame == null) return;
@@ -373,6 +462,17 @@ namespace ApexSenseBridgeTray
                 try { LedCanvas.ReleaseMouseCapture(); } catch { }
                 return;
             }
+            if (shapeDragging)
+            {
+                shapeDragging = false;
+                shapeBaseRgb = null;
+                shapeStartLed = -1;
+                shapeCurrentLed = -1;
+                try { LedCanvas.ReleaseMouseCapture(); } catch { }
+                if (CurrentFrame != null) DrawFrame(CurrentFrame);
+                MarkDirty();
+                return;
+            }
             if (!painting) return;
             painting = false;
             lastPaintedLed = -1;
@@ -382,14 +482,286 @@ namespace ApexSenseBridgeTray
         private void ApplyPaint(int index, DockPresetFrame frame, bool erase)
         {
             InvalidateSourceForCurrent();
-            if (erase) frame.SetPixel(index, 0, 0, 0);
+            byte sr = 0, sg = 0, sb = 0;
+            if (!erase) GetStoredBrush(out sr, out sg, out sb);
+            var indices = BrushIndices(index, brushSize);
+            foreach (int led in indices)
+            {
+                frame.SetPixel(led, sr, sg, sb);
+                UpdateLed(led, frame);
+            }
+            MarkDirty();
+        }
+
+        // ---------- Drawing tools: brush size, shapes, undo ----------
+
+        private void GetStoredBrush(out byte r, out byte g, out byte b)
+        {
+            r = DockColorTools.SrgbToLinearByte(brushR);
+            g = DockColorTools.SrgbToLinearByte(brushG);
+            b = DockColorTools.SrgbToLinearByte(brushB);
+        }
+
+        private List<int> BrushIndices(int center, int size)
+        {
+            var result = new List<int>();
+            if (center < 0 || center >= LedCount) return result;
+            int clamped = Math.Max(1, Math.Min(MaxBrushSize, size));
+            double radius = BrushRadii[clamped - 1];
+            for (int index = 0; index < LedCount; index++)
+            {
+                double dx = (ledX[index] - ledX[center]) / LedPitchX;
+                double dy = (ledY[index] - ledY[center]) / LedPitchY;
+                if (dx * dx + dy * dy <= radius * radius + 0.001) result.Add(index);
+            }
+            return result;
+        }
+
+        private void OnBrushSizeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            brushSize = Math.Max(1, Math.Min(MaxBrushSize,
+                SliderBrushSize != null ? (int)Math.Round(SliderBrushSize.Value) : 1));
+            if (TxtBrushSize != null) TxtBrushSize.Text = brushSize.ToString();
+        }
+
+        private List<int> ShapeLedIndices(int startLed, int endLed, PaintTool tool, int size)
+        {
+            var result = new List<int>();
+            if (startLed < 0 || startLed >= LedCount) return result;
+            if (endLed < 0 || endLed >= LedCount) endLed = startLed;
+            int clamped = Math.Max(1, Math.Min(MaxBrushSize, size));
+            double radius = BrushRadii[clamped - 1];
+            double pad = radius * LedPitchX * 0.48;
+            double x1 = ledX[startLed], y1 = ledY[startLed];
+            double x2 = ledX[endLed], y2 = ledY[endLed];
+            if (tool == PaintTool.Line)
+            {
+                // At least one LED pitch wide so a 1-LED line never breaks on
+                // diagonals; larger brush sizes thicken it.
+                double half = LedPitchY * 0.55 + radius * LedPitchX * 0.42;
+                double dx = x2 - x1, dy = y2 - y1;
+                double lengthSq = dx * dx + dy * dy;
+                for (int index = 0; index < LedCount; index++)
+                {
+                    double px = ledX[index], py = ledY[index];
+                    double t = lengthSq <= 0.0001 ? 0.0 : ((px - x1) * dx + (py - y1) * dy) / lengthSq;
+                    t = Math.Max(0.0, Math.Min(1.0, t));
+                    double qx = x1 + dx * t, qy = y1 + dy * t;
+                    double ddx = px - qx, ddy = py - qy;
+                    if (ddx * ddx + ddy * ddy <= half * half) result.Add(index);
+                }
+                return result;
+            }
+            double minX = Math.Min(x1, x2) - pad;
+            double maxX = Math.Max(x1, x2) + pad;
+            double minY = Math.Min(y1, y2) - pad;
+            double maxY = Math.Max(y1, y2) + pad;
+            if (tool == PaintTool.Rectangle)
+            {
+                for (int index = 0; index < LedCount; index++)
+                {
+                    if (ledX[index] >= minX && ledX[index] <= maxX &&
+                        ledY[index] >= minY && ledY[index] <= maxY)
+                        result.Add(index);
+                }
+            }
             else
             {
-                frame.SetPixel(index, DockColorTools.SrgbToLinearByte(brushR),
-                    DockColorTools.SrgbToLinearByte(brushG),
-                    DockColorTools.SrgbToLinearByte(brushB));
+                double cx = (minX + maxX) / 2.0, cy = (minY + maxY) / 2.0;
+                double rx = Math.Max(LedPitchX * 0.55, (maxX - minX) / 2.0);
+                double ry = Math.Max(LedPitchY * 0.55, (maxY - minY) / 2.0);
+                for (int index = 0; index < LedCount; index++)
+                {
+                    double nx = (ledX[index] - cx) / rx;
+                    double ny = (ledY[index] - cy) / ry;
+                    if (nx * nx + ny * ny <= 1.0) result.Add(index);
+                }
             }
-            UpdateLed(index, frame);
+            if (!result.Contains(startLed)) result.Add(startLed);
+            return result;
+        }
+
+        private void BeginShape(int led, DockPresetFrame frame, bool erase)
+        {
+            if (frame == null) return;
+            shapeDragging = true;
+            shapeStartLed = led;
+            shapeCurrentLed = led;
+            shapeErase = erase;
+            shapeBaseRgb = (byte[])frame.Rgb.Clone();
+            painting = false;
+            lastPaintedLed = -1;
+            selectedLeds.Clear();
+            selectionFrame = null;
+            PushUndo();
+            InvalidateSourceForCurrent();
+            ApplyShapePreview(frame, led);
+            try { LedCanvas.CaptureMouse(); } catch { }
+        }
+
+        private void ApplyShapePreview(DockPresetFrame frame, int targetLed)
+        {
+            if (frame == null || shapeBaseRgb == null || shapeBaseRgb.Length != frame.Rgb.Length) return;
+            Array.Copy(shapeBaseRgb, frame.Rgb, shapeBaseRgb.Length);
+            byte sr = 0, sg = 0, sb = 0;
+            if (!shapeErase) GetStoredBrush(out sr, out sg, out sb);
+            foreach (int index in ShapeLedIndices(shapeStartLed, targetLed, paintTool, brushSize))
+                frame.SetPixel(index, sr, sg, sb);
+            DrawFrame(frame);
+        }
+
+        private void OnToolChanged(object sender, RoutedEventArgs e)
+        {
+            if (updatingUi) return;
+            var box = sender as System.Windows.Controls.Primitives.ToggleButton;
+            if (box == null || box.IsChecked != true) return;
+            PaintTool tool = paintTool;
+            if (ReferenceEquals(box, BtnToolLine)) tool = PaintTool.Line;
+            else if (ReferenceEquals(box, BtnToolRect)) tool = PaintTool.Rectangle;
+            else if (ReferenceEquals(box, BtnToolEllipse)) tool = PaintTool.Ellipse;
+            else tool = PaintTool.Brush;
+            if (tool != PaintTool.Brush && replaceMode && BtnReplaceColor != null)
+                BtnReplaceColor.IsChecked = false;
+            SelectPaintTool(tool);
+        }
+
+        private void OnToolUnchecked(object sender, RoutedEventArgs e)
+        {
+            if (updatingUi) return;
+            bool anyChecked = (BtnToolBrush != null && BtnToolBrush.IsChecked == true) ||
+                              (BtnToolLine != null && BtnToolLine.IsChecked == true) ||
+                              (BtnToolRect != null && BtnToolRect.IsChecked == true) ||
+                              (BtnToolEllipse != null && BtnToolEllipse.IsChecked == true);
+            if (!anyChecked) SelectPaintTool(paintTool);
+        }
+
+        private void SelectPaintTool(PaintTool tool)
+        {
+            if (shapeDragging)
+            {
+                shapeDragging = false;
+                shapeBaseRgb = null;
+                try { LedCanvas.ReleaseMouseCapture(); } catch { }
+                if (CurrentFrame != null) DrawFrame(CurrentFrame);
+            }
+            paintTool = tool;
+            updatingUi = true;
+            try
+            {
+                if (BtnToolBrush != null) BtnToolBrush.IsChecked = tool == PaintTool.Brush;
+                if (BtnToolLine != null) BtnToolLine.IsChecked = tool == PaintTool.Line;
+                if (BtnToolRect != null) BtnToolRect.IsChecked = tool == PaintTool.Rectangle;
+                if (BtnToolEllipse != null) BtnToolEllipse.IsChecked = tool == PaintTool.Ellipse;
+            }
+            finally { updatingUi = false; }
+            if (TxtPaintHint != null && !replaceMode)
+            {
+                TxtPaintHint.Text = tool == PaintTool.Brush
+                    ? L("Loc_DockPresetPaintHint", "Left click paints, right click erases; drag to paint several LEDs")
+                    : L("Loc_DockPresetShapeHint", "Drag on the canvas to draw the shape; right click draws it in black (erase)");
+            }
+        }
+
+        private PresetHistoryEntry CaptureHistory()
+        {
+            if (current == null) return null;
+            var entry = new PresetHistoryEntry
+            {
+                SelectedFrame = selectedFrame,
+                Brightness = current.Brightness,
+                FrameDelayMs = current.FrameDelayMs,
+                Frames = new List<byte[]>()
+            };
+            foreach (var frame in current.Frames)
+                entry.Frames.Add((byte[])frame.Rgb.Clone());
+            return entry;
+        }
+
+        private void PushUndo()
+        {
+            var entry = CaptureHistory();
+            if (entry == null) return;
+            undoHistory.Add(entry);
+            if (undoHistory.Count > UndoLimit) undoHistory.RemoveAt(0);
+            redoHistory.Clear();
+            UpdateUndoUi();
+        }
+
+        private void ClearHistory()
+        {
+            undoHistory.Clear();
+            redoHistory.Clear();
+            UpdateUndoUi();
+        }
+
+        private void UpdateUndoUi()
+        {
+            if (BtnUndo != null) BtnUndo.IsEnabled = undoHistory.Count > 0;
+            if (BtnRedo != null) BtnRedo.IsEnabled = redoHistory.Count > 0;
+        }
+
+        private void OnUndoClick(object sender, RoutedEventArgs e) { OnUndo(); }
+        private void OnRedoClick(object sender, RoutedEventArgs e) { OnRedo(); }
+
+        private void OnUndo()
+        {
+            if (undoHistory.Count == 0)
+            {
+                if (TxtStatus != null) TxtStatus.Text = L("Loc_DockPresetNothingToUndo", "Nothing to undo.");
+                return;
+            }
+            StopPlayback();
+            var previous = CaptureHistory();
+            var entry = undoHistory[undoHistory.Count - 1];
+            undoHistory.RemoveAt(undoHistory.Count - 1);
+            if (previous != null) redoHistory.Add(previous);
+            RestoreHistory(entry);
+            TxtStatus.Text = L("Loc_DockPresetUndone", "Action undone.");
+            UpdateUndoUi();
+        }
+
+        private void OnRedo()
+        {
+            if (redoHistory.Count == 0)
+            {
+                if (TxtStatus != null) TxtStatus.Text = L("Loc_DockPresetNothingToRedo", "Nothing to redo.");
+                return;
+            }
+            StopPlayback();
+            var next = CaptureHistory();
+            var entry = redoHistory[redoHistory.Count - 1];
+            redoHistory.RemoveAt(redoHistory.Count - 1);
+            if (next != null) undoHistory.Add(next);
+            RestoreHistory(entry);
+            TxtStatus.Text = L("Loc_DockPresetRedone", "Action redone.");
+            UpdateUndoUi();
+        }
+
+        private void RestoreHistory(PresetHistoryEntry entry)
+        {
+            if (entry == null || current == null) return;
+            InvalidateSourceForCurrent();
+            current.Frames.Clear();
+            foreach (var rgb in entry.Frames)
+                current.Frames.Add(new DockPresetFrame(rgb));
+            if (current.Frames.Count == 0) current.Frames.Add(DockPresetStore.BlankFrame());
+            current.Brightness = DockColorTools.BrightnessPercentToByte(
+                DockColorTools.BrightnessByteToPercent(entry.Brightness));
+            current.FrameDelayMs = Math.Max(DockPresetSet.MinFrameDelayMs,
+                Math.Min(DockPresetSet.MaxFrameDelayMs, entry.FrameDelayMs));
+            selectedFrame = Math.Max(0, Math.Min(entry.SelectedFrame, current.Frames.Count - 1));
+            updatingUi = true;
+            try
+            {
+                int physical = DockColorTools.BrightnessByteToPercent(current.Brightness);
+                SliderBrightness.Value = physical;
+                TxtBrightness.Text = physical + "%";
+                SliderDelay.Value = current.FrameDelayMs;
+                TxtDelay.Text = current.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
+            }
+            finally { updatingUi = false; }
+            RefreshFrameList();
+            SelectFrame(selectedFrame);
             MarkDirty();
         }
 
@@ -401,6 +773,7 @@ namespace ApexSenseBridgeTray
             bool want = BtnReplaceColor != null && BtnReplaceColor.IsChecked == true;
             if (want && playing) StopPlayback();
             replaceMode = want;
+            if (replaceMode && paintTool != PaintTool.Brush) SelectPaintTool(PaintTool.Brush);
             painting = false;
             lastPaintedLed = -1;
             try { LedCanvas.ReleaseMouseCapture(); } catch { }
@@ -532,6 +905,7 @@ namespace ApexSenseBridgeTray
             }
             StopPlayback();
             int replaced = selectedLeds.Count;
+            PushUndo();
             InvalidateSourceForCurrent();
             foreach (int index in selectedLeds)
             {
@@ -684,6 +1058,7 @@ namespace ApexSenseBridgeTray
             var frame = CurrentFrame;
             if (frame == null) return;
             StopPlayback();
+            PushUndo();
             InvalidateSourceForCurrent();
             selectedLeds.Clear();
             selectionFrame = null;
@@ -702,6 +1077,7 @@ namespace ApexSenseBridgeTray
             var frame = CurrentFrame;
             if (frame == null) return;
             StopPlayback();
+            PushUndo();
             InvalidateSourceForCurrent();
             selectedLeds.Clear();
             selectionFrame = null;
@@ -718,6 +1094,7 @@ namespace ApexSenseBridgeTray
             int digit;
             if (!int.TryParse(button.Tag as string, out digit)) return;
             StopPlayback();
+            PushUndo();
             InvalidateSourceForCurrent();
             selectedLeds.Clear();
             selectionFrame = null;
@@ -796,6 +1173,7 @@ namespace ApexSenseBridgeTray
         {
             if (set == null || index < 0 || index >= set.Presets.Count) return;
             StopPlayback();
+            if (index != selectedPreset) ClearHistory();
             movingSource = false;
             try { LedCanvas.ReleaseMouseCapture(); } catch { }
             selectedPreset = index;
@@ -897,6 +1275,7 @@ namespace ApexSenseBridgeTray
             preset.Frames.Add(DockPresetStore.BlankFrame());
             set.Presets.Add(preset);
             selectedPreset = set.Presets.Count - 1;
+            ClearHistory();
             RefreshPresetList();
             SelectPreset(selectedPreset);
             MarkDirty();
@@ -916,6 +1295,7 @@ namespace ApexSenseBridgeTray
                 (copy.Name + " " + L("Loc_DockPresetCopySuffix", "(copy)")).Trim());
             set.Presets.Add(copy);
             selectedPreset = set.Presets.Count - 1;
+            ClearHistory();
             RefreshPresetList();
             SelectPreset(selectedPreset);
             MarkDirty();
@@ -935,6 +1315,7 @@ namespace ApexSenseBridgeTray
                 else if (set.SlotMap[slot] > removed) set.SlotMap[slot]--;
             }
             selectedPreset = Math.Max(0, Math.Min(removed, set.Presets.Count - 1));
+            ClearHistory();
             RefreshPresetList();
             SelectPreset(selectedPreset);
             MarkDirty();
@@ -949,6 +1330,7 @@ namespace ApexSenseBridgeTray
                 MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
             StopPlayback();
+            PushUndo();
             InvalidateSourceForCurrent();
             bool standard = selectedPreset < DockPresetSet.StandardCount;
             current.Brightness = 60;
@@ -992,6 +1374,8 @@ namespace ApexSenseBridgeTray
                 BtnImportAnimation.IsEnabled = !playing;
                 BtnMoveSource.IsEnabled = activeSource != null && !playing;
                 BtnCenterSource.IsEnabled = activeSource != null;
+                if (BtnOnionSkin != null) BtnOnionSkin.IsEnabled = !playing && current.Frames.Count > 1;
+                if (BtnFireEffect != null) BtnFireEffect.IsEnabled = !playing;
                 TxtAnimationInfo.Text = current.Frames.Count > 1
                     ? F("Loc_DockPresetAnimationInfo", "{0} frames · {1} ms", current.Frames.Count, current.FrameDelayMs)
                     : F("Loc_DockPresetAnimationInfoStatic", "1 frame · {0} ms", current.FrameDelayMs);
@@ -1045,6 +1429,7 @@ namespace ApexSenseBridgeTray
                 return;
             }
             StopPlayback();
+            PushUndo();
             InvalidateSourceForCurrent();
             var frame = CurrentFrame;
             var copy = frame != null ? frame.Clone() : DockPresetStore.BlankFrame();
@@ -1059,6 +1444,7 @@ namespace ApexSenseBridgeTray
         {
             if (current == null || current.Frames.Count <= 1) return;
             StopPlayback();
+            PushUndo();
             InvalidateSourceForCurrent();
             current.Frames.RemoveAt(selectedFrame);
             selectedFrame = Math.Max(0, Math.Min(selectedFrame, current.Frames.Count - 1));
@@ -1088,6 +1474,8 @@ namespace ApexSenseBridgeTray
             BtnImportAnimation.IsEnabled = false;
             BtnMoveSource.IsEnabled = false;
             BtnPlayFrames.IsEnabled = true;
+            if (BtnOnionSkin != null) BtnOnionSkin.IsEnabled = false;
+            if (BtnFireEffect != null) BtnFireEffect.IsEnabled = false;
         }
 
         private void OnPlayTick(object sender, EventArgs e)
@@ -1109,6 +1497,68 @@ namespace ApexSenseBridgeTray
                 RefreshFrameList();
                 if (CurrentFrame != null) DrawFrame(CurrentFrame);
             }
+        }
+
+        private void OnOnionSkinChanged(object sender, RoutedEventArgs e)
+        {
+            if (updatingUi) return;
+            onionSkin = BtnOnionSkin != null && BtnOnionSkin.IsChecked == true;
+            if (CurrentFrame != null) DrawFrame(CurrentFrame);
+        }
+
+        private void OnFireEffectClick(object sender, RoutedEventArgs e)
+        {
+            if (current == null) return;
+            StopPlayback();
+            bool hasContent = current.Frames.Count > 1;
+            if (!hasContent && CurrentFrame != null)
+            {
+                for (int index = 0; index < LedCount; index++)
+                {
+                    if (DockColorTools.IsLit(CurrentFrame.Rgb[index * 3], CurrentFrame.Rgb[index * 3 + 1],
+                            CurrentFrame.Rgb[index * 3 + 2]))
+                    {
+                        hasContent = true;
+                        break;
+                    }
+                }
+            }
+            if (hasContent)
+            {
+                var question = F("Loc_DockPresetFireConfirm",
+                    "Replace the frames of preset \"{0}\" with the \"Campfire\" animation ({1} frames)?\n\nThe current frames can be restored with Undo.",
+                    current.Name, DockFireGenerator.DefaultFrameCount);
+                if (MessageBox.Show(this, question,
+                        L("Loc_DockPresetEditorTitle", "Charging dock presets"),
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                    return;
+            }
+            PushUndo();
+            InvalidateSourceForCurrent();
+            int seed = Environment.TickCount ^ (int)DateTime.Now.Ticks;
+            var generated = DockFireGenerator.Generate(DockFireGenerator.DefaultFrameCount, seed);
+            current.Frames.Clear();
+            foreach (var rgb in generated) current.Frames.Add(new DockPresetFrame(rgb));
+            current.Brightness = DockColorTools.MaxBrightnessByte;
+            current.FrameDelayMs = DockFireGenerator.DefaultDelayMs;
+            selectedFrame = 0;
+            updatingUi = true;
+            try
+            {
+                SliderBrightness.Value = 100;
+                TxtBrightness.Text = "100%";
+                SliderDelay.Value = DockFireGenerator.DefaultDelayMs;
+                TxtDelay.Text = DockFireGenerator.DefaultDelayMs + " " + L("Loc_DockPresetMs", "ms");
+                if (BtnMoveSource != null) BtnMoveSource.IsChecked = false;
+            }
+            finally { updatingUi = false; }
+            RefreshFrameList();
+            SelectFrame(0);
+            MarkDirty();
+            TxtStatus.Text = F("Loc_DockPresetFireDone",
+                "Campfire: {0} frames x {1} ms. Press Play; Undo restores the previous frames.",
+                current.Frames.Count, current.FrameDelayMs);
+            UpdateUndoUi();
         }
 
         // ---------- Importing GIF / image files ----------
@@ -1371,6 +1821,7 @@ namespace ApexSenseBridgeTray
                 return;
 
             StopPlayback();
+            PushUndo();
             moveMode = false;
             movingSource = false;
             activeSource = source;
@@ -1595,6 +2046,7 @@ namespace ApexSenseBridgeTray
                 set.SlotMap[slot - 1] = newIndex;
             RefreshPresetList();
             SelectPreset(newIndex);
+            ClearHistory();
             MarkDirty();
             var status = F("Loc_DockPresetImportedFile",
                 "Imported preset «{0}»: {1} frames × {2} ms.",

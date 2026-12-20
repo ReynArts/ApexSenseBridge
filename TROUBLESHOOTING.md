@@ -560,6 +560,23 @@ APEX 6 Pro. Check, in order:
     palette/RGB/HEX brush controls, then press **Заменить на цвет кисти**.
     The replacement applies only to the current frame and makes the frames
     independent of an imported GIF source, like painting does.
+17. **Drawing and editing mistakes:** use **↶** / **↷** or **Ctrl+Z** /
+    **Ctrl+Y** (outside text fields) to undo/redo brush strokes, shapes,
+    fill/clear, digit insertion, colour replacement, frame add/delete, import,
+    reset and campfire generation. For larger areas pick **Кисть**, **Линия**,
+    **Прямоуг.** or **Овал** under the palette and set **Толщина** 1–5;
+    rectangles/ovals are filled, right-drag draws the shape in black. The
+    number of stored LEDs and undo steps are reported in the status line or
+    button state.
+18. **Making an animated campfire:** open a custom preset (or any preset you
+    want to replace), press **Костёр** in the animation card and confirm. The
+    editor creates 16 editable frames at 90 ms and physical brightness 100 %;
+    press **Проиграть** to preview, **Сохранить** and **Показать на доке** to
+    upload. To draw your own animation frame by frame: draw frame 1, press
+    **Добавить кадр** (it duplicates the current frame), tweak it, turn on
+    **Призрак** to see the previous frame as a dim ghost on unlit LEDs, and
+    repeat. **Костёр** again generates a new random fire; **Отменить** brings
+    back the frames before generation.
 
 If a preset is upside down or hard to read, the dock's physical orientation and
 the LED row layout are fixed; the editor and built-in digits use the default

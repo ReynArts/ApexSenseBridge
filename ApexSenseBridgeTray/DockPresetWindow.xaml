@@ -382,6 +382,43 @@
                                 <WrapPanel x:Name="PalettePanel" Margin="0,0,0,6"
                                            ToolTip="{DynamicResource Loc_DockPresetPreviewHint}"/>
 
+                                <WrapPanel Margin="0,0,0,4">
+                                    <ToggleButton x:Name="BtnToolBrush" Content="{DynamicResource Loc_DockPresetToolBrush}"
+                                                  Style="{StaticResource DockToggleButton}" IsChecked="True"
+                                                  Margin="0,0,5,5" Checked="OnToolChanged" Unchecked="OnToolUnchecked"
+                                                  ToolTip="{DynamicResource Loc_DockPresetToolTip}"/>
+                                    <ToggleButton x:Name="BtnToolLine" Content="{DynamicResource Loc_DockPresetToolLine}"
+                                                  Style="{StaticResource DockToggleButton}" Margin="0,0,5,5"
+                                                  Checked="OnToolChanged" Unchecked="OnToolUnchecked" ToolTip="{DynamicResource Loc_DockPresetToolTip}"/>
+                                    <ToggleButton x:Name="BtnToolRect" Content="{DynamicResource Loc_DockPresetToolRect}"
+                                                  Style="{StaticResource DockToggleButton}" Margin="0,0,5,5"
+                                                  Checked="OnToolChanged" Unchecked="OnToolUnchecked" ToolTip="{DynamicResource Loc_DockPresetToolTip}"/>
+                                    <ToggleButton x:Name="BtnToolEllipse" Content="{DynamicResource Loc_DockPresetToolEllipse}"
+                                                  Style="{StaticResource DockToggleButton}" Margin="0,0,5,5"
+                                                  Checked="OnToolChanged" Unchecked="OnToolUnchecked" ToolTip="{DynamicResource Loc_DockPresetToolTip}"/>
+                                </WrapPanel>
+
+                                <DockPanel Margin="0,0,0,6">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnUndo" Content="&#x21B6;" Style="{StaticResource DockSmallButton}"
+                                                Width="30" Padding="0,2" Margin="0,0,4,0" Click="OnUndoClick"
+                                                ToolTip="{DynamicResource Loc_DockPresetUndoTooltip}"/>
+                                        <Button x:Name="BtnRedo" Content="&#x21B7;" Style="{StaticResource DockSmallButton}"
+                                                Width="30" Padding="0,2" Click="OnRedoClick"
+                                                ToolTip="{DynamicResource Loc_DockPresetRedoTooltip}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource Loc_DockPresetBrushSize}" Style="{StaticResource DockLabel}"
+                                                   VerticalAlignment="Center"/>
+                                        <Slider x:Name="SliderBrushSize" Style="{StaticResource DockSlider}" Width="88"
+                                                Minimum="1" Maximum="5" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Value="1" Margin="8,0,6,0" ValueChanged="OnBrushSizeChanged"
+                                                ToolTip="{DynamicResource Loc_DockPresetBrushSizeTooltip}"/>
+                                        <TextBlock x:Name="TxtBrushSize" Style="{StaticResource DockLabel}" Foreground="#E8EDF7"
+                                                   VerticalAlignment="Center" Width="14" Text="1"/>
+                                    </StackPanel>
+                                </DockPanel>
+
                                 <Grid Margin="0,4,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="16"/>
@@ -506,11 +543,20 @@
                                         ToolTip="{DynamicResource Loc_DockPresetImportTooltip}"
                                         Click="OnImportAnimationClick"/>
                                 <Button x:Name="BtnAddFrame" Content="{DynamicResource Loc_DockPresetAddFrame}"
-                                        Style="{StaticResource DockButton}" Margin="0,0,6,4" Click="OnAddFrameClick"/>
+                                        Style="{StaticResource DockButton}" Margin="0,0,6,4" Click="OnAddFrameClick"
+                                        ToolTip="{DynamicResource Loc_DockPresetAddFrameTooltip}"/>
                                 <Button x:Name="BtnDeleteFrame" Content="{DynamicResource Loc_DockPresetDeleteFrame}"
                                         Style="{StaticResource DockButton}" Margin="0,0,6,4" Click="OnDeleteFrameClick"/>
                                 <Button x:Name="BtnPlayFrames" Content="{DynamicResource Loc_DockPresetPlay}"
                                         Style="{StaticResource DockButton}" Margin="0,0,6,4" Click="OnPlayFramesClick"/>
+                                <ToggleButton x:Name="BtnOnionSkin" Content="{DynamicResource Loc_DockPresetOnion}"
+                                              Style="{StaticResource DockToggleButton}" Margin="0,0,6,4"
+                                              Checked="OnOnionSkinChanged" Unchecked="OnOnionSkinChanged"
+                                              ToolTip="{DynamicResource Loc_DockPresetOnionTooltip}"/>
+                                <Button x:Name="BtnFireEffect" Content="{DynamicResource Loc_DockPresetFireEffect}"
+                                        Style="{StaticResource DockAccentButton}" Margin="0,0,6,4"
+                                        Click="OnFireEffectClick"
+                                        ToolTip="{DynamicResource Loc_DockPresetFireEffectTooltip}"/>
                             </WrapPanel>
 
                             <StackPanel Grid.Row="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,6">
