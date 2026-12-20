@@ -671,7 +671,7 @@
   "Loc_DockPresetStandardHint": "The first four presets are standard (profile digits 1–4) and cannot be deleted; animation and imported files can be used in any preset. The others are yours.",
   "Loc_DockPresetPixels": "Pixels",
   "Loc_DockPresetPaintHint": "Left click paints, right click erases; drag to paint several LEDs",
-  "Loc_DockPresetBrightness": "Brightness",
+  "Loc_DockPresetBrightness": "Brightness (100% = dock maximum)",
   "Loc_DockPresetBrush": "Brush color",
   "Loc_DockPresetHex": "HEX",
   "Loc_DockPresetFill": "Fill frame",
@@ -683,7 +683,7 @@
   "Loc_DockPresetAnimationInfoStatic": "1 frame · {0} ms",
   "Loc_DockPresetAnimationHint": "Frames and animation work in every preset, including the four standard ones: add frames, paint each one, or load a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.",
   "Loc_DockPresetStandardAnimationHint": "A standard preset has one frame. Duplicate it or add a custom preset to animate.",
-  "Loc_DockPresetPreviewHint": "The canvas shows colours at the preset brightness, the same way as the dock does. The brush colour stays the raw colour.",
+  "Loc_DockPresetPreviewHint": "The canvas shows the colour the dock will show: 100 % is the dock's maximum brightness (protocol value 60), and colours are converted from linear light to sRGB. The RGB fields and palette set the visible colour; the dock and preview convert it to linear drive.",
   "Loc_DockPresetReplaceColor": "Replace color",
   "Loc_DockPresetReplaceTooltip": "Select a group of colours on the canvas and replace it with the brush colour.",
   "Loc_DockPresetReplaceHint": "Click selects a colour group; right click removes it.",
@@ -762,5 +762,6 @@
   "Loc_DockPresetImportProfileFreeQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
   "Loc_DockPresetImportProfileBusyQuestion": "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}; the current preset «{4}» will stay in the list but will no longer be shown on the dock.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
   "Loc_DockPresetImportedFile": "Imported preset «{0}»: {1} frames × {2} ms.",
-  "Loc_DockPresetImportedSuffix": "(imported)"
+  "Loc_DockPresetImportedSuffix": "(imported)",
+  "Loc_DockPresetRgbTooltip": "sRGB colour 0-255. The editor converts it to the linear values the dock uses; the preview shows the result on the dock."
 }

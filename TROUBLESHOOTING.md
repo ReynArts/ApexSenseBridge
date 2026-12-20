@@ -538,14 +538,19 @@ APEX 6 Pro. Check, in order:
     format is JSON (`format: ApexSenseBridge.DockPreset`, `version: 1`); a
     malformed, wrong-format or too-large file is rejected with an error and
     nothing is imported.
-15. **Preview colours look different from the dock:** the editor now shows the
-    preset brightness in the canvas (linear-light dimming converted back to
-    sRGB), so a 60 % preset looks dimmer in the preview than its raw brush
-    colour, just as it does on the dock. The brush swatch and palette show the
-    raw colour; the **Яркость** slider redraws the preview immediately. If the
-    preview still differs noticeably from the physical dock, check that the
-    preset was saved and uploaded with **Показать на доке** (Space Station can
-    overwrite the dock until the next upload).
+15. **Preview colours look different from the dock:** the dock drives its LEDs
+    from linear values, so a raw `255,31,31` (`#FF1F1F`) looks pink on the dock
+    while the same numbers look red on an sRGB screen. The editor now converts
+    the visible sRGB colour picked in the palette/RGB fields into linear drive
+    bytes when painting, and converts stored bytes back to sRGB for the canvas;
+    `#FF1F1F` therefore previews pink and pure red `#FF0000` stays red, matching
+    the dock. Brightness is physical: **100 % is the dock maximum** (protocol
+    byte 60), so the old default "60 %" now shows as 100 % and is not dimmed in
+    the preview. The brush swatch and RGB fields show the visible colour; the
+    **Яркость** slider redraws the preview immediately. If the preview still
+    differs noticeably from the physical dock, check that the preset was saved
+    and uploaded with **Показать на доке** (Space Station can overwrite the dock
+    until the next upload).
 16. **Replacing a group of colours without repainting:** turn on **Заменить
     цвет** under the pixel matrix. Left click an LED to select all LEDs of its
     colour group within the **Допуск цвета** slider (0 = exact, default ±16);

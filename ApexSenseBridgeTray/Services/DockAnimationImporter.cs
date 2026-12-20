@@ -265,9 +265,12 @@ namespace ApexSenseBridgeTray.Services
                     if (su >= 0.0 && su <= 1.0 && sv >= 0.0 && sv <= 1.0)
                         SampleBgra(bgra, width, height, su * (width - 1), sv * (height - 1),
                                    out r, out g, out b);
-                    rgb[led * 3] = r;
-                    rgb[led * 3 + 1] = g;
-                    rgb[led * 3 + 2] = b;
+                    // The dock drives its LEDs from linear bytes. Convert the
+                    // sampled sRGB image so an imported GIF looks like the
+                    // source instead of being washed out.
+                    rgb[led * 3] = DockColorTools.SrgbToLinearByte(r);
+                    rgb[led * 3 + 1] = DockColorTools.SrgbToLinearByte(g);
+                    rgb[led * 3 + 2] = DockColorTools.SrgbToLinearByte(b);
                     led++;
                 }
             }

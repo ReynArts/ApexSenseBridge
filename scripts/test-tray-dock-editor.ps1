@@ -55,29 +55,44 @@ try {
     $saved = New-Object byte[] $frame.Rgb.Length
     [Array]::Copy($frame.Rgb, $saved, $saved.Length)
     try {
-        # 1. Preview applies the dock brightness in linear light.
+        # 1. Preview: stored bytes are linear LED drive, 100 % physical = byte
+        # 60, and raw #FF1F1F (255,31,31) must preview pink while pure red
+        # stays red.
         for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
         $frame.SetPixel(0, 255, 255, 255)
-        $preset.Brightness = 60
+        $frame.SetPixel(1, 255, 31, 31)
+        $frame.SetPixel(2, 255, 0, 0)
+        $preset.Brightness = 36
         Call "DrawFrame" @($frame)
         $leds = Get-Field "leds"
         $fill = $leds[0].Fill.Color
         Assert ($fill.R -eq 203 -and $fill.G -eq 203 -and $fill.B -eq 203) `
-            "60% preview white was $($fill.R),$($fill.G),$($fill.B), expected 203,203,203"
-        $preset.Brightness = 100
+            "60% physical preview white was $($fill.R),$($fill.G),$($fill.B), expected 203,203,203"
+        $preset.Brightness = 30
+        Call "DrawFrame" @($frame)
+        $fill = $leds[0].Fill.Color
+        Assert ($fill.R -eq 188 -and $fill.G -eq 188 -and $fill.B -eq 188) `
+            "50% physical preview white was $($fill.R),$($fill.G),$($fill.B), expected 188,188,188"
+        $preset.Brightness = 60
         Call "DrawFrame" @($frame)
         $fill = $leds[0].Fill.Color
         Assert ($fill.R -eq 255 -and $fill.G -eq 255 -and $fill.B -eq 255) `
-            "100% preview white was not the raw colour"
-        $preset.Brightness = 60
+            "100% physical preview white was not full white"
+        $fill = $leds[1].Fill.Color
+        Assert ($fill.R -eq 255 -and $fill.G -eq 98 -and $fill.B -eq 98) `
+            "raw 255,31,31 previewed as $($fill.R),$($fill.G),$($fill.B) instead of pink 255,98,98"
+        $fill = $leds[2].Fill.Color
+        Assert ($fill.R -eq 255 -and $fill.G -eq 0 -and $fill.B -eq 0) `
+            "pure red previewed as $($fill.R),$($fill.G),$($fill.B)"
         Call "DrawFrame" @($frame)
         $count++
 
-        # 2. Colour groups: fill red/red-ish/blue/black, select red with
-        # tolerance 16, right click removes, left click adds, replace with brush.
+        # 2. Colour groups: fill pure red, a near-red display shade, blue and
+        # grey; select red with tolerance 16, right click removes, left click
+        # adds, replace with the green brush.
         for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
         $frame.SetPixel(0, 255, 0, 0)
-        $frame.SetPixel(1, 248, 7, 2)
+        $frame.SetPixel(1, 239, 1, 0)
         $frame.SetPixel(2, 0, 0, 255)
         $frame.SetPixel(3, 40, 40, 40)
         Call "DrawFrame" @($frame)
@@ -138,6 +153,30 @@ try {
             "the painting hint was not restored after leaving replace mode"
         Assert ((Get-Field "ReplacePanel").Visibility -eq [Windows.Visibility]::Collapsed) `
             "the replace panel stayed visible after leaving replace mode"
+        $count++
+
+        # 5. RGB numeric fields replace the old HEX field: setting 255,31,31
+        # paints visible sRGB #FF1F1F, stored as linear bytes (255,3,3), and
+        # previews as soft red rather than the raw pink of linear 31.
+        Assert ($windowType.GetField("TxtHex", $flags) -eq $null) "the old HEX field must be gone"
+        $palette = $windowType.GetField("PaletteColors", [Reflection.BindingFlags]"Static,NonPublic").GetValue($null)
+        Assert ($palette[$palette.Length - 1] -eq "#FF0000") `
+            "the palette red must be pure #FF0000, got $($palette[$palette.Length - 1])"
+        for ($i = 0; $i -lt $frame.Rgb.Length; $i++) { $frame.Rgb[$i] = 0 }
+        Call "DrawFrame" @($frame)
+        (Get-Field "TxtR").Text = "255"
+        (Get-Field "TxtG").Text = "31"
+        (Get-Field "TxtB").Text = "31"
+        Call "OnRgbLostFocus" @($null, $null)
+        Assert ((Get-Field "brushR") -eq 255 -and (Get-Field "brushG") -eq 31 -and (Get-Field "brushB") -eq 31) `
+            "RGB fields did not update the brush"
+        Call "ApplyPaint" @(0, $frame, $false)
+        Assert ($frame.Rgb[0] -eq 255 -and $frame.Rgb[1] -eq 3 -and $frame.Rgb[2] -eq 3) `
+            "visible sRGB 255,31,31 was not stored as linear 255,3,3 (got $($frame.Rgb[0]),$($frame.Rgb[1]),$($frame.Rgb[2]))"
+        Call "DrawFrame" @($frame)
+        $fill = $leds[0].Fill.Color
+        Assert ($fill.R -eq 255 -and $fill.G -ge 26 -and $fill.G -le 31 -and $fill.B -ge 26 -and $fill.B -le 31) `
+            "sRGB 255,31,31 previewed as $($fill.R),$($fill.G),$($fill.B), expected soft red"
         $count++
     }
     finally {

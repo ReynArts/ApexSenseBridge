@@ -31,7 +31,7 @@ namespace ApexSenseBridgeTray
             "#FFFFFF", "#CFEFFF", "#8FE1FF", "#5AC8FA", "#2F6BFF", "#7C4DFF",
             "#FF4D8D", "#FF5A5A", "#FF8A3D", "#FFD166", "#B6FF6B", "#4BE38A",
             "#2ED3C6", "#00E5FF", "#FF3DDC", "#FF9EB8", "#9AA7BD", "#5B6B85",
-            "#3A4660", "#FFE9A8", "#FFB86B", "#E056FD", "#A0FF3D", "#FF1F1F"
+            "#3A4660", "#FFE9A8", "#FFB86B", "#E056FD", "#A0FF3D", "#FF0000"
         };
 
         private readonly double[] ledX = new double[LedCount];
@@ -236,9 +236,11 @@ namespace ApexSenseBridgeTray
             byte g = frame.Rgb[index * 3 + 1];
             byte b = frame.Rgb[index * 3 + 2];
             if (r == 0 && g == 0 && b == 0) return Color.FromRgb(0x1B, 0x23, 0x32);
-            int brightness = current != null ? current.Brightness : 60;
+            int physicalBrightness = DockColorTools.BrightnessByteToPercent(
+                current != null ? current.Brightness : DockColorTools.MaxBrightnessByte);
             byte previewR, previewG, previewB;
-            DockColorTools.ApplyBrightness(r, g, b, brightness, out previewR, out previewG, out previewB);
+            DockColorTools.PreviewColor(r, g, b, physicalBrightness,
+                out previewR, out previewG, out previewB);
             return Color.FromRgb(previewR, previewG, previewB);
         }
 
@@ -381,7 +383,12 @@ namespace ApexSenseBridgeTray
         {
             InvalidateSourceForCurrent();
             if (erase) frame.SetPixel(index, 0, 0, 0);
-            else frame.SetPixel(index, brushR, brushG, brushB);
+            else
+            {
+                frame.SetPixel(index, DockColorTools.SrgbToLinearByte(brushR),
+                    DockColorTools.SrgbToLinearByte(brushG),
+                    DockColorTools.SrgbToLinearByte(brushB));
+            }
             UpdateLed(index, frame);
             MarkDirty();
         }
@@ -526,7 +533,12 @@ namespace ApexSenseBridgeTray
             StopPlayback();
             int replaced = selectedLeds.Count;
             InvalidateSourceForCurrent();
-            foreach (int index in selectedLeds) frame.SetPixel(index, brushR, brushG, brushB);
+            foreach (int index in selectedLeds)
+            {
+                frame.SetPixel(index, DockColorTools.SrgbToLinearByte(brushR),
+                    DockColorTools.SrgbToLinearByte(brushG),
+                    DockColorTools.SrgbToLinearByte(brushB));
+            }
             selectedLeds.Clear();
             selectionFrame = null;
             DrawFrame(frame);
@@ -548,7 +560,7 @@ namespace ApexSenseBridgeTray
                     Style = (Style)FindResource("DockSwatchButton"),
                     Background = new SolidColorBrush(color),
                     Tag = hex,
-                    ToolTip = hex
+                    ToolTip = string.Format("RGB {0}, {1}, {2}", color.R, color.G, color.B)
                 };
                 button.Click += OnPaletteClick;
                 PalettePanel.Children.Add(button);
@@ -601,8 +613,6 @@ namespace ApexSenseBridgeTray
                 TxtR.Text = brushR.ToString();
                 TxtG.Text = brushG.ToString();
                 TxtB.Text = brushB.ToString();
-                string hex = string.Format("#{0:X2}{1:X2}{2:X2}", brushR, brushG, brushB);
-                TxtHex.Text = hex;
                 BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
             }
             finally { updatingUi = false; }
@@ -620,30 +630,49 @@ namespace ApexSenseBridgeTray
                 TxtR.Text = brushR.ToString();
                 TxtG.Text = brushG.ToString();
                 TxtB.Text = brushB.ToString();
-                TxtHex.Text = string.Format("#{0:X2}{1:X2}{2:X2}", brushR, brushG, brushB);
                 BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
             }
             finally { updatingUi = false; }
         }
 
-        private void OnHexChanged(object sender, TextChangedEventArgs e)
+        private void OnRgbTextChanged(object sender, TextChangedEventArgs e)
         {
-            if (updatingUi || TxtHex == null) return;
-            Color color;
-            if (!TryParseHex(TxtHex.Text, out color)) return;
-            brushR = color.R;
-            brushG = color.G;
-            brushB = color.B;
+            if (updatingUi) return;
+            var box = sender as TextBox;
+            if (box == null) return;
+            string tag = box.Tag as string;
+            if (!int.TryParse((box.Text ?? string.Empty).Trim(), out int value) ||
+                value < 0 || value > 255)
+            {
+                return;
+            }
+            if (tag == "R") brushR = (byte)value;
+            else if (tag == "G") brushG = (byte)value;
+            else if (tag == "B") brushB = (byte)value;
+            else return;
             updatingUi = true;
             try
             {
                 SliderR.Value = brushR;
                 SliderG.Value = brushG;
                 SliderB.Value = brushB;
+                if (tag != "R") TxtR.Text = brushR.ToString();
+                if (tag != "G") TxtG.Text = brushG.ToString();
+                if (tag != "B") TxtB.Text = brushB.ToString();
+                BrushSwatch.Background = new SolidColorBrush(Color.FromRgb(brushR, brushG, brushB));
+            }
+            finally { updatingUi = false; }
+        }
+
+        private void OnRgbLostFocus(object sender, RoutedEventArgs e)
+        {
+            if (TxtR == null || TxtG == null || TxtB == null) return;
+            updatingUi = true;
+            try
+            {
                 TxtR.Text = brushR.ToString();
                 TxtG.Text = brushG.ToString();
                 TxtB.Text = brushB.ToString();
-                BrushSwatch.Background = new SolidColorBrush(color);
             }
             finally { updatingUi = false; }
         }
@@ -658,7 +687,12 @@ namespace ApexSenseBridgeTray
             InvalidateSourceForCurrent();
             selectedLeds.Clear();
             selectionFrame = null;
-            for (int index = 0; index < LedCount; index++) frame.SetPixel(index, brushR, brushG, brushB);
+            for (int index = 0; index < LedCount; index++)
+            {
+                frame.SetPixel(index, DockColorTools.SrgbToLinearByte(brushR),
+                    DockColorTools.SrgbToLinearByte(brushG),
+                    DockColorTools.SrgbToLinearByte(brushB));
+            }
             DrawFrame(frame);
             MarkDirty();
         }
@@ -696,9 +730,11 @@ namespace ApexSenseBridgeTray
         private void OnBrightnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (updatingUi || current == null) return;
-            int value = (int)Math.Max(1, Math.Min(100, Math.Round(SliderBrightness.Value)));
-            current.Brightness = value;
-            TxtBrightness.Text = value + "%";
+            // The slider is physical brightness: 100 % is the dock's maximum,
+            // stored as the protocol byte 60.
+            int physical = (int)Math.Max(1, Math.Min(100, Math.Round(SliderBrightness.Value)));
+            current.Brightness = DockColorTools.BrightnessPercentToByte(physical);
+            TxtBrightness.Text = physical + "%";
             if (CurrentFrame != null) DrawFrame(CurrentFrame);
             MarkDirty();
         }
@@ -772,8 +808,10 @@ namespace ApexSenseBridgeTray
             {
                 LstPresets.SelectedIndex = index;
                 TxtPresetName.Text = current.Name;
-                SliderBrightness.Value = current.Brightness;
-                TxtBrightness.Text = current.Brightness + "%";
+                int physicalBrightness = DockColorTools.BrightnessByteToPercent(current.Brightness);
+                current.Brightness = DockColorTools.BrightnessPercentToByte(physicalBrightness);
+                SliderBrightness.Value = physicalBrightness;
+                TxtBrightness.Text = physicalBrightness + "%";
                 SliderDelay.Value = current.FrameDelayMs;
                 TxtDelay.Text = current.FrameDelayMs + " " + L("Loc_DockPresetMs", "ms");
                 bool custom = index >= DockPresetSet.StandardCount;
@@ -1343,7 +1381,7 @@ namespace ApexSenseBridgeTray
             current.SourceZoom = 1.0;
             current.Frames.Clear();
             current.Frames.AddRange(frames);
-            current.Brightness = 100;
+            current.Brightness = DockColorTools.MaxBrightnessByte;
             current.FrameDelayMs = source.FrameDelayMs;
             selectedFrame = 0;
             updatingUi = true;

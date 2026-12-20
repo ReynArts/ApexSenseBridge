@@ -532,7 +532,15 @@ display is turned off. In the editor:
   assignment is never replaced.
 - **Пиксели:** the 162-LED triangle is paintable. Left click/drag paints the
   selected brush colour, right click/drag erases; each LED stores its own RGB
-  colour. The brush has a 24-colour palette, RGB sliders and a HEX field.
+  colour. The brush has a 24-colour palette and **RGB sliders + editable R/G/B
+  fields (0–255)** — visible sRGB colour, no HEX field; the palette red is pure
+  `#FF0000`. The dock drives its LEDs from linear values, so the editor converts
+  the visible sRGB colour into linear drive bytes when painting and converts
+  the stored bytes back to sRGB for the preview; a raw `255,31,31` (`#FF1F1F`)
+  looks pink on the dock and is therefore shown pink in the preview, while
+  pure red `#FF0000` stays red. Existing frames painted with the old raw
+  colours are shown as the dock renders them; **Заменить цвет** can recolour
+  them in one step.
   **Заполнить кадр**, **Очистить кадр** and the digit buttons (`1`–`4`) speed up
   editing. **Заменить цвет** switches the matrix into colour-replacement mode:
   click an LED to select its whole colour group (within the **Допуск цвета**
@@ -541,11 +549,14 @@ display is turned off. In the editor:
   **Заменить на цвет кисти** turns all selected LEDs into the current brush
   colour without repainting them one by one; **Снять выделение** clears the
   selection. Selected LEDs are outlined in amber.
-- **Яркость:** per-preset brightness 1–100 % (default 60 %). The canvas applies
-  the same brightness to its colours as the dock (linear-light dimming, shown
-  as sRGB), so the preview matches the dock instead of showing raw full-bright
-  colours; the brush swatch and palette still show the raw colour you paint.
-  Changing the brightness slider immediately redraws the preview.
+- **Яркость:** per-preset physical brightness 1–100 % (default 100 %); the
+  dock's protocol brightness byte tops out at 60, which is the physical
+  maximum. The editor maps 100 % ↔ 60 and stores the byte; the canvas applies
+  the same linear-light dimming as the dock and shows the result in sRGB, so
+  100 % is full brightness and 60 % looks like 60 % of the dock's maximum.
+  Changing the brightness slider immediately redraws the preview. The note
+  under the matrix explains this; the brush swatch/RGB fields show the visible
+  colour you are painting, not the dimmed preview.
 - **Анимация:** every preset, including the four standard ones, can hold up to
   48 frames. The animation card has clearly visible **Загрузить анимацию…**,
   **Добавить кадр**, **Удалить кадр** and **Проиграть** buttons, plus the frame

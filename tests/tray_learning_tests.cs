@@ -4425,30 +4425,56 @@ internal static class TrayLearningTests
     private static void TestDockColorTools()
     {
         byte r, g, b;
-        DockColorTools.ApplyBrightness(255, 255, 255, 100, out r, out g, out b);
-        Assert(r == 255 && g == 255 && b == 255, "100% brightness must keep the exact colour");
-        DockColorTools.ApplyBrightness(255, 255, 255, 60, out r, out g, out b);
-        Assert(r == g && g == b && r >= 200 && r <= 206,
-            "60% dock brightness must dim white in linear light (gamma-aware preview), got " + r);
-        DockColorTools.ApplyBrightness(255, 0, 0, 60, out r, out g, out b);
-        Assert(r >= 200 && r <= 206 && g == 0 && b == 0,
-            "dimmed red must stay red and use the gamma-aware curve, got " + r + "," + g + "," + b);
-        DockColorTools.ApplyBrightness(0, 0, 0, 60, out r, out g, out b);
+        // Stored bytes are linear LED drive. #FF1F1F raw (255,31,31) is pink on
+        // the dock and must be pink in the preview; pure red stays red.
+        DockColorTools.PreviewColor(255, 31, 31, 100, out r, out g, out b);
+        Assert(r == 255 && g == 98 && b == 98,
+            "raw 255,31,31 at 100% must preview as pink 255,98,98, got " + r + "," + g + "," + b);
+        DockColorTools.PreviewColor(255, 0, 0, 100, out r, out g, out b);
+        Assert(r == 255 && g == 0 && b == 0, "pure linear red must stay pure red");
+        DockColorTools.PreviewColor(255, 255, 255, 100, out r, out g, out b);
+        Assert(r == 255 && g == 255 && b == 255, "100% dock brightness must be full white");
+        DockColorTools.PreviewColor(255, 255, 255, 60, out r, out g, out b);
+        Assert(r == g && g == b && r == 203,
+            "60% of the dock maximum must give 203 for white, got " + r);
+        DockColorTools.PreviewColor(255, 255, 255, 50, out r, out g, out b);
+        Assert(r == g && g == b && r == 188,
+            "50% of the dock maximum must give 188 for white, got " + r);
+        DockColorTools.PreviewColor(0, 0, 0, 60, out r, out g, out b);
         Assert(r == 0 && g == 0 && b == 0, "black must stay black at any brightness");
-        DockColorTools.ApplyBrightness(128, 64, 32, 50, out r, out g, out b);
-        Assert(r > 64 && r < 128 && g > 32 && g < 64 && b > 16 && b < 32,
-            "gamma-aware dimming must be brighter than linear byte scaling but darker than the raw value");
-        DockColorTools.ApplyBrightness(10, 20, 30, 0, out r, out g, out b);
-        Assert(r == 0 && g == 0 && b == 0, "0% brightness must be black");
 
-        Assert(DockColorTools.IsSameColorGroup(10, 20, 30, 10, 20, 30, 0),
+        // 100% physical = protocol byte 60 (per the user's dock measurement).
+        Assert(DockColorTools.BrightnessByteToPercent(60) == 100 &&
+               DockColorTools.BrightnessByteToPercent(30) == 50,
+            "protocol byte 60 must map to 100% and 30 to 50%");
+        Assert(DockColorTools.BrightnessPercentToByte(100) == 60 &&
+               DockColorTools.BrightnessPercentToByte(50) == 30 &&
+               DockColorTools.BrightnessPercentToByte(1) == 1,
+            "physical percent must map to the 1..60 protocol byte");
+        Assert(DockColorTools.BrightnessPercentToByte(150) == 60 &&
+               DockColorTools.BrightnessPercentToByte(0) == 1,
+            "protocol brightness must be clamped to 1..60");
+
+        // sRGB input -> linear storage -> sRGB preview round trip (8-bit).
+        Assert(DockColorTools.SrgbToLinearByte(255) == 255 &&
+               DockColorTools.SrgbToLinearByte(0) == 0,
+            "white and black must survive the sRGB/linear conversion");
+        byte linearGreen = DockColorTools.SrgbToLinearByte(31);
+        Assert(linearGreen >= 2 && linearGreen <= 5,
+            "sRGB 31 must become a small linear value, got " + linearGreen);
+        byte displayGreen = DockColorTools.LinearToSrgbByte(31);
+        Assert(displayGreen >= 95 && displayGreen <= 100,
+            "linear 31 must look pink in sRGB, got " + displayGreen);
+
+        // Colour groups compare displayed (sRGB) colours, not raw linear bytes.
+        Assert(DockColorTools.IsSameColorGroup(255, 0, 0, 255, 0, 0, 0),
             "exact colours must match at tolerance 0");
-        Assert(!DockColorTools.IsSameColorGroup(10, 20, 30, 11, 20, 30, 0),
-            "different colours must not match at tolerance 0");
-        Assert(DockColorTools.IsSameColorGroup(10, 20, 30, 20, 25, 40, 16),
-            "nearby shades must be grouped within the tolerance");
-        Assert(!DockColorTools.IsSameColorGroup(10, 20, 30, 20, 25, 40, 5),
-            "shades outside the tolerance must not be grouped");
+        Assert(!DockColorTools.IsSameColorGroup(255, 0, 0, 255, 31, 31, 16),
+            "pure red and raw 255,31,31 (pink) must not be one group at tolerance 16");
+        Assert(DockColorTools.IsSameColorGroup(255, 0, 0, 255, 31, 31, 100),
+            "raw red and pink must be one group at a wide tolerance");
+        Assert(DockColorTools.IsSameColorGroup(255, 0, 0, 239, 1, 0, 16),
+            "a near-red display shade must be grouped within tolerance 16");
         Assert(!DockColorTools.IsLit(0, 0, 0) && DockColorTools.IsLit(1, 0, 0) &&
                DockColorTools.IsLit(0, 0, 1),
             "only a pure black LED counts as off");

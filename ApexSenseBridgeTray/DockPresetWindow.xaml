@@ -379,11 +379,11 @@
                                 <WrapPanel x:Name="PalettePanel" Margin="0,0,0,6"
                                            ToolTip="{DynamicResource Loc_DockPresetPreviewHint}"/>
 
-                                <Grid Margin="0,4,0,6">
+                                <Grid Margin="0,4,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="16"/>
                                         <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="34"/>
+                                        <ColumnDefinition Width="46"/>
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto"/>
@@ -394,25 +394,24 @@
                                     <Slider x:Name="SliderR" Grid.Row="0" Grid.Column="1" Style="{StaticResource DockSlider}"
                                             Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
                                             ValueChanged="OnBrushComponentChanged" Margin="4,0"/>
-                                    <TextBlock x:Name="TxtR" Grid.Row="0" Grid.Column="2" Text="0" Style="{StaticResource DockLabel}"/>
+                                    <TextBox x:Name="TxtR" Grid.Row="0" Grid.Column="2" Text="0" Style="{StaticResource DockTextBox}"
+                                             Width="42" MaxLength="3" Tag="R" TextChanged="OnRgbTextChanged"
+                                             LostFocus="OnRgbLostFocus" ToolTip="{DynamicResource Loc_DockPresetRgbTooltip}"/>
                                     <TextBlock Grid.Row="1" Grid.Column="0" Text="G" Style="{StaticResource DockLabel}"/>
                                     <Slider x:Name="SliderG" Grid.Row="1" Grid.Column="1" Style="{StaticResource DockSlider}"
                                             Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
                                             ValueChanged="OnBrushComponentChanged" Margin="4,0"/>
-                                    <TextBlock x:Name="TxtG" Grid.Row="1" Grid.Column="2" Text="0" Style="{StaticResource DockLabel}"/>
+                                    <TextBox x:Name="TxtG" Grid.Row="1" Grid.Column="2" Text="0" Style="{StaticResource DockTextBox}"
+                                             Width="42" MaxLength="3" Tag="G" TextChanged="OnRgbTextChanged"
+                                             LostFocus="OnRgbLostFocus" ToolTip="{DynamicResource Loc_DockPresetRgbTooltip}"/>
                                     <TextBlock Grid.Row="2" Grid.Column="0" Text="B" Style="{StaticResource DockLabel}"/>
                                     <Slider x:Name="SliderB" Grid.Row="2" Grid.Column="1" Style="{StaticResource DockSlider}"
                                             Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
                                             ValueChanged="OnBrushComponentChanged" Margin="4,0"/>
-                                    <TextBlock x:Name="TxtB" Grid.Row="2" Grid.Column="2" Text="0" Style="{StaticResource DockLabel}"/>
+                                    <TextBox x:Name="TxtB" Grid.Row="2" Grid.Column="2" Text="0" Style="{StaticResource DockTextBox}"
+                                             Width="42" MaxLength="3" Tag="B" TextChanged="OnRgbTextChanged"
+                                             LostFocus="OnRgbLostFocus" ToolTip="{DynamicResource Loc_DockPresetRgbTooltip}"/>
                                 </Grid>
-
-                                <DockPanel Margin="0,0,0,8">
-                                    <TextBlock Text="{DynamicResource Loc_DockPresetHex}" Style="{StaticResource DockLabel}"
-                                               VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                    <TextBox x:Name="TxtHex" Style="{StaticResource DockTextBox}" Width="92"
-                                             TextChanged="OnHexChanged" MaxLength="7"/>
-                                </DockPanel>
 
                                 <WrapPanel Margin="0,0,0,6">
                                     <Button Content="{DynamicResource Loc_DockPresetFill}" Style="{StaticResource DockSmallButton}"

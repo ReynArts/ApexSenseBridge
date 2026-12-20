@@ -16,14 +16,22 @@
 
 ### Fixed
 
-- **Dock preview colours now match the dock brightness.** The editor canvas
-  used to show raw full-bright RGB while the dock applied the preset brightness
-  (default 60 %), so the preview looked brighter and different from the dock,
-  and the brightness slider did not change the preview. The canvas now dims in
-  linear light and converts back to sRGB, matching the dock's PWM brightness;
-  the brush swatch/palette keep the raw colour, and the slider redraws the
-  preview immediately. The editor window is slightly taller (1010 px) for the
-  new replace controls.
+- **Dock preview and colour picker now match the physical dock.** The dock
+  drives its LEDs from linear values and its maximum brightness is protocol
+  byte 60, while the editor previewed raw sRGB bytes at full brightness and
+  treated 60 as 60 %. As a result `#FF1F1F` looked red in the preview but pink
+  on the dock and the default "60 %" preset was previewed darkened even though
+  it was already the dock's maximum. The editor now:
+  - uses **RGB sliders and editable R/G/B fields (0–255)** instead of HEX;
+  - converts the visible sRGB colour to linear drive bytes when painting and
+    back to sRGB for the preview (`#FF1F1F` previews pink, `#FF0000` red);
+  - shows brightness as physical percent 1–100 % (100 % = protocol byte 60 =
+    dock maximum) and redraws the preview on slider movement;
+  - uses pure `#FF0000` as palette red and converts imported GIF/image colours
+    to linear drive so they match the source on the dock;
+  - replaces the old "60 %" default with 100 % physical (same stored byte 60);
+    stored presets keep working (byte 60 now displays as 100 %).
+  The editor window is slightly taller (1010 px) for the replace controls.
 
 ## 1.2.0 (9) — pre-release (`v1.2.0-9`)
 
