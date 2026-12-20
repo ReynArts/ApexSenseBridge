@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (10) — pre-release (`v1.2.0-10`)
+
+Fork build on top of upstream 1.2.0. This pre-release includes everything from
+the `v1.2.0-9` pre-release plus the charging-dock editor and charging-animation
+changes below; the source version stays 1.2.0.
 
 ### Added
 
@@ -30,6 +34,13 @@
 
 ### Fixed
 
+- **Dock editor layout no longer pushes controls off-screen.** The long
+  preview note lived in an Auto-width matrix column, so WPF measured it at
+  infinite width and pushed the brush/RGB/replace panels and the animation card
+  outside the window. The matrix column is now fixed at 470 DIP; the loaded
+  1120×1010 window keeps the matrix, brush/replace controls, animation card
+  and footer inside the window. The replacement controls fit in the same
+  column; the brightness note wraps under the matrix.
 - **Charging animation is no longer interrupted by a profile digit.** While the
   wireless controller is charging on the dock, the bridge's dock-profile sync
   and the outside-bridge helper now pause automatically (closing the dock
