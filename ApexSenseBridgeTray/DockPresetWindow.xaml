@@ -337,7 +337,10 @@
                     <Border Grid.Row="0" Style="{StaticResource PanelCard}" Margin="0,0,0,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <!-- Fixed matrix column: the wrapping preview note
+                                     must not measure this Auto column at infinite
+                                     width and push the brush panel off-screen. -->
+                                <ColumnDefinition Width="470"/>
                                 <ColumnDefinition Width="16"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
