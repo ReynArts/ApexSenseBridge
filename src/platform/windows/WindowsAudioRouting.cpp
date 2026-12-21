@@ -1105,55 +1105,6 @@ bool findAudioTestEndpoint(IMMDeviceEnumerator* enumerator, EDataFlow flow,
     return false;
 }
 
-// A short stereo chime: 660 Hz left, 880 Hz right, then 1100 Hz on both
-// channels. It is quiet enough for a routing check and makes it obvious which
-// channel reached the speakers (useful on stereo headsets).
-void renderAudioTestTone(double timeMilliseconds, float& left,
-                         float& right) noexcept {
-    left = 0.0f;
-    right = 0.0f;
-    const double cycle = std::fmod(timeMilliseconds, 1500.0);
-    double start = 0.0;
-    double end = 0.0;
-    double frequency = 0.0;
-    int channel = 0; // 1 left, 2 right, 3 both
-    if (cycle < 350.0) {
-        start = 0.0;
-        end = 350.0;
-        frequency = 660.0;
-        channel = 1;
-    } else if (cycle < 700.0) {
-        start = 350.0;
-        end = 700.0;
-        frequency = 880.0;
-        channel = 2;
-    } else if (cycle < 1200.0) {
-        start = 700.0;
-        end = 1200.0;
-        frequency = 1100.0;
-        channel = 3;
-    } else {
-        return;
-    }
-
-    const double localSeconds = (cycle - start) / 1000.0;
-    const double remainingSeconds = (end - cycle) / 1000.0;
-    const double attack = (std::min)(1.0, localSeconds / 0.012);
-    const double release = (std::min)(1.0, remainingSeconds / 0.045);
-    const double envelope = (std::min)(attack, release);
-    constexpr double kTwoPi = 6.28318530717958647692;
-    const float sample = static_cast<float>(
-        std::sin(kTwoPi * frequency * localSeconds) * 0.24 * envelope);
-    if (channel == 1) {
-        left = sample;
-    } else if (channel == 2) {
-        right = sample;
-    } else {
-        left = sample;
-        right = sample;
-    }
-}
-
 bool activateRenderEndpoint(IMMDevice* device, ComPtr<IAudioClient>& client,
                             bool& floatingPoint, std::string& error) {
     HRESULT result = device->Activate(
@@ -1236,14 +1187,11 @@ bool playAudioTestTone(const AudioTestToneOptions& options,
 
     unsigned seconds = (std::max)(1U, (std::min)(options.seconds, 10U));
     const double durationMilliseconds = static_cast<double>(seconds) * 1000.0;
-    const auto started = std::chrono::steady_clock::now();
+    const std::uint64_t totalFrames =
+        static_cast<std::uint64_t>(seconds) * kRoutingSampleRate;
     std::uint64_t framesWritten = 0;
     bool clean = true;
-    while (true) {
-        const double elapsedMilliseconds =
-            std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - started).count();
-        if (elapsedMilliseconds >= durationMilliseconds) break;
+    while (framesWritten < totalFrames) {
         UINT32 padding = 0;
         hr = client->GetCurrentPadding(&padding);
         if (FAILED(hr)) {
@@ -1256,7 +1204,11 @@ bool playAudioTestTone(const AudioTestToneOptions& options,
             (void)WaitForSingleObject(renderEvent.value, 20);
             continue;
         }
-        const UINT32 frames = (std::min)(available, 960U);
+        UINT32 frames = (std::min)(available, 960U);
+        const std::uint64_t remaining = totalFrames - framesWritten;
+        if (static_cast<std::uint64_t>(frames) > remaining) {
+            frames = static_cast<UINT32>(remaining);
+        }
         BYTE* data = nullptr;
         hr = render->GetBuffer(frames, &data);
         if (FAILED(hr) || !data) {
@@ -1267,26 +1219,24 @@ bool playAudioTestTone(const AudioTestToneOptions& options,
         if (floatingPoint) {
             auto* samples = reinterpret_cast<float*>(data);
             for (UINT32 frame = 0; frame < frames; ++frame) {
-                float left = 0.0f;
-                float right = 0.0f;
-                renderAudioTestTone(
-                    elapsedMilliseconds + frame * 1000.0 / kRoutingSampleRate,
-                    left, right);
-                samples[frame * 2] = left;
-                samples[frame * 2 + 1] = right;
+                const auto tone = audioTestToneFrame(
+                    static_cast<double>(framesWritten + frame) * 1000.0 /
+                        kRoutingSampleRate,
+                    durationMilliseconds);
+                samples[frame * 2] = tone.left;
+                samples[frame * 2 + 1] = tone.right;
             }
         } else {
             auto* samples = reinterpret_cast<std::int16_t*>(data);
             for (UINT32 frame = 0; frame < frames; ++frame) {
-                float left = 0.0f;
-                float right = 0.0f;
-                renderAudioTestTone(
-                    elapsedMilliseconds + frame * 1000.0 / kRoutingSampleRate,
-                    left, right);
+                const auto tone = audioTestToneFrame(
+                    static_cast<double>(framesWritten + frame) * 1000.0 /
+                        kRoutingSampleRate,
+                    durationMilliseconds);
                 samples[frame * 2] = static_cast<std::int16_t>(
-                    (std::max)(-1.0f, (std::min)(1.0f, left)) * 32767.0f);
+                    (std::max)(-1.0f, (std::min)(1.0f, tone.left)) * 32767.0f);
                 samples[frame * 2 + 1] = static_cast<std::int16_t>(
-                    (std::max)(-1.0f, (std::min)(1.0f, right)) * 32767.0f);
+                    (std::max)(-1.0f, (std::min)(1.0f, tone.right)) * 32767.0f);
             }
         }
         hr = render->ReleaseBuffer(frames, 0);
@@ -1296,7 +1246,15 @@ bool playAudioTestTone(const AudioTestToneOptions& options,
             break;
         }
         framesWritten += frames;
+        if (framesWritten >= totalFrames) break;
         (void)WaitForSingleObject(renderEvent.value, 20);
+    }
+    // Let the shared-mode engine consume the last queued buffer before
+    // stopping the client; otherwise the tail of the chime is cut off.
+    for (int drain = 0; drain < 20 && clean; ++drain) {
+        UINT32 padding = 0;
+        if (FAILED(client->GetCurrentPadding(&padding)) || padding == 0) break;
+        (void)WaitForSingleObject(renderEvent.value, 10);
     }
     (void)client->Stop();
     result.deviceName = narrowUtf8(friendlyName);

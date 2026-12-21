@@ -707,7 +707,7 @@ the tests go through the bridge. You do not need to stop the bridge.
   after **Мост → DualSense** becomes active again (the footer returns to
   **Режим моста: живой ввод и тесты идут через виртуальный DualSense**).
   If an older window remains at **Ожидание ввода**, close and reopen
-  **Тест геймпада…** once; the current build reopens the virtual HID device
+  **Тест геймпада…** once; the current build replaces the stalled HID reader
   automatically.
 - **Latency tests still need the bridge stopped.** They either call XInput
   directly or launch a temporary bridge to measure its startup path. The

@@ -190,23 +190,44 @@ namespace ApexSenseBridgeTray.Services
         private readonly object latencySessionLock = new object();
         private readonly object bridgeClientLock = new object();
         private VirtualDualSenseBridgeClient bridgeClient;
+        private long bridgeClientStartedTicks;
 
         private VirtualDualSenseBridgeClient ActiveBridgeClient()
         {
-            if (!IsBridgeSessionActive())
-            {
-                DisposeBridgeClient();
-                return null;
-            }
+            bool sessionActive = IsBridgeSessionActive();
+            VirtualDualSenseBridgeClient retired = null;
+            VirtualDualSenseBridgeClient current = null;
             lock (bridgeClientLock)
             {
-                if (bridgeClient == null)
+                if (!sessionActive)
                 {
-                    bridgeClient = new VirtualDualSenseBridgeClient();
-                    bridgeClient.Start();
+                    retired = bridgeClient;
+                    bridgeClient = null;
                 }
-                return bridgeClient;
+                else
+                {
+                    long now = Stopwatch.GetTimestamp();
+                    // A synchronous HID read can stay pending forever when the
+                    // bridge removes its virtual USB device. Replace a reader
+                    // that has produced nothing for 1.2 s; the fresh client
+                    // opens the recreated device. Retiring the old client on a
+                    // background task keeps the UI thread and window dragging
+                    // responsive even if closing its old read blocks.
+                    bool stale = bridgeClient != null &&
+                                 now - bridgeClientStartedTicks >= Stopwatch.Frequency * 3 / 2 &&
+                                 !bridgeClient.HasFreshInput(1200);
+                    if (bridgeClient == null || stale)
+                    {
+                        retired = bridgeClient;
+                        bridgeClient = new VirtualDualSenseBridgeClient();
+                        bridgeClient.Start();
+                        bridgeClientStartedTicks = now;
+                    }
+                    current = bridgeClient;
+                }
             }
+            if (retired != null) RetireBridgeClient(retired);
+            return current;
         }
 
         private VirtualDualSenseBridgeClient ReadyBridgeClient()
@@ -225,10 +246,16 @@ namespace ApexSenseBridgeTray.Services
                 client = bridgeClient;
                 bridgeClient = null;
             }
-            if (client != null)
+            RetireBridgeClient(client);
+        }
+
+        private static void RetireBridgeClient(VirtualDualSenseBridgeClient client)
+        {
+            if (client == null) return;
+            Task.Run(() =>
             {
                 try { client.Dispose(); } catch { }
-            }
+            });
         }
 
         public DualSenseVisualState PollInputState()

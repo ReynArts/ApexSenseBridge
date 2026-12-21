@@ -37,5 +37,40 @@ int main() {
     assert(fullScale.peak == 1.0f);
     assert(std::fabs(fullScale.rms() - 1.0f) < 1e-6f);
 
+    // The diagnostic chime uses exact stream time: left C5, right E5, then
+    // both G5, followed by silence. It must never jump at WASAPI buffer
+    // boundaries (960 frames at 48 kHz).
+    auto frame = audioTestToneFrame(50.0, 2000.0);
+    assert(std::fabs(frame.left) < 0.2f && frame.right == 0.0f);
+    frame = audioTestToneFrame(400.0, 2000.0);
+    assert(frame.left == 0.0f && std::fabs(frame.right) < 0.2f);
+    frame = audioTestToneFrame(900.0, 2000.0);
+    assert(std::fabs(frame.left) > 0.01f && frame.left == frame.right);
+    frame = audioTestToneFrame(1300.0, 2000.0);
+    assert(frame.left == 0.0f && frame.right == 0.0f);
+    frame = audioTestToneFrame(1600.0, 2000.0);
+    assert(frame.left == 0.0f && frame.right == 0.0f);
+    frame = audioTestToneFrame(1999.0, 2000.0);
+    assert(frame.left == 0.0f && frame.right == 0.0f);
+    frame = audioTestToneFrame(2000.0, 2000.0);
+    assert(frame.left == 0.0f && frame.right == 0.0f);
+
+    AudioTestToneFrame previous;
+    float maximumStep = 0.0f;
+    for (int index = 0; index < 96000; ++index) {
+        const auto current = audioTestToneFrame(
+            static_cast<double>(index) * 1000.0 / 48000.0, 2000.0);
+        const float stepLeft = std::fabs(current.left - previous.left);
+        const float stepRight = std::fabs(current.right - previous.right);
+        if (stepLeft > maximumStep) maximumStep = stepLeft;
+        if (stepRight > maximumStep) maximumStep = stepRight;
+        previous = current;
+    }
+    assert(maximumStep < 0.035f);
+
+    // A duration ending in the middle of a note fades out instead of clicking.
+    frame = audioTestToneFrame(995.0, 1000.0);
+    assert(std::fabs(frame.left) < 0.02f && std::fabs(frame.right) < 0.02f);
+
     return 0;
 }
