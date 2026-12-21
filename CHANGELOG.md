@@ -57,6 +57,20 @@
 
 ### Fixed
 
+- **Bridge-mode tests now connect in the shipped 32-bit Tray process.**
+  The virtual DualSense HID interface lookup filled the
+  `SP_DEVICE_INTERFACE_DETAIL_DATA` size field using the 64-bit layout. The
+  Tray is a 32-bit process, where `SetupAPI.h` packs that structure to 6 bytes
+  (DWORD + first WCHAR); the API rejected the buffer, so the Tray reported
+  «Ожидание ввода» and «виртуальный DualSense пока не отвечает» even though
+  64-bit probes and the WPF harness could connect. The finder now uses the
+  correct per-architecture size and was verified with a 32-bit WPF harness and
+  a 32-bit reconnect probe, matching the real Tray bitness.
+- **Dragging the test window no longer stutters while the bridge starts or
+  reconnects.** `PollInputState` blocked the WPF UI thread for up to 350 ms
+  waiting for the virtual HID reader. The reader already reconnects on its own
+  background thread, so polling now only takes the latest snapshot and lets
+  the next 33 ms tick pick it up without a synchronous wait.
 - **The bridge-mode test window no longer stays at «Ожидание ввода» after the
   bridge is restarted while the window is open.** A synchronous HID read could
   stay pending when the bridge stopped and recreated its virtual DualSense, so

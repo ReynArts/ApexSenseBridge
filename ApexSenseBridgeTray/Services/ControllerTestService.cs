@@ -190,7 +190,6 @@ namespace ApexSenseBridgeTray.Services
         private readonly object latencySessionLock = new object();
         private readonly object bridgeClientLock = new object();
         private VirtualDualSenseBridgeClient bridgeClient;
-        private long lastBridgeProbeTicks;
 
         private VirtualDualSenseBridgeClient ActiveBridgeClient()
         {
@@ -243,15 +242,9 @@ namespace ApexSenseBridgeTray.Services
                 {
                     return VirtualDualSenseProtocol.ToVisualState(snapshot);
                 }
-                long now = Stopwatch.GetTimestamp();
-                if (now - lastBridgeProbeTicks >= Stopwatch.Frequency / 2)
-                {
-                    lastBridgeProbeTicks = now;
-                    if (bridge.WaitForInput(350) && bridge.TryGetSnapshot(out snapshot, 1000))
-                    {
-                        return VirtualDualSenseProtocol.ToVisualState(snapshot);
-                    }
-                }
+                // Never block the UI thread waiting for the HID reader: the
+                // background thread reconnects and the next 33 ms poll picks
+                // the fresh snapshot. Blocking here made window dragging lag.
             }
             XINPUT_STATE state = new XINPUT_STATE();
 
