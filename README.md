@@ -519,6 +519,9 @@ Now it works in the background too:
   tests return to the standard PlayStation blue afterwards, like **Сброс**.
   The experimental dual-bridge mode has two virtual DualSense devices; the
   diagnostic window follows the first one.
+  If the bridge is stopped and started while this window is open, the HID
+  reader times out, reopens the new virtual controller and the tests resume
+  automatically.
 - **Latency tests need the bridge stopped.** They start their own bridge or
   call XInput directly, so in an active bridge session the window explains that
   launch-latency measurement is unavailable while the other tests keep working.

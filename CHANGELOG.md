@@ -55,6 +55,17 @@
   and only selects a USBIP-attached DualSense, so a real DualSense controller
   can never be mistaken for the bridge's virtual controller.
 
+### Fixed
+
+- **The bridge-mode test window no longer stays at «Ожидание ввода» after the
+  bridge is restarted while the window is open.** A synchronous HID read could
+  stay pending when the bridge stopped and recreated its virtual DualSense, so
+  the reader never attached to the new device. Reads are now overlapped with a
+  700 ms timeout, cancellation and a device reopen; live input, gyroscope and
+  all feedback tests recover automatically when the bridge comes back. The
+  window also clears the temporary «виртуальный DualSense не отвечает» hint
+  and restores the bridge-mode ready status on reconnect.
+
 ### Tests
 
 - Tray learning tests cover the virtual DualSense input report decoder, trigger
