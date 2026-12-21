@@ -15,6 +15,7 @@ This document covers common questions, diagnostic interpretations, game-specific
 7. [Interface & System Tray Quick Reference (FR / EN)](#7-interface--system-tray-quick-reference-fr--en)
 8. [What Does "Manual fix" Mean?](#8-what-does-manual-fix-mean)
 9. [What to Attach to a Bug Report](#9-what-to-attach-to-a-bug-report)
+10. [Gamepad Diagnostics in Bridge Mode and Audio Tests](#10-gamepad-diagnostics-in-bridge-mode-and-audio-tests)
 
 ---
 
@@ -969,3 +970,69 @@ Open the Tray ➔ **Settings** ➔ **Controller Diagnostics & Test** ➔ **Repor
 - [ ] **What you did and what you saw:** the steps, a screenshot of the Tray status or error, and whether **Wireless Controller** in `joy.cpl` responds while the bridge is active.
 
 Attach files on the GitHub issue page itself: replying to a GitHub notification e-mail drops attachments. Read the logs before sharing them; they can contain game names and install paths.
+
+---
+
+## 10. Gamepad Diagnostics in Bridge Mode and Audio Tests
+
+### The diagnostic window works while the bridge runs
+
+When the Tray bridge is active, **Тест геймпада…** reads live input from the
+virtual DualSense and sends trigger, vibration and RGB test feedback to it, so
+the tests go through the bridge. You do not need to stop the bridge.
+
+- **Latency tests still need the bridge stopped.** They either call XInput
+  directly or launch a temporary bridge to measure its startup path. The
+  window tells you this if you press a latency button during an active session.
+- **Weapon presets use the base DualSense translation.** In bridge mode the
+  twelve APEX 6 Pro weapon presets are played through the standard DualSense
+  translation (machine gun/rifle/SMG/LMG as vibration, the other presets as a
+  weapon effect); stop the bridge to run the direct APEX 6 preset playback.
+- **RGB returns to blue after the test.** The **Цвет RGB отправлен…** test holds
+  the chosen colour for about two seconds and then restores the standard
+  PlayStation blue. **Сброс** releases both triggers and rumble and restores
+  that same blue.
+
+### The audio test tone is not audible
+
+1. Look at the status line under **Вывод звука**. If it says **выбранное
+   устройство не найдено**, the playback device saved in
+   **Параметры → Аудио** is disconnected or was removed by Windows. Reconnect
+   it or pick an available device. Audio routing deliberately waits for a
+   missing selected device rather than choosing another one silently.
+2. If you changed the audio routing settings while the bridge was already
+   running, restart the bridge (stop and start the Tray session). Routing
+   settings apply at bridge start.
+3. Confirm **Маршрутизация вывода звука** is enabled in **Параметры → Аудио**
+   and the selected output is not muted / turned down in Windows. With the
+   bridge active the card must say **Через активный мост → …**; if it says
+   **Напрямую → …** while the bridge is running, speaker routing is off in
+   settings and the button is only testing the Windows output directly.
+4. The test chime plays the left channel, then the right, then both. A
+   single-channel speaker will only reproduce part of the three-note pattern.
+5. Check `tray_bridge.log` for `[audio-routing] Speaker routing started → …`
+   or an error explaining why the route could not start.
+
+With the bridge stopped, **Вывод звука** plays the chime directly on the
+selected/default Windows output and is a quick check of the speakers alone.
+
+### The microphone test shows only the noise floor
+
+- Speak while the four-second test is running. A peak below about −54 dBFS is
+  reported as **Сигнал микрофона не обнаружен**. Background noise around
+  −70…−80 dBFS is normal silence on many microphones.
+- In bridge mode the capture comes from the virtual DualSense microphone:
+  the selected physical microphone is opened by the bridge only during the
+  test. Check that **Маршрутизация микрофона** is enabled and that the saved
+  microphone exists (**выбранное устройство не найдено** means it is missing).
+  Microphone routing requires the integrated libVIIPER backend; a sidecar
+  fallback cannot expose the virtual microphone.
+- Check the Windows microphone privacy setting, the physical mute button on
+  the headset/HID controller, and the input level in Windows Sound settings.
+  With the bridge stopped the same button records the selected/default Windows
+  microphone directly, which helps separate a microphone problem from a
+  routing one.
+- For a bug report, include the output of
+  `ApexSenseBridge.exe audio-devices --json` and
+  `ApexSenseBridge.exe audio-test-mic --virtual --seconds 3 --json`
+  (or without `--virtual` when the bridge is stopped).

@@ -109,6 +109,12 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerTestService.cs">
       <Link>Production\ControllerTestService.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\VirtualDualSenseBridgeClient.cs">
+      <Link>Production\VirtualDualSenseBridgeClient.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\ControllerAudioTestService.cs">
+      <Link>Production\ControllerAudioTestService.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\DockProfileSyncService.cs">
       <Link>Production\DockProfileSyncService.cs</Link>
     </Compile>

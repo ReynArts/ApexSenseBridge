@@ -91,6 +91,10 @@ void printUsage() {
         << "Commands:\n"
         << "  list                         List APEX 4/5/6 vendor HID candidates\n"
         << "  audio-devices [--json]       List playback and recording endpoints for audio routing\n"
+        << "  audio-test-tone [--virtual] [--device ID] [--seconds 1..10] [--json]\n"
+        << "                               Play a stereo diagnostic chime to a speaker endpoint\n"
+        << "  audio-test-mic [--virtual] [--device ID] [--seconds 1..15] [--json]\n"
+        << "                               Capture a microphone and print live level reports\n"
         << "  diagnose [--all-hid] [--json]\n"
         << "                               Read-only HID interface diagnostic\n"
         << "  input-status [index] [--seconds N] [--json]\n"
@@ -342,6 +346,12 @@ int run(int argc, char** argv) {
     }
     if (command == "audio-devices") {
         return commandAudioDevices(argc, argv);
+    }
+    if (command == "audio-test-tone") {
+        return commandAudioTestTone(argc, argv);
+    }
+    if (command == "audio-test-mic") {
+        return commandAudioTestMic(argc, argv);
     }
     if (command == "diagnose") {
         return commandDiagnose(argc, argv);

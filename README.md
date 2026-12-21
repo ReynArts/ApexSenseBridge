@@ -502,6 +502,52 @@ audio endpoints:
   `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
   lists usable playback and recording endpoints.
 
+### Gamepad Diagnostics: Bridge Mode and Audio Tests
+
+**Тест геймпада…** opens the controller diagnostic window (**Триггеры**,
+**Вибрация**, **RGB**, **6 осей**, **Задержка**, **Маппинг**, **Звук**).
+Previously the whole window refused to work while the Tray bridge was running.
+Now it works in the background too:
+
+- **Live preview, triggers, vibration, RGB, 6-axis motion and reset work in
+  bridge mode.** The window reads the virtual DualSense HID input reports and
+  sends ordinary DualSense feedback reports to it. The running bridge translates
+  them exactly as it translates a game's feedback, so the test exercises the
+  real bridge path. Trigger tests use the same base DualSense effects as the
+  direct test; in bridge mode weapon presets use the standard DualSense
+  translation (train presets → vibration, other presets → weapon effect). RGB
+  tests return to the standard PlayStation blue afterwards, like **Сброс**.
+  The experimental dual-bridge mode has two virtual DualSense devices; the
+  diagnostic window follows the first one.
+- **Latency tests need the bridge stopped.** They start their own bridge or
+  call XInput directly, so in an active bridge session the window explains that
+  launch-latency measurement is unavailable while the other tests keep working.
+- **Звук → Вывод звука.** With an active bridge and **Speaker audio routing**
+  enabled, **Проиграть тестовый сигнал** sends a short stereo chime (left, then
+  right, then both channels) into the virtual DualSense speaker. If you hear it
+  on the selected playback device, virtual speaker → bridge → output works.
+  Without a bridge, or with speaker routing disabled in settings, the same
+  button plays the chime directly on the selected Windows playback device.
+- **Звук → Микрофон.** With an active bridge and **Microphone routing**
+  enabled, **Проверить микрофон (4 с)** captures the virtual DualSense
+  microphone while displaying a live level meter and peak dBFS. This tests the
+  whole physical microphone → bridge → virtual DualSense microphone chain. Speak
+  during the test: a peak below about −54 dBFS is reported as no signal. Without
+  a bridge or with microphone routing disabled, the selected Windows microphone
+  is captured directly. Both paths use the same selected endpoints as the audio
+  routing settings.
+- **Disconnected selections are reported.** If the saved playback or recording
+  device is missing, the card says **выбранное устройство не найдено** and the
+  tone test explains that routing is waiting for it. Reconnect it or choose an
+  available device in **Параметры → Аудио**; routing changes take effect on the
+  next bridge start.
+- The engine commands behind the audio tab are
+  `ApexSenseBridge.exe audio-test-tone [--virtual] [--device <id>] [--seconds 1..10] [--json]`
+  and `audio-test-mic [--virtual] [--device <id>] [--seconds 1..15] [--json]`.
+  `--virtual` targets the virtual DualSense speaker or microphone (which
+  exercises audio routing); without it the selected/default Windows endpoint is
+  tested directly.
+
 <a id="charging-dock-profile-digit-flydigi-charging-dock-2-pro"></a>
 
 ### Charging Dock Presets (Flydigi Charging Dock 2 Pro)

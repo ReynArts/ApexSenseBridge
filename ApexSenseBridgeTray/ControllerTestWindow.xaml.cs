@@ -19,6 +19,7 @@ namespace ApexSenseBridgeTray
     {
         private readonly TraySettings settings;
         private readonly ControllerTestService testService;
+        private readonly ControllerAudioTestService audioTestService;
         private readonly DispatcherTimer pollTimer;
         private byte currentR = 0;
         private byte currentG = 55;
@@ -35,6 +36,11 @@ namespace ApexSenseBridgeTray
         private bool? lastConnected;
         private bool? unavailableInputSession;
         private int unavailableInputTicks;
+        private bool? lastBridgeSummaryState;
+        private bool bridgeModeAnnounced;
+        private bool audioTestRunning;
+        private AudioDeviceSnapshot audioDeviceSnapshot;
+        private bool audioStateLoading;
         private int lastL2 = -1;
         private int lastR2 = -1;
         private readonly SolidColorBrush activeBtnBrush = new SolidColorBrush(Color.FromRgb(41, 121, 255));
@@ -48,6 +54,7 @@ namespace ApexSenseBridgeTray
             WindowCorners.ApplyRounded(this);
 
             testService = new ControllerTestService(() => this.settings.SelectedControllerKey);
+            audioTestService = new ControllerAudioTestService();
 
             pollTimer = new DispatcherTimer(DispatcherPriority.Render)
             {
@@ -76,6 +83,7 @@ namespace ApexSenseBridgeTray
             pollTimer.Stop();
             CancelLatencyTest();
             testService.StopGyroStream();
+            audioTestService.Dispose();
             testService.Dispose();
         }
 
@@ -93,12 +101,14 @@ namespace ApexSenseBridgeTray
                 CancelLatencyTest();
                 testService.KillActiveTestProcess();
                 testService.StopGyroStream();
+                audioTestService.Cancel();
             }
             else
             {
                 GamepadNavigationService.IsNavigationSuspended = true;
                 if (!pollTimer.IsEnabled) pollTimer.Start();
                 if (TabGyro != null && TabGyro.IsChecked == true) StartGyroStream();
+                if (TabAudio != null && TabAudio.IsChecked == true) RequestAudioTabState();
             }
         }
 
@@ -138,6 +148,16 @@ namespace ApexSenseBridgeTray
         {
             if (!IsVisible || WindowState == WindowState.Minimized) return;
 
+            bool bridgeSession = ControllerTestService.IsBridgeSessionActive();
+            if (lastBridgeSummaryState != bridgeSession)
+            {
+                lastBridgeSummaryState = bridgeSession;
+                TxtMappingSummary.Text = bridgeSession
+                    ? LocalizationManager.Get("Loc_ControllerTestBridgeModeSummary")
+                    : "XInput → DualSense";
+                if (TabAudio != null && TabAudio.IsChecked == true) RequestAudioTabState(true);
+            }
+
             var state = testService.PollInputState();
 
             // Status badge
@@ -159,6 +179,16 @@ namespace ApexSenseBridgeTray
             }
             if (state.Connected) unavailableInputSession = null;
             else UpdateUnavailableInputHint();
+            if (state.Connected && bridgeSession && !bridgeModeAnnounced)
+            {
+                bridgeModeAnnounced = true;
+                TxtTestFeedback.Text = LocalizationManager.Get("Loc_ControllerTestBridgeInputReady");
+                if (TabAudio != null && TabAudio.IsChecked == true) RequestAudioTabState(true);
+            }
+            else if (!bridgeSession)
+            {
+                bridgeModeAnnounced = false;
+            }
 
             // Triggers L2 / R2: travel gauges under the controller + overlay glow on the drawing
             if (lastL2 != state.LeftTrigger)
@@ -302,7 +332,7 @@ namespace ApexSenseBridgeTray
 
         private RadioButton[] GetTestTabs()
         {
-            return new[] { TabTriggers, TabVibration, TabRgb, TabGyro, TabLatency, TabMapping };
+            return new[] { TabTriggers, TabVibration, TabRgb, TabGyro, TabLatency, TabMapping, TabAudio };
         }
 
         private void CycleTestTab(int delta)
@@ -322,6 +352,7 @@ namespace ApexSenseBridgeTray
             else if (TabGyro.IsChecked == true) primary = BtnTestGyro;
             else if (TabLatency.IsChecked == true) primary = BtnTestNativeLatency;
             else if (TabMapping.IsChecked == true) primary = BtnVerifyPersistence;
+            else if (TabAudio.IsChecked == true) primary = BtnTestAudioOutput;
             if (primary != null && primary.IsEnabled) primary.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 
@@ -345,7 +376,8 @@ namespace ApexSenseBridgeTray
         private void OnTestSubTabChanged(object sender, RoutedEventArgs e)
         {
             if (PanelTriggers == null || PanelVibration == null || PanelRgb == null ||
-                PanelMapping == null || PanelGyro == null || PanelLatency == null) return;
+                PanelMapping == null || PanelGyro == null || PanelLatency == null ||
+                PanelAudio == null) return;
 
             PanelTriggers.Visibility = TabTriggers.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PanelVibration.Visibility = TabVibration.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -353,6 +385,7 @@ namespace ApexSenseBridgeTray
             PanelMapping.Visibility = TabMapping.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PanelGyro.Visibility = TabGyro.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             PanelLatency.Visibility = TabLatency.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            PanelAudio.Visibility = TabAudio.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
             if (TabGyro.IsChecked == true)
             {
@@ -366,6 +399,14 @@ namespace ApexSenseBridgeTray
             if (TabLatency.IsChecked != true)
             {
                 CancelLatencyTest();
+            }
+            if (TabAudio.IsChecked == true)
+            {
+                RequestAudioTabState();
+            }
+            else if (audioTestRunning)
+            {
+                audioTestService.Cancel();
             }
         }
 
@@ -428,7 +469,11 @@ namespace ApexSenseBridgeTray
             {
                 int strength = settings.GetControllerCalibration("apex6").TriggerStrengthPercent;
                 bool ok = await testService.TestTriggerAsync(side, mode, level, 5, strength);
-                TxtTestFeedback.Text = ok ? LocalizationManager.Get("Loc_TriggerTestSuccess") : FailureText("Loc_TriggerTestFailed");
+                string successKey = ok && ControllerTestService.IsBridgeSessionActive() &&
+                                    VirtualDualSenseProtocol.IsTriggerPreset(mode)
+                    ? "Loc_TriggerTestSuccessBridgePreset"
+                    : "Loc_TriggerTestSuccess";
+                TxtTestFeedback.Text = ok ? LocalizationManager.Get(successKey) : FailureText("Loc_TriggerTestFailed");
             }
             catch (Exception ex)
             {
@@ -646,6 +691,240 @@ namespace ApexSenseBridgeTray
 
         #endregion
 
+        #region Audio Output and Microphone Tests
+
+        private async void RequestAudioTabState(bool reloadDevices = false)
+        {
+            if (!IsLoaded) return;
+            if (audioDeviceSnapshot == null || reloadDevices)
+            {
+                if (audioStateLoading) return;
+                audioStateLoading = true;
+                try
+                {
+                    audioDeviceSnapshot = await AudioDeviceService.LoadAsync();
+                }
+                catch
+                {
+                    audioDeviceSnapshot = new AudioDeviceSnapshot();
+                }
+                finally
+                {
+                    audioStateLoading = false;
+                }
+            }
+            if (!IsLoaded || audioTestRunning) return;
+            UpdateAudioTargetLabels();
+        }
+
+        private void UpdateAudioTargetLabels()
+        {
+            if (TxtAudioOutputStatus == null || TxtAudioMicStatus == null) return;
+            bool bridge = ControllerTestService.IsBridgeSessionActive();
+            var playback = audioDeviceSnapshot != null ? audioDeviceSnapshot.Playback : null;
+            var recording = audioDeviceSnapshot != null ? audioDeviceSnapshot.Recording : null;
+            bool devicesKnown = audioDeviceSnapshot != null && string.IsNullOrEmpty(audioDeviceSnapshot.Error);
+            string outputName = ResolveAudioDeviceName(playback, settings.SpeakerAudioOutputDeviceId);
+            string microphoneName = ResolveAudioDeviceName(recording, settings.MicrophoneAudioDeviceId);
+            if (devicesKnown && !string.IsNullOrWhiteSpace(settings.SpeakerAudioOutputDeviceId) &&
+                string.IsNullOrWhiteSpace(outputName))
+                outputName = LocalizationManager.Get("Loc_AudioTestDeviceUnavailable");
+            if (devicesKnown && !string.IsNullOrWhiteSpace(settings.MicrophoneAudioDeviceId) &&
+                string.IsNullOrWhiteSpace(microphoneName))
+                microphoneName = LocalizationManager.Get("Loc_AudioTestDeviceUnavailable");
+            if (string.IsNullOrWhiteSpace(outputName))
+                outputName = LocalizationManager.Get("Loc_AudioTestDefaultDevice");
+            if (string.IsNullOrWhiteSpace(microphoneName))
+                microphoneName = LocalizationManager.Get("Loc_AudioTestDefaultDevice");
+
+            if (bridge && settings.SpeakerAudioRoutingEnabled)
+            {
+                TxtAudioOutputStatus.Text = string.Format(
+                    LocalizationManager.Get("Loc_AudioTestOutputViaBridge"),
+                    outputName, settings.SpeakerAudioGainPercent);
+            }
+            else if (bridge)
+            {
+                TxtAudioOutputStatus.Text = string.Format(
+                    LocalizationManager.Get("Loc_AudioTestOutputDirectBridgeOff"), outputName);
+            }
+            else
+            {
+                TxtAudioOutputStatus.Text = string.Format(
+                    LocalizationManager.Get("Loc_AudioTestOutputDirect"), outputName);
+            }
+
+            if (bridge && settings.MicrophoneAudioRoutingEnabled)
+            {
+                TxtAudioMicStatus.Text = string.Format(
+                    LocalizationManager.Get("Loc_AudioTestMicViaBridge"), microphoneName);
+            }
+            else if (bridge)
+            {
+                TxtAudioMicStatus.Text = string.Format(
+                    LocalizationManager.Get("Loc_AudioTestMicDirectBridgeOff"), microphoneName);
+            }
+            else
+            {
+                TxtAudioMicStatus.Text = string.Format(
+                    LocalizationManager.Get("Loc_AudioTestMicDirect"), microphoneName);
+            }
+        }
+
+        private static string ResolveAudioDeviceName(System.Collections.Generic.List<AudioDeviceEntry> devices,
+            string selectedId)
+        {
+            if (devices == null) return null;
+            if (string.IsNullOrWhiteSpace(selectedId))
+            {
+                foreach (var device in devices)
+                {
+                    if (device.IsDefault) return device.Name;
+                }
+                return null;
+            }
+            foreach (var device in devices)
+            {
+                if (string.Equals(device.Id, selectedId, StringComparison.OrdinalIgnoreCase))
+                    return device.Name;
+            }
+            return null;
+        }
+
+        private static double AudioLevelToDb(double value)
+        {
+            return 20.0 * Math.Log10(Math.Max(value, 0.000001));
+        }
+
+        private void UpdateAudioMicMeter(double rms, double peak)
+        {
+            if (ProgAudioMicLevel == null || TxtAudioMicPeak == null) return;
+            double rmsDb = AudioLevelToDb(rms);
+            double peakDb = AudioLevelToDb(peak);
+            ProgAudioMicLevel.Value = Math.Max(0.0, Math.Min(100.0, (rmsDb + 60.0) / 60.0 * 100.0));
+            TxtAudioMicPeak.Text = string.Format(
+                LocalizationManager.Get("Loc_AudioTestMicPeakLabel"), peakDb);
+        }
+
+        private void SetAudioButtonsEnabled(bool enabled)
+        {
+            if (BtnTestAudioOutput != null) BtnTestAudioOutput.IsEnabled = enabled;
+            if (BtnTestAudioMic != null) BtnTestAudioMic.IsEnabled = enabled;
+        }
+
+        private static string AudioFailureText(string fallbackKey, string detail)
+        {
+            string text = LocalizationManager.Get(fallbackKey);
+            return string.IsNullOrWhiteSpace(detail) ? text : text + " " + detail.Trim();
+        }
+
+        private async void OnTestAudioOutputClick(object sender, RoutedEventArgs e)
+        {
+            if (audioTestRunning) return;
+            audioTestRunning = true;
+            SetAudioButtonsEnabled(false);
+            TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestOutputRunning");
+            try
+            {
+                bool bridge = ControllerTestService.IsBridgeSessionActive();
+                bool routed = bridge && settings.SpeakerAudioRoutingEnabled;
+                string deviceId = routed ? null : (settings.SpeakerAudioOutputDeviceId ?? string.Empty);
+                AudioTestOutcome outcome = await audioTestService.PlayToneAsync(routed, deviceId, 2);
+                if (outcome.Success)
+                {
+                    bool selectedMissing = routed && audioDeviceSnapshot != null &&
+                        string.IsNullOrEmpty(audioDeviceSnapshot.Error) &&
+                        !string.IsNullOrWhiteSpace(settings.SpeakerAudioOutputDeviceId) &&
+                        ResolveAudioDeviceName(audioDeviceSnapshot.Playback,
+                            settings.SpeakerAudioOutputDeviceId) == null;
+                    if (selectedMissing)
+                        TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestOutputSuccessBridgeDeviceMissing");
+                    else if (routed)
+                        TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestOutputSuccessBridge");
+                    else
+                        TxtTestFeedback.Text = string.Format(LocalizationManager.Get("Loc_AudioTestOutputSuccess"),
+                            string.IsNullOrWhiteSpace(outcome.Device)
+                                ? LocalizationManager.Get("Loc_AudioTestDefaultDevice")
+                                : outcome.Device);
+                }
+                else
+                {
+                    TxtTestFeedback.Text = AudioFailureText("Loc_AudioTestOutputFailed", outcome.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                TxtTestFeedback.Text = AudioFailureText("Loc_AudioTestOutputFailed", ex.Message);
+            }
+            finally
+            {
+                audioTestRunning = false;
+                if (IsLoaded) SetAudioButtonsEnabled(true);
+                UpdateAudioTargetLabels();
+            }
+        }
+
+        private async void OnTestAudioMicClick(object sender, RoutedEventArgs e)
+        {
+            if (audioTestRunning) return;
+            audioTestRunning = true;
+            SetAudioButtonsEnabled(false);
+            TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestMicRunning");
+            if (ProgAudioMicLevel != null) ProgAudioMicLevel.Value = 0;
+            if (TxtAudioMicPeak != null) TxtAudioMicPeak.Text = "— дБ";
+            try
+            {
+                bool bridge = ControllerTestService.IsBridgeSessionActive();
+                bool routed = bridge && settings.MicrophoneAudioRoutingEnabled;
+                string deviceId = routed ? null : (settings.MicrophoneAudioDeviceId ?? string.Empty);
+                AudioTestOutcome outcome = await audioTestService.TestMicrophoneAsync(
+                    routed, deviceId, 4, level =>
+                    {
+                        Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (IsLoaded) UpdateAudioMicMeter(level.Rms, level.Peak);
+                        }));
+                    });
+                if (outcome.Success)
+                {
+                    double peakDb = AudioLevelToDb(outcome.Peak);
+                    double rmsDb = AudioLevelToDb(outcome.Rms);
+                    bool selectedMissing = routed && audioDeviceSnapshot != null &&
+                        string.IsNullOrEmpty(audioDeviceSnapshot.Error) &&
+                        !string.IsNullOrWhiteSpace(settings.MicrophoneAudioDeviceId) &&
+                        ResolveAudioDeviceName(audioDeviceSnapshot.Recording,
+                            settings.MicrophoneAudioDeviceId) == null;
+                    if (selectedMissing)
+                        TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestMicMissing");
+                    else
+                        TxtTestFeedback.Text = outcome.Peak >= 0.0015
+                            ? string.Format(LocalizationManager.Get("Loc_AudioTestMicSuccess"), peakDb, rmsDb)
+                            : string.Format(LocalizationManager.Get("Loc_AudioTestMicSilence"), peakDb);
+                    if (TxtAudioMicPeak != null)
+                    {
+                        TxtAudioMicPeak.Text = string.Format(
+                            LocalizationManager.Get("Loc_AudioTestMicPeakLabel"), peakDb);
+                    }
+                }
+                else
+                {
+                    TxtTestFeedback.Text = AudioFailureText("Loc_AudioTestMicFailed", outcome.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                TxtTestFeedback.Text = AudioFailureText("Loc_AudioTestMicFailed", ex.Message);
+            }
+            finally
+            {
+                audioTestRunning = false;
+                if (IsLoaded) SetAudioButtonsEnabled(true);
+                UpdateAudioTargetLabels();
+            }
+        }
+
+        #endregion
+
         #region Latency Tests
 
         private async void OnNativeLatencyClick(object sender, RoutedEventArgs e)
@@ -661,6 +940,11 @@ namespace ApexSenseBridgeTray
         private async Task RunLatencyTestAsync(bool withBridge)
         {
             if (latencyTestCancellation != null) return;
+            if (ControllerTestService.IsBridgeSessionActive())
+            {
+                TxtTestFeedback.Text = LocalizationManager.Get("Loc_ControllerTestBridgeLatencyUnavailable");
+                return;
+            }
 
             var cancellation = new CancellationTokenSource();
             latencyTestCancellation = cancellation;

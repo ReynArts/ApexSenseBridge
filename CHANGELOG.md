@@ -1,5 +1,71 @@
 # Changelog
 
+## Unreleased — bridge-mode gamepad diagnostics and audio tests
+
+### Added
+
+- **The gamepad diagnostic window now works while the bridge is active.**
+  Previously it showed *Another ApexSenseBridge session is already active* and
+  refused trigger, vibration, RGB and motion tests until the Tray bridge was
+  stopped. The window now talks to the running bridge's virtual DualSense
+  through its HID input/output reports:
+  - live sticks, triggers, buttons, d-pad, touchpad and PS preview, decoded
+    from the virtual DualSense input report (works even though no XInput slot
+    is exposed while the bridge runs);
+  - adaptive trigger effects, grip vibration, lightbar RGB, reset and the
+    6-axis test/stream use the same bridge translation path as game feedback;
+    RGB returns to PlayStation blue after the test, and **Сброс** releases
+    triggers/rumble and restores that colour;
+  - the live view reports **Мост → DualSense** and the footer explains that the
+    tests run through the virtual controller. Direct tests without a bridge
+    are unchanged.
+- **Audio tab in the gamepad diagnostic window:**
+  - **Вывод звука** plays a three-note stereo test tone (left, right, both).
+    With an active bridge and speaker routing it goes into the virtual
+    DualSense speaker and should come out of the selected playback device;
+    otherwise it plays directly on the selected/default Windows device.
+  - **Микрофон** records for four seconds from the virtual DualSense
+    microphone (active bridge with microphone routing) or directly from the
+    selected Windows microphone, shows a live RMS meter and peak dBFS, and
+    reports whether speech was detected. The bridged path verifies the whole
+    physical microphone → bridge → virtual DualSense chain and opens the real
+    microphone only while capturing.
+  - The cards show whether the test is going through the active bridge or
+    directly to a Windows endpoint, including the selected device name and
+    speaker gain. A missing saved device is called out instead of silently
+    falling back. Routing changes still apply on the next bridge start.
+- Engine diagnostics used by the audio tab:
+  `audio-test-tone [--virtual] [--device ID] [--seconds 1..10] [--json]` and
+  `audio-test-mic [--virtual] [--device ID] [--seconds 1..15] [--json]`.
+  `--virtual` targets the virtual DualSense endpoints; without it the
+  selected/default Windows endpoint is tested directly. The microphone command
+  streams `level` JSON lines followed by a `summary` line.
+- **`Звук` tab** in all nine UI locales (Russian and English translations, the
+  other languages fall back to English), with the new diagnostic labels.
+
+### Changed
+
+- The bridge-active message in the latency tab now explains that latency
+  launch measurements require the bridge stopped, while live input, triggers,
+  vibration, RGB, motion and audio work through the active bridge.
+- Bridge-mode trigger tests make weapon presets use the standard DualSense
+  translation (train presets → vibration, others → weapon effect) and say so in
+  the success status. Direct tests keep the APEX 6-specific presets.
+- The window holds one virtual DualSense HID reader while the bridge is active
+  and only selects a USBIP-attached DualSense, so a real DualSense controller
+  can never be mistaken for the bridge's virtual controller.
+
+### Tests
+
+- Tray learning tests cover the virtual DualSense input report decoder, trigger
+  effect encoding, rumble/RGB/reset feedback, audio JSON protocol and engine
+  argument construction; the bridge-session guard test now expects the
+  bridge-mode path instead of unconditional refusal.
+- New `audio_test_meter` CTest covers the RMS/peak meter used by the microphone
+  diagnostic; the window-shown regression includes the new **Звук** tab.
+
+---
+
 ## 1.2.0 (10) — pre-release (`v1.2.0-10`)
 
 Fork build on top of upstream 1.2.0. This pre-release includes everything from
