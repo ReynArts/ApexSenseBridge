@@ -168,7 +168,7 @@
                                            RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.92"/>
 
                                     <Image x:Name="OverlayTouchpad" Source="Resources/dualsense/focus_touchpad.png" Width="896" Height="512"
-                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.85">
+                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed">
                                         <Image.Effect>
                                             <DropShadowEffect x:Name="GlowLightbar" BlurRadius="25" ShadowDepth="0" Color="#1E6FE8" Opacity="0.95"/>
                                         </Image.Effect>

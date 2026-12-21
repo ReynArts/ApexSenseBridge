@@ -16,6 +16,7 @@
 #include "flydigi/Apex5Protocol.h"
 #include "flydigi/Apex6Imu.h"
 #include "flydigi/Apex6Protocol.h"
+#include "dualsense/TouchpadStickMapper.h"
 #include "platform/Apex6InputFusion.h"
 #include "platform/HidTransport.h"
 #include "platform/XInputGamepad.h"
@@ -629,10 +630,10 @@ public:
         return latestTriggers_;
     }
 
-    [[nodiscard]] bool touchpadStickModifierHeld(
+    [[nodiscard]] std::uint16_t touchpadStickButtonMask(
         std::chrono::steady_clock::time_point now) const noexcept {
-        if (!lastAt_ || now - *lastAt_ > kFreshness) return false;
-        return flydigi::apex6::operatorTouchpadStickModifierHeld(
+        if (!lastAt_ || now - *lastAt_ > kFreshness) return 0;
+        return dualsense::touchpadStickButtonsFromRaw(
             latestExtraButtons_, latestSystemButtons_);
     }
 
@@ -810,9 +811,9 @@ public:
                 flydigi::apex6::calibrationForDeviceType(deviceType));
         }
     }
-    [[nodiscard]] bool touchpadStickModifierHeld() const noexcept override {
+    [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {
         return motionStream_ &&
-               motionStream_->touchpadStickModifierHeld(
+               motionStream_->touchpadStickButtonMask(
                    std::chrono::steady_clock::now());
     }
 

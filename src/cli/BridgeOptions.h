@@ -55,6 +55,10 @@ struct BridgeCommandOptions {
     // point from the middle; Split = left stick left side, right stick right.
     asb::dualsense::TouchpadStickMode touchpadStickMode =
         asb::dualsense::TouchpadStickMode::Center;
+    // Which expansion buttons arm the stick touchpad: one or several of
+    // M1..M4, LM, RM, FN, TURBO (canonical bits; default all of them).
+    std::uint16_t touchpadStickButtons =
+        asb::dualsense::kAllTouchpadStickButtons;
     unsigned int hapticThresholdPercent = 12;
     unsigned int triggerStrengthPercent = 100;
     unsigned int vibrationStrengthPercent = 100;

@@ -1278,7 +1278,10 @@ int commandBridgeTriggers(int argc, char** argv) {
                       ? "Touchpad stick mode: " +
                             std::string(asb::dualsense::touchpadStickModeName(
                                 options.touchpadStickMode)) +
-                            " (hold LM/RM, M1-M4, FN or TURBO and move a stick).\n"
+                            " (buttons: " +
+                            asb::dualsense::formatTouchpadStickButtons(
+                                options.touchpadStickButtons) +
+                            "; move a stick for touch, press L3/R3 for a click).\n"
                       : "")
               << (options.apexProfileSlot
                       ? "Apex onboard profile: " +
@@ -1359,6 +1362,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         options.touchpadProfile);
     asb::dualsense::TouchpadStickMapper touchpadStickMapper(
         options.touchpadStickMode);
+    std::uint64_t touchpadSuppressedReports = 0;
     auto lastInputForwardedAt = std::chrono::steady_clock::now();
     constexpr auto kInputKeepalive = std::chrono::milliseconds(100);
     auto lastBatteryRefreshAt = std::chrono::steady_clock::now();
@@ -1921,7 +1925,18 @@ int commandBridgeTriggers(int argc, char** argv) {
             if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                 touchpadGestureMapper.transform(input, inputObservedAt);
             }
-            touchpadStickMapper.apply(input, inputSource->touchpadStickModifierHeld());
+            const bool touchpadModifierHeld =
+                (inputSource->touchpadStickButtonMask() &
+                 options.touchpadStickButtons) != 0;
+            touchpadStickMapper.apply(input, touchpadModifierHeld);
+            if (touchpadModifierHeld &&
+                options.touchpadStickMode !=
+                    asb::dualsense::TouchpadStickMode::Off) {
+                // The stick controls the touchpad: hide its axes and L3/R3
+                // from the game so it does not turn the camera or click.
+                asb::dualsense::suppressStickInput(input);
+                ++touchpadSuppressedReports;
+            }
             // Changed states go out immediately; unchanged ones only as a keepalive.
             forwardInput = !lastForwardedInput || *lastForwardedInput != input ||
                            (inputSource->eventDriven() &&
@@ -1946,7 +1961,16 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                     touchpadGestureMapper.transform(input, inputObservedAt);
                 }
-                touchpadStickMapper.apply(input, inputSource->touchpadStickModifierHeld());
+                const bool touchpadModifierHeld =
+                    (inputSource->touchpadStickButtonMask() &
+                     options.touchpadStickButtons) != 0;
+                touchpadStickMapper.apply(input, touchpadModifierHeld);
+                if (touchpadModifierHeld &&
+                    options.touchpadStickMode !=
+                        asb::dualsense::TouchpadStickMode::Off) {
+                    asb::dualsense::suppressStickInput(input);
+                    ++touchpadSuppressedReports;
+                }
                 forwardInput = !lastForwardedInput ||
                                *lastForwardedInput != input ||
                                inputObservedAt - lastInputForwardedAt >= kInputKeepalive;
@@ -2415,12 +2439,19 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "touchpad_swipes_right=" << touchpadGestureStats.swipesByDirection[3] << '\n'
               << "touchpad_stick_mode="
               << asb::dualsense::touchpadStickModeName(options.touchpadStickMode) << '\n'
+              << "touchpad_stick_buttons="
+              << asb::dualsense::formatTouchpadStickButtons(
+                     options.touchpadStickButtons) << '\n'
               << "touchpad_stick_touch1_activations="
               << touchpadStickStats.touch1Activations << '\n'
               << "touchpad_stick_touch2_activations="
               << touchpadStickStats.touch2Activations << '\n'
               << "touchpad_stick_active_reports="
               << touchpadStickStats.activeReports << '\n'
+              << "touchpad_stick_clicks="
+              << touchpadStickStats.touchpadClicks << '\n'
+              << "touchpad_stick_suppressed_reports="
+              << touchpadSuppressedReports << '\n'
               << "seen_buttons=0x" << std::hex << std::uppercase << std::setw(4)
               << std::setfill('0') << seenButtons << std::dec << std::setfill(' ') << '\n'
               << "seen_dpad=0x" << std::hex << std::uppercase

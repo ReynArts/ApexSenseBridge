@@ -776,7 +776,13 @@ selected/default Windows output and is a quick check of the speakers alone.
    cycles **По центру → По сторонам → Выкл**; **Выкл** disables the feature.
    The setting is saved in `tray_settings.json` and applied on the next bridge
    start. The CLI equivalent is `--touchpad-stick-mode center|split|off`.
-3. Hold a modifier **and move** the left or right stick beyond its deadzone.
+   Under it, the toggle chips **LM, RM, M1–M4, FN, TURBO** choose **which**
+   modifier buttons work: one or several can be selected (all by default; at
+   least one stays selected while the mode is not **Выкл**). The CLI equivalent
+   is `--touchpad-stick-buttons LM,RM,M1` (or `all` / `none`). If you selected
+   only one button, the other expansion buttons will not arm the touchpad.
+3. Hold a **selected** modifier button **and move** the left or right stick
+   beyond its deadzone.
    The first contact appears at its anchor when the stick leaves the deadzone;
    holding a modifier alone (for example to switch a profile) intentionally
    does not tap the touchpad. A small stick wobble below the deadzone creates
@@ -789,6 +795,22 @@ selected/default Windows output and is a quick check of the speakers alone.
    - **По сторонам:** the left stick moves a dot in the left half, the right
      stick moves a second dot in the right half. Using just one stick shows
      only its dot.
+   - **Нажатие тачпада:** while holding a selected button, press the stick
+     (L3/R3). The touchpad artwork itself lights up (blue glow) and the readout
+     adds **«нажатие тачпада»**; at rest the touchpad stays plain. With the
+     stick centred, a dot appears at the anchor
+     (centre; in **По сторонам** L3 belongs to the left dot and R3 to the
+     right); if the stick is already deflected, the click happens at the
+     current contact. Releasing the stick removes the outline. Without a
+     selected modifier held, pressing a stick never clicks the touchpad.
+   - **Камера/стик не мешают:** while a selected modifier is held, the game
+     receives centred stick axes and no L3/R3 — the stick is used only for the
+     touchpad. That is why the stick pads in the test window stay centred while
+     you move the touchpad point, and why pressing L3/R3 shows the touchpad
+     click without a normal stick click. Release the modifier to get the normal
+     stick and L3/R3 back; without a held modifier they work as before. If the
+     camera still moves, check whether a button other than the selected chips
+     is held, or whether the mode was actually **Выкл**.
    No dot means the game is not receiving a touchpad contact; check
    `tray_bridge.log` for `Touchpad stick mode: …` at startup.
 5. The expansion buttons can also keep their ordinary Space Station mapping
@@ -796,6 +818,9 @@ selected/default Windows output and is a quick check of the speakers alone.
    contact is active it replaces a contact synthesized by a per-game touchpad
    gesture profile for that frame.
 6. After a session, the engine's final statistics include
-   `touchpad_stick_mode=…`, `touchpad_stick_touch1_activations=…`,
-   `touchpad_stick_touch2_activations=…` and
-   `touchpad_stick_active_reports=…` to help diagnose a report.
+   `touchpad_stick_mode=…`, `touchpad_stick_buttons=…`,
+   `touchpad_stick_touch1_activations=…`,
+   `touchpad_stick_touch2_activations=…`,
+   `touchpad_stick_active_reports=…` and `touchpad_stick_clicks=…` to help
+   diagnose a report (plus `touchpad_stick_suppressed_reports=…` showing how
+   many reports had their stick axes/L3/R3 hidden from the game).

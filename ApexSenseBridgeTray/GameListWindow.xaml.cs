@@ -52,6 +52,7 @@ namespace ApexSenseBridgeTray
         private bool windowClosed;
         private const int CoverPrefetchRows = 2;
         private bool updatingEffectSettings;
+        private bool updatingTouchpadStickButtons;
         private bool preparedLaunchPending;
         private bool viewInitialized;
         private Brush hintErrorBrush;
@@ -3207,6 +3208,7 @@ namespace ApexSenseBridgeTray
             {
                 TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(settings.TouchpadStickMode);
             }
+            UpdateTouchpadStickButtonsView();
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
@@ -3694,6 +3696,62 @@ namespace ApexSenseBridgeTray
             if (settings == null) return;
             string mode = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode);
             settings.TouchpadStickMode = mode == "center" ? "split" : mode == "split" ? "off" : "center";
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void UpdateTouchpadStickButtonsView()
+        {
+            if (PnlTouchpadStickButtons == null || TglTouchpadLM == null) return;
+            bool enabled = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode) != "off";
+            updatingTouchpadStickButtons = true;
+            try
+            {
+                TglTouchpadLM.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "LM");
+                TglTouchpadRM.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "RM");
+                TglTouchpadM1.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M1");
+                TglTouchpadM2.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M2");
+                TglTouchpadM3.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M3");
+                TglTouchpadM4.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M4");
+                TglTouchpadFN.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "FN");
+                TglTouchpadTURBO.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "TURBO");
+            }
+            finally
+            {
+                updatingTouchpadStickButtons = false;
+            }
+            PnlTouchpadStickButtons.IsEnabled = enabled;
+            PnlTouchpadStickButtons.Opacity = enabled ? 1.0 : 0.45;
+            if (TxtTouchpadStickButtonsHint != null)
+            {
+                TxtTouchpadStickButtonsHint.IsEnabled = enabled;
+                TxtTouchpadStickButtonsHint.Opacity = enabled ? 1.0 : 0.45;
+            }
+        }
+
+        private void OnTouchpadStickButtonChanged(object sender, RoutedEventArgs e)
+        {
+            if (updatingTouchpadStickButtons || settings == null) return;
+            var names = new List<string>();
+            if (TglTouchpadLM.IsChecked == true) names.Add("LM");
+            if (TglTouchpadRM.IsChecked == true) names.Add("RM");
+            if (TglTouchpadM1.IsChecked == true) names.Add("M1");
+            if (TglTouchpadM2.IsChecked == true) names.Add("M2");
+            if (TglTouchpadM3.IsChecked == true) names.Add("M3");
+            if (TglTouchpadM4.IsChecked == true) names.Add("M4");
+            if (TglTouchpadFN.IsChecked == true) names.Add("FN");
+            if (TglTouchpadTURBO.IsChecked == true) names.Add("TURBO");
+            string next = names.Count == 0
+                ? "none"
+                : TraySettings.NormalizeTouchpadStickButtons(string.Join(",", names));
+            // At least one modifier must stay selected while the feature is on.
+            if (next == "none" &&
+                TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode) != "off")
+            {
+                UpdateTouchpadStickButtonsView();
+                return;
+            }
+            settings.TouchpadStickButtons = next;
             settings.Save();
             UpdateSettingsView();
         }
