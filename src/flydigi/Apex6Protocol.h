@@ -25,9 +25,17 @@ inline constexpr std::uint8_t kCmdApplyProfile = 0xA2;
 inline constexpr std::uint8_t kProfileSlotCount = 4;
 inline constexpr std::uint8_t kDeviceType = 0x96;
 inline constexpr std::uint8_t kPhantomBladeZeroDeviceType = 0x98;
+inline constexpr std::uint8_t kZenlessZoneZeroDeviceType = 0x99;
 // Official Space Station k6 model IDs: 0x95 is the non-Pro APEX 6.
 [[nodiscard]] constexpr bool isProDeviceType(std::uint8_t deviceType) noexcept {
     return deviceType == kDeviceType || deviceType == kPhantomBladeZeroDeviceType;
+}
+// Issue #124: limit experimental ZZZ support to the reported identity.
+// Keep profile writes restricted to previously validated models.
+[[nodiscard]] constexpr bool acceptsProIdentity(std::uint8_t deviceType,
+                                                std::uint8_t features) noexcept {
+    return isProDeviceType(deviceType) ||
+           (deviceType == kZenlessZoneZeroDeviceType && features == 0x9F);
 }
 inline constexpr std::uint8_t kFeatureHaptic = 0x80;
 inline constexpr std::uint8_t kFeatureTriggerHaptic = 0x10;

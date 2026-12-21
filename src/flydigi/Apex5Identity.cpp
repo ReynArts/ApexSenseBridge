@@ -115,7 +115,7 @@ std::optional<Apex5Identity> Apex5Identity::parseApex4Reply(
 std::optional<Apex5Identity> Apex5Identity::parseApex6Reply(
     std::span<const std::uint8_t> report) {
     const auto parsed = apex6::parseDeviceInfo(report);
-    if (!parsed || !apex6::isProDeviceType(parsed->deviceType)) {
+    if (!parsed || !apex6::acceptsProIdentity(parsed->deviceType, parsed->features)) {
         return std::nullopt;
     }
     const bool batteryKnown = parsed->hasBatteryReading();

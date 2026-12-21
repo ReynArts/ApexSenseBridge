@@ -388,13 +388,13 @@ bool Apex5Device::verifyIdentity(std::string& error,
             if (apex4) apex4Observation.record(bytes);
             if (apex6Pro) {
                 const auto info = apex6::parseDeviceInfo(bytes);
-                if (info && !apex6::isProDeviceType(info->deviceType)) {
+                if (info && !apex6::acceptsProIdentity(info->deviceType, info->features)) {
                     std::ostringstream message;
                     message << "Identity refused: valid command 0x01 reply received with unsupported "
                             << "APEX 6 DeviceType 0x" << std::hex << std::uppercase
                             << static_cast<unsigned>(info->deviceType)
                             << ", features 0x" << static_cast<unsigned>(info->features)
-                            << "; only verified Apex 6 Pro variants 0x96/0x98 may receive haptic writes.";
+                            << "; expected 0x96, 0x98 or experimental ZZZ 0x99 with features 0x9F.";
                     error = message.str();
                     return false;
                 }

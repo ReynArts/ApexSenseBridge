@@ -481,7 +481,25 @@ int main() {
     assert(variant.identity()->supportsRealtimeHaptics());
     assert(!variant.setTrigger(effect, error)); // Never use APEX 4/5 FORCEADAPT on a K6 variant.
     assert(variant.enableApex6Haptics(error));
-    for (const auto type : {0x95, 0x99}) {
+    FakeTransport* zzzTransport = nullptr;
+    auto zzz = makeDevice(zzzTransport, 0x99, false, false, 0, true);
+    zzzTransport->apex6Features = 0x9F;
+    error.clear();
+    assert(zzz.verifyIdentity(error));
+    assert(zzz.identity()->deviceType() == 0x99);
+    assert(zzz.identity()->supportsRealtimeHaptics());
+    assert(!zzz.identity()->supportsProfileSlots());
+    assert(!zzz.setTrigger(effect, error));
+    assert(zzz.enableApex6Haptics(error));
+    for (const auto features : {0x90, 0x9E, 0xFF, 0x80, 0x10, 0x00}) {
+        FakeTransport* mismatchTransport = nullptr;
+        auto mismatch = makeDevice(mismatchTransport, 0x99, false, false, 0, true);
+        mismatchTransport->apex6Features = static_cast<std::uint8_t>(features);
+        assert(!mismatch.verifyIdentity(error));
+        assert(!mismatch.enableApex6Haptics(error));
+        assert(mismatchTransport->writes.size() == 1);
+    }
+    for (const auto type : {0x95, 0x9A}) {
         FakeTransport* unknownTransport = nullptr;
         auto unknown = makeDevice(unknownTransport, static_cast<std::uint8_t>(type),
                                   false, false, 0, true);
