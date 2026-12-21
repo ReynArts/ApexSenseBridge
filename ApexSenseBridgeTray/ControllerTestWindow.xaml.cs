@@ -178,7 +178,11 @@ namespace ApexSenseBridgeTray
                 }
             }
             if (state.Connected) unavailableInputSession = null;
-            else UpdateUnavailableInputHint();
+            else
+            {
+                bridgeModeAnnounced = false;
+                UpdateUnavailableInputHint();
+            }
             if (state.Connected && bridgeSession && !bridgeModeAnnounced)
             {
                 bridgeModeAnnounced = true;
