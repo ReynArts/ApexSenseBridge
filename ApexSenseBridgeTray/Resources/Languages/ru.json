@@ -818,5 +818,15 @@
   "Loc_DockPresetSlotOff": "Выкл",
   "Loc_DockPresetDefaultOffName": "Выкл",
   "Loc_DockPresetInsertOff": "Выкл"
+,
+  "Loc_TouchpadStick": "Тачпад стиками (APEX 6)",
+  "Loc_TouchpadStickHint": "Удерживай LM/RM, M1–M4, FN (переключение профиля) или TURBO и двигай левый или правый стик — на виртуальном DualSense появится касание тачпада. «По центру» — одна точка из центра; «По сторонам» — левый стик ведёт левую половину, правый — правую.",
+  "Loc_TouchpadStickTooltip": "Кнопки LM/RM, M1–M4, FN и TURBO при удержании включают тачпад; двигай стик, чтобы водить пальцем по панели. Режим переключается: по центру / по сторонам / выкл.",
+  "Loc_TouchpadStickModeCenter": "По центру",
+  "Loc_TouchpadStickModeSplit": "По сторонам",
+  "Loc_TouchpadStickModeOff": "Выкл",
+  "Loc_TouchpadLiveIdle": "Тачпад: удерживай LM/RM, M1–M4, FN или TURBO и двигай L/R стик",
+  "Loc_TouchpadLiveOne": "Касание {0}: X {1} · Y {2}",
+  "Loc_TouchpadLiveBoth": "Касание 1: X {0} · Y {1}    Касание 2: X {2} · Y {3}"
 
 }

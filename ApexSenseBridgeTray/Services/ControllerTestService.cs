@@ -58,6 +58,14 @@ namespace ApexSenseBridgeTray.Services
         public bool Options;       // Start
         public bool TouchpadClick; // Guide / Touchpad click
         public bool PsButton;      // PS / Guide
+        // Virtual DualSense touchpad contacts (0..1920 x 0..943). These make
+        // the stick-driven touchpad behavior visible in the diagnostic window.
+        public bool Touch1Active;
+        public ushort Touch1X;
+        public ushort Touch1Y;
+        public bool Touch2Active;
+        public ushort Touch2X;
+        public ushort Touch2Y;
     }
 
     public sealed class LatencyTestResult

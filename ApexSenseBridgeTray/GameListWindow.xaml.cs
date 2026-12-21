@@ -3325,6 +3325,10 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
             UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
+            if (TxtSettingTouchpadStickMode != null)
+            {
+                TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(settings.TouchpadStickMode);
+            }
             if (TileSettingDualRumbleMirror != null)
             {
                 TileSettingDualRumbleMirror.IsEnabled = settings.DualBridgeEnabled;
@@ -3833,6 +3837,25 @@ namespace ApexSenseBridgeTray
             settings.DualRumbleMirrorEnabled = !settings.DualRumbleMirrorEnabled;
             settings.Save();
             UpdateSettingsView();
+        }
+
+        private void OnSettingTouchpadStickModeClick(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            string mode = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode);
+            settings.TouchpadStickMode = mode == "center" ? "split" : mode == "split" ? "off" : "center";
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private static string TouchpadStickModeLabel(string mode)
+        {
+            switch (TraySettings.NormalizeTouchpadStickMode(mode))
+            {
+                case "off": return LocalizationManager.Get("Loc_TouchpadStickModeOff");
+                case "split": return LocalizationManager.Get("Loc_TouchpadStickModeSplit");
+                default: return LocalizationManager.Get("Loc_TouchpadStickModeCenter");
+            }
         }
 
         private void OnSettingSyncLightbarToggled(object sender, MouseButtonEventArgs e)

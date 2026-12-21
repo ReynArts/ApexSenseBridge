@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased — stick-driven touchpad (APEX 6)
+
+### Added
+
+- **APEX 6 / 6 Pro: touchpad from the sticks while holding an expansion
+  button.** The raw `0xEF` operator report carries LM/RM, M1–M4, FN (quick
+  profile switch) and TURBO, which the mapped HID collection does not expose
+  separately. Holding any of them and moving the left or right stick now emits
+  virtual DualSense touchpad contacts: the contact starts at its anchor when
+  the stick leaves the deadzone, follows the stick and lifts when the stick
+  returns to centre or the button is released. Holding a modifier alone does
+  not tap the pad, so profile switching and TURBO usage stay usable.
+- **Two placement modes**, selected in **Параметры → Эксперимент → Тачпад
+  стиками (APEX 6)** (click cycles **По центру → По сторонам → Выкл**) or with
+  `--touchpad-stick-mode off|center|split` (per controller in `bridge-dual`):
+  - **По центру** (default): one contact point starts at the centre and
+    follows the stronger stick across the whole 1920×943 pad.
+  - **По сторонам**: two independent contacts — the left stick starts at the
+    left side and stays in the left half; the right stick starts at the right
+    side and stays in the right half. One stick alone creates one contact;
+    both give two.
+- **The gamepad test window now shows the live touchpad.** It decodes touch
+  points 1/2 from the virtual DualSense input report (contact bit, 12-bit X/Y)
+  and draws warm/cyan dots over the controller's touchpad artwork, with the
+  live X/Y coordinates below the controller.
+- The Tray setting is persisted in `tray_settings.json` (default `center`),
+  localized in all nine UI languages, and covered by C++/Tray tests. The
+  bridge's startup diagnostics and final statistics report the mode and
+  touch activation counters.
+- Docs: README "Touchpad from the Sticks" section and TROUBLESHOOTING FAQ.
+
 ## 1.2.0 (11) — pre-release (`v1.2.0-11`)
 
 Fork build on top of upstream 1.2.0. This pre-release includes everything from

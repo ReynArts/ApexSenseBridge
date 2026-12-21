@@ -229,6 +229,7 @@ namespace ApexSenseBridgeTray
             OverlayOptions.Visibility = state.Options ? Visibility.Visible : Visibility.Collapsed;
             OverlayPS.Visibility = state.PsButton ? Visibility.Visible : Visibility.Collapsed;
             OverlayTouchpad.Opacity = state.TouchpadClick ? 1.0 : 0.85;
+            UpdateTouchpadVisual(state);
 
             // Thumbsticks (in 896x512 drawing space) and precise pads
             UpdateStick(state.ThumbLX / 32768.0, state.ThumbLY / 32768.0, state.L3,
@@ -243,6 +244,64 @@ namespace ApexSenseBridgeTray
         private const double TriggerGaugeHeight = 88.0;
         private const double StickTravel = 24.0;   // cap travel inside its well (drawing pixels)
         private const double PadRadius = 37.0;     // dot travel inside the precise pad
+        private string lastTouchpadText = string.Empty;
+
+        // Touch points from the virtual DualSense are drawn over the touchpad
+        // of the 896x512 controller artwork. The pad is slightly trapezoidal in
+        // that drawing; these bounds keep the dots inside its rounded outline.
+        private static Point TouchpadPoint(ushort x, ushort y)
+        {
+            double tx = Math.Max(0.0, Math.Min(1.0, x / 1920.0));
+            double ty = Math.Max(0.0, Math.Min(1.0, y / 943.0));
+            double left = 254.0 + 42.0 * ty;
+            double right = 642.0 - 34.0 * ty;
+            return new Point(left + tx * (right - left), 98.0 + ty * 193.0);
+        }
+
+        private static void PositionTouchDot(System.Windows.Shapes.Ellipse dot, bool active, ushort x, ushort y)
+        {
+            if (dot == null) return;
+            dot.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            if (!active) return;
+            Point point = TouchpadPoint(x, y);
+            Canvas.SetLeft(dot, point.X - dot.Width / 2.0);
+            Canvas.SetTop(dot, point.Y - dot.Height / 2.0);
+        }
+
+        private void UpdateTouchpadVisual(DualSenseVisualState state)
+        {
+            if (TouchLive1 == null || TouchLive2 == null || TxtTouchpadLive == null) return;
+            PositionTouchDot(TouchLive1, state.Touch1Active, state.Touch1X, state.Touch1Y);
+            PositionTouchDot(TouchLive2, state.Touch2Active, state.Touch2X, state.Touch2Y);
+            string text;
+            if (state.Touch1Active && state.Touch2Active)
+            {
+                text = string.Format(CultureInfo.InvariantCulture,
+                    LocalizationManager.Get("Loc_TouchpadLiveBoth"),
+                    state.Touch1X, state.Touch1Y, state.Touch2X, state.Touch2Y);
+            }
+            else if (state.Touch1Active)
+            {
+                text = string.Format(CultureInfo.InvariantCulture,
+                    LocalizationManager.Get("Loc_TouchpadLiveOne"), 1,
+                    state.Touch1X, state.Touch1Y);
+            }
+            else if (state.Touch2Active)
+            {
+                text = string.Format(CultureInfo.InvariantCulture,
+                    LocalizationManager.Get("Loc_TouchpadLiveOne"), 2,
+                    state.Touch2X, state.Touch2Y);
+            }
+            else
+            {
+                text = LocalizationManager.Get("Loc_TouchpadLiveIdle");
+            }
+            if (!string.Equals(text, lastTouchpadText, StringComparison.Ordinal))
+            {
+                lastTouchpadText = text;
+                TxtTouchpadLive.Text = text;
+            }
+        }
 
         private static readonly Brush CapIdleFill = Frozen(Color.FromRgb(0x16, 0x20, 0x3A));
         private static readonly Brush CapPressedFill = Frozen(Color.FromRgb(0x1E, 0x6F, 0xE8));

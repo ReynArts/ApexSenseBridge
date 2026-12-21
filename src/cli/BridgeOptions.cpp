@@ -312,6 +312,17 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.touchpadProfile = *profile;
+        } else if (value == "--touchpad-stick-mode") {
+            if (++i >= argc) {
+                error = "--touchpad-stick-mode requires off, center or split.";
+                return false;
+            }
+            const auto mode = asb::dualsense::parseTouchpadStickMode(argv[i]);
+            if (!mode) {
+                error = "Unknown --touchpad-stick-mode. Expected off, center or split.";
+                return false;
+            }
+            options.touchpadStickMode = *mode;
         } else if (value == "--view-hold-swipe-up") {
             options.touchpadProfile =
                 asb::dualsense::TouchpadGestureProfile::LegacyViewHoldSwipeUp;
@@ -509,6 +520,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
            "[--verify-virtual-input] [--release-physical-controller] "
            "[--touchpad-profile NAME] "
+           "[--touchpad-stick-mode off|center|split] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
            "[--rear-map M1=ACTION,M2=ACTION,...] "
            "[--session-token 32HEX] [--session-owner-pid PID]";

@@ -79,6 +79,11 @@ namespace ApexSenseBridgeTray.Models
         // the other when only one controller receives it (games such as
         // Fortnite rumble only the primary pad). On by default.
         public bool DualRumbleMirrorEnabled { get; set; }
+        // APEX 6: hold LM/RM, M1-M4, FN (quick profile switch) or TURBO and
+        // move a stick to drive the virtual DualSense touchpad.
+        // "center" = one touch from the centre, "split" = left stick left side
+        // and right stick right side, "off" = disabled.
+        public string TouchpadStickMode { get; set; }
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
@@ -222,6 +227,7 @@ namespace ApexSenseBridgeTray.Models
             Apex6Rate2kHz = true;
             DualBridgeEnabled = true;
             DualRumbleMirrorEnabled = true;
+            TouchpadStickMode = "center";
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
@@ -556,6 +562,7 @@ namespace ApexSenseBridgeTray.Models
                     if (settings != null)
                     {
                         settings.ResetTransientState();
+                        settings.TouchpadStickMode = NormalizeTouchpadStickMode(settings.TouchpadStickMode);
                         settings.TriggerStrengthPercent = Math.Max(0, Math.Min(100, settings.TriggerStrengthPercent));
                         settings.VibrationStrengthPercent = Math.Max(0, Math.Min(200, settings.VibrationStrengthPercent));
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));
@@ -599,6 +606,18 @@ namespace ApexSenseBridgeTray.Models
             }
             catch
             {
+            }
+        }
+
+        internal static string NormalizeTouchpadStickMode(string mode)
+        {
+            switch ((mode ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "off": return "off";
+                case "split":
+                case "sides": return "split";
+                case "center":
+                default: return "center";
             }
         }
     }

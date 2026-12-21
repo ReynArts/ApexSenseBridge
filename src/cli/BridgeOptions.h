@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dualsense/TouchpadGestureProfile.h"
+#include "dualsense/TouchpadStickMapper.h"
 #include "dualsense/VirtualDualSense.h"
 #include "platform/RearButtonBindings.h"
 
@@ -58,6 +59,11 @@ struct BridgeCommandOptions {
     bool dockProfileSync = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
+    // APEX 6 only: while LM/RM, M1-M4, FN or TURBO is held, map stick
+    // movement to virtual DualSense touchpad contacts. Center = one touch
+    // point from the middle; Split = left stick left side, right stick right.
+    asb::dualsense::TouchpadStickMode touchpadStickMode =
+        asb::dualsense::TouchpadStickMode::Center;
     unsigned int hapticThresholdPercent = 12;
     unsigned int triggerStrengthPercent = 100;
     unsigned int vibrationStrengthPercent = 100;

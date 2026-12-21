@@ -1092,6 +1092,18 @@
                                         </Border>
                                         <TextBlock x:Name="TxtDualRumbleMirrorHint" Text="{DynamicResource Loc_DualRumbleMirrorHint}" FontSize="11.5"
                                                    Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,0,4,6"/>
+                                        <Border x:Name="TileSettingTouchpadStick" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingTouchpadStickModeClick" ToolTip="{DynamicResource Loc_TouchpadStickTooltip}">
+                                            <DockPanel>
+                                                <TextBlock x:Name="TxtSettingTouchpadStickMode" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"
+                                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                <Path DockPanel.Dock="Left" Data="M 4,5 H 20 V 19 H 4 Z M 8,5 V 19 M 16,5 V 19"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_TouchpadStick}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock x:Name="TxtTouchpadStickHint" Text="{DynamicResource Loc_TouchpadStickHint}" FontSize="11.5"
+                                                   Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,0,4,6"/>
                                     </StackPanel>
                                 </Border>
 

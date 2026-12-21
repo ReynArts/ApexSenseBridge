@@ -445,6 +445,10 @@ internal static class TrayLearningTests
         WriteInt16(report, 22, 4096);
         WriteInt16(report, 24, 8192);
         WriteInt16(report, 26, 0);
+        report[33] = 0x00; // touch 1 active
+        report[34] = 0x40; report[35] = 0xC6; report[36] = 0x21; // 1600, 540
+        report[37] = 0x00; // touch 2 active
+        report[38] = 0x40; report[39] = 0x21; report[40] = 0x35; // 320, 850
 
         VirtualDualSenseSnapshot snapshot;
         Assert(VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot),
@@ -463,6 +467,9 @@ internal static class TrayLearningTests
         Assert(visual.L1 && visual.R1 && !visual.L3 && visual.R3 &&
                visual.Create && visual.Options && visual.PsButton && visual.TouchpadClick,
             "virtual DualSense shoulder/system buttons were mapped incorrectly");
+        Assert(visual.Touch1Active && visual.Touch1X == 1600 && visual.Touch1Y == 540 &&
+               visual.Touch2Active && visual.Touch2X == 320 && visual.Touch2Y == 850,
+            "virtual DualSense touchpad contacts were parsed incorrectly");
 
         var gyro = VirtualDualSenseProtocol.ToGyroState(snapshot);
         Assert(gyro.Connected && gyro.GyroX == -300 && gyro.GyroY == 150 && gyro.GyroZ == -25 &&
@@ -470,6 +477,13 @@ internal static class TrayLearningTests
             "virtual DualSense motion values were not parsed");
         Assert(Math.Abs(gyro.Pitch) < 0.01 && Math.Abs(gyro.Roll - 26.565) < 0.05,
             "virtual DualSense tilt must follow motionTilt, got roll " + gyro.Roll);
+
+        report[33] = 0x80;
+        report[37] = 0x80;
+        Assert(VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot) &&
+               !VirtualDualSenseProtocol.ToVisualState(snapshot).Touch1Active &&
+               !VirtualDualSenseProtocol.ToVisualState(snapshot).Touch2Active,
+            "inactive touchpad contacts were treated as touches");
 
         report[0] = 0x02;
         Assert(!VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot),
@@ -1292,6 +1306,15 @@ internal static class TrayLearningTests
         Assert(settings.DualBridgeEnabled, "Dual bridge mode must be on by default in the experimental build.");
         Assert(settings.DualRumbleMirrorEnabled,
             "Dual rumble mirroring must be on by default in the experimental dual bridge.");
+        Assert(settings.TouchpadStickMode == "center",
+            "Stick touchpad mode must default to center.");
+        Assert(serializer.Deserialize<TraySettings>("{}").TouchpadStickMode == "center",
+            "A legacy or empty settings file lost the touchpad-stick default.");
+        Assert(TraySettings.NormalizeTouchpadStickMode(null) == "center" &&
+               TraySettings.NormalizeTouchpadStickMode("SIDES") == "split" &&
+               TraySettings.NormalizeTouchpadStickMode("off") == "off" &&
+               TraySettings.NormalizeTouchpadStickMode("bogus") == "center",
+            "Touchpad-stick mode name normalization is wrong.");
         Assert(serializer.Deserialize<TraySettings>("{}").DualRumbleMirrorEnabled,
             "A legacy or empty settings file disabled the dual rumble mirroring default.");
         Assert(!serializer.Deserialize<TraySettings>("{\"DualRumbleMirrorEnabled\":false}").DualRumbleMirrorEnabled,
@@ -1334,6 +1357,7 @@ internal static class TrayLearningTests
         dualSettings.GetControllerCalibration("apex5").TriggerStrengthPercent = 35;
         dualSettings.GetControllerCalibration("apex6").TriggerStrengthPercent = 180;
         dualSettings.GetControllerCalibration("apex6").VibrationStrengthPercent = 150;
+        dualSettings.TouchpadStickMode = "split";
 
         dualSettings.DualBridgeEnabled = false;
         var single = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
@@ -1353,6 +1377,9 @@ internal static class TrayLearningTests
                dual.Contains("--trigger-profiles") && dual.Contains("--release-physical-controller") &&
                dual.Contains("--defer-physical-controller-stop"),
             "Dual bridge mode should pass the normal Tray option set; the supervisor strips what two children cannot share.");
+        Assert(single.Contains(" --touchpad-stick-mode split") &&
+               dual.Contains(" --touchpad-stick-mode split"),
+            "The Tray did not pass the configured touchpad-stick mode to the bridge.");
         Assert(!dual.Contains("--no-rumble-mirror"),
             "Dual rumble mirroring is on by default, so the default dual command must not disable it.");
         dualSettings.DualRumbleMirrorEnabled = false;
@@ -1365,6 +1392,11 @@ internal static class TrayLearningTests
             "A single-bridge command unexpectedly contains the dual-only mirror flag.");
         dualSettings.DualBridgeEnabled = true;
         dualSettings.DualRumbleMirrorEnabled = true;
+        dualSettings.TouchpadStickMode = "off";
+        var touchpadOff = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(touchpadOff.Contains(" --touchpad-stick-mode off"),
+            "Turning the stick touchpad off did not reach the bridge arguments.");
+        dualSettings.TouchpadStickMode = "center";
         Assert(EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", false) == "bridge-triggers --rumble" &&
                EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", true) == "bridge-dual --rumble" &&
                EngineSessionManager.SelectBridgeCommand("bridge-triggers", true) == "bridge-dual" &&
