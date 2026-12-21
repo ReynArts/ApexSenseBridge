@@ -84,6 +84,10 @@ namespace ApexSenseBridgeTray.Models
         // "center" = one touch from the centre, "split" = left stick left side
         // and right stick right side, "off" = disabled.
         public string TouchpadStickMode { get; set; }
+        // Which expansion buttons arm the stick touchpad: one or several of
+        // M1..M4, LM, RM, FN, TURBO. Canonical comma-separated list; "none"
+        // means no button arms it (the mode "off" is preferred for disabling).
+        public string TouchpadStickButtons { get; set; }
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
@@ -228,6 +232,7 @@ namespace ApexSenseBridgeTray.Models
             DualBridgeEnabled = true;
             DualRumbleMirrorEnabled = true;
             TouchpadStickMode = "center";
+            TouchpadStickButtons = DefaultTouchpadStickButtons;
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
@@ -563,6 +568,7 @@ namespace ApexSenseBridgeTray.Models
                     {
                         settings.ResetTransientState();
                         settings.TouchpadStickMode = NormalizeTouchpadStickMode(settings.TouchpadStickMode);
+                        settings.TouchpadStickButtons = NormalizeTouchpadStickButtons(settings.TouchpadStickButtons);
                         settings.TriggerStrengthPercent = Math.Max(0, Math.Min(100, settings.TriggerStrengthPercent));
                         settings.VibrationStrengthPercent = Math.Max(0, Math.Min(200, settings.VibrationStrengthPercent));
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));
@@ -619,6 +625,66 @@ namespace ApexSenseBridgeTray.Models
                 case "center":
                 default: return "center";
             }
+        }
+
+        private static readonly string[] TouchpadStickButtonNames =
+            { "M1", "M2", "M3", "M4", "LM", "RM", "FN", "TURBO" };
+
+        internal static string DefaultTouchpadStickButtons
+        {
+            get { return string.Join(",", TouchpadStickButtonNames); }
+        }
+
+        // Accepts "all", "none" or a comma/semicolon/space/plus separated list
+        // of button names (case-insensitive). Returns canonical order, "none"
+        // when nothing is selected, or all buttons when the value is empty or
+        // has no recognizable names (legacy settings used all buttons).
+        internal static string NormalizeTouchpadStickButtons(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return DefaultTouchpadStickButtons;
+            var tokens = value.Split(new[] { ',', ';', ' ', '\t', '\r', '\n', '+', '|' },
+                StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 1 && string.Equals(tokens[0].Trim(), "all", StringComparison.OrdinalIgnoreCase))
+                return DefaultTouchpadStickButtons;
+            bool none = false;
+            var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in tokens)
+            {
+                string token = raw.Trim();
+                if (token.Length == 0) continue;
+                if (string.Equals(token, "none", StringComparison.OrdinalIgnoreCase)) { none = true; continue; }
+                if (string.Equals(token, "all", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (string name in TouchpadStickButtonNames) selected.Add(name);
+                    continue;
+                }
+                foreach (string name in TouchpadStickButtonNames)
+                {
+                    if (string.Equals(token, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selected.Add(name);
+                        break;
+                    }
+                }
+            }
+            if (selected.Count == 0) return none ? "none" : DefaultTouchpadStickButtons;
+            var ordered = new List<string>();
+            foreach (string name in TouchpadStickButtonNames)
+            {
+                if (selected.Contains(name)) ordered.Add(name);
+            }
+            return string.Join(",", ordered);
+        }
+
+        internal static bool TouchpadStickButtonSelected(string value, string buttonName)
+        {
+            string normalized = NormalizeTouchpadStickButtons(value);
+            if (normalized == "none") return false;
+            foreach (string name in normalized.Split(','))
+            {
+                if (string.Equals(name, buttonName, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
     }
 

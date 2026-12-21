@@ -127,6 +127,8 @@ void printUsage() {
         << "                  [--touchpad-profile NAME]\n"
         << "                  [--touchpad-stick-mode off|center|split]\n"
         << "                  APEX 6: hold LM/RM, M1-M4, FN or TURBO and move a stick to control the virtual touchpad. center = one touch point from the middle; split = left stick left side, right stick right side.\n"
+        << "                  [--touchpad-stick-buttons M1,M2,M3,M4,LM,RM,FN,TURBO|all|none]\n"
+        << "                  Choose one or several modifier buttons that arm the touchpad (default: all). Pressing L3/R3 while one is held also presses the touchpad.\n"
         << "                  [--apex-profile 1..4]\n"
         << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
         << "                  APEX 4: sends the rear buttons as DualSense buttons. Off by default. Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, DpadRight.\n"

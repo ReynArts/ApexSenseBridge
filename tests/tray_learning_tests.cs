@@ -485,6 +485,23 @@ internal static class TrayLearningTests
                !VirtualDualSenseProtocol.ToVisualState(snapshot).Touch2Active,
             "inactive touchpad contacts were treated as touches");
 
+        var extremes = new byte[64];
+        extremes[0] = 0x01;
+        extremes[1] = 0;   // left X full left
+        extremes[2] = 0;   // left Y full up: +32768 used to wrap to -32768
+        extremes[3] = 255; // right X full right
+        extremes[4] = 255; // right Y full down
+        Assert(VirtualDualSenseProtocol.TryParseInput(extremes, extremes.Length, out snapshot),
+            "the full-deflection virtual report must be decoded");
+        var extremeVisual = VirtualDualSenseProtocol.ToVisualState(snapshot);
+        Assert(extremeVisual.ThumbLX == short.MinValue &&
+               extremeVisual.ThumbLY == short.MaxValue &&
+               extremeVisual.ThumbRX == 32512 &&
+               extremeVisual.ThumbRY == -32512,
+            "full stick deflection overflowed the signed visual axis (up must not jump down), got " +
+            extremeVisual.ThumbLX + "," + extremeVisual.ThumbLY + "," +
+            extremeVisual.ThumbRX + "," + extremeVisual.ThumbRY);
+
         report[0] = 0x02;
         Assert(!VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot),
             "output reports must not be treated as input reports");
@@ -1315,6 +1332,23 @@ internal static class TrayLearningTests
                TraySettings.NormalizeTouchpadStickMode("off") == "off" &&
                TraySettings.NormalizeTouchpadStickMode("bogus") == "center",
             "Touchpad-stick mode name normalization is wrong.");
+        Assert(settings.TouchpadStickButtons == "M1,M2,M3,M4,LM,RM,FN,TURBO",
+            "All touchpad modifier buttons must be selected by default.");
+        Assert(serializer.Deserialize<TraySettings>("{}").TouchpadStickButtons ==
+               "M1,M2,M3,M4,LM,RM,FN,TURBO",
+            "A legacy or empty settings file lost the default touchpad modifier buttons.");
+        Assert(TraySettings.NormalizeTouchpadStickButtons(null) == "M1,M2,M3,M4,LM,RM,FN,TURBO" &&
+               TraySettings.NormalizeTouchpadStickButtons("lm") == "LM" &&
+               TraySettings.NormalizeTouchpadStickButtons("turbo; m1, LM, m1") == "M1,LM,TURBO" &&
+               TraySettings.NormalizeTouchpadStickButtons("FN,unknown") == "FN" &&
+               TraySettings.NormalizeTouchpadStickButtons("none") == "none" &&
+               TraySettings.NormalizeTouchpadStickButtons("bogus") == "M1,M2,M3,M4,LM,RM,FN,TURBO",
+            "Touchpad modifier-button normalization is wrong.");
+        Assert(TraySettings.TouchpadStickButtonSelected("LM,TURBO", "TURBO") &&
+               TraySettings.TouchpadStickButtonSelected("LM,TURBO", "lm") &&
+               !TraySettings.TouchpadStickButtonSelected("LM,TURBO", "RM") &&
+               !TraySettings.TouchpadStickButtonSelected("none", "LM"),
+            "Selected touchpad modifier lookup is wrong.");
         Assert(serializer.Deserialize<TraySettings>("{}").DualRumbleMirrorEnabled,
             "A legacy or empty settings file disabled the dual rumble mirroring default.");
         Assert(!serializer.Deserialize<TraySettings>("{\"DualRumbleMirrorEnabled\":false}").DualRumbleMirrorEnabled,
@@ -1336,6 +1370,10 @@ internal static class TrayLearningTests
             "Dual bridge mode is not part of the persisted settings.");
         var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(restored.DualBridgeEnabled, "Dual bridge mode did not survive serialization.");
+        settings.TouchpadStickButtons = "LM,TURBO";
+        var restoredButtons = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restoredButtons.TouchpadStickButtons == "LM,TURBO",
+            "Selected touchpad modifier buttons did not survive serialization.");
         restored.ResetTransientState();
         Assert(restored.DualBridgeEnabled && restored.ForcedProfile == "none",
             "Restarting the Tray lost the durable dual bridge preference or kept the transient manual mode.");
@@ -1358,6 +1396,7 @@ internal static class TrayLearningTests
         dualSettings.GetControllerCalibration("apex6").TriggerStrengthPercent = 180;
         dualSettings.GetControllerCalibration("apex6").VibrationStrengthPercent = 150;
         dualSettings.TouchpadStickMode = "split";
+        dualSettings.TouchpadStickButtons = "LM, RM";
 
         dualSettings.DualBridgeEnabled = false;
         var single = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
@@ -1380,6 +1419,9 @@ internal static class TrayLearningTests
         Assert(single.Contains(" --touchpad-stick-mode split") &&
                dual.Contains(" --touchpad-stick-mode split"),
             "The Tray did not pass the configured touchpad-stick mode to the bridge.");
+        Assert(single.Contains(" --touchpad-stick-buttons LM,RM") &&
+               dual.Contains(" --touchpad-stick-buttons LM,RM"),
+            "The Tray did not pass the selected touchpad modifier buttons to the bridge.");
         Assert(!dual.Contains("--no-rumble-mirror"),
             "Dual rumble mirroring is on by default, so the default dual command must not disable it.");
         dualSettings.DualRumbleMirrorEnabled = false;
@@ -1397,6 +1439,10 @@ internal static class TrayLearningTests
         Assert(touchpadOff.Contains(" --touchpad-stick-mode off"),
             "Turning the stick touchpad off did not reach the bridge arguments.");
         dualSettings.TouchpadStickMode = "center";
+        dualSettings.TouchpadStickButtons = "M2";
+        var touchpadM2 = (string)builder.Invoke(null, new object[] { "standard", dualSettings, 2, "Alpha" });
+        Assert(touchpadM2.Contains(" --touchpad-stick-buttons M2"),
+            "Changing the touchpad modifier button did not reach the bridge arguments.");
         Assert(EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", false) == "bridge-triggers --rumble" &&
                EngineSessionManager.SelectBridgeCommand("bridge-triggers --rumble", true) == "bridge-dual --rumble" &&
                EngineSessionManager.SelectBridgeCommand("bridge-triggers", true) == "bridge-dual" &&

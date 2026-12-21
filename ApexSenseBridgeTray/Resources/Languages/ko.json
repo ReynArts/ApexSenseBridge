@@ -820,13 +820,17 @@
   "Loc_DockPresetInsertOff": "Off"
 ,
   "Loc_TouchpadStick": "Stick touchpad (APEX 6)",
-  "Loc_TouchpadStickHint": "Hold LM/RM, M1–M4, FN (quick profile switch) or TURBO and move the left or right stick to drive a DualSense touchpad contact. Center — one touch point from the middle; Sides — the left stick controls the left half and the right stick the right half.",
-  "Loc_TouchpadStickTooltip": "Holding LM/RM, M1–M4, FN or TURBO arms the touchpad; move a stick to drag a finger across it. Click to cycle Center / Sides / Off.",
+  "Loc_TouchpadStickHint": "Hold a selected button and move the left or right stick to drive a DualSense touchpad contact. Center — one touch point from the middle; Sides — the left stick controls the left half and the right stick the right half.",
+  "Loc_TouchpadStickTooltip": "Holding a selected modifier button arms the touchpad; move a stick to drag a finger, or press the stick (L3/R3) to click the touchpad. Click the row to cycle Center / Sides / Off. Choose one or several buttons below the mode.",
   "Loc_TouchpadStickModeCenter": "Center",
   "Loc_TouchpadStickModeSplit": "Sides",
   "Loc_TouchpadStickModeOff": "Off",
-  "Loc_TouchpadLiveIdle": "Touchpad: hold LM/RM, M1–M4, FN or TURBO and move the L/R stick",
+  "Loc_TouchpadLiveIdle": "Touchpad: hold a selected button and move the L/R stick; L3/R3 clicks",
   "Loc_TouchpadLiveOne": "Touch {0}: X {1} · Y {2}",
   "Loc_TouchpadLiveBoth": "Touch 1: X {0} · Y {1}    Touch 2: X {2} · Y {3}"
-
+,
+  "Loc_TouchpadStickButtons": "Touchpad activation buttons",
+  "Loc_TouchpadStickButtonsHint": "Choose one or several buttons. Pressing the stick (L3/R3) while holding a selected button presses the touchpad.",
+  "Loc_TouchpadLiveClick": "Touchpad: pressed",
+  "Loc_TouchpadLiveClickSuffix": " · touchpad click"
 }

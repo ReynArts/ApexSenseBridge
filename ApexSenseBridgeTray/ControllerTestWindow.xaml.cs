@@ -228,7 +228,6 @@ namespace ApexSenseBridgeTray
             OverlayCreate.Visibility = state.Create ? Visibility.Visible : Visibility.Collapsed;
             OverlayOptions.Visibility = state.Options ? Visibility.Visible : Visibility.Collapsed;
             OverlayPS.Visibility = state.PsButton ? Visibility.Visible : Visibility.Collapsed;
-            OverlayTouchpad.Opacity = state.TouchpadClick ? 1.0 : 0.85;
             UpdateTouchpadVisual(state);
 
             // Thumbsticks (in 896x512 drawing space) and precise pads
@@ -271,6 +270,13 @@ namespace ApexSenseBridgeTray
         private void UpdateTouchpadVisual(DualSenseVisualState state)
         {
             if (TouchLive1 == null || TouchLive2 == null || TxtTouchpadLive == null) return;
+            // Idle: the touchpad artwork stays plain. Pressing the stick (while a
+            // modifier is held) lights up the touchpad artwork itself — no frame.
+            if (OverlayTouchpad != null)
+            {
+                OverlayTouchpad.Visibility = state.TouchpadClick
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
             PositionTouchDot(TouchLive1, state.Touch1Active, state.Touch1X, state.Touch1Y);
             PositionTouchDot(TouchLive2, state.Touch2Active, state.Touch2X, state.Touch2Y);
             string text;
@@ -294,7 +300,13 @@ namespace ApexSenseBridgeTray
             }
             else
             {
-                text = LocalizationManager.Get("Loc_TouchpadLiveIdle");
+                text = state.TouchpadClick
+                    ? LocalizationManager.Get("Loc_TouchpadLiveClick")
+                    : LocalizationManager.Get("Loc_TouchpadLiveIdle");
+            }
+            if (state.TouchpadClick && (state.Touch1Active || state.Touch2Active))
+            {
+                text += LocalizationManager.Get("Loc_TouchpadLiveClickSuffix");
             }
             if (!string.Equals(text, lastTouchpadText, StringComparison.Ordinal))
             {

@@ -1104,6 +1104,28 @@
                                         </Border>
                                         <TextBlock x:Name="TxtTouchpadStickHint" Text="{DynamicResource Loc_TouchpadStickHint}" FontSize="11.5"
                                                    Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,0,4,6"/>
+                                        <TextBlock Text="{DynamicResource Loc_TouchpadStickButtons}" Style="{StaticResource RowLabel}"
+                                                   Margin="4,2,4,5"/>
+                                        <WrapPanel x:Name="PnlTouchpadStickButtons" Margin="4,0,4,2">
+                                            <ToggleButton x:Name="TglTouchpadLM" Content="LM" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadRM" Content="RM" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM1" Content="M1" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM2" Content="M2" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM3" Content="M3" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM4" Content="M4" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadFN" Content="FN" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadTURBO" Content="TURBO" Style="{StaticResource TouchpadButtonChip}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                        </WrapPanel>
+                                        <TextBlock x:Name="TxtTouchpadStickButtonsHint" Text="{DynamicResource Loc_TouchpadStickButtonsHint}" FontSize="11.5"
+                                                   Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,0,4,6"/>
                                     </StackPanel>
                                 </Border>
 

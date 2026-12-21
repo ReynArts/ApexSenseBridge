@@ -121,10 +121,13 @@ namespace ApexSenseBridgeTray.Services
             state.RightTrigger = snapshot.RightTrigger;
             state.L2Btn = snapshot.LeftTrigger > 30 || (snapshot.Buttons2 & ShoulderL2) != 0;
             state.R2Btn = snapshot.RightTrigger > 30 || (snapshot.Buttons2 & ShoulderR2) != 0;
-            state.ThumbLX = (short)((snapshot.LeftX - 128) * 256);
-            state.ThumbLY = (short)((128 - snapshot.LeftY) * 256);
-            state.ThumbRX = (short)((snapshot.RightX - 128) * 256);
-            state.ThumbRY = (short)((128 - snapshot.RightY) * 256);
+            // Scale 0..255 around 128 to the signed XInput range. Clamp before
+            // casting: a full up value (raw 0 → +32768) used to wrap to -32768
+            // in a short, making the stick dot jump to the opposite direction.
+            state.ThumbLX = ScaleThumbAxis(snapshot.LeftX - 128);
+            state.ThumbLY = ScaleThumbAxis(128 - snapshot.LeftY);
+            state.ThumbRX = ScaleThumbAxis(snapshot.RightX - 128);
+            state.ThumbRY = ScaleThumbAxis(128 - snapshot.RightY);
 
             switch (snapshot.Dpad)
             {
@@ -157,6 +160,14 @@ namespace ApexSenseBridgeTray.Services
             state.Touch2X = snapshot.Touch2X;
             state.Touch2Y = snapshot.Touch2Y;
             return state;
+        }
+
+        private static short ScaleThumbAxis(int offset)
+        {
+            int scaled = offset * 256;
+            if (scaled > short.MaxValue) scaled = short.MaxValue;
+            if (scaled < short.MinValue) scaled = short.MinValue;
+            return (short)scaled;
         }
 
         internal static GyroMotionState ToGyroState(VirtualDualSenseSnapshot snapshot)

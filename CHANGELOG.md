@@ -7,11 +7,31 @@
 - **APEX 6 / 6 Pro: touchpad from the sticks while holding an expansion
   button.** The raw `0xEF` operator report carries LM/RM, M1–M4, FN (quick
   profile switch) and TURBO, which the mapped HID collection does not expose
-  separately. Holding any of them and moving the left or right stick now emits
+  separately. Holding a selected button and moving the left or right stick now emits
   virtual DualSense touchpad contacts: the contact starts at its anchor when
   the stick leaves the deadzone, follows the stick and lifts when the stick
   returns to centre or the button is released. Holding a modifier alone does
   not tap the pad, so profile switching and TURBO usage stay usable.
+- **Choose one or several activation buttons.** The same settings card has
+  toggle chips for **LM, RM, M1, M2, M3, M4, FN and TURBO** — all selected by
+  default, any subset can be chosen. At least one stays selected while the
+  mode is not **Выкл**. Persisted in `tray_settings.json` and passed to the
+  engine as `--touchpad-stick-buttons LIST|all|none` (also per controller in
+  `bridge-dual`).
+- **Pressing a stick now presses the touchpad.** While holding a selected
+  modifier button, **L3** or **R3** emits the virtual DualSense touchpad click
+  (`TouchpadClick`) and shows a contact at the anchor when the stick is
+  centred (centre; L3 = left contact and R3 = right contact in **По
+  сторонам**); a deflected stick clicks at its current contact. While the
+  modifier is held, a normal L3/R3 press is not reported to the game (see the
+  next bullet). Without a held modifier, pressing a stick never clicks the
+  touchpad.
+- **No camera / stick-click conflict.** While a selected modifier is held (and
+  the mode is not **Выкл**), the same sticks are hidden from the game: the
+  report carries centred stick axes and no L3/R3, while the virtual DualSense
+  still receives the touchpad contacts and touchpad click. Other buttons are
+  unaffected. Releasing the modifier immediately restores the normal stick and
+  L3/R3 input. Final statistics include `touchpad_stick_suppressed_reports=…`.
 - **Two placement modes**, selected in **Параметры → Эксперимент → Тачпад
   стиками (APEX 6)** (click cycles **По центру → По сторонам → Выкл**) or with
   `--touchpad-stick-mode off|center|split` (per controller in `bridge-dual`):
@@ -24,11 +44,12 @@
 - **The gamepad test window now shows the live touchpad.** It decodes touch
   points 1/2 from the virtual DualSense input report (contact bit, 12-bit X/Y)
   and draws warm/cyan dots over the controller's touchpad artwork, with the
-  live X/Y coordinates below the controller.
-- The Tray setting is persisted in `tray_settings.json` (default `center`),
-  localized in all nine UI languages, and covered by C++/Tray tests. The
-  bridge's startup diagnostics and final statistics report the mode and
-  touch activation counters.
+  live X/Y coordinates below the controller. While the touchpad is pressed the
+  touchpad artwork itself lights up (blue glow) and the readout adds
+  **«нажатие тачпада»**; at rest the touchpad stays plain.
+- The Tray settings are localized in all nine UI languages and covered by
+  C++/Tray tests. The bridge's startup diagnostics and final statistics report
+  the mode, selected buttons, touch activation counters and touchpad clicks.
 - Docs: README "Touchpad from the Sticks" section and TROUBLESHOOTING FAQ.
 
 ## 1.2.0 (11) — pre-release (`v1.2.0-11`)

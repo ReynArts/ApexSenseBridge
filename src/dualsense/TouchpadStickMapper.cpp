@@ -1,6 +1,9 @@
 #include "dualsense/TouchpadStickMapper.h"
 
+#include "flydigi/Apex6Imu.h"
+
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace asb::dualsense {
@@ -17,6 +20,41 @@ constexpr bool equalsIgnoreCase(std::string_view left,
         if (lower(left[index]) != lower(right[index])) return false;
     }
     return true;
+}
+
+struct ButtonName {
+    std::uint16_t bit;
+    std::string_view name;
+};
+
+constexpr std::array<ButtonName, kTouchpadStickButtonCount> kButtonNames{{
+    {kTouchpadStickButtonM1, "M1"},
+    {kTouchpadStickButtonM2, "M2"},
+    {kTouchpadStickButtonM3, "M3"},
+    {kTouchpadStickButtonM4, "M4"},
+    {kTouchpadStickButtonLM, "LM"},
+    {kTouchpadStickButtonRM, "RM"},
+    {kTouchpadStickButtonFn, "FN"},
+    {kTouchpadStickButtonTurbo, "TURBO"},
+}};
+
+constexpr std::string_view trimView(std::string_view value) noexcept {
+    while (!value.empty() &&
+           (value.front() == ' ' || value.front() == '\t' ||
+            value.front() == '\r' || value.front() == '\n')) {
+        value.remove_prefix(1);
+    }
+    while (!value.empty() &&
+           (value.back() == ' ' || value.back() == '\t' ||
+            value.back() == '\r' || value.back() == '\n')) {
+        value.remove_suffix(1);
+    }
+    return value;
+}
+
+constexpr bool isButtonDelimiter(char value) noexcept {
+    return value == ',' || value == ';' || value == ' ' || value == '\t' ||
+           value == '\r' || value == '\n' || value == '+' || value == '|';
 }
 
 } // namespace
@@ -40,6 +78,75 @@ std::string_view touchpadStickModeName(TouchpadStickMode mode) noexcept {
     return "center";
 }
 
+std::optional<std::uint16_t> parseTouchpadStickButtons(
+    std::string_view spec) noexcept {
+    spec = trimView(spec);
+    if (spec.empty()) return std::nullopt;
+    if (equalsIgnoreCase(spec, "all")) return kAllTouchpadStickButtons;
+    if (equalsIgnoreCase(spec, "none")) return std::uint16_t{0};
+
+    std::uint16_t mask = 0;
+    bool any = false;
+    std::size_t position = 0;
+    while (position < spec.size()) {
+        while (position < spec.size() && isButtonDelimiter(spec[position])) {
+            ++position;
+        }
+        const std::size_t start = position;
+        while (position < spec.size() && !isButtonDelimiter(spec[position])) {
+            ++position;
+        }
+        const auto token = spec.substr(start, position - start);
+        if (token.empty()) continue;
+        any = true;
+        bool found = false;
+        for (const auto& entry : kButtonNames) {
+            if (equalsIgnoreCase(token, entry.name)) {
+                mask |= entry.bit;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return std::nullopt;
+    }
+    if (!any) return std::nullopt;
+    return mask;
+}
+
+std::string formatTouchpadStickButtons(std::uint16_t mask) {
+    if (mask == 0) return "none";
+    std::string result;
+    for (const auto& entry : kButtonNames) {
+        if ((mask & entry.bit) == 0) continue;
+        if (!result.empty()) result.push_back(',');
+        result.append(entry.name);
+    }
+    return result.empty() ? std::string("none") : result;
+}
+
+std::uint16_t touchpadStickButtonsFromRaw(
+    std::uint8_t extraButtons, std::uint8_t systemButtons) noexcept {
+    std::uint16_t mask = 0;
+    if ((extraButtons & asb::flydigi::apex6::kOperatorExtraM1) != 0) mask |= kTouchpadStickButtonM1;
+    if ((extraButtons & asb::flydigi::apex6::kOperatorExtraM2) != 0) mask |= kTouchpadStickButtonM2;
+    if ((extraButtons & asb::flydigi::apex6::kOperatorExtraM3) != 0) mask |= kTouchpadStickButtonM3;
+    if ((extraButtons & asb::flydigi::apex6::kOperatorExtraM4) != 0) mask |= kTouchpadStickButtonM4;
+    if ((extraButtons & asb::flydigi::apex6::kOperatorExtraLM) != 0) mask |= kTouchpadStickButtonLM;
+    if ((extraButtons & asb::flydigi::apex6::kOperatorExtraRM) != 0) mask |= kTouchpadStickButtonRM;
+    if ((systemButtons & asb::flydigi::apex6::kOperatorSystemFn) != 0) mask |= kTouchpadStickButtonFn;
+    if ((systemButtons & asb::flydigi::apex6::kOperatorSystemTurbo) != 0) mask |= kTouchpadStickButtonTurbo;
+    return mask;
+}
+
+void suppressStickInput(DualSenseInputState& state) noexcept {
+    state.lx = 0x80;
+    state.ly = 0x80;
+    state.rx = 0x80;
+    state.ry = 0x80;
+    state.buttons = static_cast<std::uint16_t>(
+        state.buttons & ~static_cast<std::uint16_t>(button::kL3 | button::kR3));
+}
+
 TouchpadStickMapper::TouchpadStickMapper(TouchpadStickMode mode) noexcept
     : mode_(mode) {}
 
@@ -54,6 +161,7 @@ void TouchpadStickMapper::reset() noexcept {
     rightTouch_ = TouchState{};
     modifierHeld_ = false;
     applying_ = false;
+    clickHeldPrev_ = false;
 }
 
 TouchpadStickMapper::StickVector TouchpadStickMapper::readStick(
@@ -85,13 +193,15 @@ std::uint16_t TouchpadStickMapper::travelCoordinate(
 
 bool TouchpadStickMapper::updateTouch(TouchState& touch,
                                       const StickVector& stick,
+                                      bool clickHeld,
                                       std::uint16_t anchorX,
                                       std::uint16_t anchorY,
                                       std::uint16_t travelX,
                                       std::uint16_t travelY,
-                                      bool& activation) noexcept {
+    bool& activation) noexcept {
     activation = false;
-    if (!shouldBeActive(touch, stick.magnitude)) {
+    const bool stickActive = shouldBeActive(touch, stick.magnitude);
+    if (!stickActive && !clickHeld) {
         touch = TouchState{};
         return false;
     }
@@ -109,6 +219,13 @@ bool TouchpadStickMapper::updateTouch(TouchState& touch,
         // loop iteration (a few ms later) moves it towards the stick, so games
         // observe a touch-down followed by a clean directional swipe.
         touch.justActivated = false;
+    }
+    if (!stickActive) {
+        // A stick click (L3/R3) without deflection presses the touchpad at its
+        // anchor. Holding the click keeps that contact alive.
+        touch.x = anchorX;
+        touch.y = anchorY;
+        return true;
     }
     const double factor = std::clamp(
         (stick.magnitude - kReleaseDeadzone) / (1.0 - kReleaseDeadzone),
@@ -162,7 +279,22 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
                                 bool modifierHeld) noexcept {
     modifierHeld_ = modifierHeld;
     if (!modifierHeld || mode_ == TouchpadStickMode::Off) {
+        clickHeldPrev_ = false;
         return clearTouches(state);
+    }
+
+    const bool leftClick = (state.buttons & button::kL3) != 0;
+    const bool rightClick = (state.buttons & button::kR3) != 0;
+    const bool clickHeld = leftClick || rightClick;
+    const auto buttonsBefore = state.buttons;
+    if (clickHeld) {
+        if (!clickHeldPrev_) ++stats_.touchpadClicks;
+        clickHeldPrev_ = true;
+        // Pressing either stick while the touchpad modifier is held also
+        // presses the virtual DualSense touchpad.
+        state.buttons |= button::kTouchpadClick;
+    } else {
+        clickHeldPrev_ = false;
     }
 
     const StickVector left =
@@ -175,7 +307,7 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
             left.magnitude >= right.magnitude ? left : right;
         bool activation = false;
         const bool wasActive = centerTouch_.active;
-        updateTouch(centerTouch_, stick, kCenterX, kCenterY,
+        updateTouch(centerTouch_, stick, clickHeld, kCenterX, kCenterY,
                     kCenterTravelX, kCenterTravelY, activation);
         if (activation) ++stats_.touch1Activations;
         if (!centerTouch_.active && !wasActive && !applying_) return false;
@@ -186,8 +318,10 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         }
         // Center mode always owns both contact fields while active; a gesture
         // profile's second contact must not leak into the stick-driven state.
-        return writeState(state, true, centerTouch_.x, centerTouch_.y,
-                          false, state.touch2X, state.touch2Y);
+        const bool changed = writeState(
+            state, true, centerTouch_.x, centerTouch_.y,
+            false, state.touch2X, state.touch2Y);
+        return changed || state.buttons != buttonsBefore;
     }
 
     // Split: each stick owns its own touch point and half of the touchpad.
@@ -195,9 +329,9 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
     const bool wasRightActive = rightTouch_.active;
     bool leftActivation = false;
     bool rightActivation = false;
-    updateTouch(leftTouch_, left, kLeftSideCenterX, kCenterY,
+    updateTouch(leftTouch_, left, leftClick, kLeftSideCenterX, kCenterY,
                 kSideTravelX, kSideTravelY, leftActivation);
-    updateTouch(rightTouch_, right, kRightSideCenterX, kCenterY,
+    updateTouch(rightTouch_, right, rightClick, kRightSideCenterX, kCenterY,
                 kSideTravelX, kSideTravelY, rightActivation);
     if (leftActivation) ++stats_.touch1Activations;
     if (rightActivation) ++stats_.touch2Activations;
@@ -209,8 +343,10 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         return clearTouches(state);
     }
     ++stats_.activeReports;
-    return writeState(state, leftTouch_.active, leftTouch_.x, leftTouch_.y,
-                      rightTouch_.active, rightTouch_.x, rightTouch_.y);
+    const bool changed = writeState(
+        state, leftTouch_.active, leftTouch_.x, leftTouch_.y,
+        rightTouch_.active, rightTouch_.x, rightTouch_.y);
+    return changed || state.buttons != buttonsBefore;
 }
 
 } // namespace asb::dualsense

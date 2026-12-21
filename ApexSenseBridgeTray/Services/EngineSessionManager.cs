@@ -633,6 +633,10 @@ namespace ApexSenseBridgeTray.Services
                 TraySettings.NormalizeTouchpadStickMode(settings != null
                     ? settings.TouchpadStickMode
                     : null) +
+                " --touchpad-stick-buttons " +
+                TraySettings.NormalizeTouchpadStickButtons(settings != null
+                    ? settings.TouchpadStickButtons
+                    : null) +
                 (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
                     ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
                     : string.Empty) +
