@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased — fifth dock profile «Выкл» (controller off)
+## 1.2.0 (11) — pre-release (`v1.2.0-11`)
 
-### Added
+Fork build on top of upstream 1.2.0. This pre-release includes everything from
+the `v1.2.0-10` pre-release plus bridge-mode gamepad diagnostics, the audio
+test tab and the fifth Off charging-dock profile below; the source version
+stays 1.2.0.
+
+### Пятый профиль «Выкл» на зарядной док-станции (controller off)
+
+#### Added
 
 - **Fifth profile «Выкл» for the Flydigi Charging Dock 2 Pro.** The preset
   editor now has a fifth standard preset with an amber-to-red power-symbol
@@ -21,7 +28,7 @@
   profile likewise leaves the last preset untouched; explicitly unassigned
   onboard slots 1–4 still leave the dock dark as before.
 
-### Changed
+#### Changed
 
 - `dock_presets.bin` is now **version 2** with five profile-slot bytes. Old
   version-1 files are migrated automatically on load (both C++ helper/engine
@@ -33,9 +40,9 @@
   and updated five-profile descriptions (RU/EN translations, other languages
   fall back to English for the changed texts).
 
-## Unreleased — bridge-mode gamepad diagnostics and audio tests
+### Диагностика геймпада через активный мост и вкладка «Звук»
 
-### Added
+#### Added
 
 - **The gamepad diagnostic window now works while the bridge is active.**
   Previously it showed *Another ApexSenseBridge session is already active* and
@@ -76,7 +83,7 @@
 - **`Звук` tab** in all nine UI locales (Russian and English translations, the
   other languages fall back to English), with the new diagnostic labels.
 
-### Changed
+#### Changed
 
 - The bridge-active message in the latency tab now explains that latency
   launch measurements require the bridge stopped, while live input, triggers,
@@ -88,7 +95,7 @@
   and only selects a USBIP-attached DualSense, so a real DualSense controller
   can never be mistaken for the bridge's virtual controller.
 
-### Fixed
+#### Fixed
 
 - **Bridge-mode tests now connect in the shipped 32-bit Tray process.**
   The virtual DualSense HID interface lookup filled the
@@ -128,7 +135,7 @@
   2.000 s / 96 000 frames at the default duration, with a 120 ms fade for other
   durations. The tone is also lower and quieter than the first version.
 
-### Tests
+#### Tests
 
 - Tray learning tests cover the virtual DualSense input report decoder, trigger
   effect encoding, rumble/RGB/reset feedback, audio JSON protocol and engine

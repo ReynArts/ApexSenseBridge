@@ -751,7 +751,7 @@ This fork can bridge **two connected APEX controllers at once**. Each bridged
 controller gets its own virtual DualSense, so Windows and games see two
 PlayStation controllers (for example for local multiplayer or a two-player
 setup). This is an experimental fork-only path: it is not part of upstream
-1.2.0; the fork publishes it in the `v1.2.0-10` pre-release, and it does not
+1.2.0; the fork publishes it in the `v1.2.0-11` pre-release, and it does not
 have the normal recovery and long-session guarantees. Dual mode is **on by default in
 this experimental build**; turn the toggle off to return to a single bridge.
 
