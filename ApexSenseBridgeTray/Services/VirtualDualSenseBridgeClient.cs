@@ -776,7 +776,11 @@ namespace ApexSenseBridgeTray.Services
                     IntPtr buffer = Marshal.AllocHGlobal(required);
                     try
                     {
-                        Marshal.WriteInt32(buffer, IntPtr.Size == 8 ? 8 : 5);
+                        // SetupAPI.h packs this structure to 1 byte on 32-bit
+                        // Windows: DWORD cbSize + WCHAR DevicePath[1] = 6.
+                        // The Tray is a 32-bit process, so using the usual
+                        // x86-ANSI value (5) makes the API reject the buffer.
+                        Marshal.WriteInt32(buffer, IntPtr.Size == 8 ? 8 : 6);
                         if (!SetupDiGetDeviceInterfaceDetailWithInfo(set, ref interfaceData, buffer, required,
                                 out required, ref devInfo))
                         {
