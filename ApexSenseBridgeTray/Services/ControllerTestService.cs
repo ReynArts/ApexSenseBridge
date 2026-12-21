@@ -188,10 +188,71 @@ namespace ApexSenseBridgeTray.Services
         private readonly object processLock = new object();
         private BridgeSession activeLatencySession;
         private readonly object latencySessionLock = new object();
+        private readonly object bridgeClientLock = new object();
+        private VirtualDualSenseBridgeClient bridgeClient;
+        private long lastBridgeProbeTicks;
+
+        private VirtualDualSenseBridgeClient ActiveBridgeClient()
+        {
+            if (!IsBridgeSessionActive())
+            {
+                DisposeBridgeClient();
+                return null;
+            }
+            lock (bridgeClientLock)
+            {
+                if (bridgeClient == null)
+                {
+                    bridgeClient = new VirtualDualSenseBridgeClient();
+                    bridgeClient.Start();
+                }
+                return bridgeClient;
+            }
+        }
+
+        private VirtualDualSenseBridgeClient ReadyBridgeClient()
+        {
+            var client = ActiveBridgeClient();
+            if (client == null) return null;
+            if (client.HasFreshInput(1000)) return client;
+            return client.WaitForInput(1500) ? client : null;
+        }
+
+        private void DisposeBridgeClient()
+        {
+            VirtualDualSenseBridgeClient client;
+            lock (bridgeClientLock)
+            {
+                client = bridgeClient;
+                bridgeClient = null;
+            }
+            if (client != null)
+            {
+                try { client.Dispose(); } catch { }
+            }
+        }
 
         public DualSenseVisualState PollInputState()
         {
             var result = new DualSenseVisualState();
+            var bridge = ActiveBridgeClient();
+            if (bridge != null)
+            {
+                VirtualDualSenseSnapshot snapshot;
+                if (bridge.TryGetSnapshot(out snapshot, 1000))
+                {
+                    return VirtualDualSenseProtocol.ToVisualState(snapshot);
+                }
+                long now = Stopwatch.GetTimestamp();
+                if (now - lastBridgeProbeTicks >= Stopwatch.Frequency / 2)
+                {
+                    lastBridgeProbeTicks = now;
+                    if (bridge.WaitForInput(350) && bridge.TryGetSnapshot(out snapshot, 1000))
+                    {
+                        return VirtualDualSenseProtocol.ToVisualState(snapshot);
+                    }
+                }
+            }
             XINPUT_STATE state = new XINPUT_STATE();
 
             for (int i = 0; i < 4; i++)
@@ -235,11 +296,52 @@ namespace ApexSenseBridgeTray.Services
             return result;
         }
 
-        public Task<bool> TestTriggerAsync(string side, string mode, int level, int seconds)
+        public Task<bool> TestTriggerAsync(string side, string mode, int level, int seconds, int apex6Strength = 100)
         {
-            string args = "test-trigger " + DeviceSlot + string.Format("--side {0} --mode {1} --level {2} --seconds {3}",
-                side.ToLowerInvariant(), mode.ToLowerInvariant(), level, seconds);
+            if (IsBridgeSessionActive())
+            {
+                return Task.Run(() => RunBridgeTriggerTest(side, mode, level, seconds));
+            }
+            string args = "test-trigger " + DeviceSlot + string.Format(CultureInfo.InvariantCulture,
+                "--side {0} --mode {1} --level {2} --seconds {3} --apex6-strength {4}",
+                side.ToLowerInvariant(), mode.ToLowerInvariant(), level, seconds, apex6Strength);
             return RunCliCommandAsync(args, Math.Max(10000, seconds * 1000 + 7000));
+        }
+
+        private bool RunBridgeTriggerTest(string side, string mode, int level, int seconds)
+        {
+            LastCliError = null;
+            LastFailureWasActiveSession = false;
+            var bridge = ReadyBridgeClient();
+            if (bridge == null)
+            {
+                LastCliError = "The virtual DualSense controller is not ready yet.";
+                return false;
+            }
+            string usedMode;
+            byte[] effect = VirtualDualSenseProtocol.BuildTriggerFeedback(side, mode, level, out usedMode);
+            int duration = Math.Max(1, Math.Min(15, seconds)) * 1000;
+            var watch = Stopwatch.StartNew();
+            try
+            {
+                // Games normally repeat a trigger report while the effect is
+                // active. Repeating it also keeps the virtual controller's
+                // trigger state fresh for the bridge translator.
+                while (watch.ElapsedMilliseconds < duration)
+                {
+                    if (!bridge.Send(effect))
+                    {
+                        LastCliError = bridge.LastError ?? "The virtual DualSense feedback channel is not available.";
+                        return false;
+                    }
+                    Thread.Sleep(200);
+                }
+                return bridge.Send(VirtualDualSenseProtocol.BuildTriggerOffFeedback(side));
+            }
+            finally
+            {
+                bridge.Send(VirtualDualSenseProtocol.BuildTriggerOffFeedback(side));
+            }
         }
 
         public Task<bool> TestCustomTriggerAsync(string profilePath, string side, int seconds,
@@ -440,20 +542,114 @@ namespace ApexSenseBridgeTray.Services
 
         public Task<bool> TestRumbleAsync(int left, int right, int seconds, int apex6Strength = 100)
         {
-            string args = "test-rumble " + DeviceSlot + string.Format("--left {0} --right {1} --seconds {2}", left, right, seconds);
+            if (IsBridgeSessionActive())
+            {
+                return Task.Run(() => RunBridgeRumbleTest(left, right, seconds));
+            }
+            string args = "test-rumble " + DeviceSlot + string.Format(CultureInfo.InvariantCulture,
+                "--left {0} --right {1} --seconds {2} --apex6-strength {3}", left, right, seconds, apex6Strength);
             return RunCliCommandAsync(args, Math.Max(10000, seconds * 1000 + 7000));
+        }
+
+        private bool RunBridgeRumbleTest(int left, int right, int seconds)
+        {
+            LastCliError = null;
+            LastFailureWasActiveSession = false;
+            var bridge = ReadyBridgeClient();
+            if (bridge == null)
+            {
+                LastCliError = "The virtual DualSense controller is not ready yet.";
+                return false;
+            }
+            try
+            {
+                if (!bridge.Send(VirtualDualSenseProtocol.BuildRumbleFeedback(left, right)))
+                {
+                    LastCliError = bridge.LastError ?? "The virtual DualSense feedback channel is not available.";
+                    return false;
+                }
+                int duration = Math.Max(1, Math.Min(15, seconds)) * 1000;
+                var watch = Stopwatch.StartNew();
+                while (watch.ElapsedMilliseconds < duration)
+                {
+                    Thread.Sleep(50);
+                }
+                return bridge.Send(VirtualDualSenseProtocol.BuildRumbleOffFeedback());
+            }
+            finally
+            {
+                bridge.Send(VirtualDualSenseProtocol.BuildRumbleOffFeedback());
+            }
         }
 
         public Task<bool> TestRgbAsync(byte r, byte g, byte b, int seconds)
         {
+            if (IsBridgeSessionActive())
+            {
+                return Task.Run(() => RunBridgeRgbTest(r, g, b, seconds));
+            }
             string hex = string.Format("#{0:X2}{1:X2}{2:X2}", r, g, b);
             string args = "test-rgb " + DeviceSlot + hex;
             return RunCliCommandAsync(args, Math.Max(10000, seconds * 1000 + 7000));
         }
 
+        private bool RunBridgeRgbTest(byte red, byte green, byte blue, int seconds)
+        {
+            LastCliError = null;
+            LastFailureWasActiveSession = false;
+            var bridge = ReadyBridgeClient();
+            if (bridge == null)
+            {
+                LastCliError = "The virtual DualSense controller is not ready yet.";
+                return false;
+            }
+            try
+            {
+                if (!bridge.Send(VirtualDualSenseProtocol.BuildRgbFeedback(red, green, blue)))
+                {
+                    LastCliError = bridge.LastError ?? "The virtual DualSense feedback channel is not available.";
+                    return false;
+                }
+                int duration = Math.Max(1, Math.Min(15, seconds)) * 1000;
+                var watch = Stopwatch.StartNew();
+                while (watch.ElapsedMilliseconds < duration)
+                {
+                    Thread.Sleep(50);
+                }
+                // A game normally owns the lightbar again after a test; leave
+                // the controller on the same standard blue as the Reset button.
+                return bridge.Send(VirtualDualSenseProtocol.BuildRgbFeedback(0, 55, 145));
+            }
+            finally
+            {
+                bridge.Send(VirtualDualSenseProtocol.BuildRgbFeedback(0, 55, 145));
+            }
+        }
+
         public Task<bool> ResetAllEffectsAsync()
         {
             KillActiveTestProcess();
+            if (IsBridgeSessionActive())
+            {
+                return Task.Run(() =>
+                {
+                    LastCliError = null;
+                    LastFailureWasActiveSession = false;
+                    var bridge = ReadyBridgeClient();
+                    if (bridge == null)
+                    {
+                        LastCliError = "The virtual DualSense controller is not ready yet.";
+                        return false;
+                    }
+                    if (!bridge.Send(VirtualDualSenseProtocol.BuildResetFeedback()))
+                    {
+                        LastCliError = bridge.LastError ?? "The virtual DualSense feedback channel is not available.";
+                        return false;
+                    }
+                    Thread.Sleep(60);
+                    return true;
+                });
+            }
             return RunCliCommandAsync("clear " + DeviceSlot);
         }
 
@@ -827,9 +1023,67 @@ namespace ApexSenseBridgeTray.Services
         public async Task<GyroMotionState> TestGyroAsync(int seconds = 3)
         {
             StopGyroStream();
+            if (IsBridgeSessionActive())
+            {
+                return await Task.Run(() => RunBridgeGyroTest(seconds));
+            }
             await gyroSessionGate.WaitAsync();
             try { return await RunGyroTestAsync(seconds); }
             finally { gyroSessionGate.Release(); }
+        }
+
+        private GyroMotionState RunBridgeGyroTest(int seconds)
+        {
+            var result = new GyroMotionState();
+            var bridge = ReadyBridgeClient();
+            if (bridge == null)
+            {
+                result.Error = "The virtual DualSense controller is not ready yet.";
+                return result;
+            }
+
+            int duration = Math.Max(1, Math.Min(10, seconds)) * 1000;
+            var watch = Stopwatch.StartNew();
+            VirtualDualSenseSnapshot latest = new VirtualDualSenseSnapshot();
+            bool received = false;
+            int samples = 0;
+            int minGx = 0, maxGx = 0, minGy = 0, maxGy = 0, minGz = 0, maxGz = 0;
+            while (watch.ElapsedMilliseconds < duration)
+            {
+                VirtualDualSenseSnapshot snapshot;
+                if (bridge.TryGetSnapshot(out snapshot, 500))
+                {
+                    latest = snapshot;
+                    if (!received)
+                    {
+                        received = true;
+                        minGx = maxGx = snapshot.GyroX;
+                        minGy = maxGy = snapshot.GyroY;
+                        minGz = maxGz = snapshot.GyroZ;
+                    }
+                    else
+                    {
+                        minGx = Math.Min(minGx, snapshot.GyroX);
+                        maxGx = Math.Max(maxGx, snapshot.GyroX);
+                        minGy = Math.Min(minGy, snapshot.GyroY);
+                        maxGy = Math.Max(maxGy, snapshot.GyroY);
+                        minGz = Math.Min(minGz, snapshot.GyroZ);
+                        maxGz = Math.Max(maxGz, snapshot.GyroZ);
+                    }
+                    samples++;
+                }
+                Thread.Sleep(20);
+            }
+            if (!received)
+            {
+                result.Error = "No virtual DualSense motion reports arrived.";
+                return result;
+            }
+
+            result = VirtualDualSenseProtocol.ToGyroState(latest);
+            result.SamplesCount = samples;
+            result.MotionDetected = (maxGx - minGx > 15) || (maxGy - minGy > 15) || (maxGz - minGz > 15);
+            return result;
         }
 
         private async Task<GyroMotionState> RunGyroTestAsync(int seconds)
@@ -901,6 +1155,47 @@ namespace ApexSenseBridgeTray.Services
         public void StartGyroStream(Action<GyroMotionState> onSample)
         {
             StopGyroStream();
+
+            if (IsBridgeSessionActive())
+            {
+                var bridgeCancellation = new CancellationTokenSource();
+                gyroStreamCts = bridgeCancellation;
+                var bridgeToken = bridgeCancellation.Token;
+                Task.Run(async () =>
+                {
+                    try
+                    {
+                        int samples = 0;
+                        while (!bridgeToken.IsCancellationRequested)
+                        {
+                            var bridge = ActiveBridgeClient();
+                            if (bridge != null)
+                            {
+                                VirtualDualSenseSnapshot snapshot;
+                                if (bridge.TryGetSnapshot(out snapshot, 1000))
+                                {
+                                    var state = VirtualDualSenseProtocol.ToGyroState(snapshot);
+                                    samples++;
+                                    state.SamplesCount = samples;
+                                    if (onSample != null) onSample(state);
+                                }
+                            }
+                            await Task.Delay(33, bridgeToken);
+                        }
+                    }
+                    catch (OperationCanceledException) { }
+                    catch (Exception ex)
+                    {
+                        if (!bridgeToken.IsCancellationRequested && onSample != null)
+                            onSample(new GyroMotionState { Error = ex.Message });
+                    }
+                    finally
+                    {
+                        bridgeCancellation.Dispose();
+                    }
+                });
+                return;
+            }
 
             var engine = InstallLocator.ResolveEngine();
             if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine))
@@ -1095,6 +1390,7 @@ namespace ApexSenseBridgeTray.Services
             StopCustomTriggerPlayback();
             KillActiveTestProcess();
             StopLatencyTest();
+            DisposeBridgeClient();
             if (IsBridgeSessionActive()) return;
             try
             {

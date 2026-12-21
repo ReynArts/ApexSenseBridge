@@ -150,6 +150,8 @@
     <Compile Include="Services\AudioDeviceService.cs" />
     <Compile Include="Services\ControllerSelection.cs" />
     <Compile Include="Services\ControllerTestService.cs" />
+    <Compile Include="Services\VirtualDualSenseBridgeClient.cs" />
+    <Compile Include="Services\ControllerAudioTestService.cs" />
     <Compile Include="Services\TriggerEffectStudioService.cs" />
     <Compile Include="Services\TriggerGameDetector.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />

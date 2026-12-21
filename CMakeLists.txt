@@ -577,6 +577,18 @@ if(BUILD_TESTING)
     add_test(NAME audio_endpoint_identity_guard
              COMMAND ApexSenseBridgeAudioEndpointProtectionTests)
 
+    add_executable(ApexSenseBridgeAudioTestMeterTests
+        tests/test_audio_test_meter.cpp
+    )
+    target_include_directories(ApexSenseBridgeAudioTestMeterTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeAudioTestMeterTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeAudioTestMeterTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME audio_test_meter
+             COMMAND ApexSenseBridgeAudioTestMeterTests)
+
     add_executable(ApexSenseBridgeHidHideClassFilterTests
         tests/test_hidhide_class_filters.cpp
         src/platform/HidHideClassFilters.cpp

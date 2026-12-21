@@ -131,6 +131,8 @@
                                  Style="{StaticResource TestTabButton}" Checked="OnTestSubTabChanged"/>
                     <RadioButton x:Name="TabMapping" GroupName="DiagnosticTabs" Content="{DynamicResource Loc_TestTabMapping}"
                                  Style="{StaticResource TestTabButton}" Checked="OnTestSubTabChanged"/>
+                    <RadioButton x:Name="TabAudio" GroupName="DiagnosticTabs" Content="{DynamicResource Loc_TestTabAudio}"
+                                 Style="{StaticResource TestTabButton}" Checked="OnTestSubTabChanged"/>
                     <Border x:Name="HintTabsRight" Style="{StaticResource GamepadBadgePill}" Margin="-6,0,0,4">
                         <TextBlock Text="RB" Style="{StaticResource GamepadBadgeText}"/>
                     </Border>
@@ -658,6 +660,57 @@
                                             </StackPanel>
                                         </Border>
                                     </Grid>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- 7. Audio output and microphone -->
+                            <ScrollViewer x:Name="PanelAudio" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Loc_AudioTestIntro}" FontSize="11.5"
+                                               Foreground="#A9C8FF" TextWrapping="Wrap" Margin="2,0,0,12"/>
+
+                                    <Border Style="{StaticResource InnerCard}">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestOutputTitle}" Style="{StaticResource RowLabel}"
+                                                       FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestOutputDesc}" FontSize="11.5"
+                                                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                                            <TextBlock x:Name="TxtAudioOutputStatus" Text="{DynamicResource Loc_ControllerChecking}"
+                                                       FontSize="11.5" Foreground="#A9C8FF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                            <Button x:Name="BtnTestAudioOutput" Content="{DynamicResource Loc_AudioTestOutputButton}"
+                                                    Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left"
+                                                    Click="OnTestAudioOutputClick"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource InnerCard}">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestMicTitle}" Style="{StaticResource RowLabel}"
+                                                       FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestMicDesc}" FontSize="11.5"
+                                                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                                            <TextBlock x:Name="TxtAudioMicStatus" Text="{DynamicResource Loc_ControllerChecking}"
+                                                       FontSize="11.5" Foreground="#A9C8FF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <ProgressBar x:Name="ProgAudioMicLevel" Style="{StaticResource ConsoleProgressBar}"
+                                                             Foreground="#38BDF8" Minimum="0" Maximum="100" Value="0"
+                                                             VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="TxtAudioMicPeak" Grid.Column="1" Text="— дБ"
+                                                           Style="{StaticResource MetricValue}" Margin="12,0,0,0"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
+                                            <Button x:Name="BtnTestAudioMic" Content="{DynamicResource Loc_AudioTestMicButton}"
+                                                    Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left"
+                                                    Click="OnTestAudioMicClick"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Text="{DynamicResource Loc_AudioTestHint}" FontSize="10.5"
+                                               Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="2,0,0,2"/>
                                 </StackPanel>
                             </ScrollViewer>
 

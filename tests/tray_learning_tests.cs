@@ -39,6 +39,8 @@ internal static class TrayLearningTests
             TestUpdateFlowContractAndLocalization();
             TestLatencyStatisticsAndTelemetry();
             TestGyroStreamParsing();
+            TestVirtualDualSenseBridgeProtocol();
+            TestAudioTestProtocol();
             TestControllerTestRefusedDuringBridgeSession();
             TestColocatedEngineTakesPriority();
             TestStableLearningResolutionExportAndDeletion(testRoot);
@@ -366,11 +368,11 @@ internal static class TrayLearningTests
                     using (var service = new ControllerTestService())
                     {
                         bool ok = service.TestRumbleAsync(10, 10, 1).GetAwaiter().GetResult();
-                        Assert(!ok && service.LastFailureWasActiveSession,
-                            "a vibration test must not open the controller during a bridge session");
+                        Assert(!ok && !service.LastFailureWasActiveSession,
+                            "bridge-mode testing must try the virtual DualSense, not open the physical controller");
                         ok = service.ResetAllEffectsAsync().GetAwaiter().GetResult();
-                        Assert(!ok && service.LastFailureWasActiveSession,
-                            "clearing effects must not reset the controller during a bridge session");
+                        Assert(!ok && !service.LastFailureWasActiveSession,
+                            "bridge-mode reset must use the virtual DualSense rather than resetting the physical controller");
                     }
                 }
                 finally
@@ -393,6 +395,189 @@ internal static class TrayLearningTests
             "Gyro stream lost sensor values or signed orientation.");
         Assert(!ControllerTestService.ParseGyroStreamLine("Motion diagnostic ready").Connected,
             "Diagnostic status text was treated as a sensor sample.");
+    }
+
+    private static void WriteInt16(byte[] buffer, int offset, short value)
+    {
+        buffer[offset] = (byte)(value & 0xFF);
+        buffer[offset + 1] = (byte)((value >> 8) & 0xFF);
+    }
+
+    private static int[] DecodeTriggerZoneStrengths(byte[] effect)
+    {
+        var strengths = new int[10];
+        int mask = effect[1] | (effect[2] << 8);
+        uint packed = (uint)(effect[3] | (effect[4] << 8) | (effect[5] << 16) | (effect[6] << 24));
+        for (int zone = 0; zone < 10; zone++)
+        {
+            if ((mask & (1 << zone)) != 0)
+                strengths[zone] = (int)((packed >> (zone * 3)) & 7) + 1;
+        }
+        return strengths;
+    }
+
+    private static byte[] SliceTriggerEffect(byte[] report, int offset)
+    {
+        var effect = new byte[11];
+        Array.Copy(report, offset, effect, 0, 11);
+        return effect;
+    }
+
+    private static void TestVirtualDualSenseBridgeProtocol()
+    {
+        var report = new byte[64];
+        report[0] = 0x01;
+        report[1] = 0x80;
+        report[2] = 0x80;
+        report[3] = 0xC0;
+        report[4] = 0x40;
+        report[5] = 200;
+        report[6] = 20;
+        report[8] = 0x33; // down-right d-pad, Square + Cross
+        report[9] = 0xB3; // L1, R1, Create, Options, R3
+        report[10] = 0x03; // PS, touchpad
+        WriteInt16(report, 16, -300);
+        WriteInt16(report, 18, 150);
+        WriteInt16(report, 20, -25);
+        WriteInt16(report, 22, 4096);
+        WriteInt16(report, 24, 8192);
+        WriteInt16(report, 26, 0);
+
+        VirtualDualSenseSnapshot snapshot;
+        Assert(VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot),
+            "a valid virtual DualSense input report must be decoded");
+        var visual = VirtualDualSenseProtocol.ToVisualState(snapshot);
+        Assert(visual.Connected && visual.LeftTrigger == 200 && visual.RightTrigger == 20 &&
+               visual.L2Btn && !visual.R2Btn,
+            "virtual DualSense triggers were parsed incorrectly");
+        Assert(visual.ThumbLX == 0 && visual.ThumbLY == 0 &&
+               visual.ThumbRX == 16384 && visual.ThumbRY == 16384,
+            "virtual DualSense sticks lost their axis signs or range");
+        Assert(visual.DpadDown && visual.DpadRight && !visual.DpadUp && !visual.DpadLeft,
+            "virtual DualSense d-pad hat was mapped incorrectly");
+        Assert(visual.Square && visual.Cross && !visual.Circle && !visual.Triangle,
+            "virtual DualSense face buttons were mapped incorrectly");
+        Assert(visual.L1 && visual.R1 && !visual.L3 && visual.R3 &&
+               visual.Create && visual.Options && visual.PsButton && visual.TouchpadClick,
+            "virtual DualSense shoulder/system buttons were mapped incorrectly");
+
+        var gyro = VirtualDualSenseProtocol.ToGyroState(snapshot);
+        Assert(gyro.Connected && gyro.GyroX == -300 && gyro.GyroY == 150 && gyro.GyroZ == -25 &&
+               gyro.AccelX == 4096 && gyro.AccelY == 8192 && gyro.AccelZ == 0,
+            "virtual DualSense motion values were not parsed");
+        Assert(Math.Abs(gyro.Pitch) < 0.01 && Math.Abs(gyro.Roll - 26.565) < 0.05,
+            "virtual DualSense tilt must follow motionTilt, got roll " + gyro.Roll);
+
+        report[0] = 0x02;
+        Assert(!VirtualDualSenseProtocol.TryParseInput(report, report.Length, out snapshot),
+            "output reports must not be treated as input reports");
+        Assert(!VirtualDualSenseProtocol.TryParseInput(report, 20, out snapshot),
+            "a short report must be rejected");
+
+        string used;
+        byte[] rightWeapon = VirtualDualSenseProtocol.BuildTriggerFeedback("rt", "weapon", 2, out used);
+        Assert(used == "weapon" && rightWeapon.Length == 48 && rightWeapon[0] == 0x02,
+            "trigger feedback must be a 48-byte DualSense output report");
+        Assert((rightWeapon[1] & 0x04) != 0 && (rightWeapon[1] & 0x08) == 0,
+            "right trigger feedback must enable only the right trigger");
+        Assert(rightWeapon[11] == 0x25 && rightWeapon[12] == 0x44 && rightWeapon[13] == 0 &&
+               rightWeapon[14] == 3 && rightWeapon[15] == 0,
+            "right weapon trigger bytes do not match the standard test effect");
+        Assert(rightWeapon[22] == 0 && rightWeapon[32] == 0,
+            "right trigger feedback must leave the left effect empty");
+
+        byte[] leftResistance = VirtualDualSenseProtocol.BuildTriggerFeedback("lt", "resistance", 2, out used);
+        Assert(used == "resistance" && (leftResistance[1] & 0x08) != 0 &&
+               (leftResistance[1] & 0x04) == 0,
+            "left trigger feedback must enable only the left trigger");
+        Assert(leftResistance[22] == 0x21 && leftResistance[23] == 0xFE && leftResistance[24] == 0x03,
+            "left resistance zone mask was encoded incorrectly");
+        var strengths = DecodeTriggerZoneStrengths(SliceTriggerEffect(leftResistance, 22));
+        Assert(strengths[0] == 0 && strengths[1] == 1 && strengths[3] == 2 &&
+               strengths[5] == 3 && strengths[9] == 4,
+            "progressive resistance strengths were packed incorrectly");
+
+        byte[] vibration = VirtualDualSenseProtocol.BuildTriggerFeedback("both", "vibration", 2, out used);
+        Assert((vibration[1] & 0x0C) == 0x0C && vibration[11] == 0x26 &&
+               vibration[22] == 0x26 && vibration[20] == 130 && vibration[31] == 130,
+            "vibration effect was encoded incorrectly on both triggers");
+        var vibrationStrength = DecodeTriggerZoneStrengths(SliceTriggerEffect(vibration, 22));
+        for (int zone = 1; zone < 10; zone++)
+            Assert(vibrationStrength[zone] == 4, "vibration strength must cover zones 1..9");
+
+        byte[] bow = VirtualDualSenseProtocol.BuildTriggerFeedback("rt", "bow", 2, out used);
+        Assert(used == "bow" && bow[11] == 0x22 && bow[12] == 0x82 && bow[13] == 0 &&
+               bow[14] == 51 && bow[15] == 0,
+            "bow trigger bytes were encoded incorrectly");
+
+        Assert(VirtualDualSenseProtocol.NormalizeTriggerMode("machinegun") == "vibration" &&
+               VirtualDualSenseProtocol.NormalizeTriggerMode("pistol") == "weapon" &&
+               VirtualDualSenseProtocol.NormalizeTriggerMode("sniperrifle") == "weapon" &&
+               VirtualDualSenseProtocol.NormalizeTriggerMode("bow") == "bow" &&
+               VirtualDualSenseProtocol.NormalizeTriggerMode("unknown") == "resistance",
+            "bridge-mode weapon presets must fall back to their base DualSense translation");
+        Assert(VirtualDualSenseProtocol.IsTriggerPreset("machinegun") &&
+               VirtualDualSenseProtocol.IsTriggerPreset("club") &&
+               !VirtualDualSenseProtocol.IsTriggerPreset("weapon"),
+            "weapon preset detection is inconsistent");
+
+        byte[] rumble = VirtualDualSenseProtocol.BuildRumbleFeedback(300, 42);
+        Assert((rumble[1] & 0x01) != 0 && rumble[3] == 42 && rumble[4] == 255,
+            "rumble feedback must clamp motors and map left/right correctly");
+        byte[] rumbleOff = VirtualDualSenseProtocol.BuildRumbleOffFeedback();
+        Assert((rumbleOff[1] & 0x01) != 0 && rumbleOff[3] == 0 && rumbleOff[4] == 0,
+            "rumble off feedback must still enable the rumble update");
+
+        byte[] rgb = VirtualDualSenseProtocol.BuildRgbFeedback(12, 34, 56);
+        Assert((rgb[2] & 0x04) != 0 && rgb[45] == 12 && rgb[46] == 34 && rgb[47] == 56,
+            "RGB feedback must set the lightbar enable flag and channel bytes");
+        byte[] reset = VirtualDualSenseProtocol.BuildResetFeedback();
+        Assert((reset[1] & 0x0D) == 0x0D && (reset[2] & 0x04) != 0 &&
+               reset[11] == 0x05 && reset[22] == 0x05 && reset[3] == 0 && reset[4] == 0 &&
+               reset[45] == 0 && reset[46] == 55 && reset[47] == 145,
+            "reset feedback must release triggers and rumble and restore PlayStation blue");
+    }
+
+    private static void TestAudioTestProtocol()
+    {
+        var level = AudioTestProtocol.ParseLine(
+            "{\"type\": \"level\", \"rms\": 0.123, \"peak\": 0.5, \"elapsed_ms\": 200}");
+        Assert(level != null && level.Kind == AudioTestLineKind.Level &&
+               Math.Abs(level.Rms - 0.123) < 0.00001 && Math.Abs(level.Peak - 0.5) < 0.00001 &&
+               level.ElapsedMilliseconds == 200,
+            "microphone level JSON lines must be parsed");
+        var summary = AudioTestProtocol.ParseLine(
+            "{\"type\": \"summary\", \"ok\": true, \"device\": \"DualSense \\\"Mic\\\"\", " +
+            "\"frames\": 12345, \"peak\": 0.25, \"rms\": 0.1}");
+        Assert(summary != null && summary.Kind == AudioTestLineKind.Summary && summary.Ok &&
+               summary.Device == "DualSense \"Mic\"" && summary.Frames == 12345 &&
+               Math.Abs(summary.Peak - 0.25) < 0.00001 && Math.Abs(summary.Rms - 0.1) < 0.00001,
+            "microphone summary JSON must be parsed including escaped device names");
+        var error = AudioTestProtocol.ParseLine(
+            "{\"type\": \"error\", \"ok\": false, \"error\": \"The microphone is offline.\"}");
+        Assert(error != null && error.Kind == AudioTestLineKind.Error && !error.Ok &&
+               error.Error == "The microphone is offline.",
+            "microphone error JSON must be parsed");
+        var tone = AudioTestProtocol.ParseLine(
+            "{\"ok\": true, \"device\": \"Speakers\", \"frames\": 48000}");
+        Assert(tone != null && tone.Kind == AudioTestLineKind.ToneResult && tone.Ok &&
+               tone.Device == "Speakers" && tone.Frames == 48000,
+            "tone result JSON must be parsed");
+        Assert(AudioTestProtocol.ParseLine("not json") == null,
+            "non-JSON diagnostics output must be ignored");
+
+        string virtualTone = AudioTestProtocol.BuildArguments(false, true, null, 99);
+        Assert(virtualTone.StartsWith("audio-test-tone --virtual ") &&
+               virtualTone.Contains("--seconds 10 --json") && !virtualTone.Contains("--device"),
+            "virtual tone arguments must select the virtual endpoint and clamp duration: " + virtualTone);
+        string directMic = AudioTestProtocol.BuildArguments(true, false,
+            "{0.0.1.00000000}.{8779ED62-3466-4DBB-A38E-17845E473279}", 4);
+        Assert(directMic.StartsWith("audio-test-mic --device ") &&
+               directMic.Contains("--seconds 4 --json") && !directMic.Contains("--virtual"),
+            "direct microphone arguments must pass the selected endpoint: " + directMic);
+        Assert(AudioTestProtocol.QuoteArgument("SimpleId") == "SimpleId" &&
+               AudioTestProtocol.QuoteArgument("Mic \"Pro\"") == "\"Mic \\\"Pro\\\"\"",
+            "engine audio-test argument quoting is incorrect");
     }
 
     private static void TestLatencyStatisticsAndTelemetry()

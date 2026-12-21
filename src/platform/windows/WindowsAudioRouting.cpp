@@ -1028,4 +1028,426 @@ AudioRoutingStats VirtualDualSenseAudioRouter::stats() const {
     return result;
 }
 
+namespace {
+
+bool findAudioTestEndpoint(IMMDeviceEnumerator* enumerator, EDataFlow flow,
+                           AudioTestDeviceMode mode, const std::string& requestedId,
+                           ComPtr<IMMDevice>& device, std::wstring& friendlyName,
+                           std::string& error) {
+    friendlyName.clear();
+    if (mode == AudioTestDeviceMode::Direct) {
+        std::wstring id;
+        if (resolveRouteDevice(enumerator, flow, requestedId, device, id,
+                               friendlyName, error)) {
+            return true;
+        }
+        if (!requestedId.empty()) return false;
+        // Windows can promote the virtual DualSense microphone to the default
+        // recording endpoint while a bridge runs. A direct test must never
+        // open that endpoint, so fall back to the first real active endpoint.
+        error.clear();
+        ComPtr<IMMDeviceCollection> collection;
+        HRESULT result = enumerator->EnumAudioEndpoints(
+            flow, DEVICE_STATE_ACTIVE, &collection);
+        if (FAILED(result)) {
+            error = hresultMessage("Direct audio endpoint enumeration", result);
+            return false;
+        }
+        UINT count = 0;
+        result = collection->GetCount(&count);
+        if (FAILED(result)) {
+            error = hresultMessage("Direct audio endpoint count", result);
+            return false;
+        }
+        for (UINT index = 0; index < count; ++index) {
+            ComPtr<IMMDevice> candidate;
+            if (FAILED(collection->Item(index, &candidate))) continue;
+            if (isVirtualDualSenseEndpoint(candidate.Get(), enumerator)) continue;
+            std::wstring candidateId;
+            if (!getEndpointId(candidate.Get(), candidateId, error)) return false;
+            device = candidate;
+            friendlyName =
+                readStringProperty(candidate.Get(), PKEY_Device_FriendlyName);
+            return true;
+        }
+        error = flow == eRender
+                    ? "No playback device is available for the audio test."
+                    : "No recording device is available for the audio test.";
+        return false;
+    }
+
+    ComPtr<IMMDeviceCollection> collection;
+    HRESULT result = enumerator->EnumAudioEndpoints(
+        flow, DEVICE_STATE_ACTIVE, &collection);
+    if (FAILED(result)) {
+        error = hresultMessage("Virtual DualSense audio endpoint enumeration", result);
+        return false;
+    }
+    UINT count = 0;
+    result = collection->GetCount(&count);
+    if (FAILED(result)) {
+        error = hresultMessage("Virtual DualSense audio endpoint count", result);
+        return false;
+    }
+    for (UINT index = 0; index < count; ++index) {
+        ComPtr<IMMDevice> candidate;
+        if (FAILED(collection->Item(index, &candidate))) continue;
+        if (!isVirtualDualSenseEndpoint(candidate.Get(), enumerator)) continue;
+        device = candidate;
+        friendlyName = readStringProperty(candidate.Get(), PKEY_Device_FriendlyName);
+        return true;
+    }
+    error = flow == eRender
+                ? "The virtual DualSense speaker endpoint was not found. "
+                  "Start the bridge session first."
+                : "The virtual DualSense microphone endpoint was not found. "
+                  "Start the bridge session first.";
+    return false;
+}
+
+// A short stereo chime: 660 Hz left, 880 Hz right, then 1100 Hz on both
+// channels. It is quiet enough for a routing check and makes it obvious which
+// channel reached the speakers (useful on stereo headsets).
+void renderAudioTestTone(double timeMilliseconds, float& left,
+                         float& right) noexcept {
+    left = 0.0f;
+    right = 0.0f;
+    const double cycle = std::fmod(timeMilliseconds, 1500.0);
+    double start = 0.0;
+    double end = 0.0;
+    double frequency = 0.0;
+    int channel = 0; // 1 left, 2 right, 3 both
+    if (cycle < 350.0) {
+        start = 0.0;
+        end = 350.0;
+        frequency = 660.0;
+        channel = 1;
+    } else if (cycle < 700.0) {
+        start = 350.0;
+        end = 700.0;
+        frequency = 880.0;
+        channel = 2;
+    } else if (cycle < 1200.0) {
+        start = 700.0;
+        end = 1200.0;
+        frequency = 1100.0;
+        channel = 3;
+    } else {
+        return;
+    }
+
+    const double localSeconds = (cycle - start) / 1000.0;
+    const double remainingSeconds = (end - cycle) / 1000.0;
+    const double attack = (std::min)(1.0, localSeconds / 0.012);
+    const double release = (std::min)(1.0, remainingSeconds / 0.045);
+    const double envelope = (std::min)(attack, release);
+    constexpr double kTwoPi = 6.28318530717958647692;
+    const float sample = static_cast<float>(
+        std::sin(kTwoPi * frequency * localSeconds) * 0.24 * envelope);
+    if (channel == 1) {
+        left = sample;
+    } else if (channel == 2) {
+        right = sample;
+    } else {
+        left = sample;
+        right = sample;
+    }
+}
+
+bool activateRenderEndpoint(IMMDevice* device, ComPtr<IAudioClient>& client,
+                            bool& floatingPoint, std::string& error) {
+    HRESULT result = device->Activate(
+        __uuidof(IAudioClient), CLSCTX_INPROC_SERVER, nullptr,
+        reinterpret_cast<void**>(client.GetAddressOf()));
+    if (FAILED(result)) {
+        error = hresultMessage("Audio test output activation", result);
+        return false;
+    }
+    if (tryInitializeRender(client.Get(), true, error)) {
+        floatingPoint = true;
+        return true;
+    }
+    client.Reset();
+    result = device->Activate(
+        __uuidof(IAudioClient), CLSCTX_INPROC_SERVER, nullptr,
+        reinterpret_cast<void**>(client.GetAddressOf()));
+    if (FAILED(result)) {
+        error = hresultMessage("Audio test output activation", result);
+        return false;
+    }
+    if (tryInitializeRender(client.Get(), false, error)) {
+        floatingPoint = false;
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
+bool playAudioTestTone(const AudioTestToneOptions& options,
+                       AudioTestToneResult& result, std::string& error) {
+    result = {};
+    error.clear();
+    ComApartment apartment;
+    if (!apartment.usable()) {
+        error = hresultMessage("COM initialization", apartment.result());
+        return false;
+    }
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    if (!createEnumerator(enumerator, error)) return false;
+    ComPtr<IMMDevice> device;
+    std::wstring friendlyName;
+    if (!findAudioTestEndpoint(enumerator.Get(), eRender, options.deviceMode,
+                               options.deviceId, device, friendlyName, error)) {
+        return false;
+    }
+
+    ComPtr<IAudioClient> client;
+    bool floatingPoint = true;
+    if (!activateRenderEndpoint(device.Get(), client, floatingPoint, error)) {
+        return false;
+    }
+    ScopedHandle renderEvent;
+    if (!createEvent(renderEvent, "Audio test output event", error)) return false;
+    HRESULT hr = client->SetEventHandle(renderEvent.value);
+    if (FAILED(hr)) {
+        error = hresultMessage("Audio test output event binding", hr);
+        return false;
+    }
+    UINT32 bufferFrames = 0;
+    hr = client->GetBufferSize(&bufferFrames);
+    if (FAILED(hr) || bufferFrames == 0) {
+        error = hresultMessage("Audio test output buffer query", hr);
+        return false;
+    }
+    ComPtr<IAudioRenderClient> render;
+    hr = client->GetService(
+        __uuidof(IAudioRenderClient),
+        reinterpret_cast<void**>(render.GetAddressOf()));
+    if (FAILED(hr)) {
+        error = hresultMessage("Audio test output render service", hr);
+        return false;
+    }
+    hr = client->Start();
+    if (FAILED(hr)) {
+        error = hresultMessage("Audio test output start", hr);
+        return false;
+    }
+
+    unsigned seconds = (std::max)(1U, (std::min)(options.seconds, 10U));
+    const double durationMilliseconds = static_cast<double>(seconds) * 1000.0;
+    const auto started = std::chrono::steady_clock::now();
+    std::uint64_t framesWritten = 0;
+    bool clean = true;
+    while (true) {
+        const double elapsedMilliseconds =
+            std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started).count();
+        if (elapsedMilliseconds >= durationMilliseconds) break;
+        UINT32 padding = 0;
+        hr = client->GetCurrentPadding(&padding);
+        if (FAILED(hr)) {
+            error = hresultMessage("Audio test output padding query", hr);
+            clean = false;
+            break;
+        }
+        const UINT32 available = bufferFrames > padding ? bufferFrames - padding : 0;
+        if (available == 0) {
+            (void)WaitForSingleObject(renderEvent.value, 20);
+            continue;
+        }
+        const UINT32 frames = (std::min)(available, 960U);
+        BYTE* data = nullptr;
+        hr = render->GetBuffer(frames, &data);
+        if (FAILED(hr) || !data) {
+            error = hresultMessage("Audio test output buffer", hr);
+            clean = false;
+            break;
+        }
+        if (floatingPoint) {
+            auto* samples = reinterpret_cast<float*>(data);
+            for (UINT32 frame = 0; frame < frames; ++frame) {
+                float left = 0.0f;
+                float right = 0.0f;
+                renderAudioTestTone(
+                    elapsedMilliseconds + frame * 1000.0 / kRoutingSampleRate,
+                    left, right);
+                samples[frame * 2] = left;
+                samples[frame * 2 + 1] = right;
+            }
+        } else {
+            auto* samples = reinterpret_cast<std::int16_t*>(data);
+            for (UINT32 frame = 0; frame < frames; ++frame) {
+                float left = 0.0f;
+                float right = 0.0f;
+                renderAudioTestTone(
+                    elapsedMilliseconds + frame * 1000.0 / kRoutingSampleRate,
+                    left, right);
+                samples[frame * 2] = static_cast<std::int16_t>(
+                    (std::max)(-1.0f, (std::min)(1.0f, left)) * 32767.0f);
+                samples[frame * 2 + 1] = static_cast<std::int16_t>(
+                    (std::max)(-1.0f, (std::min)(1.0f, right)) * 32767.0f);
+            }
+        }
+        hr = render->ReleaseBuffer(frames, 0);
+        if (FAILED(hr)) {
+            error = hresultMessage("Audio test output release", hr);
+            clean = false;
+            break;
+        }
+        framesWritten += frames;
+        (void)WaitForSingleObject(renderEvent.value, 20);
+    }
+    (void)client->Stop();
+    result.deviceName = narrowUtf8(friendlyName);
+    result.frames = framesWritten;
+    return clean;
+}
+
+bool captureAudioTestMicrophone(
+    const AudioTestMicrophoneOptions& options,
+    AudioTestMicrophoneLevelCallback onLevel,
+    AudioTestMicrophoneResult& result, std::string& error) {
+    result = {};
+    error.clear();
+    ComApartment apartment;
+    if (!apartment.usable()) {
+        error = hresultMessage("COM initialization", apartment.result());
+        return false;
+    }
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    if (!createEnumerator(enumerator, error)) return false;
+    ComPtr<IMMDevice> device;
+    std::wstring friendlyName;
+    if (!findAudioTestEndpoint(enumerator.Get(), eCapture, options.deviceMode,
+                               options.deviceId, device, friendlyName, error)) {
+        return false;
+    }
+
+    ComPtr<IAudioClient> client;
+    HRESULT hr = device->Activate(
+        __uuidof(IAudioClient), CLSCTX_INPROC_SERVER, nullptr,
+        reinterpret_cast<void**>(client.GetAddressOf()));
+    if (FAILED(hr)) {
+        error = hresultMessage("Audio test microphone activation", hr);
+        return false;
+    }
+    if (!tryInitializeMicrophone(client.Get(), error)) return false;
+    ScopedHandle captureEvent;
+    if (!createEvent(captureEvent, "Audio test microphone event", error)) return false;
+    hr = client->SetEventHandle(captureEvent.value);
+    if (FAILED(hr)) {
+        error = hresultMessage("Audio test microphone event binding", hr);
+        return false;
+    }
+    ComPtr<IAudioCaptureClient> capture;
+    hr = client->GetService(
+        __uuidof(IAudioCaptureClient),
+        reinterpret_cast<void**>(capture.GetAddressOf()));
+    if (FAILED(hr)) {
+        error = hresultMessage("Audio test microphone capture service", hr);
+        return false;
+    }
+    hr = client->Start();
+    if (FAILED(hr)) {
+        error = hresultMessage("Audio test microphone start", hr);
+        return false;
+    }
+
+    const PcmFormat format{2, kRoutingSampleRate, 4, 16, false};
+    const unsigned seconds = (std::max)(1U, (std::min)(options.seconds, 15U));
+    const double durationMilliseconds = static_cast<double>(seconds) * 1000.0;
+    const auto started = std::chrono::steady_clock::now();
+    AudioTestMeter total;
+    AudioTestMeter chunk;
+    unsigned lastReportMilliseconds = 0;
+    std::uint64_t framesCaptured = 0;
+    bool clean = true;
+    while (true) {
+        const auto now = std::chrono::steady_clock::now();
+        const unsigned elapsed = static_cast<unsigned>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - started).count());
+        if (static_cast<double>(elapsed) >= durationMilliseconds) break;
+
+        const DWORD waitResult = WaitForSingleObject(captureEvent.value, 20);
+        if (waitResult == WAIT_FAILED) {
+            error = win32Message("Audio test microphone wait", GetLastError());
+            clean = false;
+            break;
+        }
+        if (waitResult == WAIT_TIMEOUT) {
+            if (elapsed - lastReportMilliseconds >= 100) {
+                lastReportMilliseconds = elapsed;
+                if (onLevel) onLevel({chunk.rms(), chunk.peak, elapsed});
+                chunk = AudioTestMeter{};
+            }
+            continue;
+        }
+
+        UINT32 packetFrames = 0;
+        hr = capture->GetNextPacketSize(&packetFrames);
+        if (FAILED(hr)) {
+            error = hresultMessage("Audio test microphone packet query", hr);
+            clean = false;
+            break;
+        }
+        while (packetFrames > 0) {
+            BYTE* data = nullptr;
+            UINT32 framesRead = 0;
+            DWORD flags = 0;
+            hr = capture->GetBuffer(&data, &framesRead, &flags, nullptr, nullptr);
+            if (FAILED(hr)) {
+                error = hresultMessage("Audio test microphone capture", hr);
+                clean = false;
+                break;
+            }
+            const bool silent = (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0;
+            for (UINT32 frame = 0; frame < framesRead; ++frame) {
+                if (silent || !data) {
+                    total.observe(0.0f);
+                    chunk.observe(0.0f);
+                    continue;
+                }
+                const BYTE* frameData =
+                    data + static_cast<std::size_t>(frame) * format.blockAlign;
+                for (std::uint32_t channel = 0; channel < format.channels; ++channel) {
+                    const float sample = readSample(frameData, channel, format);
+                    total.observe(sample);
+                    chunk.observe(sample);
+                }
+            }
+            framesCaptured += framesRead;
+            hr = capture->ReleaseBuffer(framesRead);
+            if (FAILED(hr)) {
+                error = hresultMessage("Audio test microphone release", hr);
+                clean = false;
+                break;
+            }
+            hr = capture->GetNextPacketSize(&packetFrames);
+            if (FAILED(hr)) {
+                error = hresultMessage("Audio test microphone packet query", hr);
+                clean = false;
+                break;
+            }
+        }
+        if (!clean) break;
+
+        const auto reportNow = std::chrono::steady_clock::now();
+        const unsigned reportElapsed = static_cast<unsigned>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                reportNow - started).count());
+        if (reportElapsed - lastReportMilliseconds >= 100) {
+            lastReportMilliseconds = reportElapsed;
+            if (onLevel) onLevel({chunk.rms(), chunk.peak, reportElapsed});
+            chunk = AudioTestMeter{};
+        }
+    }
+    (void)client->Stop();
+    result.deviceName = narrowUtf8(friendlyName);
+    result.frames = framesCaptured;
+    result.peak = total.peak;
+    result.rms = total.rms();
+    return clean;
+}
+
 } // namespace asb::platform

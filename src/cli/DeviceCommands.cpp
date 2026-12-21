@@ -405,6 +405,140 @@ int commandAudioDevices(int argc, char** argv) {
     return 0;
 }
 
+int commandAudioTestTone(int argc, char** argv) {
+    asb::platform::AudioTestToneOptions options;
+    bool json = false;
+    bool virtualDualSense = false;
+    bool deviceExplicit = false;
+    for (int index = 2; index < argc; ++index) {
+        const std::string_view option = argv[index];
+        if (option == "--json") {
+            json = true;
+        } else if (option == "--virtual") {
+            virtualDualSense = true;
+        } else if (option == "--device" && index + 1 < argc) {
+            options.deviceId = argv[++index];
+            deviceExplicit = true;
+        } else if (option == "--seconds" && index + 1 < argc) {
+            try {
+                options.seconds = static_cast<unsigned>(
+                    std::clamp(std::stoul(argv[++index]), 1UL, 10UL));
+            } catch (...) {
+                std::cerr << "--seconds expects a number from 1 to 10.\n";
+                return 1;
+            }
+        } else {
+            std::cerr << "Unknown audio-test-tone option: " << option << "\n"
+                      << "Usage: ApexSenseBridge audio-test-tone [--virtual] "
+                         "[--device ID] [--seconds 1..10] [--json]\n";
+            return 1;
+        }
+    }
+    if (virtualDualSense && deviceExplicit) {
+        std::cerr << "--virtual and --device are mutually exclusive.\n";
+        return 1;
+    }
+    if (virtualDualSense) {
+        options.deviceMode = asb::platform::AudioTestDeviceMode::VirtualDualSense;
+    }
+
+    asb::platform::AudioTestToneResult result;
+    std::string error;
+    const bool ok = asb::platform::playAudioTestTone(options, result, error);
+    if (json) {
+        if (ok) {
+            std::cout << "{\"ok\": true, \"device\": \"" << jsonEscape(result.deviceName)
+                      << "\", \"frames\": " << result.frames << "}" << std::endl;
+        } else {
+            std::cout << "{\"ok\": false, \"error\": \"" << jsonEscape(error)
+                      << "\"}" << std::endl;
+        }
+    } else if (ok) {
+        std::cout << "Played a stereo test tone on " << result.deviceName
+                  << " (" << result.frames << " frames).\n";
+    } else {
+        std::cerr << "Audio output test failed: " << error << '\n';
+    }
+    return ok ? 0 : 3;
+}
+
+int commandAudioTestMic(int argc, char** argv) {
+    asb::platform::AudioTestMicrophoneOptions options;
+    bool json = false;
+    bool virtualDualSense = false;
+    bool deviceExplicit = false;
+    for (int index = 2; index < argc; ++index) {
+        const std::string_view option = argv[index];
+        if (option == "--json" || option == "--stream") {
+            json = true;
+        } else if (option == "--virtual") {
+            virtualDualSense = true;
+        } else if (option == "--device" && index + 1 < argc) {
+            options.deviceId = argv[++index];
+            deviceExplicit = true;
+        } else if (option == "--seconds" && index + 1 < argc) {
+            try {
+                options.seconds = static_cast<unsigned>(
+                    std::clamp(std::stoul(argv[++index]), 1UL, 15UL));
+            } catch (...) {
+                std::cerr << "--seconds expects a number from 1 to 15.\n";
+                return 1;
+            }
+        } else {
+            std::cerr << "Unknown audio-test-mic option: " << option << "\n"
+                      << "Usage: ApexSenseBridge audio-test-mic [--virtual] "
+                         "[--device ID] [--seconds 1..15] [--json] [--stream]\n";
+            return 1;
+        }
+    }
+    if (virtualDualSense && deviceExplicit) {
+        std::cerr << "--virtual and --device are mutually exclusive.\n";
+        return 1;
+    }
+    if (virtualDualSense) {
+        options.deviceMode = asb::platform::AudioTestDeviceMode::VirtualDualSense;
+    }
+
+    const auto onLevel = [json](const asb::platform::AudioTestMicrophoneLevel& level) {
+        if (json) {
+            std::ostringstream line;
+            line << std::fixed << std::setprecision(6)
+                 << "{\"type\": \"level\", \"rms\": " << level.rms
+                 << ", \"peak\": " << level.peak
+                 << ", \"elapsed_ms\": " << level.elapsedMilliseconds << "}";
+            std::cout << line.str() << std::endl;
+        } else {
+            std::cout << "level rms=" << std::fixed << std::setprecision(4)
+                      << level.rms << " peak=" << level.peak
+                      << " elapsed_ms=" << level.elapsedMilliseconds << '\n';
+        }
+    };
+
+    asb::platform::AudioTestMicrophoneResult result;
+    std::string error;
+    const bool ok = asb::platform::captureAudioTestMicrophone(options, onLevel, result, error);
+    if (json) {
+        std::ostringstream line;
+        line << std::fixed << std::setprecision(6);
+        if (ok) {
+            line << "{\"type\": \"summary\", \"ok\": true, \"device\": \""
+                 << jsonEscape(result.deviceName) << "\", \"frames\": " << result.frames
+                 << ", \"peak\": " << result.peak << ", \"rms\": " << result.rms << "}";
+        } else {
+            line << "{\"type\": \"error\", \"ok\": false, \"error\": \""
+                 << jsonEscape(error) << "\"}";
+        }
+        std::cout << line.str() << std::endl;
+    } else if (ok) {
+        std::cout << "Microphone test finished on " << result.deviceName
+                  << ": " << result.frames << " frames, peak=" << std::fixed
+                  << std::setprecision(4) << result.peak << ", rms=" << result.rms << '\n';
+    } else {
+        std::cerr << "Microphone test failed: " << error << '\n';
+    }
+    return ok ? 0 : 3;
+}
+
 int commandDryRun() {
     asb::TriggerEffect effect{};
     effect.side = asb::TriggerSide::Right;

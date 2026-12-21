@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -28,6 +29,86 @@ struct AudioRoutingDevice {
     AudioRoutingDeviceDirection direction,
     std::vector<AudioRoutingDevice>& devices,
     std::string& error);
+
+// ---------------------------------------------------------------------------
+// Gamepad diagnostics audio tests
+// ---------------------------------------------------------------------------
+
+enum class AudioTestDeviceMode {
+    // The selected Windows endpoint (or the Windows default when deviceId is
+    // empty). This is a direct test of speakers / microphone and works without
+    // an active bridge.
+    Direct,
+    // The virtual DualSense speaker / microphone exposed by an active bridge.
+    // A speaker tone exercises the complete virtual speaker -> routing ->
+    // playback path, and microphone capture exercises physical microphone ->
+    // routing -> virtual microphone.
+    VirtualDualSense,
+};
+
+struct AudioTestToneOptions {
+    AudioTestDeviceMode deviceMode = AudioTestDeviceMode::Direct;
+    std::string deviceId;
+    unsigned seconds = 2;
+};
+
+struct AudioTestToneResult {
+    std::string deviceName;
+    std::uint64_t frames = 0;
+};
+
+[[nodiscard]] bool playAudioTestTone(
+    const AudioTestToneOptions& options,
+    AudioTestToneResult& result,
+    std::string& error);
+
+struct AudioTestMicrophoneOptions {
+    AudioTestDeviceMode deviceMode = AudioTestDeviceMode::Direct;
+    std::string deviceId;
+    unsigned seconds = 4;
+};
+
+struct AudioTestMicrophoneLevel {
+    float rms = 0.0f;
+    float peak = 0.0f;
+    unsigned elapsedMilliseconds = 0;
+};
+
+using AudioTestMicrophoneLevelCallback =
+    std::function<void(const AudioTestMicrophoneLevel&)>;
+
+struct AudioTestMicrophoneResult {
+    std::string deviceName;
+    std::uint64_t frames = 0;
+    float peak = 0.0f;
+    float rms = 0.0f;
+};
+
+[[nodiscard]] bool captureAudioTestMicrophone(
+    const AudioTestMicrophoneOptions& options,
+    AudioTestMicrophoneLevelCallback onLevel,
+    AudioTestMicrophoneResult& result,
+    std::string& error);
+
+// Small, allocation-free meter shared by the microphone diagnostic and its
+// unit tests. Samples are normalised to [-1, 1].
+struct AudioTestMeter {
+    void observe(float sample) noexcept {
+        const float magnitude = sample < 0.0f ? -sample : sample;
+        if (magnitude > peak) peak = magnitude;
+        sumSquares += static_cast<double>(sample) * static_cast<double>(sample);
+        ++samples;
+    }
+
+    [[nodiscard]] float rms() const noexcept {
+        return samples == 0 ? 0.0f
+                            : static_cast<float>(std::sqrt(sumSquares / samples));
+    }
+
+    float peak = 0.0f;
+    double sumSquares = 0.0;
+    std::uint64_t samples = 0;
+};
 
 struct AudioRoutingConfig {
     bool speakerEnabled = false;

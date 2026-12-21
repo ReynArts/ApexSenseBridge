@@ -39,4 +39,18 @@ AudioRoutingStats VirtualDualSenseAudioRouter::stats() const {
     return {};
 }
 
+bool playAudioTestTone(const AudioTestToneOptions&, AudioTestToneResult&,
+                       std::string& error) {
+    error = "Audio tests are available only on Windows.";
+    return false;
+}
+
+bool captureAudioTestMicrophone(const AudioTestMicrophoneOptions&,
+                                AudioTestMicrophoneLevelCallback,
+                                AudioTestMicrophoneResult&,
+                                std::string& error) {
+    error = "Audio tests are available only on Windows.";
+    return false;
+}
+
 } // namespace asb::platform
