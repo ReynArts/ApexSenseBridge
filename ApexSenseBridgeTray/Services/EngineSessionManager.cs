@@ -606,6 +606,10 @@ namespace ApexSenseBridgeTray.Services
                 (settings == null || settings.DockProfileSyncEnabled
                     ? " --dock-profile-sync"
                     : string.Empty) +
+                " --touchpad-stick-mode " +
+                TraySettings.NormalizeTouchpadStickMode(settings != null
+                    ? settings.TouchpadStickMode
+                    : null) +
                 (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
                     ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
                     : string.Empty) +

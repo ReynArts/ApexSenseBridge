@@ -764,3 +764,38 @@ selected/default Windows output and is a quick check of the speakers alone.
   `ApexSenseBridge.exe audio-devices --json` and
   `ApexSenseBridge.exe audio-test-mic --virtual --seconds 3 --json`
   (or without `--virtual` when the bridge is stopped).
+
+## 11. Touchpad from the Sticks (APEX 6 / 6 Pro)
+
+### Holding LM/RM, M1–M4, FN or TURBO and moving a stick does nothing
+
+1. The stick touchpad works only on **APEX 6 / APEX 6 Pro** with the bridge
+   active. APEX 4 and APEX 5 do not expose these expansion buttons in the raw
+   operator stream.
+2. Check **Параметры → Эксперимент → Тачпад стиками (APEX 6)**. The value
+   cycles **По центру → По сторонам → Выкл**; **Выкл** disables the feature.
+   The setting is saved in `tray_settings.json` and applied on the next bridge
+   start. The CLI equivalent is `--touchpad-stick-mode center|split|off`.
+3. Hold a modifier **and move** the left or right stick beyond its deadzone.
+   The first contact appears at its anchor when the stick leaves the deadzone;
+   holding a modifier alone (for example to switch a profile) intentionally
+   does not tap the touchpad. A small stick wobble below the deadzone creates
+   no contact.
+4. Open **Тест геймпада** while the bridge runs and look at the controller
+   touchpad in the live view. A warm dot is touch 1, a cyan dot is touch 2; the
+   line below the controller shows their X/Y coordinates (0–1920 × 0–943).
+   - **По центру:** one dot starts at the centre; either stick (the stronger
+     one) moves it across the whole pad.
+   - **По сторонам:** the left stick moves a dot in the left half, the right
+     stick moves a second dot in the right half. Using just one stick shows
+     only its dot.
+   No dot means the game is not receiving a touchpad contact; check
+   `tray_bridge.log` for `Touchpad stick mode: …` at startup.
+5. The expansion buttons can also keep their ordinary Space Station mapping
+   (for example M1 → A); the touchpad contact is additional. While a stick
+   contact is active it replaces a contact synthesized by a per-game touchpad
+   gesture profile for that frame.
+6. After a session, the engine's final statistics include
+   `touchpad_stick_mode=…`, `touchpad_stick_touch1_activations=…`,
+   `touchpad_stick_touch2_activations=…` and
+   `touchpad_stick_active_reports=…` to help diagnose a report.

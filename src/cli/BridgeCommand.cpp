@@ -21,6 +21,7 @@
 #include "dualsense/RumbleBridge.h"
 #include "dualsense/LightbarBridge.h"
 #include "dualsense/TouchpadGestureProfile.h"
+#include "dualsense/TouchpadStickMapper.h"
 #include "flydigi/Apex4Input.h"
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Device.h"
@@ -1273,6 +1274,12 @@ int commandBridgeTriggers(int argc, char** argv) {
                             std::string(asb::dualsense::touchpadGestureProfileName(
                                 options.touchpadProfile)) + ".\n"
                       : "")
+              << (options.touchpadStickMode != asb::dualsense::TouchpadStickMode::Off
+                      ? "Touchpad stick mode: " +
+                            std::string(asb::dualsense::touchpadStickModeName(
+                                options.touchpadStickMode)) +
+                            " (hold LM/RM, M1-M4, FN or TURBO and move a stick).\n"
+                      : "")
               << (options.apexProfileSlot
                       ? "Apex onboard profile: " +
                             std::to_string(*options.apexProfileSlot + 1) +
@@ -1350,6 +1357,8 @@ int commandBridgeTriggers(int argc, char** argv) {
     ButtonHoldTracker virtualTouchpadHold;
     asb::dualsense::TouchpadGestureMapper touchpadGestureMapper(
         options.touchpadProfile);
+    asb::dualsense::TouchpadStickMapper touchpadStickMapper(
+        options.touchpadStickMode);
     auto lastInputForwardedAt = std::chrono::steady_clock::now();
     constexpr auto kInputKeepalive = std::chrono::milliseconds(100);
     auto lastBatteryRefreshAt = std::chrono::steady_clock::now();
@@ -1593,6 +1602,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::string neutralError;
         (void)virtualDualSense->updateInput(neutral, neutralError);
         lastForwardedInput = neutral;
+        touchpadStickMapper.reset();
 
         const asb::HidDeviceInfo lostInterface = device->info();
         feedbackRouter.detach();
@@ -1852,6 +1862,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 neutral.chargeState = input.chargeState;
                 if (virtualDualSense->updateInput(neutral, inputProxyError)) {
                     lastForwardedInput = neutral;
+                    touchpadStickMapper.reset();
                     recovered = restartIndependentTriggerStream(input, inputProxyError);
                 }
             } else {
@@ -1910,6 +1921,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                 touchpadGestureMapper.transform(input, inputObservedAt);
             }
+            touchpadStickMapper.apply(input, inputSource->touchpadStickModifierHeld());
             // Changed states go out immediately; unchanged ones only as a keepalive.
             forwardInput = !lastForwardedInput || *lastForwardedInput != input ||
                            (inputSource->eventDriven() &&
@@ -1934,6 +1946,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                     touchpadGestureMapper.transform(input, inputObservedAt);
                 }
+                touchpadStickMapper.apply(input, inputSource->touchpadStickModifierHeld());
                 forwardInput = !lastForwardedInput ||
                                *lastForwardedInput != input ||
                                inputObservedAt - lastInputForwardedAt >= kInputKeepalive;
@@ -2109,6 +2122,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     const bool apex6ResetOk = !apex6Bridge || apex6Bridge->stop(apex6ResetError);
     const auto virtualStats = virtualDualSense->stats();
     const auto touchpadGestureStats = touchpadGestureMapper.stats();
+    const auto touchpadStickStats = touchpadStickMapper.stats();
     const auto bridgeStats = adaptiveBridge
         ? adaptiveBridge->stats()
         : asb::dualsense::AdaptiveTriggerBridgeStats{};
@@ -2399,6 +2413,14 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "touchpad_swipes_down=" << touchpadGestureStats.swipesByDirection[1] << '\n'
               << "touchpad_swipes_left=" << touchpadGestureStats.swipesByDirection[2] << '\n'
               << "touchpad_swipes_right=" << touchpadGestureStats.swipesByDirection[3] << '\n'
+              << "touchpad_stick_mode="
+              << asb::dualsense::touchpadStickModeName(options.touchpadStickMode) << '\n'
+              << "touchpad_stick_touch1_activations="
+              << touchpadStickStats.touch1Activations << '\n'
+              << "touchpad_stick_touch2_activations="
+              << touchpadStickStats.touch2Activations << '\n'
+              << "touchpad_stick_active_reports="
+              << touchpadStickStats.activeReports << '\n'
               << "seen_buttons=0x" << std::hex << std::uppercase << std::setw(4)
               << std::setfill('0') << seenButtons << std::dec << std::setfill(' ') << '\n'
               << "seen_dpad=0x" << std::hex << std::uppercase

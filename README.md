@@ -158,6 +158,7 @@ The engine options behind the studio are `--trigger-log`,
 - **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as one large cyan-to-blue LED digit. A hidden helper updates it within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn it off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default). The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the digit until the next profile change, bridge start or Tray restart. See [Charging dock profile digit](#charging-dock-profile-digit-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
+- **🖐️ Touchpad from the sticks (APEX 6 / 6 Pro).** Hold **LM**, **RM**, **M1–M4**, **FN** (quick profile switch) or **TURBO** and move the left or right stick to drive a virtual DualSense touchpad contact. **По центру** (default) uses one touch point from the middle; **По сторонам** gives the left stick the left half and the right stick the right half (two independent contacts). Configure in **Параметры → Эксперимент → Тачпад стиками (APEX 6)** or with `--touchpad-stick-mode off|center|split`. The gamepad test window draws the live contacts and their X/Y coordinates over the controller's touchpad. Holding a modifier alone does not touch the pad.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
 - **🗂️ Onboard profile slots 1–4** (`bridge-triggers --apex-profile`, `test-profile-switch`). The original slot is restored and verified when the session ends, and after a crash by the watchdog. `test-profile-switch` compares the slot checksums before and after and fails if they changed.
 - **🎯 Trigger effects translated into vibration by meaning.** The APEX 6 Pro triggers only vibrate, so each DualSense effect becomes a vibration that follows what the effect means instead of a flat buzz: one burst when the trigger crosses the break point for weapon effects, a draw that builds up to a release burst for Bow, smooth transitions between zones for progressive resistance and vibration, and a rhythm for Machine and Galloping. They are tuned by feel, not calibrated against a real DualSense, and they reproduce vibration rather than mechanical resistance.
@@ -595,6 +596,42 @@ during an active session. A game, emulator or PC port that reads only the
 DualSense ignores keyboard/mouse mappings, so use a gamepad-button mapping
 there. A step-by-step check is in
 [Troubleshooting](TROUBLESHOOTING.md#rear-buttons-m1m4-do-nothing-in-an-emulator-or-pc-port).
+
+### Touchpad from the Sticks (APEX 6 / 6 Pro)
+
+The APEX 6 raw operator report carries the six expansion buttons and the
+**FN** / **TURBO** keys, which the ordinary mapped HID collection does not
+expose separately. ApexSenseBridge can use them as a temporary touchpad:
+
+- Hold any of **LM, RM, M1–M4, FN (the quick profile-switch modifier) or
+  TURBO** and move the left or right stick. A contact starts at its anchor when
+  the stick leaves the deadzone, follows the stick across the panel, and lifts
+  when the stick returns to centre or the button is released. Holding the
+  button without moving a stick does not produce a touch — so ordinary profile
+  switching or TURBO usage does not tap the touchpad.
+- **Режим:** **Параметры → Эксперимент → Тачпад стиками (APEX 6)** cycles
+  through **По центру → По сторонам → Выкл** (saved in `tray_settings.json`,
+  applied at the next bridge start). The equivalent CLI option is
+  `--touchpad-stick-mode off|center|split`; it works per controller with
+  `bridge-dual` too.
+  - **По центру** (default): one touch point that starts in the middle and can
+    travel across the whole pad; the stronger of the left/right sticks drives
+    it.
+  - **По сторонам**: two independent points. The left stick starts at the left
+    side and stays in the left half; the right stick starts at the right side
+    and stays in the right half. Either stick can be used alone (then only that
+    contact is active); using both gives a two-finger touch.
+  - **Выкл**: the extra buttons no longer affect the touchpad.
+- **Визуальная проверка:** open **Тест геймпада** while the bridge is active.
+  The live DualSense view draws a warm dot for touch 1 and a cyan dot for touch
+  2 on the touchpad artwork, and shows the same X/Y coordinates (0–1920 ×
+  0–943) in the line below the controller. Hold a modifier and move a stick:
+  the dot should start at its anchor (center or side), follow the stick and
+  disappear on release. No dot means the game receives no touchpad contact.
+- Only APEX 6 / 6 Pro has this raw expansion-button stream; APEX 4 and APEX 5
+  keep their existing inputs and touchpad gesture profiles. A per-game
+  **touchpad gesture profile** still works independently; while a stick
+  contact is active, its touch fields take precedence for that frame.
 
 ---
 

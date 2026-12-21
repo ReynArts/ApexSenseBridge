@@ -32,6 +32,12 @@ namespace ApexSenseBridgeTray.Services
         public short AccelX;
         public short AccelY;
         public short AccelZ;
+        public bool Touch1Active;
+        public ushort Touch1X;
+        public ushort Touch1Y;
+        public bool Touch2Active;
+        public ushort Touch2X;
+        public ushort Touch2Y;
     }
 
     /// <summary>
@@ -95,6 +101,15 @@ namespace ApexSenseBridgeTray.Services
             snapshot.AccelX = ReadInt16(report, 22);
             snapshot.AccelY = ReadInt16(report, 24);
             snapshot.AccelZ = ReadInt16(report, 26);
+            // DualSense USB report 0x01: bytes 33..36 and 37..40 are the two
+            // touch points. Contact bit 7 means "inactive"; X is 12 bits at
+            // 34..36 and Y is 12 bits at 35..37 (low nibble at the end of 35).
+            snapshot.Touch1Active = (report[33] & 0x80) == 0;
+            snapshot.Touch1X = (ushort)(report[34] | ((report[35] & 0x0F) << 8));
+            snapshot.Touch1Y = (ushort)(((report[35] >> 4) & 0x0F) | (report[36] << 4));
+            snapshot.Touch2Active = (report[37] & 0x80) == 0;
+            snapshot.Touch2X = (ushort)(report[38] | ((report[39] & 0x0F) << 8));
+            snapshot.Touch2Y = (ushort)(((report[39] >> 4) & 0x0F) | (report[40] << 4));
             return true;
         }
 
@@ -135,6 +150,12 @@ namespace ApexSenseBridgeTray.Services
             state.Options = (snapshot.Buttons2 & ShoulderOptions) != 0;
             state.PsButton = (snapshot.Buttons3 & SystemPs) != 0;
             state.TouchpadClick = (snapshot.Buttons3 & SystemTouchpad) != 0 || state.Create;
+            state.Touch1Active = snapshot.Touch1Active;
+            state.Touch1X = snapshot.Touch1X;
+            state.Touch1Y = snapshot.Touch1Y;
+            state.Touch2Active = snapshot.Touch2Active;
+            state.Touch2X = snapshot.Touch2X;
+            state.Touch2Y = snapshot.Touch2Y;
             return state;
         }
 

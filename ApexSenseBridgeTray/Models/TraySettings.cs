@@ -68,6 +68,11 @@ namespace ApexSenseBridgeTray.Models
         public bool DockProfileSyncEnabled { get; set; }
         public bool ZoneEmulation { get; set; }
         public bool Apex6Rate2kHz { get; set; }
+        // APEX 6: hold LM/RM, M1-M4, FN (quick profile switch) or TURBO and
+        // move a stick to drive the virtual DualSense touchpad.
+        // "center" = one touch from the centre, "split" = left stick left side
+        // and right stick right side, "off" = disabled.
+        public string TouchpadStickMode { get; set; }
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
@@ -204,6 +209,7 @@ namespace ApexSenseBridgeTray.Models
             DockProfileSyncEnabled = true;
             ZoneEmulation = true;
             Apex6Rate2kHz = true;
+            TouchpadStickMode = "center";
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
@@ -538,6 +544,7 @@ namespace ApexSenseBridgeTray.Models
                     if (settings != null)
                     {
                         settings.ResetTransientState();
+                        settings.TouchpadStickMode = NormalizeTouchpadStickMode(settings.TouchpadStickMode);
                         settings.TriggerStrengthPercent = Math.Max(0, Math.Min(100, settings.TriggerStrengthPercent));
                         settings.VibrationStrengthPercent = Math.Max(0, Math.Min(200, settings.VibrationStrengthPercent));
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));
@@ -581,6 +588,18 @@ namespace ApexSenseBridgeTray.Models
             }
             catch
             {
+            }
+        }
+
+        internal static string NormalizeTouchpadStickMode(string mode)
+        {
+            switch ((mode ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "off": return "off";
+                case "split":
+                case "sides": return "split";
+                case "center":
+                default: return "center";
             }
         }
     }

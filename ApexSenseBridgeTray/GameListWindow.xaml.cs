@@ -3203,6 +3203,10 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
+            if (TxtSettingTouchpadStickMode != null)
+            {
+                TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(settings.TouchpadStickMode);
+            }
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
@@ -3683,6 +3687,25 @@ namespace ApexSenseBridgeTray
             settings.SetSendVersionStats(!settings.SendVersionStats);
             settings.Save();
             UpdateSettingsView();
+        }
+
+        private void OnSettingTouchpadStickModeClick(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            string mode = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode);
+            settings.TouchpadStickMode = mode == "center" ? "split" : mode == "split" ? "off" : "center";
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private static string TouchpadStickModeLabel(string mode)
+        {
+            switch (TraySettings.NormalizeTouchpadStickMode(mode))
+            {
+                case "off": return LocalizationManager.Get("Loc_TouchpadStickModeOff");
+                case "split": return LocalizationManager.Get("Loc_TouchpadStickModeSplit");
+                default: return LocalizationManager.Get("Loc_TouchpadStickModeCenter");
+            }
         }
 
         private void OnSettingSyncLightbarToggled(object sender, MouseButtonEventArgs e)

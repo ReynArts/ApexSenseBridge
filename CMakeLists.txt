@@ -24,6 +24,7 @@ add_library(asb_core STATIC
     src/dualsense/DualSenseInput.cpp
     src/dualsense/VirtualDualSenseStartup.cpp
     src/dualsense/TouchpadGestureProfile.cpp
+    src/dualsense/TouchpadStickMapper.cpp
     src/dualsense/ViewTouchpadGesture.cpp
     src/dualsense/AdaptiveTriggerTranslation.cpp
     src/dualsense/AdaptiveTriggerBridge.cpp
@@ -490,10 +491,23 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME touchpad_gesture_profiles COMMAND ApexSenseBridgeTouchpadGestureProfileTests)
 
+    add_executable(ApexSenseBridgeTouchpadStickMapperTests
+        tests/test_touchpad_stick_mapper.cpp
+        src/dualsense/TouchpadStickMapper.cpp
+    )
+    target_include_directories(ApexSenseBridgeTouchpadStickMapperTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeTouchpadStickMapperTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeTouchpadStickMapperTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME touchpad_stick_mapper COMMAND ApexSenseBridgeTouchpadStickMapperTests)
+
     add_executable(ApexSenseBridgeBridgeOptionsTests
         tests/test_bridge_options.cpp
         src/cli/BridgeOptions.cpp
         src/dualsense/TouchpadGestureProfile.cpp
+        src/dualsense/TouchpadStickMapper.cpp
         src/platform/SessionControl.cpp
     )
     target_include_directories(ApexSenseBridgeBridgeOptionsTests PRIVATE src)
