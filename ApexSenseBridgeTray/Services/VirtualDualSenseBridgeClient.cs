@@ -439,21 +439,17 @@ namespace ApexSenseBridgeTray.Services
         private const uint GenericWrite = 0x40000000;
         private const uint FileShareRead = 0x00000001;
         private const uint FileShareWrite = 0x00000002;
-        private const uint FileFlagOverlapped = 0x40000000;
         private const uint OpenExisting = 3;
         private const int DigcfPresent = 0x00000002;
         private const int DigcfDeviceInterface = 0x00000010;
         private const int ErrorNoMoreItems = 259;
-        private const int ErrorIoPending = 997;
-        private const int ReadTimeoutMilliseconds = 700;
 
         private readonly object stateLock = new object();
         private readonly object writeLock = new object();
         private readonly object openLock = new object();
         private Thread readThread;
         private volatile bool stopRequested;
-        private SafeFileHandle readHandle;
-        private AutoResetEvent readEvent;
+        private FileStream readStream;
         private FileStream writeStream;
         private VirtualDualSenseSnapshot latestSnapshot;
         private long latestTimestamp;
@@ -542,76 +538,29 @@ namespace ApexSenseBridgeTray.Services
             {
                 try
                 {
-                    SafeFileHandle handle;
-                    AutoResetEvent waitEvent;
-                    lock (openLock)
-                    {
-                        handle = readHandle;
-                        waitEvent = readEvent;
-                    }
-                    if (handle == null || handle.IsInvalid || waitEvent == null)
+                    FileStream reader;
+                    lock (openLock) { reader = readStream; }
+                    if (reader == null)
                     {
                         TryOpenDevice();
-                        bool opened;
-                        lock (openLock) { opened = readHandle != null && readEvent != null; }
-                        if (!opened)
+                        if (readStream == null)
                         {
-                            Thread.Sleep(200);
+                            Thread.Sleep(300);
                             continue;
                         }
                         continue;
                     }
 
-                    var overlapped = new NativeOverlapped
+                    int length = reader.Read(buffer, 0, buffer.Length);
+                    if (length <= 0)
                     {
-                        EventHandle = waitEvent.SafeWaitHandle.DangerousGetHandle(),
-                    };
-                    uint bytesRead = 0;
-                    bool completedSync = ReadFile(handle, buffer, (uint)buffer.Length,
-                        out bytesRead, ref overlapped);
-                    if (!completedSync)
-                    {
-                        int readError = Marshal.GetLastWin32Error();
-                        if (readError != ErrorIoPending)
-                        {
-                            if (stopRequested) break;
-                            lock (stateLock) { lastError = "Virtual DualSense read failed (Win32 error " + readError + ")."; }
-                            CloseDeviceHandles();
-                            Thread.Sleep(150);
-                            continue;
-                        }
-                        if (!waitEvent.WaitOne(ReadTimeoutMilliseconds))
-                        {
-                            // The bridge can restart and recreate its virtual
-                            // USB device without completing a synchronous HID
-                            // read. Cancel it and reopen so the next session is
-                            // picked up by this same test window.
-                            CancelIoEx(handle, ref overlapped);
-                            waitEvent.WaitOne(250);
-                            if (stopRequested) break;
-                            lock (stateLock) { lastError = "Virtual DualSense input stalled; reopening."; }
-                            CloseDeviceHandles();
-                            continue;
-                        }
-                        if (!GetOverlappedResult(handle, ref overlapped, out bytesRead, false))
-                        {
-                            if (stopRequested) break;
-                            int completionError = Marshal.GetLastWin32Error();
-                            lock (stateLock) { lastError = "Virtual DualSense read completion failed (Win32 error " + completionError + ")."; }
-                            CloseDeviceHandles();
-                            Thread.Sleep(100);
-                            continue;
-                        }
-                    }
-                    if (bytesRead == 0)
-                    {
-                        CloseDeviceHandles();
+                        CloseReadStream();
                         Thread.Sleep(100);
                         continue;
                     }
 
                     VirtualDualSenseSnapshot snapshot;
-                    if (!VirtualDualSenseProtocol.TryParseInput(buffer, (int)bytesRead, out snapshot)) continue;
+                    if (!VirtualDualSenseProtocol.TryParseInput(buffer, length, out snapshot)) continue;
                     long timestamp = Stopwatch.GetTimestamp();
                     lock (stateLock)
                     {
@@ -623,7 +572,7 @@ namespace ApexSenseBridgeTray.Services
                 {
                     if (stopRequested) break;
                     lock (stateLock) { lastError = ex.Message; }
-                    CloseDeviceHandles();
+                    CloseReadStream();
                     Thread.Sleep(300);
                 }
             }
@@ -647,12 +596,12 @@ namespace ApexSenseBridgeTray.Services
                     return;
                 }
 
-                SafeFileHandle newReadHandle = CreateFile(path, GenericRead, FileShareRead | FileShareWrite,
-                    IntPtr.Zero, OpenExisting, FileFlagOverlapped, IntPtr.Zero);
-                if (newReadHandle.IsInvalid)
+                SafeFileHandle readHandle = CreateFile(path, GenericRead, FileShareRead | FileShareWrite,
+                    IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+                if (readHandle.IsInvalid)
                 {
                     int code = Marshal.GetLastWin32Error();
-                    newReadHandle.Dispose();
+                    readHandle.Dispose();
                     lock (stateLock) { lastError = "Cannot open the virtual DualSense input (Win32 error " + code + ")."; }
                     return;
                 }
@@ -663,18 +612,16 @@ namespace ApexSenseBridgeTray.Services
                 {
                     int code = Marshal.GetLastWin32Error();
                     writeHandle.Dispose();
-                    newReadHandle.Dispose();
+                    readHandle.Dispose();
                     lock (stateLock) { lastError = "Cannot open the virtual DualSense feedback channel (Win32 error " + code + ")."; }
                     return;
                 }
 
+                var reader = new FileStream(readHandle, FileAccess.Read, inLength, false);
                 var writer = new FileStream(writeHandle, FileAccess.Write, outLength, false);
-                var newReadEvent = new AutoResetEvent(false);
-                CloseWriteStream();
                 lock (openLock)
                 {
-                    readHandle = newReadHandle;
-                    readEvent = newReadEvent;
+                    readStream = reader;
                 }
                 lock (writeLock) { writeStream = writer; }
                 lock (stateLock) { lastError = null; }
@@ -685,24 +632,17 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private void CloseReadHandle()
+        private void CloseReadStream()
         {
-            SafeFileHandle handle;
-            AutoResetEvent waitEvent;
+            FileStream reader;
             lock (openLock)
             {
-                handle = readHandle;
-                waitEvent = readEvent;
-                readHandle = null;
-                readEvent = null;
+                reader = readStream;
+                readStream = null;
             }
-            if (handle != null)
+            if (reader != null)
             {
-                try { handle.Dispose(); } catch { }
-            }
-            if (waitEvent != null)
-            {
-                try { waitEvent.Dispose(); } catch { }
+                try { reader.Dispose(); } catch { }
             }
         }
 
@@ -720,16 +660,16 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private void CloseDeviceHandles()
+        private void CloseStreams()
         {
-            CloseReadHandle();
+            CloseReadStream();
             CloseWriteStream();
         }
 
         public void Dispose()
         {
             stopRequested = true;
-            CloseDeviceHandles();
+            CloseStreams();
             var thread = readThread;
             readThread = null;
             if (thread != null && thread.IsAlive)
@@ -992,16 +932,5 @@ namespace ApexSenseBridgeTray.Services
         private static extern SafeFileHandle CreateFile(string fileName, uint desiredAccess,
             uint shareMode, IntPtr securityAttributes, uint creationDisposition,
             uint flagsAndAttributes, IntPtr templateFile);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool ReadFile(SafeFileHandle file, [Out] byte[] buffer,
-            uint bytesToRead, out uint bytesRead, ref NativeOverlapped overlapped);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetOverlappedResult(SafeFileHandle file,
-            ref NativeOverlapped overlapped, out uint bytesTransferred, bool wait);
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool CancelIoEx(SafeFileHandle file, ref NativeOverlapped overlapped);
     }
 }

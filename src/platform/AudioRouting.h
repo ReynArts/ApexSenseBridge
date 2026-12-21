@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -109,6 +110,67 @@ struct AudioTestMeter {
     double sumSquares = 0.0;
     std::uint64_t samples = 0;
 };
+
+struct AudioTestToneFrame {
+    float left = 0.0f;
+    float right = 0.0f;
+};
+
+// Pure generator for the stereo diagnostic chime. Time is the exact audio
+// stream position in milliseconds, so consecutive WASAPI buffers stay phase
+// continuous. Notes: C5 left, E5 right, then G5 on both channels, with a
+// 300 ms gap per 1.5 s cycle and a smooth fade over the final 120 ms.
+[[nodiscard]] inline AudioTestToneFrame audioTestToneFrame(
+    double timeMilliseconds, double totalMilliseconds) noexcept {
+    AudioTestToneFrame output;
+    if (timeMilliseconds < 0.0 || timeMilliseconds >= totalMilliseconds) {
+        return output;
+    }
+    if (timeMilliseconds >= 1500.0) return output;
+    const double cycle = std::fmod(timeMilliseconds, 1500.0);
+    double start = 0.0;
+    double end = 0.0;
+    double frequency = 0.0;
+    int channel = 0; // 1 left, 2 right, 3 both
+    if (cycle < 350.0) {
+        start = 0.0;
+        end = 350.0;
+        frequency = 523.25;
+        channel = 1;
+    } else if (cycle < 700.0) {
+        start = 350.0;
+        end = 700.0;
+        frequency = 659.25;
+        channel = 2;
+    } else if (cycle < 1200.0) {
+        start = 700.0;
+        end = 1200.0;
+        frequency = 783.99;
+        channel = 3;
+    } else {
+        return output;
+    }
+
+    const double localSeconds = (cycle - start) / 1000.0;
+    const double remainingSeconds = (end - cycle) / 1000.0;
+    const double attack = (std::min)(1.0, localSeconds / 0.012);
+    const double release = (std::min)(1.0, remainingSeconds / 0.045);
+    const double tailFade = (std::min)(
+        1.0, (totalMilliseconds - timeMilliseconds) / 120.0);
+    const double envelope = (std::min)((std::min)(attack, release), tailFade);
+    constexpr double kTwoPi = 6.28318530717958647692;
+    const float sample = static_cast<float>(
+        std::sin(kTwoPi * frequency * localSeconds) * 0.20 * envelope);
+    if (channel == 1) {
+        output.left = sample;
+    } else if (channel == 2) {
+        output.right = sample;
+    } else {
+        output.left = sample;
+        output.right = sample;
+    }
+    return output;
+}
 
 struct AudioRoutingConfig {
     bool speakerEnabled = false;

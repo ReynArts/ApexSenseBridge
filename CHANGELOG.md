@@ -68,17 +68,32 @@
   a 32-bit reconnect probe, matching the real Tray bitness.
 - **Dragging the test window no longer stutters while the bridge starts or
   reconnects.** `PollInputState` blocked the WPF UI thread for up to 350 ms
-  waiting for the virtual HID reader. The reader already reconnects on its own
-  background thread, so polling now only takes the latest snapshot and lets
-  the next 33 ms tick pick it up without a synchronous wait.
+  waiting for the virtual HID reader. The reader is maintained on background
+  threads, so polling now only takes the latest snapshot and lets the next
+  33 ms tick pick it up without a synchronous wait.
 - **The bridge-mode test window no longer stays at «Ожидание ввода» after the
-  bridge is restarted while the window is open.** A synchronous HID read could
-  stay pending when the bridge stopped and recreated its virtual DualSense, so
-  the reader never attached to the new device. Reads are now overlapped with a
-  700 ms timeout, cancellation and a device reopen; live input, gyroscope and
-  all feedback tests recover automatically when the bridge comes back. The
-  window also clears the temporary «виртуальный DualSense не отвечает» hint
-  and restores the bridge-mode ready status on reconnect.
+  bridge is restarted while the window is open.** A synchronous HID read can
+  stay pending when the bridge removes its virtual DualSense. The service now
+  notices when the reader has produced no input for 1.2 s, retires that reader
+  on a background task and starts a fresh client that opens the recreated
+  device. Live input, gyroscope and all feedback tests recover automatically.
+  The window also clears the temporary «виртуальный DualSense не отвечает»
+  hint and restores the bridge-mode ready status on reconnect.
+- **Repeated sound tests no longer crash the Tray.** The first reconnect attempt
+  used overlapped `ReadFile` with a managed `byte[]` / `NativeOverlapped` that
+  was pinned only for the P/Invoke call. While the I/O was pending, a GC or
+  stack change could corrupt the CLR heap (Windows event log showed
+  `0xc0000005` in `clr.dll`, exit code `80131506`). That path was replaced by
+  the memory-safe synchronous reader with stale-client replacement. A 32-bit
+  stress run (six sequential tone tests, extra rapid presses and forced GC)
+  finished without a crash.
+- **The audio test signal no longer crackles.** The generator advanced its
+  tone time by wall-clock elapsed time while 20 ms blocks were written ahead
+  into the WASAPI buffer, so consecutive blocks overlapped or skipped part of
+  the waveform every time. It now advances by the exact stream frame position:
+  one C5 → E5 → G5 stereo chime (left, right, both) followed by silence, exactly
+  2.000 s / 96 000 frames at the default duration, with a 120 ms fade for other
+  durations. The tone is also lower and quieter than the first version.
 
 ### Tests
 
@@ -87,7 +102,11 @@
   argument construction; the bridge-session guard test now expects the
   bridge-mode path instead of unconditional refusal.
 - New `audio_test_meter` CTest covers the RMS/peak meter used by the microphone
-  diagnostic; the window-shown regression includes the new **Звук** tab.
+  diagnostic and asserts that the chime is phase-continuous and channel-correct;
+  the window-shown regression includes the new **Звук** tab.
+- The 32-bit WPF harness and reconnect probe both passed across a real bridge
+  restart; a separate 32-bit WPF stress harness ran six repeated tone tests
+  with forced GC while polling stayed below 0.1 ms per call.
 
 ---
 
