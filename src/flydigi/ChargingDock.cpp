@@ -120,6 +120,36 @@ ChargingDockRgb renderChargingDockProfileDigit(int digit) noexcept {
     return rgb;
 }
 
+ChargingDockRgb renderChargingDockOffFrame() noexcept {
+    ChargingDockRgb rgb{};
+    std::size_t led = 0;
+    for (int row = 0; row < kChargingDockRowCount; ++row) {
+        const int length = kChargingDockRowLengths[static_cast<std::size_t>(row)];
+        for (int col = 0; col < length; ++col) {
+            const double x = static_cast<double>(col) -
+                             static_cast<double>(length - 1) / 2.0;
+            const double y = static_cast<double>(row);
+            const double dx = x;
+            const double dy = y - 7.5;
+            // Power symbol: a ring broken at the top with a vertical stem.
+            const bool ring = std::fabs(std::hypot(dx, dy) - 4.15) <= 0.78 &&
+                              !(y < 5.4 && std::fabs(x) < 1.55);
+            const bool stem = std::fabs(x) <= 0.62 && y >= 1.2 && y <= 7.0;
+            if (ring || stem) {
+                const double t = std::clamp((y - 2.0) / 9.0, 0.0, 1.0);
+                rgb[led * 3 + 0] = static_cast<std::uint8_t>(
+                    std::lround(255.0 + (255.0 - 255.0) * t));
+                rgb[led * 3 + 1] = static_cast<std::uint8_t>(
+                    std::lround(205.0 + (95.0 - 205.0) * t));
+                rgb[led * 3 + 2] = static_cast<std::uint8_t>(
+                    std::lround(125.0 + (55.0 - 125.0) * t));
+            }
+            ++led;
+        }
+    }
+    return rgb;
+}
+
 std::vector<std::uint8_t> buildChargingDockLightingBlob(
     const ChargingDockRgb& rgb, std::uint8_t brightness, std::uint8_t period) {
     return buildChargingDockLightingBlob(std::vector<ChargingDockRgb>{rgb},

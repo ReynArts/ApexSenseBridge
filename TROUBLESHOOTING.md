@@ -458,7 +458,9 @@ APEX 6 Pro. Check, in order:
    APEX 6 Pro it keeps polling every second. Allow a few seconds after
    switching the slot in Space Station, on the controller or in the Tray.
    With the bridge active, a temporary per-game slot is shown and the original
-   slot returns when the session ends.
+   slot returns when the session ends. When the gamepad is powered off or out
+   of range, the **«Выкл»** profile preset is shown instead (within a few
+   seconds during a bridge); if «Выкл» has no preset, the last preset remains.
 4. A "Про" bank slot is shown as 1–4, like the "База" bank; the dock does not
    distinguish the bank.
 5. Check `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` for
@@ -471,28 +473,33 @@ APEX 6 Pro. Check, in order:
 6. Reconnect the dock if the log says it is missing; the helper redraws the
    preset when the dock returns. A Tray restart also redraws it.
 7. If a custom preset is not shown, open **Редактор пресетов…** and check its
-   **Показывать для профиля** assignment. The active profile slot selects
-   exactly one preset; assigning a preset to a slot replaces the previous
-   preset there. A slot assigned to **Не привязан** is intentionally dark.
-   Standard presets are mapped to slots 1–4 by default, so a newly added custom
-   preset is not shown until it is assigned to a slot or previewed with
-   **Показать на доке**.
+   **Показывать для профиля** assignment. The active profile selects exactly
+   one preset; assigning a preset to a profile replaces the previous preset
+   there. An onboard profile 1–4 assigned to **Не привязан** is intentionally
+   dark. The fifth profile **«Выкл»** is shown when the gamepad is powered off
+   or not connected; if it has no assigned preset, the dock keeps the last
+   preset shown. Standard presets are mapped to profiles 1–4 and «Выкл» by
+   default, so a newly added custom preset is not shown until it is assigned or
+   previewed with **Показать на доке**.
 8. The preset editor pauses the helper while it is open and restores the active
    slot's preset when closed. **Показать на доке** uploads the saved selected
    preset directly (`ApexSenseBridge.exe dock-show-preset <1..N>`) and can show
    an unassigned preset temporarily. While a bridge session is active, the
    engine's 4 s sync may redraw the active slot's preset after a preview.
 9. If `%LOCALAPPDATA%\ApexSenseBridge\dock_presets.bin` is missing or malformed,
-   the helper and engine use the four built-in digits and the editor rewrites
-   the file from its defaults when opened (a malformed copy is kept as
-   `dock_presets.bin.bad`).
+   the helper and engine use the five built-in presets (digits 1–4 and the
+   amber/red «Выкл» power symbol) and the editor rewrites the file from its
+   defaults when opened (a malformed copy is kept as
+   `dock_presets.bin.bad`). Old version-1 files are migrated automatically;
+   the helper log says `controller off (slot 5) -> preset N` when the Off
+   profile is shown.
 10. **Animation controls:** the **Анимация** card in the editor has a visible
     toolbar — **Загрузить анимацию…**, **Добавить кадр**, **Удалить кадр** and
     **Проиграть** — with the frame-delay slider below it. **Удалить кадр** is
     disabled while the preset has one frame; **Проиграть** needs at least two
     frames. If those buttons are missing or hidden under the footer, an older
     Tray build is running; replace `ApexSenseBridgeTray.exe` with the current
-    build. Animation works in every preset, including the four standard ones.
+    build. Animation works in every preset, including the five standard ones.
 11. **Imported GIF/image animation:** only animated **GIF** provides multiple
     frames; PNG/JPG/JPEG/BMP are static images (one frame). GIF frames and
     delays are read from the file (constant delays map directly; varying

@@ -294,6 +294,73 @@ try {
         Assert ($dark.R -eq 0x1B -and $dark.G -eq 0x23 -and $dark.B -eq 0x32) `
             "turning onion skin off did not restore the dark cell"
         $count++
+
+        # 9. Fifth standard preset ("Off"): the power-symbol artwork, the new
+        # Off profile radio (slot 5) and the "keep last preset" fallback rule.
+        $set = Get-Field "set"
+        $selectedBefore = Get-Field "selectedPreset"
+        Assert ($set.Presets.Count -ge 5 -and $set.SlotMap.Length -eq 5) `
+            "the editor did not load five standard presets / five profile slots"
+        Assert ((Get-Field "RbSlotOff") -ne $null) "the Off profile radio button is missing"
+        $storeType = $trayResourceAssembly.GetType("ApexSenseBridgeTray.Services.DockPresetStore")
+        $sflags = [Reflection.BindingFlags]"Static,Public,NonPublic"
+        $offFrame = $storeType.GetMethod("RenderOffFrame", $sflags).Invoke($null, @())
+        $offBytes = $offFrame.Rgb
+        $defaults = $storeType.GetMethod("Defaults", $sflags).Invoke($null, @())
+        $defaultsOff = $defaults.Presets[4]
+        $defaultsMatch = ($defaults.Presets.Count -eq 5 -and $defaults.SlotMap.Length -eq 5 -and
+            $defaults.SlotMap[4] -eq 4 -and $defaultsOff.Frames.Count -eq 1 -and
+            $defaultsOff.Frames[0].Rgb.Length -eq $offBytes.Length)
+        if ($defaultsMatch) {
+            for ($i = 0; $i -lt $offBytes.Length; $i++) {
+                if ($defaultsOff.Frames[0].Rgb[$i] -ne $offBytes[$i]) { $defaultsMatch = $false; break }
+            }
+        }
+        Assert $defaultsMatch "the default fifth standard preset is not the built-in Off power symbol"
+        Assert ($defaultsOff.Name -eq 'Off') `
+            "the default Off preset has an unexpected name '$($defaultsOff.Name)'"
+        $offPreset = $set.Presets[4]
+        $savedOffFrame = New-Object byte[] $offPreset.Frames[0].Rgb.Length
+        [Array]::Copy($offPreset.Frames[0].Rgb, $savedOffFrame, $savedOffFrame.Length)
+        $savedOffName = $offPreset.Name
+        $slotMapBefore = @($set.SlotMap | ForEach-Object { $_ })
+        # Assign standard preset 1 to the Off profile via the new radio button.
+        Call "SelectPreset" @(0)
+        (Get-Field "RbSlotOff").IsChecked = $true
+        Call "OnSlotRadioChecked" @((Get-Field "RbSlotOff"), $null)
+        Assert ($set.SlotMap[4] -eq 0) "the Off radio did not assign the preset to slot 5"
+        Call "UpdateSlotRadios" @()
+        Assert ((Get-Field "RbSlotOff").IsChecked -eq $true) `
+            "the Off radio did not stay selected for the preset on slot 5"
+        # Restore the user's slot map (this test never saves the presets file).
+        $set.SlotMap = $slotMapBefore
+        # Reset the fifth standard preset with the built-in Off artwork.
+        Call "SelectPreset" @(4)
+        for ($i = 0; $i -lt $offPreset.Frames[0].Rgb.Length; $i++) { $offPreset.Frames[0].Rgb[$i] = 0 }
+        Call "OnInsertOffClick" @((Get-Field "BtnInsertOff"), $null)
+        $inserted = Get-Field "CurrentFrame"
+        $insertOk = $true
+        for ($i = 0; $i -lt $offBytes.Length; $i++) {
+            if ($inserted.Rgb[$i] -ne $offBytes[$i]) { $insertOk = $false; break }
+        }
+        Assert $insertOk "the Insert Off button did not draw the Off power symbol"
+        # Version-2 serialization roundtrip must keep all five slots.
+        $bytes = $storeType.GetMethod("Serialize", $sflags).Invoke($null, @($set))
+        Assert ($bytes[8] -eq 2 -and $bytes[9] -eq $set.Presets.Count -and $bytes[10..14].Length -eq 5) `
+            "the serialized presets file is not version 2 with five slot bytes"
+        $parseArgs = @($bytes, $null)
+        Assert ($storeType.GetMethod("TryParse", $sflags).Invoke($null, $parseArgs)) `
+            "the version-2 presets file did not parse back"
+        $roundtrip = $parseArgs[1]
+        Assert ($roundtrip.SlotMap.Length -eq 5 -and $roundtrip.Presets.Count -eq $set.Presets.Count) `
+            "the version-2 roundtrip lost presets or profile slots"
+        # Restore in-memory state (never mark/save dirty; the script closes without saving).
+        [Array]::Copy($savedOffFrame, $offPreset.Frames[0].Rgb, $savedOffFrame.Length)
+        $offPreset.Name = $savedOffName
+        $set.SlotMap = $slotMapBefore
+        Call "RefreshPresetList" @()
+        Call "SelectPreset" @($selectedBefore)
+        $count++
     }
     finally {
         try {

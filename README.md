@@ -156,7 +156,7 @@ The engine options behind the studio are `--trigger-log`,
 ### APEX 6 Pro
 
 - **💡 Lightbar sync** is now available on the APEX 6 Pro and the onboard profile selector is unlocked.
-- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset. Four standard presets draw the digits 1–4; each can be edited (brightness, lit LEDs, per-LED colour), animated with its own frames or an imported GIF/PNG/JPG/BMP, and custom presets can be added and assigned to profile slots. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit, import animations and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
+- **🔌 Active onboard profile on the Flydigi Charging Dock 2 Pro.** A connected CD2 dock (USB `37D7:6001`) shows the active APEX 5 / APEX 6 Pro onboard profile (1–4) as a preset, or the dedicated **«Выкл»** profile when the gamepad is powered off / not connected. Five standard presets draw the digits 1–4 and the Off power symbol; each can be edited (brightness, lit LEDs, per-LED colour), animated with its own frames or an imported GIF/PNG/JPG/BMP, and custom presets can be added and assigned to profiles 1–4 or «Выкл». If no preset is assigned to «Выкл», the dock keeps the last preset shown. A hidden helper updates the preset within about a second while no bridge is running; during a bridge session the engine follows profile changes within a few seconds, including temporary per-game slots, and switches to the Off profile while it waits for a powered-off controller. Turn automatic display off in **Параметры → Зарядная док-станция → Показывать активный профиль на зарядной док-станции** (on by default) or open **Редактор пресетов…** to edit, import animations and preview presets. The dock is driven over its vendor HID interface and can be used while Space Station is open; choosing another dock lighting effect in Space Station replaces the preset until the next profile change, preset save/preview, bridge start or Tray restart. See [Charging dock presets](#charging-dock-presets-flydigi-charging-dock-2-pro).
 - **🎯 Weapon snaps that no longer get cut.** Games set and clear a trigger effect about sixteen times a second; a clear used to cut a snap in progress and the trigger position was forgotten, so many presses never crossed the break point. A clear no longer cuts a snap, and the position memory survives a new effect.
 - **🧭 Gyroscope and accelerometer.** A bridge session now forwards the motion sensors to the virtual DualSense. The session switches on the controller's raw-data routing when it starts, waits up to 1.5 s for the first motion report and restores the routing when it ends; if no report arrives, it starts without motion and prints a warning. `test-gyro` works on the APEX 6 Pro.
 - **🔋 Real battery level and charge state** reach the virtual DualSense instead of a fixed 100 %, refreshed every 15 seconds with self-timing safeguards. A controller that reports nothing keeps showing 100 %.
@@ -237,7 +237,7 @@ the 2 kHz mode was on and attach the logs.
 - **🛡️ Intelligent HidHide Diagnostics:** Diagnoses access conflicts when DSX, DS4Windows, or BetterJoy hold the HidHide driver open and explicitly lists conflicting processes.
 - **🛡️ Pre-existing HidHide configuration is taken over safely:** if cloaking is already enabled (for example a manual setup in HidHide Client) or inverse mode is active, the bridge snapshots that configuration, uses its own isolation for the session and restores the original active/inverse state and lists on stop, rollback, watchdog recovery or the next start after a crash or reboot. A manual cloak that hides the physical controller is preserved after the session, so turn cloaking off or unhide the controller in HidHide Client if the physical APEX should work outside bridge sessions.
 - **🌐 Space Station web app during a bridge:** WebHID-capable browsers (Firefox, Edge, Chrome, Brave, Opera, Vivaldi, Chromium, LibreWolf, Waterfox, Floorp and standard installs including Yandex Browser) are added to HidHide's temporary whitelist for the session, so the Flydigi Space Station web app still sees the controller while the bridge hides it from games. Refresh the page after starting the bridge; the whitelist is restored on stop. A reboot or logoff with the bridge active now stops the bridge synchronously so HidHide and the temporary APEX profile are restored before Windows shuts down. Details: [Space Station web app cannot see the controller during a bridge](TROUBLESHOOTING.md#space-station-web-app-cannot-see-the-controller-during-a-bridge) and [XInput Code 28 after rebooting with the bridge active](TROUBLESHOOTING.md#xinput-device-shows-a-problem-code-code-28-after-rebooting-with-the-bridge-active).
-- **🔌 Charging-dock presets:** the active APEX 5 / APEX 6 Pro onboard profile (1–4) selects a preset on a Flydigi Charging Dock 2 Pro, both outside and inside bridge sessions. The four standard digit presets and custom presets are editable (brightness, pixels, per-pixel colours, animation in custom presets) in **Параметры → Зарядная док-станция → Редактор пресетов…**; the automatic-display toggle is in the same card.
+- **🔌 Charging-dock presets:** the active APEX 5 / APEX 6 Pro onboard profile (1–4) selects a preset on a Flydigi Charging Dock 2 Pro, both outside and inside bridge sessions; when the gamepad is powered off or absent, the fifth **«Выкл»** profile is shown (or the last preset is kept if «Выкл» has none assigned). The five standard presets (digits 1–4 and the Off power symbol) and custom presets are editable (brightness, pixels, per-pixel colours, animation in any preset) in **Параметры → Зарядная док-станция → Редактор пресетов…**; the automatic-display toggle is in the same card.
 - **🕹️ Death Stranding 2 Touchpad Remapping:** Dedicated profile mapping `View/Back` to right-touchpad click (Likes, Communication) and `LB + Menu` to left-touchpad click (Photo Mode).
 - **🛡️ Guided Disconnection Recovery & Zombie Reaper:** Automatic bridge recovery guidance on controller disconnect or sleep, plus automatic orphan child process termination on startup timeout.
 - **🏎️ Built-In libVIIPER v0.9.0 Backend & Kernel USBip 0.9.8.0:** Attestation-signed Microsoft kernel driver with loopback-only communication and measured sub-2 ms report forwarding.
@@ -557,28 +557,34 @@ Now it works in the background too:
 
 With a Flydigi Charging Dock 2 Pro connected (USB `37D7:6001`), the dock's 162
 LEDs show a preset for the active APEX 5 / APEX 6 Pro onboard profile
-(slot 1–4). Four standard presets show the profile digits 1–4 as large
-cyan-to-blue digits on a dark background; each standard preset can be edited
-(brightness, which LEDs are lit and each LED's colour), animated with its own
-frames or a loaded GIF/image, and custom presets can be added, duplicated,
-renamed and assigned to profile slots.
+(profile 1–4), or the dedicated **«Выкл»** profile when the gamepad is powered
+off / not connected. Five standard presets show the profile digits 1–4 as
+large cyan-to-blue digits on a dark background and **Выкл** as an amber-to-red
+power symbol; each standard preset can be edited (brightness, which LEDs are
+lit and each LED's colour), animated with its own frames or a loaded
+GIF/image, and custom presets can be added, duplicated, renamed and assigned
+to a profile.
 
 Open **Параметры → Зарядная док-станция → Редактор пресетов…**. The card is
 visible for APEX 5 / APEX 6 Pro and the editor can be opened even when automatic
 display is turned off. In the editor:
 
-- **Пресеты:** the first four are standard and cannot be deleted; **Добавить**,
+- **Пресеты:** the first five are standard (digits 1–4 and «Выкл») and cannot
+  be deleted; **Добавить**,
   **Дублировать** and **Удалить** manage custom presets (up to 64 in total).
-  **Сбросить** restores a standard digit or clears a custom preset to one empty
-  frame; **Название** renames the selected preset.
-- **Показывать для профиля:** assign the selected preset to profile slot 1–4 or
-  leave it unassigned. The active slot selects exactly one preset; assigning a
-  preset to a slot replaces the previous preset there, and one preset can be
-  assigned to several slots. Standard presets are mapped to slots 1–4 by
-  default. A slot with no assigned preset leaves the dock dark. If an
-  unassigned standard preset receives an imported animation and its own profile
-  slot is free, it is assigned to that slot automatically; an existing custom
-  assignment is never replaced.
+  **Сбросить** restores a standard digit or the Off power symbol, or clears a
+  custom preset to one empty frame; **Название** renames the selected preset.
+- **Показывать для профиля:** assign the selected preset to onboard profile
+  1–4, to the **«Выкл»** profile (shown when the gamepad is off or absent), or
+  leave it unassigned. The active profile selects exactly one preset; assigning
+  a preset to a profile replaces the previous preset there, and one preset can
+  be assigned to several profiles. Standard presets are mapped to profiles
+  1–4 and «Выкл» by default. An onboard profile with no assigned preset leaves
+  the dock dark. For **«Выкл»**, if no preset is assigned (or the active
+  profile cannot be read), the dock keeps the last preset it was showing
+  instead of going dark. If an unassigned standard preset receives an imported
+  animation and its own profile is free, it is assigned to that profile
+  automatically; an existing custom assignment is never replaced.
 - **Пиксели:** the 162-LED triangle is paintable. Left click/drag paints the
   selected brush colour, right click/drag erases; each LED stores its own RGB
   colour. The brush has a 24-colour palette and **RGB sliders + editable R/G/B
@@ -590,8 +596,9 @@ display is turned off. In the editor:
   pure red `#FF0000` stays red. Existing frames painted with the old raw
   colours are shown as the dock renders them; **Заменить цвет** can recolour
   them in one step.
-  **Заполнить кадр**, **Очистить кадр** and the digit buttons (`1`–`4`) speed up
-  editing. **Заменить цвет** switches the matrix into colour-replacement mode:
+  **Заполнить кадр**, **Очистить кадр**, the digit buttons (`1`–`4`) and the
+  **Выкл** power-symbol button speed up editing. **Заменить цвет** switches the
+  matrix into colour-replacement mode:
   click an LED to select its whole colour group (within the **Допуск цвета**
   tolerance; right click removes the group), add more groups with further
   clicks, or use **Все цветные** to select every lit LED in the current frame.
@@ -615,7 +622,7 @@ display is turned off. In the editor:
   shape drawing, frame add/delete, GIF import and reset;
   the frame, brightness and delay are restored too. Colour groups and selection
   obey the same undo history.
-- **Анимация:** every preset, including the four standard ones, can hold up to
+- **Анимация:** every preset, including the five standard ones, can hold up to
   48 frames. The animation card has clearly visible **Загрузить анимацию…**,
   **Добавить кадр**, **Удалить кадр** and **Проиграть** buttons, plus the frame
   delay slider (20–1000 ms, default 100 ms). **Добавить кадр** adds a **copy of
@@ -660,21 +667,26 @@ display is turned off. In the editor:
   **Показать на доке** still uploads on demand.
 - **Экспорт профиля…** saves the selected preset (whatever it is assigned to)
   to a shareable file, by default `<name>.asbdockpreset` (JSON). The file
-  contains the preset name, the first assigned profile slot (0 if unassigned),
+  contains the preset name, the first assigned profile (1–4, 5 for «Выкл», or
+  0 if unassigned),
   brightness, frame delay and all rendered LED frames (base64, 486 bytes each);
   the local GIF source path/position is not included. **Импорт профиля…**
   reads such a file (or a compatible `.json`) and adds it as a **new custom
   preset** — existing presets are never overwritten. If the file carries a
-  profile slot 1–4, a question offers to assign the imported preset to that
-  profile (the previous preset of that slot stays in the list but stops being
-  shown on the dock); choose **No** to import it unassigned and assign it
-  manually. A name clash gets an `(импорт)` suffix. Imported presets contain
+  profile 1–4 or «Выкл» (5), a question offers to assign the imported preset
+  to that profile (the previous preset of that profile stays in the list but
+  stops being shown on the dock); choose **No** to import it unassigned and
+  assign it manually. A name clash gets an `(импорт)` suffix. Imported presets
+  contain
   rendered frames only, so the GIF position row is available for them only
   after reloading the original GIF file.
 
 Presets live in `%LOCALAPPDATA%\ApexSenseBridge\dock_presets.bin` (shared with
 the helper and engine, written by the Tray editor). If the file is missing or
-malformed, the helper and engine fall back to the four built-in digits. The
+malformed, the helper and engine fall back to the five built-in presets. Old
+version-1 files with four standard presets are migrated automatically: the
+«Выкл» preset is inserted after digit 4, existing custom presets keep their
+mapping, and the new «Выкл» profile is mapped to the inserted preset. The
 setting **Параметры → Зарядная док-станция → Показывать активный профиль на
 зарядной док-станции** is enabled by default, saved in `tray_settings.json` and
 hidden when the detected controller has no profile slots (APEX 4 or no
@@ -712,6 +724,13 @@ diagnostic command uses the controller, so those commands keep working. A dock
 that is unplugged and replugged gets the active preset again when it returns;
 editing and saving presets redraws the active slot's preset within about a
 second (outside a bridge) or within about four seconds (during a bridge).
+
+When the controller is powered off, out of range, or not connected, both the
+helper and the bridge sync show the preset assigned to **«Выкл»** instead of
+the last onboard profile. During a bridge, the switch happens while the engine
+is waiting for the physical controller to return (within a few seconds); when
+the controller reconnects, the active profile's preset is shown again. If the
+«Выкл» profile has no preset assigned, the last preset stays on the dock.
 
 If you choose another lighting effect or custom material for the dock in
 Flydigi Space Station, Space Station replaces the preset; the next profile

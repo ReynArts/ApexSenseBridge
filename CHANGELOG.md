@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased — fifth dock profile «Выкл» (controller off)
+
+### Added
+
+- **Fifth profile «Выкл» for the Flydigi Charging Dock 2 Pro.** The preset
+  editor now has a fifth standard preset with an amber-to-red power-symbol
+  artwork, a matching **Выкл** button in **Вставить цифру или «Выкл»**, and a
+  **Выкл** choice in **Показывать для профиля**. Standard presets are now five
+  (digits 1–4 and «Выкл»); the default assignment maps profile slots 1–4 to the
+  digits and the new Off profile (slot 5) to the Off preset.
+- **The dock shows the Off profile when the gamepad turns off.** While a
+  bridge is waiting for a powered-off / out-of-range controller, the bridge
+  dock sync uploads the preset assigned to «Выкл» (within a few seconds). The
+  standalone `dock-profile-sync` helper does the same whenever no profile
+  controller is found. When the gamepad reconnects, the active profile's preset
+  is shown again.
+- If the «Выкл» profile has **no preset assigned**, the dock keeps the last
+  preset it was showing instead of going dark. An unreadable/unknown active
+  profile likewise leaves the last preset untouched; explicitly unassigned
+  onboard slots 1–4 still leave the dock dark as before.
+
+### Changed
+
+- `dock_presets.bin` is now **version 2** with five profile-slot bytes. Old
+  version-1 files are migrated automatically on load (both C++ helper/engine
+  and the Tray editor): the Off standard preset is inserted after digit 4,
+  old custom presets and their slot mappings shift by one where needed, and
+  the new Off profile is assigned to it. Saving writes version 2.
+- Shareable `.asbdockpreset` exports are version 2 and accept `profileSlot` 5
+  (Off); version-1 files still import. All nine UI locales have the new labels
+  and updated five-profile descriptions (RU/EN translations, other languages
+  fall back to English for the changed texts).
+
 ## Unreleased — bridge-mode gamepad diagnostics and audio tests
 
 ### Added

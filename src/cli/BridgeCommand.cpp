@@ -1565,6 +1565,7 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (options.duration ? "Bridge running...\n" : "Bridge running; press Ctrl+C to stop cleanly.\n");
     std::atomic<bool> dockControllerCharging{false};
     std::atomic<bool> dockChargingKnown{true};
+    std::atomic<bool> dockControllerOff{false};
     std::optional<asb::cli::BridgeDockProfileSync> dockProfileSync;
     if (options.dockProfileSync && device && device->identity() &&
         device->identity()->supportsProfileSlots()) {
@@ -1586,6 +1587,9 @@ int commandBridgeTriggers(int argc, char** argv) {
             },
             [&dockChargingKnown]() {
                 return dockChargingKnown.load(std::memory_order_relaxed);
+            },
+            [&dockControllerOff]() {
+                return dockControllerOff.load(std::memory_order_relaxed);
             });
         dockProfileSync->start();
         std::cout << "Dock profile sync enabled: the active onboard profile is shown "
@@ -1944,6 +1948,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         }
         device->closeTransport();
         physicalAbsent = true;
+        dockControllerOff.store(true, std::memory_order_relaxed);
 
         const auto deadline = lostAt + options.reattachWindow;
         auto nextKeepalive = lostAt;
@@ -2022,6 +2027,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     independentTriggerLoss.streamReady();
                     lastIdentity = device->identity();
                     physicalAbsent = false;
+                    dockControllerOff.store(false, std::memory_order_relaxed);
                     ++physicalReattaches;
                     const auto lostFor = std::chrono::duration_cast<std::chrono::milliseconds>(
                         resumedAt - lostAt);

@@ -1104,6 +1104,21 @@ namespace ApexSenseBridgeTray
             MarkDirty();
         }
 
+        private void OnInsertOffClick(object sender, RoutedEventArgs e)
+        {
+            var frame = CurrentFrame;
+            if (frame == null) return;
+            StopPlayback();
+            PushUndo();
+            InvalidateSourceForCurrent();
+            selectedLeds.Clear();
+            selectionFrame = null;
+            var rendered = DockPresetStore.RenderOffFrame();
+            Array.Copy(rendered.Rgb, frame.Rgb, DockPresetFrame.RgbLength);
+            DrawFrame(frame);
+            MarkDirty();
+        }
+
         private void OnBrightnessChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (updatingUi || current == null) return;
@@ -1120,20 +1135,29 @@ namespace ApexSenseBridgeTray
 
         private string SlotBadge(int presetIndex)
         {
-            var slots = new List<int>();
+            var slots = new List<string>();
             if (set != null && set.SlotMap != null)
             {
                 for (int slot = 0; slot < set.SlotMap.Length; slot++)
                 {
-                    if (set.SlotMap[slot] == presetIndex) slots.Add(slot + 1);
+                    if (set.SlotMap[slot] == presetIndex) slots.Add(SlotLabel(slot + 1));
                 }
             }
-            string slotText = slots.Count == 0
-                ? L("Loc_DockPresetBadgeNone", "not assigned")
-                : F("Loc_DockPresetBadgeSlot", "profile {0}", string.Join(", ", slots));
+            string slotText;
+            if (slots.Count == 0) slotText = L("Loc_DockPresetBadgeNone", "not assigned");
+            else if (slots.Count == 1 && slots[0] == SlotLabel(DockPresetSet.OffSlot))
+                slotText = slots[0];
+            else slotText = F("Loc_DockPresetBadgeSlot", "profile {0}", string.Join(", ", slots));
             bool standard = presetIndex < DockPresetSet.StandardCount;
             return (standard ? L("Loc_DockPresetBadgeStandard", "standard")
                              : L("Loc_DockPresetBadgeCustom", "custom")) + " · " + slotText;
+        }
+
+        private string SlotLabel(int slot)
+        {
+            return slot == DockPresetSet.OffSlot
+                ? L("Loc_DockPresetSlotOff", "Off")
+                : slot.ToString();
         }
 
         private void RefreshPresetList()
@@ -1234,6 +1258,7 @@ namespace ApexSenseBridgeTray
             RbSlot2.IsChecked = slot == 2;
             RbSlot3.IsChecked = slot == 3;
             RbSlot4.IsChecked = slot == 4;
+            RbSlotOff.IsChecked = slot == DockPresetSet.OffSlot;
         }
 
         private void OnSlotRadioChecked(object sender, RoutedEventArgs e)
@@ -1244,6 +1269,7 @@ namespace ApexSenseBridgeTray
             else if (sender == RbSlot2) slot = 2;
             else if (sender == RbSlot3) slot = 3;
             else if (sender == RbSlot4) slot = 4;
+            else if (sender == RbSlotOff) slot = DockPresetSet.OffSlot;
             for (int index = 0; index < set.SlotMap.Length; index++)
             {
                 if (index + 1 == slot) continue;
@@ -1342,8 +1368,9 @@ namespace ApexSenseBridgeTray
             current.Frames.Clear();
             if (standard)
             {
-                current.Name = F("Loc_DockPresetDefaultName", "Preset {0}", selectedPreset + 1);
-                current.Frames.Add(DockPresetStore.RenderDigitFrame(selectedPreset + 1));
+                var defaults = DockPresetStore.CreateDefaultStandardPreset(selectedPreset);
+                current.Name = defaults.Name;
+                current.Frames.AddRange(defaults.Frames);
             }
             else
             {
@@ -1569,7 +1596,7 @@ namespace ApexSenseBridgeTray
             else
             {
                 TxtAnimationNote.Text = L("Loc_DockPresetAnimationHint",
-                    "Frames and animation work in every preset, including the four standard ones: add frames, paint each one, or load a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.");
+                    "Frames and animation work in every preset, including the five standard ones: add frames, paint each one, or load a GIF/PNG/JPG/BMP file. The dock loops all frames; a long GIF is shortened to 48 frames while keeping its length.");
             }
         }
 
@@ -1944,7 +1971,7 @@ namespace ApexSenseBridgeTray
 
             int slot = data.ProfileSlot;
             bool assignProfile = false;
-            if (slot >= 1 && slot <= 4)
+            if (slot >= 1 && slot <= DockPresetSet.OffSlot)
             {
                 int holderIndex = set.SlotMap != null && slot - 1 < set.SlotMap.Length
                     ? set.SlotMap[slot - 1] : -1;
@@ -1953,10 +1980,10 @@ namespace ApexSenseBridgeTray
                 var question = holderName.Length > 0
                     ? F("Loc_DockPresetImportProfileBusyQuestion",
                         "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}; the current preset «{4}» will stay in the list but will no longer be shown on the dock.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
-                        data.Name, data.Frames.Count, data.FrameDelayMs, slot, holderName)
+                        data.Name, data.Frames.Count, data.FrameDelayMs, SlotLabel(slot), holderName)
                     : F("Loc_DockPresetImportProfileFreeQuestion",
                         "Import preset «{0}» ({1} frames × {2} ms)?\n\nYes — add it as a new preset and show it for profile {3}.\nNo — add it as a new preset without a profile.\nCancel — do not import.",
-                        data.Name, data.Frames.Count, data.FrameDelayMs, slot);
+                        data.Name, data.Frames.Count, data.FrameDelayMs, SlotLabel(slot));
                 var answer = MessageBox.Show(this, question,
                     L("Loc_DockPresetEditorTitle", "Charging dock presets"),
                     MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
@@ -1996,7 +2023,7 @@ namespace ApexSenseBridgeTray
                 preset.Name, preset.Frames.Count, preset.FrameDelayMs);
             if (assignProfile)
                 status += " " + F("Loc_DockPresetImportAssigned",
-                    "Preset {0} is shown for profile {1}.", newIndex + 1, slot);
+                    "Preset {0} is shown for profile {1}.", newIndex + 1, SlotLabel(slot));
             else
                 status += " " + L("Loc_DockPresetImportUnassigned",
                     "Assign the preset to a profile slot to show it on the dock.");

@@ -464,6 +464,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
     bool pausedForEditor = false;
     bool spaceStationMode = false;
     bool spaceStationPendingRead = false;
+    bool loggedOffFallback = false;
     bool loggedSpaceStationFallback = false;
     SpaceStationLogWatch spaceStationWatch;
     auto spaceStationNextFallbackRead = std::chrono::steady_clock::time_point{};
@@ -489,11 +490,20 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         return otherApexProcessRunning();
     };
     const auto showSlot = [&](int slot, const std::string& source) {
-        if (slot < 1 || slot > 4) return;
+        if (slot < 1 || slot > asb::flydigi::kDockPresetOffSlot) return;
+        if (slot != asb::flydigi::kDockPresetOffSlot) loggedOffFallback = false;
         const auto signature = asb::flydigi::dockPresetsSignature();
         if (slot == shownSlot && signature == shownPresetSignature) return;
         const auto presets = asb::flydigi::loadDockPresets();
         const int presetIndex = asb::flydigi::dockPresetForSlot(presets, slot);
+        if (asb::flydigi::dockSlotKeepsLastPreset(slot, presetIndex)) {
+            if (!loggedOffFallback) {
+                appendDockLog("controller is off and the Off profile has no dock "
+                              "preset assigned; keeping the last preset.");
+                loggedOffFallback = true;
+            }
+            return;
+        }
         std::string uploadError;
         bool uploaded = false;
         if (presetIndex < 0) {
@@ -516,12 +526,16 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
                 shownSlot = slot;
                 shownPresetSignature = signature;
                 appendDockLog(
-                    "active profile slot " + std::to_string(slot) + " -> preset " +
+                    (slot == asb::flydigi::kDockPresetOffSlot
+                         ? "controller off (slot 5)"
+                         : "active profile slot " + std::to_string(slot)) +
+                    " -> preset " +
                     std::to_string(presetIndex + 1) +
                     " shown on the charging dock" +
                     (presets.fromFile ? "" : " (built-in digits)") + source + ".");
             }
         }
+        if (uploaded) loggedOffFallback = false;
         if (!uploaded) {
             appendDockLog("dock upload failed: " + uploadError);
             dock.close();
@@ -613,6 +627,11 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         if (!controller) {
             std::string error;
             if (!openProfileController(controller, error)) {
+                // The controller is off or out of range. Show the dedicated
+                // fifth "Off" profile when it has a preset; if it does not,
+                // showSlot leaves the last preset on the dock untouched.
+                showSlot(asb::flydigi::kDockPresetOffSlot, " (controller off)");
+                activeSlot = -1;
                 if (!loggedWaitingController) {
                     appendDockLog("helper waiting for controller: " + error);
                     loggedWaitingController = true;
@@ -838,14 +857,17 @@ int commandDockShowPreset(int argc, char** argv) {
 struct BridgeDockProfileSync::Impl {
     Impl(asb::flydigi::Apex5Device& controller,
          std::function<bool()> charging,
-         std::function<bool()> chargingKnown)
+         std::function<bool()> chargingKnown,
+         std::function<bool()> off)
         : device(controller),
           controllerCharging(std::move(charging)),
-          controllerChargingKnown(std::move(chargingKnown)) {}
+          controllerChargingKnown(std::move(chargingKnown)),
+          controllerOff(std::move(off)) {}
 
     asb::flydigi::Apex5Device& device;
     std::function<bool()> controllerCharging;
     std::function<bool()> controllerChargingKnown;
+    std::function<bool()> controllerOff;
     std::atomic<bool> stop{false};
     std::thread thread;
 
@@ -857,15 +879,25 @@ struct BridgeDockProfileSync::Impl {
         bool loggedWaitingDock = false;
         bool loggedProfileError = false;
         bool loggedCharging = false;
+        bool loggedOffFallback = false;
         const auto shouldStop = [&]() {
             return stop.load(std::memory_order_relaxed);
         };
         const auto showSlot = [&](int slot) {
-            if (slot < 1 || slot > 4) return;
+            if (slot < 1 || slot > asb::flydigi::kDockPresetOffSlot) return;
+            if (slot != asb::flydigi::kDockPresetOffSlot) loggedOffFallback = false;
             const auto signature = asb::flydigi::dockPresetsSignature();
             if (slot == shownSlot && signature == shownPresetSignature) return;
             const auto presets = asb::flydigi::loadDockPresets();
             const int presetIndex = asb::flydigi::dockPresetForSlot(presets, slot);
+            if (asb::flydigi::dockSlotKeepsLastPreset(slot, presetIndex)) {
+                if (!loggedOffFallback) {
+                    appendDockLog("bridge: controller is off and the Off profile "
+                                  "has no dock preset assigned; keeping the last preset.");
+                    loggedOffFallback = true;
+                }
+                return;
+            }
             std::string uploadError;
             bool uploaded = false;
             if (presetIndex < 0) {
@@ -887,13 +919,17 @@ struct BridgeDockProfileSync::Impl {
                 if (uploaded) {
                     shownSlot = slot;
                     shownPresetSignature = signature;
-                    appendDockLog("bridge: active profile slot " +
-                                  std::to_string(slot) + " -> preset " +
+                    appendDockLog((slot == asb::flydigi::kDockPresetOffSlot
+                                       ? "bridge: controller off (slot 5)"
+                                       : "bridge: active profile slot " +
+                                             std::to_string(slot)) +
+                                  " -> preset " +
                                   std::to_string(presetIndex + 1) +
                                   " shown on the charging dock" +
                                   (presets.fromFile ? "." : " (built-in digits)."));
                 }
             }
+            if (uploaded) loggedOffFallback = false;
             if (!uploaded) {
                 appendDockLog("bridge: dock upload failed: " + uploadError);
                 dock.close();
@@ -902,6 +938,37 @@ struct BridgeDockProfileSync::Impl {
             }
         };
         while (!shouldStop()) {
+            bool off = false;
+            try {
+                off = controllerOff && controllerOff();
+            } catch (...) {
+                off = false;
+            }
+            if (off) {
+                // The controller is powered off or out of range while the
+                // bridge waits for it to return. Show the dedicated fifth
+                // profile preset; when that profile has no preset assigned,
+                // keep the last preset on the dock rather than blanking it.
+                if (!dock.isOpen()) {
+                    std::string openError;
+                    if (!dock.open(openError)) {
+                        if (!loggedWaitingDock) {
+                            appendDockLog("bridge: waiting for dock: " + openError);
+                            loggedWaitingDock = true;
+                        }
+                        sleepUnlessStopped(2000, shouldStop);
+                        continue;
+                    }
+                    loggedWaitingDock = false;
+                    shownSlot = -1;
+                    shownPresetSignature.clear();
+                }
+                loggedCharging = false;
+                activeSlot = -1;
+                showSlot(asb::flydigi::kDockPresetOffSlot);
+                sleepUnlessStopped(1000, shouldStop);
+                continue;
+            }
             bool rawCharging = false;
             bool chargingKnown = true;
             try {
@@ -971,9 +1038,11 @@ struct BridgeDockProfileSync::Impl {
 BridgeDockProfileSync::BridgeDockProfileSync(
     asb::flydigi::Apex5Device& device,
     std::function<bool()> controllerCharging,
-    std::function<bool()> controllerChargingKnown)
+    std::function<bool()> controllerChargingKnown,
+    std::function<bool()> controllerOff)
     : impl_(std::make_unique<Impl>(device, std::move(controllerCharging),
-                                     std::move(controllerChargingKnown))) {}
+                                     std::move(controllerChargingKnown),
+                                     std::move(controllerOff))) {}
 
 BridgeDockProfileSync::~BridgeDockProfileSync() { stop(); }
 

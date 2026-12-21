@@ -114,28 +114,56 @@ int main() {
     assert(emptyFrames.size() == 6 + kChargingDockLedCount * 3);
     assert(emptyFrames[0] == 1 && emptyFrames[1] == 2 && emptyFrames[2] == 50);
 
-    // Four standard presets are the built-in profile digits and map to slots 1..4.
+    // The fifth profile ("Off") has its own warm power-symbol artwork.
+    const auto off = renderChargingDockOffFrame();
+    assert(litLedCount(off) >= 20);
+    assert(off != one && off != two && off != three && off != four);
+    int offTopLit = -1;
+    int offBottomLit = -1;
+    for (int index = 0; index < kChargingDockLedCount; ++index) {
+        const auto offset = static_cast<std::size_t>(index) * 3;
+        if (off[offset] == 0 && off[offset + 1] == 0 && off[offset + 2] == 0) continue;
+        assert(off[offset] == 255);
+        if (offTopLit < 0) offTopLit = index;
+        offBottomLit = index;
+    }
+    assert(offTopLit >= 0 && offBottomLit > offTopLit);
+    assert(off[static_cast<std::size_t>(offTopLit) * 3 + 1] >
+           off[static_cast<std::size_t>(offBottomLit) * 3 + 1]);
+
+    // Five standard presets: the built-in profile digits and the Off profile.
     const auto defaults = defaultDockPresets();
     assert(defaults.valid());
     assert(defaults.fromFile == false);
-    assert(defaults.presets.size() == 4);
-    const std::array<std::uint8_t, 4> defaultSlotMap{0, 1, 2, 3};
+    assert(defaults.presets.size() == 5);
+    const std::array<std::uint8_t, 5> defaultSlotMap{0, 1, 2, 3, 4};
     assert(defaults.slotMap == defaultSlotMap);
     assert(defaults.presets[0].frames[0] == one);
     assert(defaults.presets[3].frames[0] == four);
+    assert(defaults.presets[4].frames[0] == off);
+    assert(defaults.presets[4].name == "Off");
+    assert(defaults.presets[4].brightness == kChargingDockProfileBrightness);
+    assert(defaults.presets[4].frameDelayMs == 100);
     assert(defaults.presets[0].brightness == kChargingDockProfileBrightness);
     assert(defaults.presets[0].frameDelayMs == 100);
     assert(dockPresetForSlot(defaults, 1) == 0);
     assert(dockPresetForSlot(defaults, 4) == 3);
+    assert(dockPresetForSlot(defaults, 5) == 4);
+    assert(dockPresetForSlot(defaults, 6) == -1);
     assert(dockPresetForSlot(defaults, 0) == -1);
-    assert(dockPresetForSlot(defaults, 5) == -1);
+    assert(dockSlotKeepsLastPreset(5, -1));
+    assert(!dockSlotKeepsLastPreset(1, -1));
+    assert(!dockSlotKeepsLastPreset(5, 4));
     assert(dockPresetPeriod(20) == 1);
     assert(dockPresetPeriod(100) == 5);
     assert(dockPresetPeriod(1000) == 50);
     assert(dockPresetPeriod(0) == 1);
 
-    // Binary preset file: custom slots, animation frames, an unassigned slot,
-    // clamped brightness/delay and an out-of-range slot mapping.
+    // Legacy version-1 binary: custom slots, animation frames, an unassigned
+    // slot, clamped brightness/delay and a custom preset mapped to profile 4.
+    // Loading it migrates to five standard presets: the Off preset is inserted
+    // at index 4, custom preset indexes >= 4 shift by one, and the old custom
+    // mapping follows its preset. Slot 5 maps to the new Off preset.
     const auto tempPath =
         std::filesystem::current_path() / L"asb_dock_presets_test.bin";
     auto writeBytes = [&](const std::vector<std::uint8_t>& data) {
@@ -147,34 +175,35 @@ int main() {
         assert(output.good());
     };
     std::vector<std::uint8_t> encoded{'A', 'S', 'B', 'D', 'P', 'R', '0', '1', 1, 5,
-                                      0, 1, 2, 0xFF};
-    auto appendPreset = [&](const std::string& name, std::uint8_t brightness,
+                                      0, 1, 2, 4};
+    auto appendPreset = [&](std::vector<std::uint8_t>& target,
+                            const std::string& name, std::uint8_t brightness,
                             std::uint16_t delay, std::uint8_t frameCount,
                             std::uint8_t fill) {
-        encoded.push_back(static_cast<std::uint8_t>(name.size()));
-        encoded.insert(encoded.end(), name.begin(), name.end());
-        encoded.push_back(brightness);
-        encoded.push_back(static_cast<std::uint8_t>(delay & 0xFF));
-        encoded.push_back(static_cast<std::uint8_t>(delay >> 8));
-        encoded.push_back(frameCount);
+        target.push_back(static_cast<std::uint8_t>(name.size()));
+        target.insert(target.end(), name.begin(), name.end());
+        target.push_back(brightness);
+        target.push_back(static_cast<std::uint8_t>(delay & 0xFF));
+        target.push_back(static_cast<std::uint8_t>(delay >> 8));
+        target.push_back(frameCount);
         for (std::uint8_t frame = 0; frame < frameCount; ++frame) {
             for (int index = 0; index < 162; ++index) {
-                encoded.push_back(static_cast<std::uint8_t>(fill + frame));
-                encoded.push_back(static_cast<std::uint8_t>(fill + index));
-                encoded.push_back(static_cast<std::uint8_t>(fill ^ index));
+                target.push_back(static_cast<std::uint8_t>(fill + frame));
+                target.push_back(static_cast<std::uint8_t>(fill + index));
+                target.push_back(static_cast<std::uint8_t>(fill ^ index));
             }
         }
     };
-    appendPreset("Digit 1", 42, 20, 1, 10);
-    appendPreset("Pulse", 77, 100, 2, 20);
-    appendPreset("Slow", 0, 2000, 1, 30);
-    appendPreset("Bright", 200, 1000, 1, 40);
-    appendPreset("Custom", 60, 150, 1, 50);
+    appendPreset(encoded, "Digit 1", 42, 20, 1, 10);
+    appendPreset(encoded, "Pulse", 77, 100, 2, 20);
+    appendPreset(encoded, "Slow", 0, 2000, 1, 30);
+    appendPreset(encoded, "Bright", 200, 1000, 1, 40);
+    appendPreset(encoded, "Custom", 60, 150, 1, 50);
     writeBytes(encoded);
     const auto loaded = loadDockPresets(tempPath);
     assert(loaded.fromFile);
     assert(loaded.valid());
-    assert(loaded.presets.size() == 5);
+    assert(loaded.presets.size() == 6);
     assert(loaded.presets[0].name == "Digit 1");
     assert(loaded.presets[0].brightness == 42);
     assert(loaded.presets[0].frameDelayMs == 20);
@@ -186,22 +215,50 @@ int main() {
     assert(loaded.presets[2].frameDelayMs == 1000);
     assert(loaded.presets[3].brightness == 100);
     assert(loaded.presets[3].frameDelayMs == 1000);
-    assert(loaded.presets[4].name == "Custom");
+    assert(loaded.presets[4].name == "Off");
+    assert(loaded.presets[4].frames[0] == off);
+    assert(loaded.presets[5].name == "Custom");
     assert(dockPresetForSlot(loaded, 1) == 0);
     assert(dockPresetForSlot(loaded, 2) == 1);
     assert(dockPresetForSlot(loaded, 3) == 2);
-    assert(dockPresetForSlot(loaded, 4) == -1);
+    assert(dockPresetForSlot(loaded, 4) == 5);
+    assert(dockPresetForSlot(loaded, 5) == 4);
+    assert(dockPresetForSlot(loaded, 6) == -1);
     assert(dockPresetsSignature(tempPath) != "defaults");
 
+    // Version-2 binary with five slot-map bytes. Slot 5 can point to any
+    // preset or be unassigned; "keep last" is then used for the Off profile.
+    std::vector<std::uint8_t> v2{'A', 'S', 'B', 'D', 'P', 'R', '0', '1', 2, 5,
+                                 0, 1, 2, 3, 4};
+    for (int index = 0; index < 5; ++index) {
+        appendPreset(v2, "Std " + std::to_string(index + 1), 60, 100, 1,
+                     static_cast<std::uint8_t>(20 + index));
+    }
+    writeBytes(v2);
+    const auto loadedV2 = loadDockPresets(tempPath);
+    assert(loadedV2.fromFile && loadedV2.valid());
+    assert(loadedV2.presets.size() == 5);
+    assert(loadedV2.presets[4].name == "Std 5");
+    assert(dockPresetForSlot(loadedV2, 4) == 3);
+    assert(dockPresetForSlot(loadedV2, 5) == 4);
+    v2[14] = 0xFF; // Off profile unassigned; the dock keeps the last preset.
+    writeBytes(v2);
+    const auto loadedV2OffUnassigned = loadDockPresets(tempPath);
+    assert(loadedV2OffUnassigned.fromFile);
+    assert(dockPresetForSlot(loadedV2OffUnassigned, 5) == -1);
+    assert(dockSlotKeepsLastPreset(5,
+        dockPresetForSlot(loadedV2OffUnassigned, 5)));
+
     // A broken or truncated file never reaches the helper: it falls back to the
-    // four standard digits.
+    // five standard presets.
     auto truncated = encoded;
     truncated.resize(truncated.size() - 10);
     writeBytes(truncated);
     const auto fallbackTruncated = loadDockPresets(tempPath);
     assert(!fallbackTruncated.fromFile);
-    assert(fallbackTruncated.presets.size() == 4);
+    assert(fallbackTruncated.presets.size() == 5);
     assert(fallbackTruncated.presets[0].frames[0] == one);
+    assert(fallbackTruncated.presets[4].frames[0] == off);
     std::vector<std::uint8_t> badMagic = encoded;
     badMagic[0] = 'X';
     writeBytes(badMagic);

@@ -309,6 +309,8 @@
                                              Content="3" Checked="OnSlotRadioChecked"/>
                                 <RadioButton x:Name="RbSlot4" GroupName="DockSlot" Style="{StaticResource DockRadioPill}"
                                              Content="4" Checked="OnSlotRadioChecked"/>
+                                <RadioButton x:Name="RbSlotOff" GroupName="DockSlot" Style="{StaticResource DockRadioPill}"
+                                             Content="{DynamicResource Loc_DockPresetSlotOff}" Checked="OnSlotRadioChecked"/>
                             </WrapPanel>
                             <TextBlock Text="{DynamicResource Loc_DockPresetAssignHint}" Style="{StaticResource DockLabel}"
                                        TextWrapping="Wrap" Margin="0,2,0,0"/>
@@ -501,6 +503,8 @@
                                             Margin="0,0,5,5" Click="OnInsertDigitClick"/>
                                     <Button Content="4" Tag="4" Style="{StaticResource DockSmallButton}" Width="34"
                                             Margin="0,0,5,5" Click="OnInsertDigitClick"/>
+                                    <Button x:Name="BtnInsertOff" Content="{DynamicResource Loc_DockPresetInsertOff}" Style="{StaticResource DockSmallButton}"
+                                            Margin="0,0,5,5" Click="OnInsertOffClick"/>
                                 </WrapPanel>
 
                                 <TextBlock Text="{DynamicResource Loc_DockPresetPixelHint}" Style="{StaticResource DockLabel}"

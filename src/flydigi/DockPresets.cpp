@@ -23,7 +23,9 @@ namespace asb::flydigi {
 namespace {
 
 constexpr char kDockPresetMagic[8] = {'A', 'S', 'B', 'D', 'P', 'R', '0', '1'};
-constexpr std::uint8_t kDockPresetVersion = 1;
+constexpr std::uint8_t kDockPresetVersion = 2;
+constexpr std::uint8_t kDockPresetLegacyVersion = 1;
+constexpr std::size_t kDockPresetLegacySlotCount = 4;
 constexpr std::size_t kDockPresetFrameBytes = kChargingDockLedCount * 3;
 constexpr std::size_t kDockPresetMaxNameBytes = 63;
 constexpr std::size_t kDockPresetMaxFileBytes = 8 * 1024 * 1024;
@@ -62,7 +64,7 @@ std::filesystem::path defaultDockPresetsPath() {
 DockPresets defaultDockPresets() {
     DockPresets presets;
     presets.presets.reserve(kDockPresetStandardCount);
-    for (int slot = 1; slot <= static_cast<int>(kDockPresetStandardCount); ++slot) {
+    for (int slot = 1; slot <= 4; ++slot) {
         DockPreset preset;
         preset.name = "Preset " + std::to_string(slot);
         preset.brightness = kChargingDockProfileBrightness;
@@ -70,7 +72,13 @@ DockPresets defaultDockPresets() {
         preset.frames.push_back(renderChargingDockProfileDigit(slot));
         presets.presets.push_back(std::move(preset));
     }
-    presets.slotMap = {0, 1, 2, 3};
+    DockPreset off;
+    off.name = "Off";
+    off.brightness = kChargingDockProfileBrightness;
+    off.frameDelayMs = 100;
+    off.frames.push_back(renderChargingDockOffFrame());
+    presets.presets.push_back(std::move(off));
+    presets.slotMap = {0, 1, 2, 3, 4};
     presets.fromFile = false;
     return presets;
 }
@@ -79,16 +87,24 @@ DockPresets loadDockPresets(const std::filesystem::path& path) {
     const auto resolved = path.empty() ? defaultDockPresetsPath() : path;
     if (resolved.empty()) return defaultDockPresets();
     std::vector<std::uint8_t> bytes;
-    if (!readFile(resolved, bytes) || bytes.size() < 14 ||
-        std::memcmp(bytes.data(), kDockPresetMagic, sizeof(kDockPresetMagic)) != 0 ||
-        bytes[8] != kDockPresetVersion) {
+    if (!readFile(resolved, bytes) || bytes.size() < 11 ||
+        std::memcmp(bytes.data(), kDockPresetMagic, sizeof(kDockPresetMagic)) != 0) {
         return defaultDockPresets();
     }
+    const std::uint8_t version = bytes[8];
+    if (version != kDockPresetVersion && version != kDockPresetLegacyVersion) {
+        return defaultDockPresets();
+    }
+    const std::size_t slotCount =
+        version == kDockPresetLegacyVersion ? kDockPresetLegacySlotCount
+                                             : kDockPresetStandardCount;
     const std::size_t presetCount = bytes[9];
     if (presetCount == 0 || presetCount > kDockPresetMaxCount) {
         return defaultDockPresets();
     }
-    std::size_t position = 14;
+    const std::size_t headerSize = 10 + slotCount;
+    if (bytes.size() < headerSize) return defaultDockPresets();
+    std::size_t position = headerSize;
     auto readByte = [&](std::uint8_t& value) {
         if (position >= bytes.size()) return false;
         value = bytes[position++];
@@ -102,7 +118,8 @@ DockPresets loadDockPresets(const std::filesystem::path& path) {
         return true;
     };
     DockPresets presets;
-    for (std::size_t slot = 0; slot < presets.slotMap.size(); ++slot) {
+    presets.slotMap.fill(0xFF);
+    for (std::size_t slot = 0; slot < slotCount; ++slot) {
         presets.slotMap[slot] = bytes[10 + slot];
     }
     presets.presets.reserve(presetCount);
@@ -136,6 +153,30 @@ DockPresets loadDockPresets(const std::filesystem::path& path) {
         }
         if (preset.name.empty()) preset.name = "Preset " + std::to_string(index + 1);
         presets.presets.push_back(std::move(preset));
+    }
+    if (version == kDockPresetLegacyVersion) {
+        // Version 1 knew only profile slots 1..4 and custom presets could
+        // follow them directly. Insert the new standard Off preset at index 4
+        // (before the custom presets), shift old mappings, and map the Off
+        // profile to it. Existing assignments stay attached to their presets.
+        if (presets.presets.size() < kDockPresetLegacySlotCount) {
+            return defaultDockPresets();
+        }
+        if (presets.presets.size() >= kDockPresetMaxCount) {
+            presets.presets.resize(kDockPresetMaxCount - 1);
+        }
+        for (std::size_t slot = 0; slot < kDockPresetLegacySlotCount; ++slot) {
+            if (presets.slotMap[slot] != 0xFF && presets.slotMap[slot] >= 4) {
+                ++presets.slotMap[slot];
+            }
+        }
+        DockPreset off;
+        off.name = "Off";
+        off.brightness = kChargingDockProfileBrightness;
+        off.frameDelayMs = 100;
+        off.frames.push_back(renderChargingDockOffFrame());
+        presets.presets.insert(presets.presets.begin() + 4, std::move(off));
+        presets.slotMap[4] = 4;
     }
     for (auto& mapped : presets.slotMap) {
         if (mapped >= presets.presets.size()) mapped = 0xFF;

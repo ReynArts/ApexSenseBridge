@@ -89,26 +89,30 @@ namespace ApexSenseBridgeTray.Services
 
     internal sealed class DockPresetSet
     {
-        internal const int StandardCount = 4;
+        internal const int StandardCount = 5;
+        internal const int OffSlot = 5;
+        internal const int OffPresetIndex = 4;
         internal const int MaxPresets = 64;
         internal const int MaxFrames = 48;
         internal const int MinFrameDelayMs = 20;
         internal const int MaxFrameDelayMs = 1000;
 
         public List<DockPreset> Presets { get; set; }
-        // Index 0..3 = profile slot 1..4, value = preset index or -1 for none.
+        // Index 0..3 = profile slot 1..4, index 4 = Off profile (slot 5);
+        // value = preset index or -1 for none.
         public int[] SlotMap { get; set; }
 
         public DockPresetSet()
         {
             Presets = new List<DockPreset>();
-            SlotMap = new[] { 0, 1, 2, 3 };
+            SlotMap = new[] { 0, 1, 2, 3, 4 };
         }
 
         public void Normalize()
         {
             if (Presets == null) Presets = new List<DockPreset>();
-            if (SlotMap == null || SlotMap.Length != StandardCount) SlotMap = new[] { -1, -1, -1, -1 };
+            if (SlotMap == null || SlotMap.Length != StandardCount)
+                SlotMap = new[] { -1, -1, -1, -1, -1 };
             if (Presets.Count > MaxPresets) Presets.RemoveRange(MaxPresets, Presets.Count - MaxPresets);
             foreach (var preset in Presets)
             {
@@ -147,7 +151,8 @@ namespace ApexSenseBridgeTray.Services
     {
         private static readonly byte[] Magic = Encoding.ASCII.GetBytes("ASBDPR01");
         private static readonly byte[] MetadataMagic = Encoding.ASCII.GetBytes("ASBPMD01");
-        private const byte FormatVersion = 1;
+        private const byte LegacyFormatVersion = 1;
+        private const byte FormatVersion = 2;
         private const byte MetadataVersion = 1;
 
         internal static string FilePath
@@ -189,7 +194,7 @@ namespace ApexSenseBridgeTray.Services
         {
             if (set == null) throw new ArgumentNullException("set");
             set.Normalize();
-            if (set.Presets.Count < DockPresetSet.StandardCount) throw new InvalidOperationException("At least four presets are required.");
+            if (set.Presets.Count < DockPresetSet.StandardCount) throw new InvalidOperationException("At least five presets are required.");
             var directory = Path.GetDirectoryName(FilePath);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             var bytes = Serialize(set);
@@ -213,24 +218,39 @@ namespace ApexSenseBridgeTray.Services
         public static DockPresetSet Defaults()
         {
             var set = new DockPresetSet();
-            for (int slot = 1; slot <= DockPresetSet.StandardCount; slot++)
-            {
-                string name;
-                try { name = LocalizationManager.Format("Loc_DockPresetDefaultName", slot); }
-                catch { name = "Preset " + slot; }
-                if (string.IsNullOrWhiteSpace(name) || name.StartsWith("Loc_", StringComparison.Ordinal))
-                    name = "Preset " + slot;
-                var preset = new DockPreset
-                {
-                    Name = name,
-                    Brightness = 60,
-                    FrameDelayMs = 100
-                };
-                preset.Frames.Add(RenderDigitFrame(slot));
-                set.Presets.Add(preset);
-            }
-            set.SlotMap = new[] { 0, 1, 2, 3 };
+            for (int index = 0; index < DockPresetSet.StandardCount; index++)
+                set.Presets.Add(CreateDefaultStandardPreset(index));
+            set.SlotMap = new[] { 0, 1, 2, 3, 4 };
             return set;
+        }
+
+        internal static DockPreset CreateDefaultStandardPreset(int index)
+        {
+            index = Math.Max(0, Math.Min(DockPresetSet.StandardCount - 1, index));
+            bool off = index == DockPresetSet.OffPresetIndex;
+            string name;
+            if (off)
+            {
+                try { name = LocalizationManager.Get("Loc_DockPresetDefaultOffName"); }
+                catch { name = "Off"; }
+                if (string.IsNullOrWhiteSpace(name) || name.StartsWith("Loc_", StringComparison.Ordinal))
+                    name = "Off";
+            }
+            else
+            {
+                try { name = LocalizationManager.Format("Loc_DockPresetDefaultName", index + 1); }
+                catch { name = "Preset " + (index + 1); }
+                if (string.IsNullOrWhiteSpace(name) || name.StartsWith("Loc_", StringComparison.Ordinal))
+                    name = "Preset " + (index + 1);
+            }
+            var preset = new DockPreset
+            {
+                Name = name,
+                Brightness = 60,
+                FrameDelayMs = 100
+            };
+            preset.Frames.Add(off ? RenderOffFrame() : RenderDigitFrame(index + 1));
+            return preset;
         }
 
         public static byte[] Serialize(DockPresetSet set)
@@ -296,17 +316,25 @@ namespace ApexSenseBridgeTray.Services
         public static bool TryParse(byte[] bytes, out DockPresetSet set)
         {
             set = null;
-            if (bytes == null || bytes.Length < 14) return false;
+            if (bytes == null || bytes.Length < 11) return false;
             for (int i = 0; i < Magic.Length; i++)
             {
                 if (bytes[i] != Magic[i]) return false;
             }
-            if (bytes[8] != FormatVersion) return false;
+            int version = bytes[8];
+            if (version != LegacyFormatVersion && version != FormatVersion) return false;
             int presetCount = bytes[9];
             if (presetCount < 1 || presetCount > DockPresetSet.MaxPresets) return false;
-            int position = 14;
+            bool legacy = version == LegacyFormatVersion;
+            int legacySlotCount = 4;
+            int slotCount = legacy ? legacySlotCount : DockPresetSet.StandardCount;
+            int headerSize = 10 + slotCount;
+            if (bytes.Length < headerSize) return false;
+            int position = headerSize;
             var result = new DockPresetSet();
-            for (int slot = 0; slot < DockPresetSet.StandardCount; slot++)
+            result.SlotMap = new int[DockPresetSet.StandardCount];
+            for (int slot = 0; slot < result.SlotMap.Length; slot++) result.SlotMap[slot] = -1;
+            for (int slot = 0; slot < slotCount; slot++)
             {
                 byte mapped = bytes[10 + slot];
                 result.SlotMap[slot] = mapped == 0xFF ? -1 : mapped;
@@ -338,7 +366,14 @@ namespace ApexSenseBridgeTray.Services
                 }
                 result.Presets.Add(preset);
             }
-            if (result.Presets.Count < DockPresetSet.StandardCount) return false;
+            if (legacy)
+            {
+                if (result.Presets.Count < 4) return false;
+            }
+            else if (result.Presets.Count < DockPresetSet.StandardCount)
+            {
+                return false;
+            }
             // Optional trailing placement metadata. C++ ignores it and reads
             // only the rendered frames; a malformed tail is also ignored.
             try
@@ -379,6 +414,27 @@ namespace ApexSenseBridgeTray.Services
                 }
             }
             catch { }
+            if (legacy)
+            {
+                // Version 1 had four standard presets and custom presets started
+                // at index 4. Migrate exactly like the C++ helper: insert the
+                // new Off preset at index 4 (after source metadata was applied
+                // to the old indexes), shift old mid-list mappings by one and
+                // map the new Off slot (5) to it.
+                if (result.Presets.Count >= DockPresetSet.MaxPresets)
+                {
+                    int keep = DockPresetSet.MaxPresets - 1;
+                    result.Presets.RemoveRange(keep, result.Presets.Count - keep);
+                }
+                for (int slot = 0; slot < legacySlotCount; slot++)
+                {
+                    if (result.SlotMap[slot] >= 4) result.SlotMap[slot]++;
+                }
+                result.Presets.Insert(DockPresetSet.OffPresetIndex,
+                    CreateDefaultStandardPreset(DockPresetSet.OffPresetIndex));
+                result.SlotMap[DockPresetSet.OffSlot - 1] = DockPresetSet.OffPresetIndex;
+            }
+            if (result.Presets.Count < DockPresetSet.StandardCount) return false;
             result.Normalize();
             set = result;
             return true;
@@ -403,7 +459,8 @@ namespace ApexSenseBridgeTray.Services
         }
 
         // Mirrors renderChargingDockProfileDigit in src/flydigi/ChargingDock.cpp so
-        // the four built-in presets match the pre-editor dock digits exactly.
+        // the four built-in digit presets match the pre-editor dock digits exactly.
+        // The fifth standard preset uses RenderOffFrame (renderChargingDockOffFrame).
         public static DockPresetFrame RenderDigitFrame(int digit)
         {
             digit = Math.Max(1, Math.Min(4, digit));
@@ -423,6 +480,41 @@ namespace ApexSenseBridgeTray.Services
                         rgb[led * 3] = (byte)Math.Round(150.0 + (45.0 - 150.0) * t);
                         rgb[led * 3 + 1] = (byte)Math.Round(225.0 + (120.0 - 225.0) * t);
                         rgb[led * 3 + 2] = 255;
+                    }
+                    led++;
+                }
+            }
+            return new DockPresetFrame(rgb);
+        }
+
+        // Mirrors renderChargingDockOffFrame in src/flydigi/ChargingDock.cpp:
+        // an amber-to-red power symbol for the fifth ("Off" / "Выкл") profile.
+        public static DockPresetFrame RenderOffFrame()
+        {
+            var rgb = new byte[DockPresetFrame.RgbLength];
+            int[] rowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+            int led = 0;
+            for (int row = 0; row < rowLengths.Length; row++)
+            {
+                int length = rowLengths[row];
+                for (int col = 0; col < length; col++)
+                {
+                    double x = col - (length - 1) / 2.0;
+                    double y = row;
+                    double dx = x;
+                    double dy = y - 7.5;
+                    bool ring = Math.Abs(Math.Sqrt(dx * dx + dy * dy) - 4.15) <= 0.78 &&
+                                !(y < 5.4 && Math.Abs(x) < 1.55);
+                    bool stem = Math.Abs(x) <= 0.62 && y >= 1.2 && y <= 7.0;
+                    if (ring || stem)
+                    {
+                        double t = Math.Max(0.0, Math.Min(1.0, (y - 2.0) / 9.0));
+                        rgb[led * 3] = (byte)Math.Round(255.0 + (255.0 - 255.0) * t,
+                            MidpointRounding.AwayFromZero);
+                        rgb[led * 3 + 1] = (byte)Math.Round(205.0 + (95.0 - 205.0) * t,
+                            MidpointRounding.AwayFromZero);
+                        rgb[led * 3 + 2] = (byte)Math.Round(125.0 + (55.0 - 125.0) * t,
+                            MidpointRounding.AwayFromZero);
                     }
                     led++;
                 }

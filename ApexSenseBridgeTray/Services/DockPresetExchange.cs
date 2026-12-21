@@ -18,8 +18,8 @@ namespace ApexSenseBridgeTray.Services
 
     // Shareable preset file (JSON):
     // {
-    //   "format": "ApexSenseBridge.DockPreset", "version": 1,
-    //   "name": "...", "profileSlot": 1..4 (0 = none),
+    //   "format": "ApexSenseBridge.DockPreset", "version": 2,
+    //   "name": "...", "profileSlot": 1..4 or 5 = Off (0 = none),
     //   "brightness": 1..100, "frameDelayMs": 20..1000,
     //   "frameCount": N, "ledCount": 162,
     //   "frames": ["<base64 of 486 RGB bytes>", ...]
@@ -29,7 +29,8 @@ namespace ApexSenseBridgeTray.Services
     internal static class DockPresetExchange
     {
         internal const string FormatName = "ApexSenseBridge.DockPreset";
-        internal const int FormatVersion = 1;
+        internal const int FormatVersion = 2;
+        internal const int LegacyFormatVersion = 1;
         internal const int LedCount = 162;
         internal const int FrameBytes = LedCount * 3;
         internal const int MaxFrames = 48;
@@ -68,7 +69,7 @@ namespace ApexSenseBridgeTray.Services
             }
             string name = LimitName(data.Name);
             if (name.Length == 0) name = "Preset";
-            int profileSlot = Clamp(data.ProfileSlot, 0, 4);
+            int profileSlot = Clamp(data.ProfileSlot, 0, DockPresetSet.OffSlot);
             var payload = new Dictionary<string, object>
             {
                 { "format", FormatName },
@@ -106,7 +107,7 @@ namespace ApexSenseBridgeTray.Services
             if (!string.Equals(format, FormatName, StringComparison.Ordinal))
                 throw new InvalidDataException("This is not an ApexSenseBridge dock preset file.");
             int version = ReadInt(root, "version", 0);
-            if (version != FormatVersion)
+            if (version != FormatVersion && version != LegacyFormatVersion)
                 throw new InvalidDataException("Unsupported dock preset file version " + version + ".");
             int ledCount = ReadInt(root, "ledCount", LedCount);
             if (ledCount != LedCount)
@@ -139,7 +140,7 @@ namespace ApexSenseBridgeTray.Services
             if (name.Length == 0) name = "Imported preset";
             int brightness = Clamp(ReadInt(root, "brightness", 100), 1, 100);
             int frameDelay = Clamp(ReadInt(root, "frameDelayMs", 100), 20, 1000);
-            int profileSlot = Clamp(ReadInt(root, "profileSlot", 0), 0, 4);
+            int profileSlot = Clamp(ReadInt(root, "profileSlot", 0), 0, DockPresetSet.OffSlot);
             return new DockPresetExportData
             {
                 Name = name,
