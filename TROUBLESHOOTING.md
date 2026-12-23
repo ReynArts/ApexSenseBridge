@@ -772,7 +772,7 @@ selected/default Windows output and is a quick check of the speakers alone.
 1. The stick touchpad works only on **APEX 6 / APEX 6 Pro** with the bridge
    active. APEX 4 and APEX 5 do not expose these expansion buttons in the raw
    operator stream.
-2. Check **Параметры → Эксперимент → Тачпад стиками (APEX 6)**. The value
+2. Check **Параметры → Тачпад стиками (APEX 6)**. The value
    cycles **По центру → По сторонам → Выкл**; **Выкл** disables the feature.
    The setting is saved in `tray_settings.json` and applied on the next bridge
    start. The CLI equivalent is `--touchpad-stick-mode center|split|off`.
@@ -790,8 +790,9 @@ selected/default Windows output and is a quick check of the speakers alone.
 4. Open **Тест геймпада** while the bridge runs and look at the controller
    touchpad in the live view. A warm dot is touch 1, a cyan dot is touch 2; the
    line below the controller shows their X/Y coordinates (0–1920 × 0–943).
-   - **По центру:** one dot starts at the centre; either stick (the stronger
-     one) moves it across the whole pad.
+   - **По центру:** either stick moves its own dot from the centre across the
+     whole pad. The left stick drives touch 1 (warm dot), the right stick drives
+     touch 2 (cyan dot); both sticks can be used at the same time.
    - **По сторонам:** the left stick moves a dot in the left half, the right
      stick moves a second dot in the right half. Using just one stick shows
      only its dot.
