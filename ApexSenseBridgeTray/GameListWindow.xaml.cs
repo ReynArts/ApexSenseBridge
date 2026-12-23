@@ -3327,6 +3327,21 @@ namespace ApexSenseBridgeTray
             OnDockProfileSyncChanged(ChkDockProfileSync, null);
         }
 
+        private void OnOpenDockPresetEditorClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var editor = new DockPresetWindow { Owner = this };
+                editor.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[DockPresets] " + ex); } catch { }
+                MessageBox.Show(this, ex.Message, LocalizationManager.Get("Loc_DockPresetEditorTitle"),
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void UpdateAudioSettingsView()
         {
             if (settings == null) return;

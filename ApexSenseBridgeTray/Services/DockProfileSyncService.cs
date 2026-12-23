@@ -45,6 +45,31 @@ namespace ApexSenseBridgeTray.Services
             catch { }
         }
 
+        // The preset editor pauses the helper for as long as it is open, so
+        // saving presets and previewing arbitrary presets on the dock cannot
+        // race with the active profile's own upload. This is a separate file
+        // from the short probe pause above: Tray identity probes delete only
+        // their own pause file and must not resume the helper mid-edit.
+        internal static void PauseForEditor()
+        {
+            try
+            {
+                Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                File.WriteAllText(TriggerStudioPaths.DockEditorPausePath, "pause");
+            }
+            catch { }
+        }
+
+        internal static void ResumeAfterEditor()
+        {
+            try
+            {
+                var path = TriggerStudioPaths.DockEditorPausePath;
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch { }
+        }
+
         private readonly object sync = new object();
         private readonly string stopFile = Path.Combine(
             TriggerStudioPaths.DataDirectory, "dock_profile_sync.stop");
@@ -103,6 +128,12 @@ namespace ApexSenseBridgeTray.Services
                 Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
                 try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
                 try { if (File.Exists(PauseFilePath)) File.Delete(PauseFilePath); } catch { }
+                try
+                {
+                    var editorPause = TriggerStudioPaths.DockEditorPausePath;
+                    if (File.Exists(editorPause)) File.Delete(editorPause);
+                }
+                catch { }
                 var arguments = "dock-profile-sync --owner-pid " +
                                 Process.GetCurrentProcess().Id +
                                 " --stop-file \"" + stopFile + "\"";
@@ -162,6 +193,12 @@ namespace ApexSenseBridgeTray.Services
                 DisposeProcessLocked();
                 try { if (File.Exists(stopFile)) File.Delete(stopFile); } catch { }
                 try { if (File.Exists(PauseFilePath)) File.Delete(PauseFilePath); } catch { }
+                try
+                {
+                    var editorPause = TriggerStudioPaths.DockEditorPausePath;
+                    if (File.Exists(editorPause)) File.Delete(editorPause);
+                }
+                catch { }
                 AppLog.WriteLine("tray_detection.log",
                     "[DockProfileSync] Helper stopped.");
             }

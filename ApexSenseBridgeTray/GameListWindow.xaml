@@ -1234,8 +1234,10 @@
                                                 <TextBlock Text="{DynamicResource Loc_DockProfileSync}" Style="{StaticResource RowLabel}" TextWrapping="Wrap"/>
                                             </DockPanel>
                                         </Border>
-                                        <TextBlock Text="{DynamicResource Loc_DockProfileSyncHint}" FontSize="11"
-                                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="4,0,4,2"/>
+                                        <Button x:Name="BtnDockPresets" Content="{DynamicResource Loc_DockPresetEditor}"
+                                                Style="{StaticResource BtnSecondary}" Padding="12,5" FontSize="11.5"
+                                                Margin="4,6,4,2" HorizontalAlignment="Left"
+                                                Click="OnOpenDockPresetEditorClick"/>
                                     </StackPanel>
                                 </Border>
 

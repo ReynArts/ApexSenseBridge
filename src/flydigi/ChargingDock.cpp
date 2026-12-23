@@ -120,18 +120,62 @@ ChargingDockRgb renderChargingDockProfileDigit(int digit) noexcept {
     return rgb;
 }
 
+ChargingDockRgb renderChargingDockOffFrame() noexcept {
+    ChargingDockRgb rgb{};
+    std::size_t led = 0;
+    for (int row = 0; row < kChargingDockRowCount; ++row) {
+        const int length = kChargingDockRowLengths[static_cast<std::size_t>(row)];
+        for (int col = 0; col < length; ++col) {
+            const double x = static_cast<double>(col) -
+                             static_cast<double>(length - 1) / 2.0;
+            const double y = static_cast<double>(row);
+            const double dx = x;
+            const double dy = y - 7.5;
+            // Power symbol: a ring broken at the top with a vertical stem.
+            const bool ring = std::fabs(std::hypot(dx, dy) - 4.15) <= 0.78 &&
+                              !(y < 5.4 && std::fabs(x) < 1.55);
+            const bool stem = std::fabs(x) <= 0.62 && y >= 1.2 && y <= 7.0;
+            if (ring || stem) {
+                const double t = std::clamp((y - 2.0) / 9.0, 0.0, 1.0);
+                rgb[led * 3 + 0] = static_cast<std::uint8_t>(
+                    std::lround(255.0 + (255.0 - 255.0) * t));
+                rgb[led * 3 + 1] = static_cast<std::uint8_t>(
+                    std::lround(205.0 + (95.0 - 205.0) * t));
+                rgb[led * 3 + 2] = static_cast<std::uint8_t>(
+                    std::lround(125.0 + (55.0 - 125.0) * t));
+            }
+            ++led;
+        }
+    }
+    return rgb;
+}
+
 std::vector<std::uint8_t> buildChargingDockLightingBlob(
     const ChargingDockRgb& rgb, std::uint8_t brightness, std::uint8_t period) {
+    return buildChargingDockLightingBlob(std::vector<ChargingDockRgb>{rgb},
+                                         brightness, period);
+}
+
+std::vector<std::uint8_t> buildChargingDockLightingBlob(
+    const std::vector<ChargingDockRgb>& frames, std::uint8_t brightness,
+    std::uint8_t period) {
+    if (frames.empty()) {
+        return buildChargingDockLightingBlob(ChargingDockRgb{}, brightness, period);
+    }
     std::vector<std::uint8_t> blob;
-    blob.reserve(6 + rgb.size());
-    blob.push_back(1); // one frame
+    const std::size_t frameCount = std::clamp<std::size_t>(frames.size(), 1, 255);
+    blob.reserve(6 + frameCount * kChargingDockLedCount * 3);
+    blob.push_back(static_cast<std::uint8_t>(frameCount));
     blob.push_back(period == 0 ? 1 : period);
     blob.push_back(brightness == 0 ? kChargingDockProfileBrightness
                                    : std::min<std::uint8_t>(brightness, 100));
     blob.push_back(3); // custom mode
     blob.push_back(0); // direction
     blob.push_back(0); // palette size (custom)
-    blob.insert(blob.end(), rgb.begin(), rgb.end());
+    for (std::size_t frame = 0; frame < frameCount; ++frame) {
+        const auto& rgb = frames[frame];
+        blob.insert(blob.end(), rgb.begin(), rgb.end());
+    }
     return blob;
 }
 
@@ -392,14 +436,19 @@ bool ChargingDock::readConfig(std::uint8_t&, std::uint8_t&, std::string& error) 
 
 #endif
 
-bool ChargingDock::uploadRgb(const ChargingDockRgb& rgb, std::uint8_t brightness,
-                             std::string& error) {
+bool ChargingDock::uploadFrames(const std::vector<ChargingDockRgb>& frames,
+                                std::uint8_t brightness, std::uint8_t period,
+                                std::string& error) {
 #ifdef _WIN32
     if (!isOpen()) {
         error = "The charging dock is not open.";
         return false;
     }
-    const auto blob = buildChargingDockLightingBlob(rgb, brightness);
+    if (frames.empty() || frames.size() > 255) {
+        error = "The charging dock animation must have between 1 and 255 frames.";
+        return false;
+    }
+    const auto blob = buildChargingDockLightingBlob(frames, brightness, period);
     constexpr std::size_t kPackBytes = 50;
     const std::size_t total = (blob.size() + kPackBytes - 1) / kPackBytes;
     if (total == 0 || total > 0xFFFF) {
@@ -478,11 +527,17 @@ bool ChargingDock::uploadRgb(const ChargingDockRgb& rgb, std::uint8_t brightness
     }
     return true;
 #else
-    (void)rgb;
+    (void)frames;
     (void)brightness;
+    (void)period;
     error = "The Flydigi Charging Dock 2 Pro is supported on Windows only.";
     return false;
 #endif
+}
+
+bool ChargingDock::uploadRgb(const ChargingDockRgb& rgb, std::uint8_t brightness,
+                             std::string& error) {
+    return uploadFrames(std::vector<ChargingDockRgb>{rgb}, brightness, 1, error);
 }
 
 bool ChargingDock::uploadProfileSlot(int slot, std::string& error) {
