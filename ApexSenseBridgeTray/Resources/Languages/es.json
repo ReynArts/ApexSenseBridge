@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
   "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
   "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetToolMove": "Mover todo",
+  "Loc_DockPresetToolMoveTooltip": "Mueve todos los píxeles encendidos del fotograma actual. Arrastra con el botón izquierdo en cualquier parte del lienzo: el movimiento se ajusta a la cuadrícula LED y se detiene en el borde de la matriz. El clic derecho cancela.",
+  "Loc_DockPresetMoveHint": "Arrastra en cualquier parte del lienzo para mover todos los píxeles encendidos de este fotograma; se ajusta a la cuadrícula LED; clic derecho cancela",
+  "Loc_DockPresetMoveDone": "Se movieron todos los píxeles encendidos del fotograma.",
+  "Loc_DockPresetMoveCancelled": "Movimiento cancelado.",
+  "Loc_DockPresetMoveClamped": "El movimiento se detiene en el borde de la matriz LED.",
+  "Loc_DockPresetMoveNoPixels": "No hay píxeles encendidos para mover."
 }

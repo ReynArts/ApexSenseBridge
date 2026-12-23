@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
   "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
   "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetToolMove": "Tout déplacer",
+  "Loc_DockPresetToolMoveTooltip": "Déplace tous les pixels allumés de l’image active. Faites glisser avec le bouton gauche n’importe où sur le canevas : le déplacement s’aligne sur la grille LED et s’arrête au bord de la matrice. Le clic droit annule.",
+  "Loc_DockPresetMoveHint": "Faites glisser n’importe où sur le canevas pour déplacer tous les pixels allumés de cette image ; alignement sur la grille LED ; clic droit annule",
+  "Loc_DockPresetMoveDone": "Tous les pixels allumés de l’image ont été déplacés.",
+  "Loc_DockPresetMoveCancelled": "Déplacement annulé.",
+  "Loc_DockPresetMoveClamped": "Le déplacement s’arrête au bord de la matrice LED.",
+  "Loc_DockPresetMoveNoPixels": "Aucun pixel allumé à déplacer."
 }

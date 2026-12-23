@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
   "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
   "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetToolMove": "全体を移動",
+  "Loc_DockPresetToolMoveTooltip": "現在のフレームの点灯ピクセルをすべて移動します。キャンバス上のどこからでも左ドラッグしてください。LED グリッドにスナップし、マトリクスの端で止まります。右クリックでキャンセルします。",
+  "Loc_DockPresetMoveHint": "キャンバス上のどこかをドラッグすると、このフレームの点灯ピクセルがすべて移動します。LED グリッドにスナップ、右クリックでキャンセル",
+  "Loc_DockPresetMoveDone": "フレームの点灯ピクセルをすべて移動しました。",
+  "Loc_DockPresetMoveCancelled": "移動をキャンセルしました。",
+  "Loc_DockPresetMoveClamped": "LED マトリクスの端に達したため、これ以上移動できません。",
+  "Loc_DockPresetMoveNoPixels": "移動する点灯ピクセルがありません。"
 }

@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
   "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
   "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetToolMove": "Di chuyển tất cả",
+  "Loc_DockPresetToolMoveTooltip": "Di chuyển tất cả pixel đang sáng của khung hiện tại. Kéo chuột trái ở bất kỳ đâu trên canvas: thao tác bám theo lưới LED và dừng ở mép ma trận. Nhấp chuột phải để hủy.",
+  "Loc_DockPresetMoveHint": "Kéo ở bất kỳ đâu trên canvas để di chuyển tất cả pixel đang sáng của khung này; bám theo lưới LED; nhấp chuột phải để hủy",
+  "Loc_DockPresetMoveDone": "Đã di chuyển tất cả pixel đang sáng của khung.",
+  "Loc_DockPresetMoveCancelled": "Đã hủy thao tác di chuyển.",
+  "Loc_DockPresetMoveClamped": "Thao tác dừng ở mép ma trận LED.",
+  "Loc_DockPresetMoveNoPixels": "Không có pixel đang sáng để di chuyển."
 }

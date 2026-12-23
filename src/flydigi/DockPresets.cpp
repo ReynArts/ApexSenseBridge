@@ -1,12 +1,16 @@
 #include "flydigi/DockPresets.h"
 
 #include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <system_error>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -196,6 +200,69 @@ std::string dockPresetsSignature(const std::filesystem::path& path) {
     if (error) return "defaults";
     return std::to_string(size) + ":" +
            std::to_string(modified.time_since_epoch().count());
+}
+
+std::string dockPresetsContentSignature(const std::filesystem::path& path) {
+    const auto resolved = path.empty() ? defaultDockPresetsPath() : path;
+    if (resolved.empty()) return "defaults";
+    std::vector<std::uint8_t> bytes;
+    if (!readFile(resolved, bytes)) return "defaults";
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const std::uint8_t byte : bytes) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+    char buffer[17]{};
+    std::snprintf(buffer, sizeof(buffer), "%016llx",
+                  static_cast<unsigned long long>(hash));
+    return std::string(buffer);
+}
+
+std::optional<DockEditorPreviewReceipt> readDockEditorPreviewReceipt(
+    const std::filesystem::path& path) {
+    if (path.empty()) return std::nullopt;
+    std::ifstream input(path, std::ios::binary);
+    if (!input) return std::nullopt;
+    int presetNumber = -1;
+    std::string signature;
+    std::int64_t writtenUnix = 0;
+    std::string line;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const auto equals = line.find('=');
+        if (equals == std::string::npos) return std::nullopt;
+        const auto key = line.substr(0, equals);
+        const auto value = line.substr(equals + 1);
+        try {
+            if (key == "preset") {
+                presetNumber = std::stoi(value);
+            } else if (key == "signature") {
+                signature = value;
+            } else if (key == "written") {
+                writtenUnix = std::stoll(value);
+            }
+        } catch (...) {
+            return std::nullopt;
+        }
+    }
+    if (presetNumber < 1 || presetNumber > static_cast<int>(kDockPresetMaxCount) ||
+        signature.size() != 16 || writtenUnix <= 0) {
+        return std::nullopt;
+    }
+    for (char& character : signature) {
+        if (!std::isxdigit(static_cast<unsigned char>(character))) return std::nullopt;
+        character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+    }
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    // A short-lived receipt: it only resolves the editor-close moment. Older
+    // files are ignored so a stale preview can never suppress a real redraw.
+    if (now - writtenUnix > 600 || writtenUnix - now > 60) return std::nullopt;
+    DockEditorPreviewReceipt receipt;
+    receipt.presetNumber = presetNumber;
+    receipt.contentSignature = std::move(signature);
+    receipt.writtenUnix = writtenUnix;
+    return receipt;
 }
 
 int dockPresetForSlot(const DockPresets& presets, int slot) noexcept {

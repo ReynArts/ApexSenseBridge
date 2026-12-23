@@ -26,6 +26,7 @@ namespace ApexSenseBridgeTray
         private const double GridTop = 16.0;
 
         private static readonly int[] RowLengths = { 14, 15, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3 };
+        private static readonly int[] RowFirstLed = BuildRowFirstLed();
         // Logical grid-step radius for brush/figure thickness 1..5.
         private static readonly double[] BrushRadii = { 0.0, 1.05, 1.55, 2.10, 2.70 };
         private static readonly string[] PaletteColors =
@@ -38,6 +39,7 @@ namespace ApexSenseBridgeTray
 
         private readonly double[] ledX = new double[LedCount];
         private readonly double[] ledY = new double[LedCount];
+        private readonly int[] ledRow = new int[LedCount];
         private readonly Ellipse[] leds = new Ellipse[LedCount];
         private readonly List<PresetRow> presetRows = new List<PresetRow>();
 
@@ -74,6 +76,21 @@ namespace ApexSenseBridgeTray
         private int shapeCurrentLed = -1;
         private bool shapeErase;
         private byte[] shapeBaseRgb;
+        private bool movePixelsDragging;
+        private Point movePixelsStart;
+        private int movePixelsStepX;
+        private int movePixelsStepY;
+        private int movePixelsFrameIndex = -1;
+        private DockPresetFrame movePixelsFrame;
+        private byte[] movePixelsBaseRgb;
+        private PresetHistoryEntry movePixelsUndoEntry;
+        private List<int> movePixelsLit;
+        private int movePixelsMinY;
+        private int movePixelsMaxY;
+        private const int MoveStepIndexOffset = 15;
+        private const int MoveStepRangeCount = 31;
+        private readonly int[] movePixelsMinX = new int[MoveStepRangeCount];
+        private readonly int[] movePixelsMaxX = new int[MoveStepRangeCount];
         private bool onionSkin;
         private readonly List<PresetHistoryEntry> undoHistory = new List<PresetHistoryEntry>();
         private readonly List<PresetHistoryEntry> redoHistory = new List<PresetHistoryEntry>();
@@ -85,7 +102,8 @@ namespace ApexSenseBridgeTray
             Brush,
             Line,
             Rectangle,
-            Ellipse
+            Ellipse,
+            Move
         }
 
         private sealed class PresetHistoryEntry
@@ -171,6 +189,7 @@ namespace ApexSenseBridgeTray
         private void OnWindowClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
             StopPlayback();
+            if (movePixelsDragging) CancelMovePixels(false);
             if (dirty)
             {
                 var answer = MessageBox.Show(this,
@@ -187,7 +206,10 @@ namespace ApexSenseBridgeTray
         {
             if (e.Key == Key.Escape)
             {
-                Close();
+                // Escape cancels an unfinished Move-all drag instead of closing
+                // the editor and its preview.
+                if (movePixelsDragging) CancelMovePixels(true);
+                else Close();
                 e.Handled = true;
             }
             else if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
@@ -238,6 +260,7 @@ namespace ApexSenseBridgeTray
                     double y = GridTop + row * LedPitchY;
                     ledX[led] = x;
                     ledY[led] = y;
+                    ledRow[led] = row;
                     var ellipse = new Ellipse
                     {
                         Width = LedRadius * 2,
@@ -254,6 +277,18 @@ namespace ApexSenseBridgeTray
                     led++;
                 }
             }
+        }
+
+        private static int[] BuildRowFirstLed()
+        {
+            var result = new int[RowLengths.Length];
+            int led = 0;
+            for (int row = 0; row < RowLengths.Length; row++)
+            {
+                result[row] = led;
+                led += RowLengths[row];
+            }
+            return result;
         }
 
         private int LedAt(Point point)
@@ -367,6 +402,22 @@ namespace ApexSenseBridgeTray
             if (frame == null) return;
             StopPlayback();
             var position = e.GetPosition(LedCanvas);
+            if (movePixelsDragging)
+            {
+                // A second button pressed during a move: right click cancels it,
+                // any other button is ignored.
+                if (e.ChangedButton == MouseButton.Right) CancelMovePixels(true);
+                e.Handled = true;
+                return;
+            }
+            if (paintTool == PaintTool.Move && !replaceMode)
+            {
+                // The Move tool works from anywhere on the canvas: no lit LED
+                // has to be grabbed.
+                if (e.ChangedButton == MouseButton.Left) BeginMovePixels(frame, position);
+                e.Handled = true;
+                return;
+            }
             if (moveMode && activeSource != null && e.ChangedButton == MouseButton.Left)
             {
                 movingSource = true;
@@ -431,6 +482,11 @@ namespace ApexSenseBridgeTray
                 MarkDirty();
                 return;
             }
+            if (movePixelsDragging)
+            {
+                UpdateMovePixelsPreview(e.GetPosition(LedCanvas));
+                return;
+            }
             if (shapeDragging)
             {
                 var shapeFrame = CurrentFrame;
@@ -456,6 +512,19 @@ namespace ApexSenseBridgeTray
 
         private void OnLedMouseUp(object sender, MouseButtonEventArgs e)
         {
+            if (movePixelsDragging)
+            {
+                if (e.ChangedButton == MouseButton.Right)
+                {
+                    CancelMovePixels(true);
+                    return;
+                }
+                // Use the release position so a fast final movement still snaps
+                // to the cell under the pointer.
+                UpdateMovePixelsPreview(e.GetPosition(LedCanvas));
+                CommitMovePixels();
+                return;
+            }
             if (movingSource)
             {
                 movingSource = false;
@@ -477,6 +546,13 @@ namespace ApexSenseBridgeTray
             painting = false;
             lastPaintedLed = -1;
             try { LedCanvas.ReleaseMouseCapture(); } catch { }
+        }
+
+        private void OnLedMouseLostCapture(object sender, MouseEventArgs e)
+        {
+            // Capture can be stolen (Alt+Tab, another window): restore the frame
+            // instead of leaving a preview that was never committed.
+            if (movePixelsDragging) CancelMovePixels(false);
         }
 
         private void ApplyPaint(int index, DockPresetFrame frame, bool erase)
@@ -610,6 +686,290 @@ namespace ApexSenseBridgeTray
             DrawFrame(frame);
         }
 
+        // ---------- Move-all tool (current frame) ----------
+
+        // The first grid cell is reached after 30 % of a pitch so a normal drag
+        // starts moving right away; every following cell needs one full pitch.
+        private static int SnapMoveSteps(double delta, double pitch)
+        {
+            double distance = Math.Abs(delta);
+            double first = pitch * 0.3;
+            if (distance < first) return 0;
+            int steps = 1 + (int)((distance - first) / pitch);
+            return delta > 0 ? steps : -steps;
+        }
+
+        private static double RowLeftX(int row)
+        {
+            return GridCenterX - (RowLengths[row] - 1) / 2.0 * LedPitchX;
+        }
+
+        // Maps a lit LED to the nearest LED cell in the row it lands on after a
+        // (stepX, stepY) block shift. Ties resolve toward the larger column, so
+        // every LED of a row moves by the same whole cell and the shape stays
+        // rigid on the triangular grid. Returns false if that cell is outside
+        // the 162-LED layout.
+        private bool TryMoveTarget(int sourceLed, int stepX, int stepY, out int targetLed)
+        {
+            targetLed = -1;
+            if (sourceLed < 0 || sourceLed >= LedCount) return false;
+            int row = ledRow[sourceLed] + stepY;
+            if (row < 0 || row >= RowLengths.Length) return false;
+            double x = ledX[sourceLed] + stepX * LedPitchX;
+            int col = (int)Math.Floor((x - RowLeftX(row)) / LedPitchX + 0.5);
+            if (col < 0 || col >= RowLengths[row]) return false;
+            targetLed = RowFirstLed[row] + col;
+            return true;
+        }
+
+        private bool MoveStepValid(List<int> lit, int stepX, int stepY)
+        {
+            if (lit == null) return false;
+            for (int i = 0; i < lit.Count; i++)
+            {
+                int target;
+                if (!TryMoveTarget(lit[i], stepX, stepY, out target)) return false;
+            }
+            return true;
+        }
+
+        // For every row step that keeps the lit set inside the triangle, cache
+        // the inclusive range of valid column steps. (0, 0) is always valid for
+        // an arbitrary frame, so a move always has a safe fallback.
+        private void PrepareMoveStepRanges(List<int> lit)
+        {
+            for (int i = 0; i < MoveStepRangeCount; i++)
+            {
+                movePixelsMinX[i] = 0;
+                movePixelsMaxX[i] = -1;
+            }
+            movePixelsMinY = 0;
+            movePixelsMaxY = 0;
+            if (lit == null || lit.Count == 0) return;
+            int minRow = RowLengths.Length - 1;
+            int maxRow = 0;
+            foreach (int index in lit)
+            {
+                int row = ledRow[index];
+                if (row < minRow) minRow = row;
+                if (row > maxRow) maxRow = row;
+            }
+            int lowY = -minRow;
+            int highY = RowLengths.Length - 1 - maxRow;
+            bool anyY = false;
+            for (int stepY = lowY; stepY <= highY; stepY++)
+            {
+                int minX = 0, maxX = -1;
+                for (int stepX = -16; stepX <= 16; stepX++)
+                {
+                    if (!MoveStepValid(lit, stepX, stepY)) continue;
+                    if (maxX < minX) { minX = stepX; maxX = stepX; }
+                    else
+                    {
+                        if (stepX < minX) minX = stepX;
+                        if (stepX > maxX) maxX = stepX;
+                    }
+                }
+                if (maxX < minX) continue;
+                int slot = stepY + MoveStepIndexOffset;
+                movePixelsMinX[slot] = minX;
+                movePixelsMaxX[slot] = maxX;
+                if (!anyY)
+                {
+                    movePixelsMinY = stepY;
+                    movePixelsMaxY = stepY;
+                    anyY = true;
+                }
+                else
+                {
+                    if (stepY < movePixelsMinY) movePixelsMinY = stepY;
+                    if (stepY > movePixelsMaxY) movePixelsMaxY = stepY;
+                }
+            }
+        }
+
+        private void BeginMovePixels(DockPresetFrame frame, Point position)
+        {
+            if (frame == null || movePixelsDragging) return;
+            var lit = new List<int>();
+            for (int index = 0; index < LedCount; index++)
+            {
+                if (DockColorTools.IsLit(frame.Rgb[index * 3], frame.Rgb[index * 3 + 1], frame.Rgb[index * 3 + 2]))
+                    lit.Add(index);
+            }
+            if (lit.Count == 0)
+            {
+                if (TxtStatus != null)
+                    TxtStatus.Text = L("Loc_DockPresetMoveNoPixels", "No lit pixels to move.");
+                return;
+            }
+            PrepareMoveStepRanges(lit);
+            movePixelsDragging = true;
+            movePixelsStart = position;
+            movePixelsStepX = 0;
+            movePixelsStepY = 0;
+            movePixelsFrameIndex = selectedFrame;
+            movePixelsFrame = frame;
+            movePixelsLit = lit;
+            movePixelsBaseRgb = (byte[])frame.Rgb.Clone();
+            movePixelsUndoEntry = CaptureHistory();
+            painting = false;
+            lastPaintedLed = -1;
+            selectedLeds.Clear();
+            selectionFrame = null;
+            try { LedCanvas.CaptureMouse(); } catch { }
+            if (TxtStatus != null)
+                TxtStatus.Text = L("Loc_DockPresetMoveHint",
+                    "Drag anywhere on the canvas to move all lit pixels of this frame; snaps to the LED grid; right click cancels");
+        }
+
+        private void UpdateMovePixelsPreview(Point position)
+        {
+            if (!movePixelsDragging) return;
+            var frame = CurrentFrame;
+            if (frame == null || movePixelsBaseRgb == null || movePixelsLit == null ||
+                !ReferenceEquals(frame, movePixelsFrame) || selectedFrame != movePixelsFrameIndex)
+            {
+                CancelMovePixels(false);
+                return;
+            }
+            int wantX = SnapMoveSteps(position.X - movePixelsStart.X, LedPitchX);
+            int wantY = SnapMoveSteps(position.Y - movePixelsStart.Y, LedPitchY);
+            int stepY = wantY < movePixelsMinY ? movePixelsMinY : wantY > movePixelsMaxY ? movePixelsMaxY : wantY;
+            // An irregular frame can leave gaps in the valid row steps; walk
+            // back toward the unshifted row, which is always valid.
+            int guard = 0;
+            while (stepY != 0 && movePixelsMaxX[stepY + MoveStepIndexOffset] < 0 && guard++ < MoveStepRangeCount)
+                stepY += stepY > 0 ? -1 : 1;
+            int slot = stepY + MoveStepIndexOffset;
+            int minX = movePixelsMinX[slot];
+            int maxX = movePixelsMaxX[slot];
+            int stepX;
+            if (maxX < minX)
+            {
+                stepX = 0;
+                stepY = 0;
+            }
+            else
+            {
+                stepX = wantX < minX ? minX : wantX > maxX ? maxX : wantX;
+            }
+            bool clamped = stepX != wantX || stepY != wantY;
+            if (stepX != movePixelsStepX || stepY != movePixelsStepY)
+            {
+                movePixelsStepX = stepX;
+                movePixelsStepY = stepY;
+                ApplyMovePixelsPreview(frame, stepX, stepY);
+            }
+            if (TxtStatus != null)
+            {
+                TxtStatus.Text = clamped
+                    ? L("Loc_DockPresetMoveClamped", "The move stops at the edge of the LED matrix.")
+                    : L("Loc_DockPresetMoveHint",
+                        "Drag anywhere on the canvas to move all lit pixels of this frame; snaps to the LED grid; right click cancels");
+            }
+        }
+
+        private void ApplyMovePixelsPreview(DockPresetFrame frame, int stepX, int stepY)
+        {
+            if (frame == null || movePixelsBaseRgb == null || movePixelsLit == null ||
+                movePixelsBaseRgb.Length != frame.Rgb.Length) return;
+            if (stepX == 0 && stepY == 0)
+            {
+                Array.Copy(movePixelsBaseRgb, frame.Rgb, movePixelsBaseRgb.Length);
+                DrawFrame(frame);
+                return;
+            }
+            // The moved frame is rebuilt on a dark canvas: only the lit pixels
+            // travel, so their old cells must not keep the original picture.
+            Array.Clear(frame.Rgb, 0, frame.Rgb.Length);
+            for (int i = 0; i < movePixelsLit.Count; i++)
+            {
+                int source = movePixelsLit[i];
+                int target;
+                if (!TryMoveTarget(source, stepX, stepY, out target)) continue;
+                frame.SetPixel(target,
+                    movePixelsBaseRgb[source * 3],
+                    movePixelsBaseRgb[source * 3 + 1],
+                    movePixelsBaseRgb[source * 3 + 2]);
+            }
+            DrawFrame(frame);
+        }
+
+        private void CommitMovePixels()
+        {
+            if (!movePixelsDragging) return;
+            movePixelsDragging = false;
+            try { LedCanvas.ReleaseMouseCapture(); } catch { }
+            bool moved = movePixelsStepX != 0 || movePixelsStepY != 0;
+            bool sameFrame = movePixelsFrame != null && ReferenceEquals(CurrentFrame, movePixelsFrame) &&
+                             selectedFrame == movePixelsFrameIndex;
+            if (!moved || !sameFrame)
+            {
+                // A plain click, or the frame changed mid-drag: restore the
+                // original bytes and leave the undo history untouched.
+                if (movePixelsFrame != null && movePixelsBaseRgb != null &&
+                    movePixelsBaseRgb.Length == movePixelsFrame.Rgb.Length)
+                    Array.Copy(movePixelsBaseRgb, movePixelsFrame.Rgb, movePixelsBaseRgb.Length);
+                ResetMovePixelsState();
+                if (CurrentFrame != null) DrawFrame(CurrentFrame);
+                if (TxtStatus != null)
+                    TxtStatus.Text = L("Loc_DockPresetMoveHint",
+                        "Drag anywhere on the canvas to move all lit pixels of this frame; snaps to the LED grid; right click cancels");
+                return;
+            }
+            if (movePixelsUndoEntry != null)
+            {
+                undoHistory.Add(movePixelsUndoEntry);
+                if (undoHistory.Count > UndoLimit) undoHistory.RemoveAt(0);
+                redoHistory.Clear();
+                UpdateUndoUi();
+            }
+            ResetMovePixelsState();
+            // A pixel edit detaches the current frame from its imported GIF,
+            // exactly like painting: the source sliders must not overwrite it.
+            InvalidateSourceForCurrent();
+            UpdateCanvasCursor();
+            MarkDirty();
+            if (TxtStatus != null)
+                TxtStatus.Text = L("Loc_DockPresetMoveDone", "Moved all lit pixels of the frame.");
+        }
+
+        private void CancelMovePixels(bool showStatus)
+        {
+            if (!movePixelsDragging) return;
+            movePixelsDragging = false;
+            try { LedCanvas.ReleaseMouseCapture(); } catch { }
+            if (movePixelsFrame != null && movePixelsBaseRgb != null &&
+                movePixelsBaseRgb.Length == movePixelsFrame.Rgb.Length)
+                Array.Copy(movePixelsBaseRgb, movePixelsFrame.Rgb, movePixelsBaseRgb.Length);
+            ResetMovePixelsState();
+            if (CurrentFrame != null) DrawFrame(CurrentFrame);
+            if (showStatus && TxtStatus != null)
+                TxtStatus.Text = L("Loc_DockPresetMoveCancelled", "Move cancelled.");
+        }
+
+        private void ResetMovePixelsState()
+        {
+            movePixelsDragging = false;
+            movePixelsStepX = 0;
+            movePixelsStepY = 0;
+            movePixelsFrameIndex = -1;
+            movePixelsFrame = null;
+            movePixelsBaseRgb = null;
+            movePixelsUndoEntry = null;
+            movePixelsLit = null;
+            movePixelsMinY = 0;
+            movePixelsMaxY = 0;
+        }
+
+        private void UpdateCanvasCursor()
+        {
+            if (LedCanvas == null) return;
+            bool moving = moveMode || (!replaceMode && paintTool == PaintTool.Move);
+            LedCanvas.Cursor = moving ? Cursors.SizeAll : Cursors.Cross;
+        }
+
         private void OnToolChanged(object sender, RoutedEventArgs e)
         {
             if (updatingUi) return;
@@ -619,6 +979,7 @@ namespace ApexSenseBridgeTray
             if (ReferenceEquals(box, BtnToolLine)) tool = PaintTool.Line;
             else if (ReferenceEquals(box, BtnToolRect)) tool = PaintTool.Rectangle;
             else if (ReferenceEquals(box, BtnToolEllipse)) tool = PaintTool.Ellipse;
+            else if (ReferenceEquals(box, BtnToolMove)) tool = PaintTool.Move;
             else tool = PaintTool.Brush;
             if (tool != PaintTool.Brush && replaceMode && BtnReplaceColor != null)
                 BtnReplaceColor.IsChecked = false;
@@ -631,18 +992,25 @@ namespace ApexSenseBridgeTray
             bool anyChecked = (BtnToolBrush != null && BtnToolBrush.IsChecked == true) ||
                               (BtnToolLine != null && BtnToolLine.IsChecked == true) ||
                               (BtnToolRect != null && BtnToolRect.IsChecked == true) ||
-                              (BtnToolEllipse != null && BtnToolEllipse.IsChecked == true);
+                              (BtnToolEllipse != null && BtnToolEllipse.IsChecked == true) ||
+                              (BtnToolMove != null && BtnToolMove.IsChecked == true);
             if (!anyChecked) SelectPaintTool(paintTool);
         }
 
         private void SelectPaintTool(PaintTool tool)
         {
+            if (movePixelsDragging) CancelMovePixels(true);
             if (shapeDragging)
             {
                 shapeDragging = false;
                 shapeBaseRgb = null;
                 try { LedCanvas.ReleaseMouseCapture(); } catch { }
                 if (CurrentFrame != null) DrawFrame(CurrentFrame);
+            }
+            if (movingSource)
+            {
+                movingSource = false;
+                try { LedCanvas.ReleaseMouseCapture(); } catch { }
             }
             paintTool = tool;
             updatingUi = true;
@@ -652,14 +1020,30 @@ namespace ApexSenseBridgeTray
                 if (BtnToolLine != null) BtnToolLine.IsChecked = tool == PaintTool.Line;
                 if (BtnToolRect != null) BtnToolRect.IsChecked = tool == PaintTool.Rectangle;
                 if (BtnToolEllipse != null) BtnToolEllipse.IsChecked = tool == PaintTool.Ellipse;
+                if (BtnToolMove != null) BtnToolMove.IsChecked = tool == PaintTool.Move;
             }
             finally { updatingUi = false; }
+            if (tool == PaintTool.Move && moveMode)
+            {
+                // The Move tool shifts the pixels of the current frame; the GIF
+                // source offset stays the separate «Move GIF» control.
+                moveMode = false;
+                movingSource = false;
+                updatingUi = true;
+                try { if (BtnMoveSource != null) BtnMoveSource.IsChecked = false; }
+                finally { updatingUi = false; }
+                UpdateSourceNote();
+            }
             if (TxtPaintHint != null && !replaceMode)
             {
                 TxtPaintHint.Text = tool == PaintTool.Brush
                     ? L("Loc_DockPresetPaintHint", "Left click paints, right click erases; drag to paint several LEDs")
-                    : L("Loc_DockPresetShapeHint", "Drag on the canvas to draw the shape; right click draws it in black (erase)");
+                    : tool == PaintTool.Move
+                        ? L("Loc_DockPresetMoveHint",
+                            "Drag anywhere on the canvas to move all lit pixels of this frame; snaps to the LED grid; right click cancels")
+                        : L("Loc_DockPresetShapeHint", "Drag on the canvas to draw the shape; right click draws it in black (erase)");
             }
+            UpdateCanvasCursor();
         }
 
         private PresetHistoryEntry CaptureHistory()
@@ -705,6 +1089,7 @@ namespace ApexSenseBridgeTray
 
         private void OnUndo()
         {
+            if (movePixelsDragging) CancelMovePixels(true);
             if (undoHistory.Count == 0)
             {
                 if (TxtStatus != null) TxtStatus.Text = L("Loc_DockPresetNothingToUndo", "Nothing to undo.");
@@ -722,6 +1107,7 @@ namespace ApexSenseBridgeTray
 
         private void OnRedo()
         {
+            if (movePixelsDragging) CancelMovePixels(true);
             if (redoHistory.Count == 0)
             {
                 if (TxtStatus != null) TxtStatus.Text = L("Loc_DockPresetNothingToRedo", "Nothing to redo.");
@@ -770,6 +1156,7 @@ namespace ApexSenseBridgeTray
         private void OnReplaceModeChanged(object sender, RoutedEventArgs e)
         {
             if (updatingUi) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             bool want = BtnReplaceColor != null && BtnReplaceColor.IsChecked == true;
             if (want && playing) StopPlayback();
             replaceMode = want;
@@ -794,8 +1181,7 @@ namespace ApexSenseBridgeTray
                     ? L("Loc_DockPresetReplaceHint",
                         "Click selects a colour group; right click removes it.")
                     : L("Loc_DockPresetPaintHint", "Left click/drag paints, right click erases");
-            if (LedCanvas != null)
-                LedCanvas.Cursor = moveMode ? Cursors.SizeAll : Cursors.Cross;
+            UpdateCanvasCursor();
             UpdateReplaceCount();
             if (CurrentFrame != null) DrawFrame(CurrentFrame);
             if (replaceMode)
@@ -1055,6 +1441,7 @@ namespace ApexSenseBridgeTray
 
         private void OnFillFrameClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             var frame = CurrentFrame;
             if (frame == null) return;
             StopPlayback();
@@ -1074,6 +1461,7 @@ namespace ApexSenseBridgeTray
 
         private void OnClearFrameClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             var frame = CurrentFrame;
             if (frame == null) return;
             StopPlayback();
@@ -1088,6 +1476,7 @@ namespace ApexSenseBridgeTray
 
         private void OnInsertDigitClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             var frame = CurrentFrame;
             var button = sender as Button;
             if (frame == null || button == null) return;
@@ -1106,6 +1495,7 @@ namespace ApexSenseBridgeTray
 
         private void OnInsertOffClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             var frame = CurrentFrame;
             if (frame == null) return;
             StopPlayback();
@@ -1197,6 +1587,7 @@ namespace ApexSenseBridgeTray
         {
             if (set == null || index < 0 || index >= set.Presets.Count) return;
             StopPlayback();
+            if (movePixelsDragging) CancelMovePixels(false);
             if (index != selectedPreset) ClearHistory();
             movingSource = false;
             try { LedCanvas.ReleaseMouseCapture(); } catch { }
@@ -1286,6 +1677,7 @@ namespace ApexSenseBridgeTray
         private void OnAddPresetClick(object sender, RoutedEventArgs e)
         {
             if (set == null) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             if (set.Presets.Count >= DockPresetSet.MaxPresets)
             {
                 TxtStatus.Text = F("Loc_DockPresetLimit", "At most {0} presets.", DockPresetSet.MaxPresets);
@@ -1310,6 +1702,7 @@ namespace ApexSenseBridgeTray
         private void OnDuplicatePresetClick(object sender, RoutedEventArgs e)
         {
             if (set == null || current == null) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             if (set.Presets.Count >= DockPresetSet.MaxPresets)
             {
                 TxtStatus.Text = F("Loc_DockPresetLimit", "At most {0} presets.", DockPresetSet.MaxPresets);
@@ -1330,6 +1723,7 @@ namespace ApexSenseBridgeTray
         private void OnDeletePresetClick(object sender, RoutedEventArgs e)
         {
             if (set == null || selectedPreset < DockPresetSet.StandardCount) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             StopPlayback();
             InvalidateSourceForCurrent();
             int removed = selectedPreset;
@@ -1350,6 +1744,7 @@ namespace ApexSenseBridgeTray
         private void OnResetPresetClick(object sender, RoutedEventArgs e)
         {
             if (set == null || current == null) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             var answer = MessageBox.Show(this,
                 L("Loc_DockPresetResetQuestion", "Reset the selected preset to its default?"),
                 L("Loc_DockPresetEditorTitle", "Charging dock presets"),
@@ -1413,6 +1808,7 @@ namespace ApexSenseBridgeTray
         private void SelectFrame(int index)
         {
             if (current == null || current.Frames.Count == 0) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             selectedFrame = Math.Max(0, Math.Min(index, current.Frames.Count - 1));
             updatingUi = true;
             try { LstFrames.SelectedIndex = selectedFrame; }
@@ -1427,6 +1823,7 @@ namespace ApexSenseBridgeTray
             int index = LstFrames.SelectedIndex;
             if (index < 0 || index >= current.Frames.Count) return;
             if (playing) StopPlayback();
+            if (movePixelsDragging) CancelMovePixels(false);
             selectedFrame = index;
             DrawFrame(current.Frames[selectedFrame]);
             BtnDeleteFrame.IsEnabled = current.Frames.Count > 1;
@@ -1455,6 +1852,7 @@ namespace ApexSenseBridgeTray
                 return;
             }
             StopPlayback();
+            if (movePixelsDragging) CancelMovePixels(false);
             PushUndo();
             InvalidateSourceForCurrent();
             var frame = CurrentFrame;
@@ -1470,6 +1868,7 @@ namespace ApexSenseBridgeTray
         {
             if (current == null || current.Frames.Count <= 1) return;
             StopPlayback();
+            if (movePixelsDragging) CancelMovePixels(false);
             PushUndo();
             InvalidateSourceForCurrent();
             current.Frames.RemoveAt(selectedFrame);
@@ -1481,6 +1880,7 @@ namespace ApexSenseBridgeTray
 
         private void OnPlayFramesClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             if (playing) { StopPlayback(); return; }
             if (current == null || current.Frames.Count < 2) return;
             selectedLeds.Clear();
@@ -1614,7 +2014,7 @@ namespace ApexSenseBridgeTray
                     try { BtnMoveSource.IsChecked = false; }
                     finally { updatingUi = false; }
                 }
-                if (LedCanvas != null) LedCanvas.Cursor = Cursors.Cross;
+                UpdateCanvasCursor();
                 UpdateSourceNote();
                 return;
             }
@@ -1630,7 +2030,7 @@ namespace ApexSenseBridgeTray
                 BtnMoveSource.IsChecked = moveMode;
             }
             finally { updatingUi = false; }
-            if (LedCanvas != null) LedCanvas.Cursor = moveMode ? Cursors.SizeAll : Cursors.Cross;
+            UpdateCanvasCursor();
             UpdateSourceNote();
         }
 
@@ -1654,18 +2054,25 @@ namespace ApexSenseBridgeTray
                 finally { updatingUi = false; }
             }
             if (SourcePositionPanel != null) SourcePositionPanel.Visibility = Visibility.Collapsed;
-            if (LedCanvas != null) LedCanvas.Cursor = Cursors.Cross;
+            UpdateCanvasCursor();
             UpdateSourceNote();
         }
 
         private void OnMoveModeChanged(object sender, RoutedEventArgs e)
         {
             if (updatingUi) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             bool want = BtnMoveSource.IsChecked == true && activeSource != null;
             if (want && playing) StopPlayback();
             if (want && replaceMode && BtnReplaceColor != null)
             {
                 BtnReplaceColor.IsChecked = false;
+            }
+            if (want && paintTool != PaintTool.Brush)
+            {
+                // «Move GIF» drags the source layer; the Move-all tool works on
+                // the frame pixels, so the two modes are mutually exclusive.
+                SelectPaintTool(PaintTool.Brush);
             }
             if (want)
             {
@@ -1675,13 +2082,14 @@ namespace ApexSenseBridgeTray
             }
             moveMode = want;
             movingSource = false;
-            if (LedCanvas != null) LedCanvas.Cursor = moveMode ? Cursors.SizeAll : Cursors.Cross;
+            UpdateCanvasCursor();
             UpdateSourceNote();
         }
 
         private void OnCenterSourceClick(object sender, RoutedEventArgs e)
         {
             if (current == null || activeSource == null) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             StopPlayback();
             current.SourceOffsetX = 0.0;
             current.SourceOffsetY = 0.0;
@@ -1704,6 +2112,7 @@ namespace ApexSenseBridgeTray
         private void OnSourceTransformChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (updatingUi || current == null || activeSource == null) return;
+            if (movePixelsDragging) CancelMovePixels(false);
             current.SourceOffsetX = Clamp(Math.Round(SliderOffsetX.Value) / 100.0, -1.0, 1.0);
             current.SourceOffsetY = Clamp(Math.Round(SliderOffsetY.Value) / 100.0, -1.0, 1.0);
             current.SourceZoom = Clamp(Math.Round(SliderZoom.Value) / 100.0, 0.5, 3.0);
@@ -1744,6 +2153,7 @@ namespace ApexSenseBridgeTray
 
         private void OnImportAnimationClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             if (current == null || playing) return;
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
@@ -1760,6 +2170,7 @@ namespace ApexSenseBridgeTray
 
         private void ImportAnimationFile(string path)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             if (current == null || set == null || string.IsNullOrWhiteSpace(path)) return;
             string fileName = System.IO.Path.GetFileName(path);
             DockAnimationSource source;
@@ -1886,6 +2297,7 @@ namespace ApexSenseBridgeTray
 
         private void OnExportPresetClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             if (current == null || set == null) return;
             StopPlayback();
             var dialog = new Microsoft.Win32.SaveFileDialog
@@ -1932,6 +2344,7 @@ namespace ApexSenseBridgeTray
 
         private void OnImportPresetClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CancelMovePixels(false);
             if (set == null) return;
             StopPlayback();
             var dialog = new Microsoft.Win32.OpenFileDialog
@@ -2072,12 +2485,14 @@ namespace ApexSenseBridgeTray
 
         private void OnSaveClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CommitMovePixels();
             SavePresets(true);
             RefreshFrameList();
         }
 
         private void OnPreviewClick(object sender, RoutedEventArgs e)
         {
+            if (movePixelsDragging) CommitMovePixels();
             if (!SavePresets(false)) return;
             if (selectedPreset < 0) return;
             StopPlayback();
@@ -2122,6 +2537,12 @@ namespace ApexSenseBridgeTray
                         TxtStatus.Text = (string.IsNullOrWhiteSpace(error) ? output : error).Trim();
                         return;
                     }
+                    // Remember which preset (and which file content) the dock
+                    // is already showing. While this editor is open the bridge
+                    // dock sync must not overwrite it; when the editor closes it
+                    // can skip a redundant re-upload and let an animation keep
+                    // looping without a visible restart/flicker.
+                    DockProfileSyncService.RecordEditorPreview(selectedPreset + 1);
                     TxtStatus.Text = string.IsNullOrWhiteSpace(output)
                         ? L("Loc_DockPresetUploaded", "The preset is shown on the dock.")
                         : output.Trim();

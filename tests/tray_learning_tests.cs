@@ -65,6 +65,7 @@ internal static class TrayLearningTests
             TestManualBridgeModeIsNotPersisted();
             TestTrayStartupOptions();
             TestSharedBridgeArguments();
+            TestDockEditorPreviewAndPauseContract();
             TestControllerCalibrations();
             TestLiveTuningResolution();
             TestExtendedVibrationGate();
@@ -4392,6 +4393,36 @@ internal static class TrayLearningTests
             Thread.CurrentThread.CurrentUICulture = previousUiCulture;
             StartupDiagnostics.ResetForTests();
         }
+    }
+
+    private static void TestDockEditorPreviewAndPauseContract()
+    {
+        // Must match dockPresetsContentSignature() (64-bit FNV-1a, lowercase hex).
+        Assert(DockProfileSyncService.ComputeDockPresetContentSignature(Encoding.ASCII.GetBytes("abc")) ==
+               "e71fa2190541574b",
+            "The shared dock preset content signature algorithm changed.");
+
+        var root = Path.GetFullPath(Path.Combine(
+            AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var service = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "Services", "DockProfileSyncService.cs"), Encoding.UTF8);
+        var window = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "DockPresetWindow.xaml.cs"), Encoding.UTF8);
+        var paths = File.ReadAllText(Path.Combine(root,
+            "ApexSenseBridgeTray", "Common", "TriggerStudioPaths.cs"), Encoding.UTF8);
+        var cpp = File.ReadAllText(Path.Combine(root,
+            "src", "cli", "DockProfileSync.cpp"), Encoding.UTF8);
+        Assert(service.Contains("RecordEditorPreview") &&
+               service.Contains("DockEditorPreviewPath") &&
+               service.Contains("written=") &&
+               paths.Contains("dock_profile_sync.editor_preview") &&
+               window.Contains("DockProfileSyncService.RecordEditorPreview(selectedPreset + 1)"),
+            "Show on dock no longer records which preset/content the dock already shows.");
+        Assert(cpp.Contains("consumeEditorPreviewReceiptForPreset") &&
+               cpp.Contains("preset editor is open; dock preset") &&
+               cpp.Contains("already shown on the charging dock by the editor preview") &&
+               cpp.Contains("editorPreviewFile"),
+            "The in-bridge dock sync does not honor the editor pause/preview receipt.");
     }
 
     private static void Assert(bool condition, string message)

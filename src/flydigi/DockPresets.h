@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -69,6 +70,26 @@ struct DockPresets {
 // Cheap change detector: file size and modification time, or "defaults".
 [[nodiscard]] std::string dockPresetsSignature(
     const std::filesystem::path& path = {});
+
+// Content identity (FNV-1a 64, 16 lowercase hex digits) of the shared preset
+// file. Used together with the Tray editor's preview receipt to tell whether
+// the dock is already showing exactly the current active-profile preset.
+[[nodiscard]] std::string dockPresetsContentSignature(
+    const std::filesystem::path& path = {});
+
+// Receipt written by the Tray editor after "Show on dock" succeeded. It is
+// consumed (and deleted) by whichever dock sync loop next applies the active
+// preset: if the receipt names the same preset and its content signature
+// matches the current file, the preview already shows the active preset and
+// re-uploading it would visibly restart an animation for no reason.
+struct DockEditorPreviewReceipt {
+    int presetNumber = 0; // 1-based preset number as passed to dock-show-preset
+    std::string contentSignature;
+    std::int64_t writtenUnix = 0;
+};
+
+[[nodiscard]] std::optional<DockEditorPreviewReceipt> readDockEditorPreviewReceipt(
+    const std::filesystem::path& path);
 
 // 1-based profile slot -> preset index (0-based), or -1 when unassigned.
 // Slots 1..4 are onboard profiles; slot 5 is the Off profile.

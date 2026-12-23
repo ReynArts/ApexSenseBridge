@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
   "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
   "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetToolMove": "移动全部",
+  "Loc_DockPresetToolMoveTooltip": "移动当前帧中所有点亮的像素。在画布任意位置按住左键拖动：移动会吸附到 LED 网格，并在矩阵边缘停止。右键单击可取消。",
+  "Loc_DockPresetMoveHint": "在画布任意位置拖动，即可移动当前帧所有点亮的像素；吸附到 LED 网格；右键取消",
+  "Loc_DockPresetMoveDone": "已移动该帧所有点亮的像素。",
+  "Loc_DockPresetMoveCancelled": "已取消移动。",
+  "Loc_DockPresetMoveClamped": "已到达 LED 矩阵边缘，无法继续移动。",
+  "Loc_DockPresetMoveNoPixels": "没有可移动的点亮像素。"
 }

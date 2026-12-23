@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -278,5 +279,47 @@ int main() {
     assert(!shouldPauseDockSyncForCharging(true, true));
     assert(!shouldPauseDockSyncForCharging(false, false));
     assert(!shouldPauseDockSyncForCharging(true, false));
+
+    // Content identity + the short-lived editor preview receipt used to avoid
+    // re-uploading an animated active preset right after Show on dock/close.
+    const auto contentPath = std::filesystem::current_path() / L"asb_dock_content_test.bin";
+    auto writeTextFile = [&](const std::filesystem::path& path, const std::string& text) {
+        std::ofstream output(path, std::ios::out | std::ios::binary | std::ios::trunc);
+        assert(output.is_open());
+        output.write(text.data(), static_cast<std::streamsize>(text.size()));
+        assert(output.good());
+    };
+    writeTextFile(contentPath, "abc");
+    assert(dockPresetsContentSignature(contentPath) == "e71fa2190541574b");
+    writeTextFile(contentPath, "abd");
+    assert(dockPresetsContentSignature(contentPath) != "e71fa2190541574b");
+    assert(dockPresetsContentSignature(std::filesystem::path(L"asb_missing_content.bin")) == "defaults");
+
+    const auto receiptPath = std::filesystem::current_path() / L"asb_dock_preview_receipt_test.txt";
+    const auto nowUnix = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    const auto signature = dockPresetsContentSignature(contentPath);
+    const auto validReceipt = "preset=2\nsignature=" + signature +
+                              "\nwritten=" + std::to_string(nowUnix) + "\n";
+    writeTextFile(receiptPath, validReceipt);
+    const auto parsedReceipt = readDockEditorPreviewReceipt(receiptPath);
+    assert(parsedReceipt && parsedReceipt->presetNumber == 2 &&
+           parsedReceipt->contentSignature == signature &&
+           parsedReceipt->writtenUnix == nowUnix);
+    writeTextFile(receiptPath, "preset=0\nsignature=" + signature +
+                               "\nwritten=" + std::to_string(nowUnix) + "\n");
+    assert(!readDockEditorPreviewReceipt(receiptPath));
+    writeTextFile(receiptPath, "preset=2\nsignature=xyz\nwritten=" +
+                               std::to_string(nowUnix) + "\n");
+    assert(!readDockEditorPreviewReceipt(receiptPath));
+    writeTextFile(receiptPath, "preset=2\nsignature=" + signature +
+                               "\nwritten=" + std::to_string(nowUnix - 601) + "\n");
+    assert(!readDockEditorPreviewReceipt(receiptPath));
+    writeTextFile(receiptPath, validReceipt);
+    assert(readDockEditorPreviewReceipt(receiptPath));
+    std::error_code cleanupError;
+    std::filesystem::remove(receiptPath, cleanupError);
+    std::filesystem::remove(contentPath, cleanupError);
+    assert(!readDockEditorPreviewReceipt(receiptPath));
     return 0;
 }

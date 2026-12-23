@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
   "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
   "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetToolMove": "전체 이동",
+  "Loc_DockPresetToolMoveTooltip": "현재 프레임의 켜진 픽셀을 모두 이동합니다. 캔버스 아무 곳에서나 왼쪽 버튼으로 드래그하세요. LED 그리드에 맞춰 스냅되며 매트릭스 가장자리에서 멈춥니다. 오른쪽 클릭으로 취소합니다.",
+  "Loc_DockPresetMoveHint": "캔버스 아무 곳이나 드래그하면 이 프레임의 켜진 픽셀이 모두 이동합니다. LED 그리드에 스냅되며 오른쪽 클릭으로 취소합니다",
+  "Loc_DockPresetMoveDone": "프레임의 켜진 픽셀을 모두 이동했습니다.",
+  "Loc_DockPresetMoveCancelled": "이동이 취소되었습니다.",
+  "Loc_DockPresetMoveClamped": "LED 매트릭스 가장자리에서 이동이 멈췄습니다.",
+  "Loc_DockPresetMoveNoPixels": "이동할 켜진 픽셀이 없습니다."
 }

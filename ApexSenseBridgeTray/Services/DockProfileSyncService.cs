@@ -2,7 +2,9 @@ using ApexSenseBridge.Common;
 using ApexSenseBridgeTray.Common;
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 
 namespace ApexSenseBridgeTray.Services
@@ -55,6 +57,12 @@ namespace ApexSenseBridgeTray.Services
             try
             {
                 Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                try
+                {
+                    var preview = TriggerStudioPaths.DockEditorPreviewPath;
+                    if (File.Exists(preview)) File.Delete(preview);
+                }
+                catch { }
                 File.WriteAllText(TriggerStudioPaths.DockEditorPausePath, "pause");
             }
             catch { }
@@ -68,6 +76,58 @@ namespace ApexSenseBridgeTray.Services
                 if (File.Exists(path)) File.Delete(path);
             }
             catch { }
+        }
+
+        // Called after the "Show on dock" engine command succeeded. The helper
+        // and bridge engine consume this receipt when the editor closes: if the
+        // previewed preset is still the active profile's preset and its content
+        // is unchanged, the dock is already showing the right thing and must not
+        // be re-uploaded (that would visibly restart an animation).
+        internal static void RecordEditorPreview(int presetNumber)
+        {
+            if (presetNumber < 1) return;
+            try
+            {
+                Directory.CreateDirectory(TriggerStudioPaths.DataDirectory);
+                string signature;
+                try
+                {
+                    signature = ComputeDockPresetContentSignature(
+                        File.ReadAllBytes(TriggerStudioPaths.DockPresetsPath));
+                }
+                catch
+                {
+                    signature = "defaults";
+                }
+                var text = "preset=" +
+                           presetNumber.ToString(CultureInfo.InvariantCulture) +
+                           "\nsignature=" + signature +
+                           "\nwritten=" +
+                           DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(
+                               CultureInfo.InvariantCulture) + "\n";
+                File.WriteAllText(TriggerStudioPaths.DockEditorPreviewPath, text,
+                    new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        // Must match dockPresetsContentSignature() in src/flydigi/DockPresets.cpp:
+        // 64-bit FNV-1a over the shared dock_presets.bin bytes, lowercase hex.
+        internal static string ComputeDockPresetContentSignature(byte[] bytes)
+        {
+            unchecked
+            {
+                ulong hash = 14695981039346656037UL;
+                if (bytes != null)
+                {
+                    for (int i = 0; i < bytes.Length; i++)
+                    {
+                        hash ^= bytes[i];
+                        hash *= 1099511628211UL;
+                    }
+                }
+                return hash.ToString("x16", CultureInfo.InvariantCulture);
+            }
         }
 
         private readonly object sync = new object();

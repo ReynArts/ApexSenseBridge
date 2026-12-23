@@ -45,5 +45,13 @@ namespace ApexSenseBridgeTray.Common
         {
             get { return Path.Combine(DataDirectory, "dock_profile_sync.editor_pause"); }
         }
+
+        // Written after a successful "Show on dock" preview; the helper/engine
+        // reads it when the editor closes so it can skip a redundant re-upload
+        // that would restart an animated preset.
+        public static string DockEditorPreviewPath
+        {
+            get { return Path.Combine(DataDirectory, "dock_profile_sync.editor_preview"); }
+        }
     }
 }

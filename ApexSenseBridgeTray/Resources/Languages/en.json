@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "the controller is not visible yet",
   "Loc_ErrReturningControllerDifferentSerial": "the returning controller has a different serial number",
   "Loc_ErrReturningControllerModelMismatch": "the returning controller does not match the original Apex model",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide is no longer active or was switched to inverse mode during the session; ApexSenseBridge will not re-enable it to hide the reconnected controller.",
+  "Loc_DockPresetToolMove": "Move all",
+  "Loc_DockPresetToolMoveTooltip": "Move all lit pixels of the current frame. Left-drag anywhere on the canvas: the move snaps to the LED grid and stops at the matrix edge. Right click cancels.",
+  "Loc_DockPresetMoveHint": "Drag anywhere on the canvas to move all lit pixels of this frame; snaps to the LED grid; right click cancels",
+  "Loc_DockPresetMoveDone": "Moved all lit pixels of the frame.",
+  "Loc_DockPresetMoveCancelled": "Move cancelled.",
+  "Loc_DockPresetMoveClamped": "The move stops at the edge of the LED matrix.",
+  "Loc_DockPresetMoveNoPixels": "No lit pixels to move."
 }

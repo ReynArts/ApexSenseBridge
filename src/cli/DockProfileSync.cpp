@@ -95,6 +95,26 @@ void sleepUnlessStopped(int milliseconds, const std::function<bool()>& shouldSto
     }
 }
 
+// The Tray editor writes a short-lived receipt after "Show on dock" succeeds.
+// When the editor closes and a sync loop is about to re-upload the active
+// profile's preset, a matching receipt means the dock is already showing that
+// exact preset (same 1-based preset number and same preset file content). In
+// that case the upload is skipped: re-sending a multi-frame animation would
+// abruptly restart it and look like flicker. The receipt is always consumed
+// once so a later real change is still uploaded normally.
+bool consumeEditorPreviewReceiptForPreset(const std::string& receiptFile,
+                                          int presetIndex) {
+    if (receiptFile.empty()) return false;
+    std::error_code error;
+    if (!std::filesystem::exists(receiptFile, error)) return false;
+    const auto receipt = asb::flydigi::readDockEditorPreviewReceipt(receiptFile);
+    std::filesystem::remove(receiptFile, error);
+    if (!receipt || presetIndex < 0) return false;
+    if (receipt->presetNumber != presetIndex + 1) return false;
+    return receipt->contentSignature ==
+           asb::flydigi::dockPresetsContentSignature();
+}
+
 #ifdef _WIN32
 bool processIsRunning(std::uint32_t processId) {
     if (processId == 0) return true;
@@ -449,6 +469,10 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         ? std::string{}
         : (std::filesystem::path(stopFile).parent_path() /
            L"dock_profile_sync.editor_pause").string();
+    const std::string editorPreviewFile = stopFile.empty()
+        ? std::string{}
+        : (std::filesystem::path(stopFile).parent_path() /
+           L"dock_profile_sync.editor_preview").string();
     asb::flydigi::ChargingDock dock;
     std::optional<asb::flydigi::Apex5Device> controller;
     int activeSlot = -1;
@@ -493,15 +517,34 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         if (slot < 1 || slot > asb::flydigi::kDockPresetOffSlot) return;
         if (slot != asb::flydigi::kDockPresetOffSlot) loggedOffFallback = false;
         const auto signature = asb::flydigi::dockPresetsSignature();
-        if (slot == shownSlot && signature == shownPresetSignature) return;
+        if (slot == shownSlot && signature == shownPresetSignature) {
+            std::error_code receiptError;
+            std::filesystem::remove(editorPreviewFile, receiptError);
+            return;
+        }
         const auto presets = asb::flydigi::loadDockPresets();
         const int presetIndex = asb::flydigi::dockPresetForSlot(presets, slot);
         if (asb::flydigi::dockSlotKeepsLastPreset(slot, presetIndex)) {
+            std::error_code receiptError;
+            std::filesystem::remove(editorPreviewFile, receiptError);
             if (!loggedOffFallback) {
                 appendDockLog("controller is off and the Off profile has no dock "
                               "preset assigned; keeping the last preset.");
                 loggedOffFallback = true;
             }
+            return;
+        }
+        if (consumeEditorPreviewReceiptForPreset(editorPreviewFile, presetIndex)) {
+            shownSlot = slot;
+            shownPresetSignature = signature;
+            appendDockLog(
+                (slot == asb::flydigi::kDockPresetOffSlot
+                     ? "controller off (slot 5)"
+                     : "active profile slot " + std::to_string(slot)) +
+                " -> preset " + std::to_string(presetIndex + 1) +
+                " already shown on the charging dock by the editor preview" +
+                source + ".");
+            loggedOffFallback = false;
             return;
         }
         std::string uploadError;
@@ -862,12 +905,23 @@ struct BridgeDockProfileSync::Impl {
         : device(controller),
           controllerCharging(std::move(charging)),
           controllerChargingKnown(std::move(chargingKnown)),
-          controllerOff(std::move(off)) {}
+          controllerOff(std::move(off)) {
+        const auto presetsPath = asb::flydigi::defaultDockPresetsPath();
+        if (!presetsPath.empty()) {
+            const auto dataDirectory = presetsPath.parent_path();
+            editorPauseFile =
+                (dataDirectory / L"dock_profile_sync.editor_pause").string();
+            editorPreviewFile =
+                (dataDirectory / L"dock_profile_sync.editor_preview").string();
+        }
+    }
 
     asb::flydigi::Apex5Device& device;
     std::function<bool()> controllerCharging;
     std::function<bool()> controllerChargingKnown;
     std::function<bool()> controllerOff;
+    std::string editorPauseFile;
+    std::string editorPreviewFile;
     std::atomic<bool> stop{false};
     std::thread thread;
 
@@ -880,6 +934,7 @@ struct BridgeDockProfileSync::Impl {
         bool loggedProfileError = false;
         bool loggedCharging = false;
         bool loggedOffFallback = false;
+        bool loggedEditorPause = false;
         const auto shouldStop = [&]() {
             return stop.load(std::memory_order_relaxed);
         };
@@ -887,15 +942,33 @@ struct BridgeDockProfileSync::Impl {
             if (slot < 1 || slot > asb::flydigi::kDockPresetOffSlot) return;
             if (slot != asb::flydigi::kDockPresetOffSlot) loggedOffFallback = false;
             const auto signature = asb::flydigi::dockPresetsSignature();
-            if (slot == shownSlot && signature == shownPresetSignature) return;
+            if (slot == shownSlot && signature == shownPresetSignature) {
+                std::error_code receiptError;
+                std::filesystem::remove(editorPreviewFile, receiptError);
+                return;
+            }
             const auto presets = asb::flydigi::loadDockPresets();
             const int presetIndex = asb::flydigi::dockPresetForSlot(presets, slot);
             if (asb::flydigi::dockSlotKeepsLastPreset(slot, presetIndex)) {
+                std::error_code receiptError;
+                std::filesystem::remove(editorPreviewFile, receiptError);
                 if (!loggedOffFallback) {
                     appendDockLog("bridge: controller is off and the Off profile "
                                   "has no dock preset assigned; keeping the last preset.");
                     loggedOffFallback = true;
                 }
+                return;
+            }
+            if (consumeEditorPreviewReceiptForPreset(editorPreviewFile, presetIndex)) {
+                shownSlot = slot;
+                shownPresetSignature = signature;
+                appendDockLog(
+                    (slot == asb::flydigi::kDockPresetOffSlot
+                         ? "bridge: controller off (slot 5)"
+                         : "bridge: active profile slot " + std::to_string(slot)) +
+                    " -> preset " + std::to_string(presetIndex + 1) +
+                    " already shown on the charging dock by the editor preview.");
+                loggedOffFallback = false;
                 return;
             }
             std::string uploadError;
@@ -938,6 +1011,32 @@ struct BridgeDockProfileSync::Impl {
             }
         };
         while (!shouldStop()) {
+            // The preset editor owns the dock while it is open. Pause the
+            // in-bridge profile sync just like the helper does; otherwise its
+            // 4 s loop can overwrite a preview or re-upload the active preset
+            // right after a save. For an animated preset every such extra
+            // upload restarts the loop and is visible as flicker.
+            if (!editorPauseFile.empty()) {
+                std::error_code pauseError;
+                if (std::filesystem::exists(editorPauseFile, pauseError)) {
+                    if (dock.isOpen()) dock.close();
+                    activeSlot = -1;
+                    shownSlot = -1;
+                    shownPresetSignature.clear();
+                    if (!loggedEditorPause) {
+                        appendDockLog("bridge: preset editor is open; dock preset "
+                                      "uploads paused.");
+                        loggedEditorPause = true;
+                    }
+                    sleepUnlessStopped(150, shouldStop);
+                    continue;
+                }
+                if (loggedEditorPause) {
+                    loggedEditorPause = false;
+                    appendDockLog("bridge: preset editor closed; resuming dock "
+                                  "preset sync.");
+                }
+            }
             bool off = false;
             try {
                 off = controllerOff && controllerOff();

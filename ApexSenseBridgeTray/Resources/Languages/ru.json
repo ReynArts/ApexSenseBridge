@@ -890,5 +890,12 @@
   "Loc_ErrControllerNotVisibleYet": "контроллер пока не виден",
   "Loc_ErrReturningControllerDifferentSerial": "вернувшийся контроллер имеет другой серийный номер",
   "Loc_ErrReturningControllerModelMismatch": "вернувшийся контроллер не совпадает с исходной моделью Apex",
-  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide больше не активен или переключён в обратный режим во время сеанса; ApexSenseBridge не будет включать его снова, чтобы скрыть переподключённый контроллер."
+  "Loc_ErrHidHideInactiveDuringReconnect": "HidHide больше не активен или переключён в обратный режим во время сеанса; ApexSenseBridge не будет включать его снова, чтобы скрыть переподключённый контроллер.",
+  "Loc_DockPresetToolMove": "Сдвинуть всё",
+  "Loc_DockPresetToolMoveTooltip": "Сдвинуть все горящие пиксели текущего кадра. Тяните ЛКМ в любом месте холста: шаг привязан к сетке светодиодов, у края матрицы сдвиг останавливается. ПКМ отменяет.",
+  "Loc_DockPresetMoveHint": "Тяните в любом месте холста — все горящие пиксели кадра сдвинутся; шаг по сетке; ПКМ — отмена",
+  "Loc_DockPresetMoveDone": "Все горящие пиксели кадра сдвинуты.",
+  "Loc_DockPresetMoveCancelled": "Сдвиг отменён.",
+  "Loc_DockPresetMoveClamped": "Дальше нельзя: пиксели выйдут за край матрицы.",
+  "Loc_DockPresetMoveNoPixels": "Нет горящих пикселей для сдвига."
 }
