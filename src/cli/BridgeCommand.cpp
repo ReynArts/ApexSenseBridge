@@ -1252,10 +1252,10 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (lightbarBridge
                       ? "DualSense lightbar RGB synchronization enabled (brightness " +
                             std::to_string(lightbarBridge->brightness()) +
-                            "%: Space Station " +
+                            "%: slider " + std::to_string(lightbarBridge->maxBrightness()) +
+                            "%, Space Station stored " +
                             std::to_string(lightbarBridge->storedBrightness()) +
-                            "%, limit " +
-                            std::to_string(lightbarBridge->maxBrightness()) + "%).\n"
+                            "%).\n"
                       : std::string{})
               << "All APEX controls are proxied through " << inputBackend
               << " into the virtual DualSense.\n"
@@ -2664,6 +2664,8 @@ int commandBridgeTriggers(int argc, char** argv) {
     if (lightbarBridge) {
         std::cout << "lightbar_brightness=" << static_cast<unsigned>(lightbarBridge->brightness()) << '\n'
                   << "lightbar_stored_brightness=" << static_cast<unsigned>(lightbarBridge->storedBrightness()) << '\n'
+                  << "lightbar_last_write_ms=" << lightbarStats.lastWriteMilliseconds << '\n'
+                  << "lightbar_max_write_ms=" << lightbarStats.maximumWriteMilliseconds << '\n'
                   << "lightbar_max_brightness=" << static_cast<unsigned>(lightbarBridge->maxBrightness()) << '\n'
                   << "lightbar_updates=" << lightbarStats.updates << '\n'
                   << "lightbar_writes=" << lightbarStats.writes << '\n'

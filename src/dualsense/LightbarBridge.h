@@ -21,13 +21,15 @@ struct LightbarBridgeStats {
     std::uint64_t writes = 0;
     std::uint64_t deduplicated = 0;
     std::uint64_t writeFailures = 0;
+    std::uint64_t lastWriteMilliseconds = 0;
+    std::uint64_t maximumWriteMilliseconds = 0;
 };
 
 class LightbarBridge {
 public:
-    // maxBrightnessPercent caps the brightness written with every color. The
-    // brightness saved in the controller profile (Flydigi Space Station) is
-    // kept when it is lower.
+    // Actual LED brightness written with every color. The brightness saved in
+    // the controller profile (Flydigi Space Station) is still read and reported
+    // (storedBrightness) but no longer caps the Tray slider.
     explicit LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot = 0,
                             std::uint8_t maxBrightnessPercent = 100);
     ~LightbarBridge();
@@ -85,6 +87,8 @@ private:
     std::uint8_t targetBlue_ = 0;
 
     bool hasWritten_ = false;
+    std::uint64_t lastWriteMilliseconds_ = 0;
+    std::uint64_t maximumWriteMilliseconds_ = 0;
     std::uint8_t writtenRed_ = 0;
     std::uint8_t writtenGreen_ = 0;
     std::uint8_t writtenBlue_ = 0;

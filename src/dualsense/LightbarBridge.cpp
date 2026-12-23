@@ -16,9 +16,12 @@ namespace asb::dualsense {
 
 namespace {
 
-constexpr auto kApex6MinInterval = std::chrono::milliseconds(1500);
+// A stored Apex 6 lighting write itself takes about one second. The old 1.5 s
+// extra gap made a color change take up to 2.5 s; a short gap keeps the latest
+// color while still limiting stored writes to the same 300-per-session cap.
+constexpr auto kApex6MinInterval = std::chrono::milliseconds(50);
 constexpr std::uint64_t kApex6MaximumWrites = 300;
-constexpr int kApex6ColorTolerance = 12;
+constexpr int kApex6ColorTolerance = 6;
 
 } // namespace
 
@@ -187,12 +190,19 @@ void LightbarBridge::workerLoop() noexcept {
                 break;
             }
             std::string err;
+            const auto writeStartedAt = std::chrono::steady_clock::now();
             if (writeWorkingColor(r, g, b, err)) {
+                const auto writeMilliseconds =
+                    std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - writeStartedAt).count();
                 std::lock_guard lock(mutex_);
                 writtenRed_ = r;
                 writtenGreen_ = g;
                 writtenBlue_ = b;
                 hasWritten_ = true;
+                lastWriteMilliseconds_ = static_cast<std::uint64_t>((std::max)(0LL, writeMilliseconds));
+                maximumWriteMilliseconds_ =
+                    (std::max)(maximumWriteMilliseconds_, lastWriteMilliseconds_);
                 writes_.fetch_add(1, std::memory_order_relaxed);
                 lastSend = std::chrono::steady_clock::now();
             } else {
@@ -256,7 +266,10 @@ std::string LightbarBridge::error() const {
 }
 
 std::uint8_t LightbarBridge::brightness() const noexcept {
-    return (std::min)(storedBrightness_, maxBrightness_);
+    // The Tray slider is the actual LED brightness. Keeping the Space Station
+    // value as a hidden cap made a dimmed profile (for example 28% on an
+    // APEX 5) look almost unlit even when the slider was at 100%.
+    return maxBrightness_;
 }
 
 std::uint8_t LightbarBridge::storedBrightness() const noexcept {
@@ -274,6 +287,8 @@ LightbarBridgeStats LightbarBridge::stats() const noexcept {
     result.writes = writes_.load(std::memory_order_relaxed);
     result.deduplicated = deduplicated_.load(std::memory_order_relaxed);
     result.writeFailures = writeFailures_.load(std::memory_order_relaxed);
+    result.lastWriteMilliseconds = lastWriteMilliseconds_;
+    result.maximumWriteMilliseconds = maximumWriteMilliseconds_;
     return result;
 }
 
