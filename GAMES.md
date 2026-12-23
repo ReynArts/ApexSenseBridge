@@ -3,11 +3,11 @@
 
 [← Project overview](README.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Catalogue data](data/supported_games.json)
 
-**Catalogue refreshed:** 2026-12-22 11:03 UTC. Updated automatically by the daily GitHub refresh.
+**Catalogue refreshed:** 2026-12-23 11:13 UTC. Updated automatically by the daily GitHub refresh.
 
 | Games in catalogue | Adaptive triggers | Haptic feedback | Manual fix needed |
 | :---: | :---: | :---: | :---: |
-| **229** | **184** | **157** | **29** |
+| **229** | **184** | **158** | **29** |
 
 Feature totals include both native support and manual fixes. This catalogue tracks DualSense support from PCGamingWiki; it does not certify every effect on every APEX model.
 
@@ -377,7 +377,7 @@ Use **Ctrl+F** (or **Cmd+F**) to find a game. Click its title to open PCGamingWi
 | [World War Z](https://www.pcgamingwiki.com/wiki/World_War_Z) · [Steam](https://store.steampowered.com/app/699130/) | ✅ Native | ✅ Native | — |
 | [WRC 10: FIA World Rally Championship](https://www.pcgamingwiki.com/wiki/WRC_10%3A_FIA_World_Rally_Championship) · [Steam](https://store.steampowered.com/app/1462810/) | ✅ Native | — | — |
 | [WRC Generations](https://www.pcgamingwiki.com/wiki/WRC_Generations) | ✅ Native | — | — |
-| [Wuthering Waves](https://www.pcgamingwiki.com/wiki/Wuthering_Waves) · [Steam](https://store.steampowered.com/app/3513350/) | ✅ Native | — | — |
+| [Wuthering Waves](https://www.pcgamingwiki.com/wiki/Wuthering_Waves) · [Steam](https://store.steampowered.com/app/3513350/) | ✅ Native | ✅ Native | — |
 
 ### X
 
