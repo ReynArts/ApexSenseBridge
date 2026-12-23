@@ -391,12 +391,9 @@ namespace ApexSenseBridgeTray.Services
             get { return customPlaybackError; }
         }
 
-        // Starts an endless live trigger playback on both triggers. The engine
-        // keeps the custom effect armed until the stop file is written, then
-        // restores the physical triggers and exits cleanly.
-        // Starts an endless live trigger playback on both triggers. The engine
-        // keeps the effect armed until the stop file is written, then restores
-        // the physical triggers and exits cleanly.
+        // Starts an endless live trigger playback on the selected trigger or
+        // both. The engine keeps the custom effect armed until the stop file is
+        // written, then restores the physical triggers and exits cleanly.
         public bool StartCustomTriggerPlayback(string profilePath, string side, int apex6Strength)
         {
             return StartTriggerPlayback(stopFile => "test-trigger " + DeviceSlot + string.Format(
@@ -407,16 +404,19 @@ namespace ApexSenseBridgeTray.Services
         }
 
         // Plays the raw recorded trigger effect (the game's native Feedback
-        // rendering) on both triggers without any synthetic kickdown.
-        public bool StartRecordedTriggerPlayback(byte[] bytes, int apex6Strength)
+        // rendering) on the recorded trigger, or on both when requested,
+        // without any synthetic kickdown.
+        public bool StartRecordedTriggerPlayback(byte[] bytes, string side, int apex6Strength)
         {
             if (bytes == null || bytes.Length < 11) return false;
             var csv = string.Join(",", bytes.Take(11).Select(
                 value => value.ToString(CultureInfo.InvariantCulture)));
+            string requestedSide = (side ?? "both").Trim().ToLowerInvariant();
+            if (requestedSide != "lt" && requestedSide != "rt") requestedSide = "both";
             return StartTriggerPlayback(stopFile => "test-trigger " + DeviceSlot + string.Format(
                 CultureInfo.InvariantCulture,
-                "--side both --mode resistance --level 2 --seconds 0 --bytes \"{0}\" --apex6-strength {1} --stop-file {2}",
-                csv, apex6Strength, QuoteArgument(stopFile)));
+                "--side {0} --mode resistance --level 2 --seconds 0 --bytes \"{1}\" --apex6-strength {2} --stop-file {3}",
+                requestedSide, csv, apex6Strength, QuoteArgument(stopFile)));
         }
 
         // Plays several saved/recorded effects as separate tracks, mixed by the

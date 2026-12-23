@@ -12,8 +12,9 @@ namespace asb::dualsense {
 // How a held Apex 6 expansion button turns the sticks into touchpad movement.
 enum class TouchpadStickMode {
     Off,
-    // One touch point, starting at the touchpad centre and controlled by the
-    // stronger of the two sticks.
+    // Two independent touch points, each starting at the touchpad centre and
+    // able to travel over the whole pad: left stick = touch 1, right stick =
+    // touch 2. Both sticks can be used at the same time.
     Center,
     // Two independent touch points: left stick = left side (touch 1),
     // right stick = right side (touch 2).
@@ -65,15 +66,16 @@ struct TouchpadStickStats {
 // TURBO). A touch is only emitted while its stick leaves the deadzone, so
 // holding an expansion button alone never taps the touchpad.
 // Pressing a stick (L3/R3) while the modifier is held also presses the
-// Virtual DualSense touchpad (kTouchpadClick); in center mode neither stick's
-// click changes the anchor, and in split mode L3/R3 anchor the left/right
-// contact respectively.
+// Virtual DualSense touchpad (kTouchpadClick). L3 anchors/touches the left
+// contact at its centre; R3 does the same for the right contact. Both can be
+// clicked at once.
 //
-// Center mode keeps one touch point: the stronger stick starts at the centre
-// and can travel over the whole pad. Split mode gives each stick its own touch
-// point and half of the pad. On the first report of a touch the contact starts
-// at its anchor (centre or side centre); the following report follows the stick,
-// which gives games a clean touch-down + swipe.
+// Center mode gives each stick its own touch point: both start at the centre
+// and can travel over the whole pad, so the left and right sticks can be used
+// simultaneously. Split mode gives each stick its own touch point and half of
+// the pad. On the first report of a touch the contact starts at its anchor
+// (centre or side centre); the following report follows the stick, which gives
+// games a clean touch-down + swipe.
 class TouchpadStickMapper {
 public:
     static constexpr double kEngageDeadzone = 0.18;
@@ -103,7 +105,7 @@ public:
 
     [[nodiscard]] bool modifierHeld() const noexcept { return modifierHeld_; }
     [[nodiscard]] bool touchActive() const noexcept {
-        return centerTouch_.active || leftTouch_.active || rightTouch_.active;
+        return leftTouch_.active || rightTouch_.active;
     }
     [[nodiscard]] TouchpadStickStats stats() const noexcept { return stats_; }
 
@@ -137,7 +139,6 @@ private:
     bool clearTouches(DualSenseInputState& state) noexcept;
 
     TouchpadStickMode mode_;
-    TouchState centerTouch_;
     TouchState leftTouch_;
     TouchState rightTouch_;
     bool modifierHeld_ = false;

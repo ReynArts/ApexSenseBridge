@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -53,6 +54,15 @@
 
 namespace asb::cli {
 namespace {
+
+bool parseTestStrength(std::string_view text, unsigned& strength) {
+    const auto end = text.data() + text.size();
+    const auto [parsedEnd, error] = std::from_chars(text.data(), end, strength);
+    if (error == std::errc{} && parsedEnd == end && strength <= 200) return true;
+    std::cerr << "--apex6-strength requires an integer percentage from 0 to 200.\n";
+    return false;
+}
+
 
 std::string dpadDescription(std::uint8_t dpad) {
     dpad &= 0x0F;
@@ -1231,6 +1241,103 @@ int commandTestTrigger(int argc, char** argv) {
     std::optional<std::uint8_t> customStart;
     std::optional<std::uint8_t> customForce;
     bool forceSweep = false;
+    unsigned apex6Strength = 100;
+    std::string triggerProfilePath;
+    std::string mixProfilesPath;
+    std::optional<std::array<std::uint8_t, 11>> rawEffect;
+
+    for (int i = 2; i < argc; ++i) {
+        std::string_view opt = argv[i];
+        if (opt == "--side" && i + 1 < argc) {
+            side = argv[++i];
+        } else if (opt == "--apex6-strength") {
+            if (!parseTestStrength(++i < argc ? argv[i] : "", apex6Strength)) return 1;
+        } else if (opt == "--rate" && i + 1 < argc) {
+            g_apex6TestSampleRate = std::string_view(argv[++i]) == "2000" ? 2000U : 1000U;
+        } else if (opt == "--emulate-rumble-left" && i + 1 < argc) {
+            g_apex6TestRumbleLeft = static_cast<int>(std::strtol(argv[++i], nullptr, 10));
+        } else if (opt == "--emulate-rumble-right" && i + 1 < argc) {
+            g_apex6TestRumbleRight = static_cast<int>(std::strtol(argv[++i], nullptr, 10));
+        } else if (opt == "--vib-hz" && i + 1 < argc) {
+            g_apex6TestVibrationHz = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--preset-drive" && i + 1 < argc) {
+            g_apex6TestPresetDrive = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--preset-hz" && i + 1 < argc) {
+            g_apex6TestPresetHz = std::strtod(argv[++i], nullptr);
+        } else if (opt == "--rumble-auto" && i + 1 < argc) {
+            g_apex6TestRumbleAutoMs = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--rumble-on-shot" && i + 1 < argc) {
+            g_apex6TestRumbleOnShot = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--grip-duck" && i + 1 < argc) {
+            g_apex6TestGripDuck = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--dual-policy" && i + 1 < argc) {
+            const auto policy = asb::dualsense::apex6DualPolicyFromName(argv[++i]);
+            if (!policy) {
+                std::cerr << "--dual-policy expects mix, priority or firmware.\n";
+                return 1;
+            }
+            g_apex6DualPolicy = *policy;
+        } else if (opt == "--dual-lt-hz" && i + 1 < argc) {
+            g_apex6DualLeftHz = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--dual-rt-hz" && i + 1 < argc) {
+            g_apex6DualRightHz = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--dual-lt" && i + 1 < argc) {
+            g_apex6DualLeft = argv[++i];
+        } else if (opt == "--dual-rt" && i + 1 < argc) {
+            g_apex6DualRight = argv[++i];
+        } else if (opt == "--dual-blind") {
+            g_apex6DualBlind = true;
+        } else if (opt == "--emulate-clears") {
+            g_apex6TestEmulateClears = true;
+        } else if (opt == "--emulate-rumble" && i + 1 < argc) {
+            g_apex6TestEmulateRumble = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (opt == "--route-grips") {
+            g_apex6TestRouteGrips = true;
+        } else if (opt == "--sweep") {
+            forceSweep = true;
+        } else if (opt == "--trigger-profile" && i + 1 < argc) {
+            triggerProfilePath = argv[++i];
+        } else if (opt == "--mix-profiles" && i + 1 < argc) {
+            mixProfilesPath = argv[++i];
+        } else if (opt == "--bytes" && i + 1 < argc) {
+            rawEffect = parseTestEffectBytes(argv[++i]);
+            if (!rawEffect) {
+                std::cerr << "--bytes expects 11 values from 0 to 255 (for example 33,128,0,0,0,0,0,0,0,0,0).\n";
+                return 1;
+            }
+        } else if (opt == "--stop-file" && i + 1 < argc) {
+            g_apex6TestStopFile = argv[++i];
+        } else if (opt == "--mode" && i + 1 < argc) {
+            mode = argv[++i];
+        } else if (opt == "--level" && i + 1 < argc) {
+            try {
+                level = std::clamp(static_cast<unsigned int>(std::stoul(argv[++i])), 1U, 4U);
+            } catch (...) {}
+        } else if (opt == "--seconds" && i + 1 < argc) {
+            try {
+                seconds = std::clamp(static_cast<unsigned long>(std::stoul(argv[++i])), 0UL, 60UL);
+            } catch (...) {}
+        } else if (opt == "--start" && i + 1 < argc) {
+            try {
+                customStart = static_cast<std::uint8_t>(std::clamp(std::stoul(argv[++i]), 0UL, 255UL));
+            } catch (...) {}
+        } else if (opt == "--force" && i + 1 < argc) {
+            try {
+                customForce = static_cast<std::uint8_t>(std::clamp(std::stoul(argv[++i]), 0UL, 255UL));
+            } catch (...) {}
+        } else if (!opt.empty() && opt[0] != '-' && !deviceIndex) {
+            try {
+                deviceIndex = static_cast<std::size_t>(std::stoul(std::string(opt)));
+            } catch (...) {}
+        }
+    }
+
+    std::string error;
+    auto device = openSelectedIndex(deviceIndex, error);
+    if (!device) {
+        std::cerr << "Error: " << error << "\n";
+        return 3;
+    }
     std::optional<asb::dualsense::Apex6TriggerCustomProfile> customProfile;
     std::vector<asb::dualsense::Apex6TriggerCustomProfile> mixProfiles;
     if (!triggerProfilePath.empty()) {
@@ -1266,7 +1373,8 @@ int commandTestTrigger(int argc, char** argv) {
 int runTestRumble(asb::flydigi::Apex5Device& device,
                   std::uint8_t lowFrequency = 48,
                   std::uint8_t highFrequency = 32,
-                  unsigned long seconds = 1) {
+                  unsigned long seconds = 1,
+                  unsigned apex6Strength = 100) {
     std::string error;
     std::cout << "Using: " << narrowAscii(device.info().product) << " ("
               << hex16(device.info().vendorId) << ':' << hex16(device.info().productId) << ")\n";
@@ -1276,7 +1384,7 @@ int runTestRumble(asb::flydigi::Apex5Device& device,
             std::cerr << "Apex 6 realtime haptics require a bounded --seconds duration.\n";
             return 12;
         }
-        asb::dualsense::Apex6HapticBridge bridge(device, {}, true);
+        asb::dualsense::Apex6HapticBridge bridge(device, {}, true, 100, apex6Strength);
         bridge.setDiagnosticGrips(lowFrequency, highFrequency);
         if (!bridge.start(error)) {
             std::cerr << "Could not start the Apex 6 haptic stream: " << error << '\n';
@@ -1348,10 +1456,13 @@ int commandTestRumble(int argc, char** argv) {
     std::uint8_t leftMotor = 48;
     std::uint8_t rightMotor = 32;
     unsigned long seconds = 1;
+    unsigned apex6Strength = 100;
 
     for (int i = 2; i < argc; ++i) {
         std::string_view opt = argv[i];
-        if (opt == "--left" && i + 1 < argc) {
+        if (opt == "--apex6-strength") {
+            if (!parseTestStrength(++i < argc ? argv[i] : "", apex6Strength)) return 1;
+        } else if (opt == "--left" && i + 1 < argc) {
             try {
                 leftMotor = static_cast<std::uint8_t>(std::clamp(std::stoul(argv[++i]), 0UL, 255UL));
             } catch (...) {}
@@ -1376,7 +1487,7 @@ int commandTestRumble(int argc, char** argv) {
         std::cerr << "Error: " << error << "\n";
         return 3;
     }
-    return runTestRumble(*device, leftMotor, rightMotor, seconds);
+    return runTestRumble(*device, leftMotor, rightMotor, seconds, apex6Strength);
 }
 
 int commandTestProfileSwitch(int argc, char** argv) {

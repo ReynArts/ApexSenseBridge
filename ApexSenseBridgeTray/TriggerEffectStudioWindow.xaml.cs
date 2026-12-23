@@ -1303,6 +1303,7 @@ namespace ApexSenseBridgeTray
             isLoading = true;
             ChkApplyBoth.IsChecked = false;
             isLoading = false;
+            UpdateTriggerTargetBadge();
             effectItems = new List<TriggerEffectItem>();
             BuildEffectRows();
             TxtNoEffects.Visibility = Visibility.Collapsed;
@@ -1340,6 +1341,7 @@ namespace ApexSenseBridgeTray
             PopulateEditor(profile);
             TxtName.Text = profile.Name;
             ChkApplyBoth.IsChecked = profile.MatchAnyFeedback;
+            UpdateTriggerTargetBadge();
             TxtGameInfo.Text = FormatGameInfo(effect.GameProcess, effect.BytesDisplay);
             editorDirty = fromDraft;
             UpdateEditorEnabledState();
@@ -1359,6 +1361,7 @@ namespace ApexSenseBridgeTray
             PopulateEditor(profile);
             TxtName.Text = profile.Name;
             ChkApplyBoth.IsChecked = profile.MatchAnyFeedback;
+            UpdateTriggerTargetBadge();
             TxtGameInfo.Text = FormatGameInfo(profile.Game, profile.EffectId);
             editorDirty = false;
             UpdateEditorEnabledState();
@@ -1441,6 +1444,19 @@ namespace ApexSenseBridgeTray
         {
             if (isLoading || !IsLoaded) return;
             UpdateTriggerVisual();
+            UpdateTriggerTargetBadge();
+        }
+
+        private void UpdateTriggerTargetBadge()
+        {
+            if (TxtTriggerTargetBadge == null) return;
+            string side = null;
+            if (selectedRecorded != null) side = selectedRecorded.Side;
+            else if (selectedModified != null) side = selectedModified.SourceSide;
+            string label = ChkApplyBoth.IsChecked == true || side == null
+                ? "L + R"
+                : (string.Equals(side, "lt", StringComparison.OrdinalIgnoreCase) ? "L" : "R");
+            TxtTriggerTargetBadge.Text = "APEX 6 Pro · " + label;
         }
 
         private void UpdateValueLabels()
@@ -1837,10 +1853,23 @@ namespace ApexSenseBridgeTray
                 strength = settings.GetControllerCalibration("apex6").TriggerStrengthPercent;
             }
             catch { }
+            // "Apply to both triggers" is honoured by the live preview: when it
+            // is off, play only on the recorded/edited trigger; when on, send
+            // the effect to both L and R.
+            string playbackSide = "both";
+            if (ChkApplyBoth.IsChecked != true)
+            {
+                string sourceSide = useNativeRecorded
+                    ? selectedRecorded.Side
+                    : profile.SourceSide;
+                playbackSide = string.Equals(sourceSide, "lt", StringComparison.OrdinalIgnoreCase)
+                    ? "lt"
+                    : "rt";
+            }
             var started = useNativeRecorded
-                ? testService.StartRecordedTriggerPlayback(selectedRecorded.Bytes, strength)
+                ? testService.StartRecordedTriggerPlayback(selectedRecorded.Bytes, playbackSide, strength)
                 : testService.StartCustomTriggerPlayback(
-                    TriggerStudioPaths.PreviewProfilePath, "both", strength);
+                    TriggerStudioPaths.PreviewProfilePath, playbackSide, strength);
             if (!started)
             {
                 var reason = testService.LastCliError;

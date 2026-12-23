@@ -75,6 +75,8 @@ namespace ApexSenseBridgeTray
                 LocalizationManager.Initialize(settings.Language);
                 StartupDiagnostics.Mark("theme");
                 ThemeManager.Initialize();
+                StartupDiagnostics.Mark("startup-registration");
+                StartupRegistrationService.Reconcile(settings.LaunchAtStartup);
 
                 StartupDiagnostics.Mark("single-instance");
                 bool isNewInstance;
@@ -356,9 +358,16 @@ namespace ApexSenseBridgeTray
                 {
                     try { await updateChecker.CheckForUpdatesAsync(true); } catch { }
                 });
+                bool startBridgeOnLaunch = startupOptions.ForceAlwaysOn || settings.StartBridgeAtStartup;
+                if (startBridgeOnLaunch && !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Durable "Start bridge" preference: treat this launch as
+                    // forced manual activation for the current run only.
+                    settings.ForcedProfile = "standard";
+                }
                 if (startupOptions.ShowDashboard) ShowMainWindow();
                 StartupDiagnostics.Complete();
-                if (startupOptions.ForceAlwaysOn) StartForcedAlwaysOnSession();
+                if (startBridgeOnLaunch) StartForcedAlwaysOnSession(startupOptions.ForceAlwaysOn);
             }
             catch (Exception ex)
             {
@@ -377,23 +386,53 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private void StartForcedAlwaysOnSession()
+        private void StartForcedAlwaysOnSession(bool viaArgument)
         {
             var sessionTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
-                    if (sessionManager.AutomaticActivationBlocked)
-                        sessionManager.StopSession("Fresh manual activation requested");
-                    string error;
-                    if (!sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                    while (true)
                     {
+                        if (settings == null ||
+                            !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                            return;
+                        if (sessionManager == null || sessionManager.IsSessionActive || sessionManager.IsBusy)
+                            return;
+
+                        // Startup activation waits for the controller to be
+                        // connected instead of failing before enumeration settles.
+                        if (ControllerDetectionService.ReadConnectedControllerCount() < 1)
+                        {
+                            Thread.Sleep(1000);
+                            continue;
+                        }
+
+                        if (sessionManager.AutomaticActivationBlocked)
+                            sessionManager.StopSession("Fresh manual activation requested");
+                        string error;
+                        if (sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                            return;
+
+                        // Another path may be starting the session; do not clear
+                        // forced activation in that case.
+                        if (sessionManager.IsSessionActive || sessionManager.IsBusy) return;
+                        if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                            return;
+                        if (ControllerDetectionService.ReadConnectedControllerCount() < 1)
+                        {
+                            Thread.Sleep(500);
+                            continue;
+                        }
+
                         settings.ForcedProfile = "none";
                         AppLog.WriteLine("tray_detection.log",
-                            "--force-always-on could not start the bridge (" + error +
+                            (viaArgument ? "--force-always-on" : "Start bridge at startup") +
+                            " could not start the bridge (" + error +
                             "). Automatic detection resumes.");
                         monitorService.ForceCheck();
+                        return;
                     }
                 }
                 catch (Exception ex)

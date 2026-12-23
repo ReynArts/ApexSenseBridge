@@ -156,7 +156,6 @@ void TouchpadStickMapper::setMode(TouchpadStickMode mode) noexcept {
 }
 
 void TouchpadStickMapper::reset() noexcept {
-    centerTouch_ = TouchState{};
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
     modifierHeld_ = false;
@@ -264,7 +263,6 @@ bool TouchpadStickMapper::writeState(DualSenseInputState& state,
 }
 
 bool TouchpadStickMapper::clearTouches(DualSenseInputState& state) noexcept {
-    centerTouch_ = TouchState{};
     leftTouch_ = TouchState{};
     rightTouch_ = TouchState{};
     if (!applying_) return false;
@@ -303,24 +301,30 @@ bool TouchpadStickMapper::apply(DualSenseInputState& state,
         readStick(state.rx, state.ry);
 
     if (mode_ == TouchpadStickMode::Center) {
-        const StickVector& stick =
-            left.magnitude >= right.magnitude ? left : right;
-        bool activation = false;
-        const bool wasActive = centerTouch_.active;
-        updateTouch(centerTouch_, stick, clickHeld, kCenterX, kCenterY,
-                    kCenterTravelX, kCenterTravelY, activation);
-        if (activation) ++stats_.touch1Activations;
-        if (!centerTouch_.active && !wasActive && !applying_) return false;
-        if (centerTouch_.active) ++stats_.activeReports;
-        if (!centerTouch_.active) {
-            centerTouch_ = TouchState{};
+        // Center: both sticks are independent touch points anchored at the
+        // centre and can be used simultaneously. Left stick owns touch 1 and
+        // right stick owns touch 2, each over the whole pad.
+        const bool wasLeftActive = leftTouch_.active;
+        const bool wasRightActive = rightTouch_.active;
+        bool leftActivation = false;
+        bool rightActivation = false;
+        updateTouch(leftTouch_, left, leftClick, kCenterX, kCenterY,
+                    kCenterTravelX, kCenterTravelY, leftActivation);
+        updateTouch(rightTouch_, right, rightClick, kCenterX, kCenterY,
+                    kCenterTravelX, kCenterTravelY, rightActivation);
+        if (leftActivation) ++stats_.touch1Activations;
+        if (rightActivation) ++stats_.touch2Activations;
+        if (!leftTouch_.active && !rightTouch_.active &&
+            !wasLeftActive && !wasRightActive && !applying_) {
+            return false;
+        }
+        if (!leftTouch_.active && !rightTouch_.active) {
             return clearTouches(state);
         }
-        // Center mode always owns both contact fields while active; a gesture
-        // profile's second contact must not leak into the stick-driven state.
+        ++stats_.activeReports;
         const bool changed = writeState(
-            state, true, centerTouch_.x, centerTouch_.y,
-            false, state.touch2X, state.touch2Y);
+            state, leftTouch_.active, leftTouch_.x, leftTouch_.y,
+            rightTouch_.active, rightTouch_.x, rightTouch_.y);
         return changed || state.buttons != buttonsBefore;
     }
 

@@ -156,6 +156,7 @@
     <Compile Include="Services\TriggerGameDetector.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />
     <Compile Include="Services\DockProfileSyncService.cs" />
+    <Compile Include="Services\StartupRegistrationService.cs" />
     <Compile Include="Services\DockPresetStore.cs" />
     <Compile Include="Services\DockColorTools.cs" />
     <Compile Include="Services\DockAnimationImporter.cs" />

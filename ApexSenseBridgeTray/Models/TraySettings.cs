@@ -61,6 +61,10 @@ namespace ApexSenseBridgeTray.Models
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
         public bool EnableNotifications { get; set; }
+        // Keep a per-user HKCU Run entry that starts the Tray in the notification area.
+        public bool LaunchAtStartup { get; set; }
+        // Enable forced manual activation automatically when the Tray starts.
+        public bool StartBridgeAtStartup { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }
         // Show the active onboard Apex profile (1..4) as one large digit on a
@@ -208,6 +212,8 @@ namespace ApexSenseBridgeTray.Models
             TriggerOnAdaptiveTriggers = true;
             TriggerOnHapticFeedback = true;
             EnableNotifications = true;
+            LaunchAtStartup = false;
+            StartBridgeAtStartup = false;
             EnableRumble = true;
             SyncLightbar = false;
             DockProfileSyncEnabled = true;

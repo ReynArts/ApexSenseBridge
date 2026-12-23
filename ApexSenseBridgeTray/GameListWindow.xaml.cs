@@ -510,7 +510,8 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingNotifications, TileSettingAutostart, TileSettingStartBridge,
+                TileSettingVersionStats, TileSettingLanguage,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1093,6 +1094,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
+                else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
+                else if (item == TileSettingStartBridge) OnSettingStartBridgeToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
@@ -3203,7 +3206,15 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
+            UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
+            UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
+            if (PnlTouchpadStickSettings != null)
+            {
+                PnlTouchpadStickSettings.Visibility =
+                    lastControllerStatus == "apex5" || lastControllerStatus == "apex6"
+                        ? Visibility.Visible : Visibility.Collapsed;
+            }
             if (TxtSettingTouchpadStickMode != null)
             {
                 TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(settings.TouchpadStickMode);
@@ -3683,6 +3694,32 @@ namespace ApexSenseBridgeTray
             UpdateSettingsView();
         }
 
+        private void OnSettingAutostartToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            bool wanted = !settings.LaunchAtStartup;
+            string error;
+            if (!StartupRegistrationService.TrySetEnabled(wanted, out error))
+            {
+                MessageBox.Show(this,
+                    LocalizationManager.Format("Loc_AutostartError", error ?? string.Empty),
+                    LocalizationManager.Get("Loc_AutostartTitle"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            settings.LaunchAtStartup = wanted;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingStartBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.StartBridgeAtStartup = !settings.StartBridgeAtStartup;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
         private void OnSettingVersionStatsToggled(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
@@ -3722,11 +3759,6 @@ namespace ApexSenseBridgeTray
             }
             PnlTouchpadStickButtons.IsEnabled = enabled;
             PnlTouchpadStickButtons.Opacity = enabled ? 1.0 : 0.45;
-            if (TxtTouchpadStickButtonsHint != null)
-            {
-                TxtTouchpadStickButtonsHint.IsEnabled = enabled;
-                TxtTouchpadStickButtonsHint.Opacity = enabled ? 1.0 : 0.45;
-            }
         }
 
         private void OnTouchpadStickButtonChanged(object sender, RoutedEventArgs e)

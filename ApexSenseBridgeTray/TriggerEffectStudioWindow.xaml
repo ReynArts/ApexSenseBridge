@@ -233,7 +233,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Border CornerRadius="13" Height="28" Padding="12,0" Margin="0,0,12,0"
                                 Background="{DynamicResource BadgeStandbyBg}">
-                            <TextBlock Text="APEX 6 Pro · L + R" VerticalAlignment="Center"
+                            <TextBlock x:Name="TxtTriggerTargetBadge" Text="APEX 6 Pro · L + R" VerticalAlignment="Center"
                                        FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource BadgeStandbyFg}"/>
                         </Border>
                         <Button Content="&#x2715;" Style="{StaticResource WindowCloseBtn}" Click="OnCloseClick"/>

@@ -957,4 +957,23 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+
+    <!-- Hover descriptions share one compact dark card and always wrap onto
+         multiple lines instead of stretching into a single long strip. -->
+    <Style TargetType="{x:Type ToolTip}">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="MaxWidth" Value="460"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolTip}">
+                    <Border Background="#111C34" BorderBrush="#465A82" BorderThickness="1"
+                            CornerRadius="8" Padding="11,8" MaxWidth="440">
+                        <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap"
+                                   MaxWidth="410" Foreground="#EEF3FF"
+                                   FontFamily="Segoe UI" FontSize="11.5" LineHeight="17"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>
