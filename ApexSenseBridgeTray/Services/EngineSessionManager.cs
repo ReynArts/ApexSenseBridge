@@ -78,6 +78,7 @@ namespace ApexSenseBridgeTray.Services
         private string lastReason;
         private bool failed;
         private bool unexpectedExit;
+        private bool modelChangeRestartPending;
         private bool controllerLost;
         private int unexpectedExitCode;
         private string controller;
@@ -182,6 +183,7 @@ namespace ApexSenseBridgeTray.Services
                 if (external != null && external.Owner != "Tray")
                 {
                     observedExternalSession = external;
+                    modelChangeRestartPending = false;
                     lostToggled = SetControllerLost(ReportsLostController(external));
                     if (external.Phase == SessionPhase.Ready) recovery.Clear();
                     return false;
@@ -215,6 +217,12 @@ namespace ApexSenseBridgeTray.Services
             exitReason = lastReason;
             unexpectedExit = true;
             unexpectedExitCode = status.ExitCode;
+            // A model-change stop is a deliberate clean end of the stale
+            // session; the game window can start a fresh forced-manual session
+            // for the replacement controller. Ordinary failures never set
+            // this flag and keep the recovery / automatic-activation block.
+            modelChangeRestartPending =
+                IsModelChangeInterruption(status.Interruption);
             if (!recovery.Offer(activeGameTitle, activeProfileName, activeApexSlot, status.Interruption, status.Stages)) recovery.Clear();
             activeSession.Dispose();
             activeSession = null;
@@ -231,6 +239,25 @@ namespace ApexSenseBridgeTray.Services
                 reason = lastReason;
                 if (!unexpectedExit || activeSession != null || isStarting || isStopping) return false;
                 unexpectedExit = false;
+                return true;
+            }
+        }
+
+        internal static bool IsModelChangeInterruption(uint interruption)
+        {
+            return interruption == BridgeSession.ModelChangedInterruption;
+        }
+
+        // One-shot request raised when the engine reports that the physical
+        // controller was replaced by a different supported APEX model. The
+        // session itself is gone (the old model's state cannot be reused); the
+        // game window starts the fresh forced-manual session for the new model.
+        public bool ConsumeModelChangeRestart()
+        {
+            lock (syncLock)
+            {
+                if (!modelChangeRestartPending) return false;
+                modelChangeRestartPending = false;
                 return true;
             }
         }
@@ -500,6 +527,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 recovery.Clear();
                 unexpectedExit = false;
+                modelChangeRestartPending = false;
                 if (isStarting && activeSession == null) stopAfterStart = true;
                 if (activeSession == null) return;
                 sessionToStop = activeSession;

@@ -32,6 +32,11 @@ enum class SessionProgress : std::uint32_t {
 enum class SessionInterruption : std::uint32_t {
     None = 0, PhysicalDisconnected = 1, VirtualDisconnected = 2, InputStreamLost = 3,
     FeedbackLost = 4,
+    // The physical controller was replaced by a different supported APEX
+    // model during the session. The engine ended the stale session cleanly so
+    // a launcher can start a fresh one for the new model; this is not a crash
+    // and must not offer crash recovery (recovery accepts interruptions 1-4).
+    ModelChanged = 5,
 };
 struct SessionProgressBlock {
     std::uint32_t magic = 0x50534241; // "ABSP"

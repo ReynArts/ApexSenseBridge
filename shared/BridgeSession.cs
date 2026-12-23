@@ -24,6 +24,11 @@ namespace ApexSenseBridge.Common
         private const ushort ProtocolVersion = 1;
         private const int StatusSize = 512;
         internal const uint PhysicalLostStage = 16;
+        // SessionInterruption.ModelChanged in src/platform/SessionControl.h.
+        // A clean engine stop caused by a different supported APEX model; the
+        // launcher may start a fresh session for the new model instead of
+        // offering crash recovery.
+        internal const uint ModelChangedInterruption = 5;
 
         private readonly Action<string> logInfo;
         private readonly Action<string> logError;

@@ -54,6 +54,7 @@ namespace ApexSenseBridgeTray
         private bool updatingEffectSettings;
         private bool updatingTouchpadStickButtons;
         private bool preparedLaunchPending;
+        private bool manualModelChangeRestartPending;
         private bool viewInitialized;
         private Brush hintErrorBrush;
         private readonly System.Windows.Threading.DispatcherTimer statusTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -176,7 +177,11 @@ namespace ApexSenseBridgeTray
 
         private void OnSessionStarted(string game, string profile) => PostToUi(UpdateDashboardStatus);
 
-        private void OnSessionStopped(string reason) => PostToUi(UpdateDashboardStatus);
+        private void OnSessionStopped(string reason) => PostToUi(() =>
+        {
+            UpdateDashboardStatus();
+            _ = TryRestartForcedManualSessionAfterModelChangeAsync();
+        });
 
         private void OnSessionError(string error) => PostToUi(UpdateDashboardStatus);
 
@@ -1794,6 +1799,69 @@ namespace ApexSenseBridgeTray
             UpdateManualBridgeTile();
             UpdateDashboardStatus();
             UpdateSettingsView();
+        }
+
+        // A controller swapped for another supported model at runtime ends the
+        // old engine session on purpose: the model-specific trigger/haptic setup
+        // and calibration cannot be reused, and the engine reports the clean
+        // ModelChanged interruption (Phase Stopped, exit code 0) with a one-shot
+        // request for a fresh forced-manual session. ControllerDetectionService
+        // re-enumerates the replacement shortly after the old session ends, so
+        // wait briefly for it, then start a new manual session for the new
+        // model without asking the user to toggle anything. Only an
+        // engine-reported model change reaches here; ordinary failures keep
+        // their recovery / automatic-start block untouched.
+        private async Task TryRestartForcedManualSessionAfterModelChangeAsync()
+        {
+            if (settings == null || sessionManager == null || manualModelChangeRestartPending) return;
+            if (!sessionManager.ConsumeModelChangeRestart()) return;
+            if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase)) return;
+            manualModelChangeRestartPending = true;
+            try
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < deadline && !windowClosed)
+                {
+                    if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase)) return;
+                    if (preparedLaunchPending)
+                    {
+                        await Task.Delay(150);
+                        continue;
+                    }
+                    if (sessionManager.IsSessionActive) return;
+                    if (sessionManager.IsBusy)
+                    {
+                        await Task.Delay(150);
+                        continue;
+                    }
+                    if (controllerDetection != null && controllerDetection.CandidateCount >= 1)
+                    {
+                        string error = null;
+                        bool started = await Task.Run(() => sessionManager.StartSession(
+                            LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error));
+                        if (started && !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // The user switched forced activation off while the
+                            // replacement session was still starting.
+                            await Task.Run(() => sessionManager.StopSession("Manual bridge disabled"));
+                            return;
+                        }
+                        if (started) return;
+                        await Task.Delay(1000);
+                        continue;
+                    }
+                    await Task.Delay(200);
+                }
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[ModelChangeRestart] " + ex); } catch { }
+            }
+            finally
+            {
+                manualModelChangeRestartPending = false;
+                PostToUi(UpdateDashboardStatus);
+            }
         }
 
         private void OnDashboardFeaturedGameClicked(object sender, MouseButtonEventArgs e)

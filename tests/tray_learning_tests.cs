@@ -94,6 +94,7 @@ internal static class TrayLearningTests
             TestControllerLostLocalization();
             TestControllerLostIsNotAFailure();
             TestControllerLostOnExternalSession();
+            TestModelChangeRestart();
             TestRecoveryCancelledDuringStartup();
             TestRecoveryGameLifetimeTracking();
             TestStartRetryPolicy();
@@ -2102,6 +2103,21 @@ internal static class TrayLearningTests
                 view.WriteArray(16, runtimeMessage, 0, runtimeMessage.Length);
                 return runtimeCode;
             }
+            var modelChange = Environment.GetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE");
+            if (!string.IsNullOrEmpty(modelChange) && !stop.WaitOne(900))
+            {
+                // A different supported APEX model replaced the controller:
+                // the engine ends the stale session cleanly (Phase Stopped,
+                // exit 0, interruption 5, runtime-ready plus physical-lost).
+                progress.Write(8, 31u);
+                progress.Write(12, 5u);
+                var modelChangeMessage = Encoding.UTF8.GetBytes(modelChange);
+                view.Write(6, (ushort)4);
+                view.Write(8, 0);
+                view.Write(12, (uint)modelChangeMessage.Length);
+                view.WriteArray(16, modelChangeMessage, 0, modelChangeMessage.Length);
+                return 0;
+            }
             if (Array.IndexOf(args, "--disconnect") >= 0 && !stop.WaitOne(900))
             {
                 progress.Write(12, 1u);
@@ -2757,7 +2773,10 @@ internal static class TrayLearningTests
         Assert(recovery.Offer("Alpha", "standard", 0, 4, 15) && recovery.BlocksAutomaticActivation,
             "A runtime APEX feedback-writer loss restarted the bridge automatically instead of offering recovery.");
         recovery.Clear();
-        Assert(!recovery.Offer("Alpha", "standard", 0, 5, 15), "An unknown interruption offered recovery.");
+        Assert(!recovery.Offer("Alpha", "standard", 0, BridgeSession.ModelChangedInterruption, 31) &&
+               !recovery.BlocksAutomaticActivation,
+            "A clean model-change stop offered recovery or blocked automatic activation.");
+        Assert(!recovery.Offer("Alpha", "standard", 0, 99, 15), "An unknown interruption offered recovery.");
         Assert(!recovery.Offer("Alpha", "standard", 0, 4, 7), "A startup failure offered runtime recovery.");
     }
 
@@ -2779,6 +2798,8 @@ internal static class TrayLearningTests
                 typeof(EngineSessionManager).GetField("activeApexSlot", flags).SetValue(manager, 3);
                 WaitUntil(() => manager.Recovery.Pending, TimeSpan.FromSeconds(3), "Interrupted engine did not offer recovery.");
                 Assert(!manager.IsSessionActive && manager.AutomaticActivationBlocked, "A dead session was retained or automatically retried.");
+                Assert(!manager.ConsumeModelChangeRestart(),
+                    "An ordinary runtime failure requested the model-change restart.");
                 Assert(manager.Recovery.ApexSlot == 3 && manager.LastReason.Contains("cleanup"), "Recovery lost the slot or masked a cleanup failure.");
                 Assert(!manager.StartSession("Alpha", "standard", new TraySettings(), out error), "Automatic startup bypassed recovery consent.");
                 Assert(manager.ResumeSession(new TraySettings(), out error), "Controlled recovery failed: " + error);
@@ -3003,6 +3024,68 @@ internal static class TrayLearningTests
             }
             finally { Environment.SetEnvironmentVariable("ASB_TEST_LOSS_EVENT", null); }
         }
+    }
+
+    private static void TestModelChangeRestart()
+    {
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var discovery = "Local\\ASB.ModelChangeTest." + Guid.NewGuid().ToString("N");
+        const string reason =
+            "Physical APEX model changed from Apex 6 Pro (k6, DeviceType 150, features 0xF) to " +
+            "Apex 5 (k5, DeviceType 100); ending the stale session so a bridge can restart with the new controller.";
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE", reason);
+        var manager = new EngineSessionManager(() => executable, discovery, () => false);
+        try
+        {
+            int stops = 0, errors = 0;
+            string stoppedReason = null;
+            manager.SessionStopped += value =>
+            {
+                stoppedReason = value;
+                Interlocked.Increment(ref stops);
+            };
+            manager.SessionError += value => Interlocked.Increment(ref errors);
+            string error;
+            var settings = new TraySettings { ForcedProfile = "standard" };
+            Assert(manager.StartSession("Manual bridge", "standard", settings, out error),
+                "The fake model-change session did not start: " + error);
+            WaitUntil(() => !manager.IsSessionActive && Volatile.Read(ref stops) == 1,
+                TimeSpan.FromSeconds(5), "The model-change stop was not observed.");
+            Assert(stoppedReason == reason && manager.LastReason == reason,
+                "The model-change stop did not publish the engine's reason: " + (stoppedReason ?? "<null>"));
+            Assert(manager.StateName == "Stopped" && errors == 0,
+                "A clean model-change stop was reported as a failure.");
+            Assert(!manager.Recovery.Pending && !manager.AutomaticActivationBlocked &&
+                   !manager.Recovery.Resuming,
+                "A model-change stop offered crash recovery or blocked automatic activation.");
+            Assert(EngineSessionManager.IsModelChangeInterruption(BridgeSession.ModelChangedInterruption) &&
+                   !EngineSessionManager.IsModelChangeInterruption(1) &&
+                   !EngineSessionManager.IsModelChangeInterruption(4) &&
+                   BridgeSession.ModelChangedInterruption == 5,
+                "The model-change interruption contract changed.");
+            Assert(manager.ConsumeModelChangeRestart(),
+                "The model-change stop did not request a forced-manual restart.");
+            Assert(!manager.ConsumeModelChangeRestart(),
+                "The model-change restart request was not one-shot.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE", null);
+            manager.Dispose();
+        }
+
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        var managerSource = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "Services", "EngineSessionManager.cs"), Encoding.UTF8);
+        Assert(window.Contains("TryRestartForcedManualSessionAfterModelChangeAsync") &&
+               window.Contains("_ = TryRestartForcedManualSessionAfterModelChangeAsync();") &&
+               window.Contains("sessionManager.ConsumeModelChangeRestart()") &&
+               window.Contains("sessionManager.SessionStopped += OnSessionStopped") &&
+               window.Contains("Loc_ManualBridgeGameTitle") &&
+               window.Contains("settings.ForcedProfile, \"standard\"") &&
+               managerSource.Contains("ModelChangedInterruption") &&
+               managerSource.Contains("ConsumeModelChangeRestart"),
+            "The Tray does not re-arm the forced-manual start after a model-change stop.");
     }
 
     private static void TestRecoveryCancelledDuringStartup()
