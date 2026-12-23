@@ -80,7 +80,7 @@ int main() {
         "--lightbar-brightness", "40",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
-                "--release-physical-controller", "--defer-physical-controller-stop",
+        "--release-physical-controller", "--defer-physical-controller-stop",
         "--trigger-log", "C:\\Logs\\trigger.jsonl",
         "--trigger-profiles", "C:\\Logs\\profiles.ini",
         "--trigger-game", "vodka.exe",
@@ -88,7 +88,6 @@ int main() {
         "--touchpad-profile", "warframe", "--touchpad-stick-mode", "split",
         "--touchpad-stick-buttons", "LM,RM,M1",
         "--apex-profile", "4",
-        "--touchpad-profile", "warframe", "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
         "--session-owner-pid", "4294967295"});
     assert(complete.succeeded);

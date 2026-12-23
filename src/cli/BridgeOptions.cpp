@@ -494,6 +494,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200] "
            "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
            "[--verify-virtual-input] [--release-physical-controller] "
+           "[--defer-physical-controller-stop] "
            "[--touchpad-profile NAME] "
            "[--touchpad-stick-mode off|center|split] "
            "[--touchpad-stick-buttons LIST|all|none] "
