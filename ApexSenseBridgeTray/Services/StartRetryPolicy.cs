@@ -8,6 +8,16 @@ namespace ApexSenseBridgeTray.Services
     {
         internal const int IdentityCheckFailedExitCode = 3;
         internal const int IdenticalFailureLimit = 2;
+
+        internal static int ManualBridgeRetryDelaySeconds(int consecutiveFailures)
+        {
+            return Math.Min(1 << Math.Min(consecutiveFailures, 4), 15);
+        }
+
+        internal static bool ManualBridgeGiveUp(int exitCode, int consecutiveFailures)
+        {
+            return exitCode != IdentityCheckFailedExitCode && consecutiveFailures >= 3;
+        }
         internal static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
         internal static readonly TimeSpan IdentityRetryDelay = TimeSpan.FromSeconds(2);
         internal static readonly TimeSpan IdenticalFailureWindow = TimeSpan.FromMinutes(3);

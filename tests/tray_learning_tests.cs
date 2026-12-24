@@ -93,6 +93,9 @@ internal static class TrayLearningTests
             TestRecoveryCancelledDuringStartup();
             TestRecoveryGameLifetimeTracking();
             TestStartRetryPolicy();
+            TestManualBridgeWaitForeverIsPersisted();
+            TestManualBridgeSupervisionBackoff();
+            TestManualBridgeSupervisionGiveUp();
             TestAutomaticStartPause();
             TestIdentityFailureQuickRetry();
             TestPidChurningFailureLoopPauses();
@@ -1009,6 +1012,49 @@ internal static class TrayLearningTests
         migrated.ResetTransientState();
         Assert(migrated != null && migrated.ForcedProfile == "none",
             "A legacy persisted manual bridge mode still disables detection after restart.");
+    }
+
+    private static void TestManualBridgeWaitForeverIsPersisted()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings { ManualBridgeWaitForever = true };
+        var json = serializer.Serialize(settings);
+        Assert(json.Contains("ManualBridgeWaitForever"),
+            "The durable wait-forever preference was not persisted.");
+
+        var migrated = serializer.Deserialize<TraySettings>(
+            "{\"ManualBridgeWaitForever\":true,\"AutoDetectGames\":true}");
+        Assert(migrated != null && migrated.ManualBridgeWaitForever,
+            "A persisted wait-forever preference was lost on deserialization.");
+
+        // ForcedProfile must still NOT be persisted (existing behaviour).
+        var settings2 = new TraySettings { ForcedProfile = "standard" };
+        var json2 = serializer.Serialize(settings2);
+        Assert(!json2.Contains("ForcedProfile"),
+            "The transient manual bridge mode was persisted as a durable setting.");
+    }
+
+    private static void TestManualBridgeSupervisionBackoff()
+    {
+        int[] expected = { 2, 4, 8, 15, 15, 15 };
+        for (int i = 0; i < expected.Length; i++)
+        {
+            int failures = i + 1;
+            int delay = StartRetryPolicy.ManualBridgeRetryDelaySeconds(failures);
+            Assert(delay == expected[i],
+                string.Format("Supervision backoff for attempt {0} was {1} s, expected {2} s.",
+                    failures, delay, expected[i]));
+        }
+    }
+
+    private static void TestManualBridgeSupervisionGiveUp()
+    {
+        Assert(!StartRetryPolicy.ManualBridgeGiveUp(StartRetryPolicy.IdentityCheckFailedExitCode, 5),
+            "Identity-check failures retry forever.");
+        Assert(!StartRetryPolicy.ManualBridgeGiveUp(9, 2),
+            "Non-identity failures retry before the limit.");
+        Assert(StartRetryPolicy.ManualBridgeGiveUp(9, 3),
+            "Non-identity failures give up after three consecutive attempts.");
     }
 
     private static void TestTrayStartupOptions()

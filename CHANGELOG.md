@@ -31,6 +31,17 @@
 
 ### Added
 
+- **Manual bridge: wait for the controller indefinitely.** The new "Wait for
+  controller indefinitely" toggle (home dashboard, inside the manual-bridge
+  tile) keeps the forced manual bridge armed when the controller is off or
+  the session dies. The Tray retries starting the bridge with exponential
+  backoff (2 s, 4 s, 8 s, then every 15 s) until the controller reappears or
+  the user turns manual bridge off. Identity-check failures (exit code 3)
+  retry forever. Other start failures give up after three consecutive
+  attempts. The dashboard shows "Waiting for controller" while the Tray
+  retries. The toggle persists across Tray restarts. The manual-bridge mode
+  itself stays transient: after a restart, re-enable it or pass
+  `--force-always-on`.
 - **APEX 6 Pro editions with DeviceType `0x99` (features `0x9F`).** The identity
   check refused them ("only verified Apex 6 Pro variants 0x96/0x98 may receive
   haptic writes"), so the Zenless Zone Zero edition connected and showed its

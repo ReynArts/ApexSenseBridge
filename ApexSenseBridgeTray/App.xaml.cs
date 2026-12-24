@@ -380,14 +380,27 @@ namespace ApexSenseBridgeTray
                 {
                     if (sessionManager.AutomaticActivationBlocked)
                         sessionManager.StopSession("Fresh manual activation requested");
+                    monitorService.ResetManualBridgeSupervision();
+                    monitorService.ManualBridgeSessionTitle = sessionTitle;
                     string error;
-                    if (!sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                    int exitCode;
+                    if (!sessionManager.StartSession(sessionTitle, "standard", settings, 0, out error, out exitCode))
                     {
-                        settings.ForcedProfile = "none";
-                        AppLog.WriteLine("tray_detection.log",
-                            "--force-always-on could not start the bridge (" + error +
-                            "). Automatic detection resumes.");
-                        monitorService.ForceCheck();
+                        if (settings.ManualBridgeWaitForever &&
+                            exitCode == StartRetryPolicy.IdentityCheckFailedExitCode)
+                        {
+                            // Keep the mode armed; supervision will retry when the controller returns.
+                            AppLog.WriteLine("tray_detection.log",
+                                "--force-always-on: controller not found, supervision will retry.");
+                        }
+                        else
+                        {
+                            settings.ForcedProfile = "none";
+                            AppLog.WriteLine("tray_detection.log",
+                                "--force-always-on could not start the bridge (" + error +
+                                "). Automatic detection resumes.");
+                            monitorService.ForceCheck();
+                        }
                     }
                 }
                 catch (Exception ex)
