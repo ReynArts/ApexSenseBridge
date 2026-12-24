@@ -388,6 +388,9 @@ namespace ApexSenseBridgeTray
         private void StartForcedAlwaysOnSession()
         {
             var sessionTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
+            monitorService.ArmManualBridge(sessionTitle, "standard", 0);
+            // With the wait option on, supervision starts the session on its next tick.
+            if (settings.ManualBridgeWaitForever) return;
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
@@ -397,7 +400,10 @@ namespace ApexSenseBridgeTray
                     string error;
                     if (!sessionManager.StartSession(sessionTitle, "standard", settings, out error))
                     {
+                        // The wait option was turned on while this start ran. Supervision takes over.
+                        if (settings.ManualBridgeWaitForever) return;
                         settings.ForcedProfile = "none";
+                        monitorService.DisarmManualBridge();
                         AppLog.WriteLine("tray_detection.log",
                             "--force-always-on could not start the bridge (" + error +
                             "). Automatic detection resumes.");
@@ -407,6 +413,7 @@ namespace ApexSenseBridgeTray
                 catch (Exception ex)
                 {
                     settings.ForcedProfile = "none";
+                    monitorService.DisarmManualBridge();
                     AppLog.WriteLine("tray_crash.log", "[ForceAlwaysOn] " + ex);
                 }
             });
@@ -646,7 +653,10 @@ namespace ApexSenseBridgeTray
                 bool dashboardWasOpen = false;
                 try { dashboardWasOpen = dashboardWindow != null && dashboardWindow.IsVisible; } catch { }
                 if (dashboardWasOpen) arguments += " --show";
-                if (sessionManager != null && sessionManager.IsSessionActive && settings.ForcedProfile == "standard") arguments += " --force-always-on";
+                // A manual bridge that supervision is still starting has no active session.
+                if (sessionManager != null && settings.ForcedProfile == "standard" &&
+                    (sessionManager.IsSessionActive || (monitorService != null && monitorService.IsManualBridgeSupervised)))
+                    arguments += " --force-always-on";
 
                 Process.Start(new ProcessStartInfo(exe, arguments)
                 {

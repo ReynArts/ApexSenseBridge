@@ -13,6 +13,19 @@ namespace ApexSenseBridgeTray.Services
         internal static readonly TimeSpan IdenticalFailureWindow = TimeSpan.FromMinutes(3);
         internal static readonly TimeSpan GameClosedDelay = TimeSpan.FromSeconds(30);
 
+        // Manual bridge "wait forever": a controller that is not found is retried
+        // without end; any other failure stops the retries at the third in a row.
+        internal static int ManualBridgeRetryDelaySeconds(bool controllerNotFound, int failuresInARow)
+        {
+            if (controllerNotFound) return Math.Min(1 << Math.Min(failuresInARow, 4), 15);
+            return (int)(failuresInARow <= 1 ? IdentityRetryDelay : RetryDelay).TotalSeconds;
+        }
+
+        internal static bool ManualBridgeGiveUp(int exitCode, int failuresInARow)
+        {
+            return exitCode != IdentityCheckFailedExitCode && failuresInARow >= 3;
+        }
+
         private sealed class FailureHistory
         {
             public int ExitCode;

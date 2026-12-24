@@ -86,6 +86,9 @@ namespace ApexSenseBridgeTray.Models
         // after a Tray restart without recreating the manual engine session.
         [ScriptIgnore]
         public string ForcedProfile { get; set; }
+        // Saved with the settings, unlike ForcedProfile. With it on, the Tray keeps the
+        // manual bridge armed and retries while the controller is off.
+        public bool ManualBridgeWaitForever { get; set; }
         public string Language { get; set; }
         public bool SendVersionStats { get; set; }
         public string InstallId { get; set; }
