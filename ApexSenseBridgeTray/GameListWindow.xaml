@@ -313,7 +313,7 @@
                             </Grid>
                         </Border>
 
-                        <Grid x:Name="PnlDashboardCounts" Grid.Row="1" Margin="0,0,0,16" Height="88">
+                        <Grid x:Name="PnlDashboardCounts" Grid.Row="1" Margin="0,0,0,16">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.5*"/>
                                 <ColumnDefinition Width="12"/>
@@ -322,25 +322,51 @@
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <Border x:Name="TileManualBridge" Grid.Column="0" Style="{StaticResource ConsoleTile}"
+                            <Border x:Name="TileManualBridge" Grid.Column="0" Style="{StaticResource ConsoleTile}" MinHeight="88"
                                     MouseLeftButtonDown="OnToggleManualBridgeClick">
-                                <DockPanel LastChildFill="True">
-                                    <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0" Background="#331E6FE8">
-                                        <Path Data="M 13,2 L 4,14 L 11,14 L 10,22 L 20,9 L 13,9 Z" Style="{StaticResource IconPath}" Width="17" Height="17"/>
+                                <Grid VerticalAlignment="Center">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <DockPanel Grid.Row="0" LastChildFill="True">
+                                        <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0" Background="#331E6FE8">
+                                            <Path Data="M 13,2 L 4,14 L 11,14 L 10,22 L 20,9 L 13,9 Z" Style="{StaticResource IconPath}" Width="17" Height="17"/>
+                                        </Border>
+                                        <Border x:Name="BadgeManualBridgeToggle" DockPanel.Dock="Right" CornerRadius="12" Width="46" Height="26"
+                                                Background="{DynamicResource ControlBackground}"
+                                                BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.5" VerticalAlignment="Center">
+                                            <Ellipse x:Name="DotManualBridgeToggle" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                     Fill="{DynamicResource TextMuted}"/>
+                                        </Border>
+                                        <TextBlock Text="{DynamicResource Loc_ManualBridge}" FontSize="14" Foreground="White"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"
+                                                   ToolTip="{DynamicResource Loc_ManualBridgeHint}"/>
+                                    </DockPanel>
+                                    <Border x:Name="PnlManualBridgeWait" Grid.Row="1" Margin="0,12,0,0"
+                                            Background="Transparent"
+                                            Visibility="Collapsed" Cursor="Hand"
+                                            ToolTip="{DynamicResource Loc_ManualBridgeWaitForeverHint}"
+                                            MouseLeftButtonDown="OnToggleManualBridgeWaitClick">
+                                        <DockPanel LastChildFill="True">
+                                            <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0" Background="#331E6FE8">
+                                                <Path Data="M 12,3 A 9,9 0 1 0 12.001,3 Z M 12,7.5 L 12,12 L 15,14"
+                                                      Style="{StaticResource IconPath}" Width="17" Height="17"/>
+                                            </Border>
+                                            <Border x:Name="BadgeManualBridgeWaitToggle" DockPanel.Dock="Right" CornerRadius="12" Width="46" Height="26"
+                                                    Background="{DynamicResource ControlBackground}"
+                                                    BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.5" VerticalAlignment="Center">
+                                                <Ellipse x:Name="DotManualBridgeWaitToggle" Width="18" Height="18" HorizontalAlignment="Left" Margin="4,0,0,0"
+                                                         Fill="{DynamicResource TextMuted}"/>
+                                            </Border>
+                                            <TextBlock Text="{DynamicResource Loc_ManualBridgeWaitForever}" FontSize="13" Foreground="{DynamicResource TextSecondary}"
+                                                       TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                        </DockPanel>
                                     </Border>
-                                    <Border x:Name="BadgeManualBridgeToggle" DockPanel.Dock="Right" CornerRadius="12" Width="46" Height="26"
-                                            Background="{DynamicResource ControlBackground}"
-                                            BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.5" VerticalAlignment="Center">
-                                        <Ellipse x:Name="DotManualBridgeToggle" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"
-                                                 Fill="{DynamicResource TextMuted}"/>
-                                    </Border>
-                                    <TextBlock Text="{DynamicResource Loc_ManualBridge}" FontSize="14" Foreground="White"
-                                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"
-                                               ToolTip="{DynamicResource Loc_ManualBridgeHint}"/>
-                                </DockPanel>
+                                </Grid>
                             </Border>
 
-                            <Border x:Name="TileJumpGames" Grid.Column="2" Style="{StaticResource ConsoleTile}"
+                            <Border x:Name="TileJumpGames" Grid.Column="2" Style="{StaticResource ConsoleTile}" MinHeight="88"
                                     MouseLeftButtonDown="OnJumpToGamesClick">
                                 <DockPanel>
                                     <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0">
@@ -355,7 +381,7 @@
                                 </DockPanel>
                             </Border>
 
-                            <Border x:Name="TileJumpLearned" Grid.Column="4" Style="{StaticResource ConsoleTile}"
+                            <Border x:Name="TileJumpLearned" Grid.Column="4" Style="{StaticResource ConsoleTile}" MinHeight="88"
                                     MouseLeftButtonDown="OnJumpToLearnedClick">
                                 <DockPanel>
                                     <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0">
