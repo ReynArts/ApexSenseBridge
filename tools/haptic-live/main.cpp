@@ -92,6 +92,7 @@ struct Options {
     unsigned scalePercent = 100;
     std::string dumpPath;
     std::string wavPath;
+    std::string inputPath;
     std::string voiceGatePath;
     double voiceStrength = 1.0;
     asb::dualsense::Apex6AudioHapticConfig haptics{};
@@ -208,6 +209,55 @@ bool writeWav(const std::string& path, const std::vector<float>& interleaved) {
     return static_cast<bool>(stream);
 }
 
+void appendDump(std::vector<std::int8_t>& dump, const DualSenseFeedback& feedback) {
+    if (feedback.kind != asb::dualsense::FeedbackKind::AudioHapticWaveform) return;
+    for (std::size_t index = 0; index < feedback.leftHapticSamples.size(); ++index) {
+        dump.push_back(static_cast<std::int8_t>(feedback.leftHapticSamples[index] * 127 / 32767));
+        dump.push_back(static_cast<std::int8_t>(feedback.rightHapticSamples[index] * 127 / 32767));
+    }
+}
+
+bool writeDump(const std::string& path, const std::vector<std::int8_t>& dump) {
+    std::ofstream stream(path, std::ios::binary);
+    stream.write(reinterpret_cast<const char*>(dump.data()), static_cast<std::streamsize>(dump.size()));
+    if (!stream) std::fprintf(stderr, "cannot write %s\n", path.c_str());
+    return static_cast<bool>(stream);
+}
+
+void printHaptics(const asb::dualsense::Apex6AudioHapticStats& haptics) {
+    const double blocks = static_cast<double>((std::max)(haptics.blocks, std::uint64_t{1}));
+    std::printf("haptics: %llu blocks (%llu silent, vibrating %.0f%% of the time), rms %.1f, peak %.1f, "
+                "gain %.2f (%.2f to %.2f), %llu limited samples\n",
+                static_cast<unsigned long long>(haptics.blocks),
+                static_cast<unsigned long long>(haptics.silentBlocks),
+                100.0 * static_cast<double>(haptics.feltBlocks) / blocks, haptics.outputRms, haptics.outputPeak,
+                haptics.gain, haptics.minimumGain, haptics.maximumGain,
+                static_cast<unsigned long long>(haptics.limitedSamples));
+}
+
+bool readRecording(const std::string& path, std::vector<float>& interleaved) {
+    std::ifstream stream(path, std::ios::binary);
+    std::array<char, 44> header{};
+    if (!stream.read(header.data(), header.size())) return false;
+    const auto word = [&](std::size_t at) {
+        return static_cast<unsigned>(static_cast<unsigned char>(header[at])) |
+               static_cast<unsigned>(static_cast<unsigned char>(header[at + 1])) << 8;
+    };
+    if (std::string(header.data() + 8, 8) != "WAVEfmt " || std::string(header.data() + 36, 4) != "data" ||
+        word(20) != 1 || word(22) != 2 || word(34) != 16 ||
+        (word(24) | word(26) << 16) != ProcessAudioCapture::kSampleRate) {
+        return false;
+    }
+    std::array<char, 2> bytes{};
+    while (stream.read(bytes.data(), bytes.size())) {
+        const auto raw = static_cast<std::uint16_t>(static_cast<unsigned char>(bytes[0]) |
+                                                    static_cast<unsigned char>(bytes[1]) << 8);
+        interleaved.push_back(static_cast<float>(static_cast<std::int16_t>(raw)) / 32767.0F);
+    }
+    interleaved.resize(interleaved.size() / 2 * 2);
+    return !interleaved.empty();
+}
+
 void usage() {
     std::puts(
         "usage: ApexSenseBridgeHapticLive (--process <game.exe> | --pid <id>) [options]\n"
@@ -217,7 +267,11 @@ void usage() {
         "  --scale <percent>     vibration strength, 0 to 100\n"
         "  --gain <linear>       starting makeup gain (2)\n"
         "  --max-gain <linear>   highest makeup gain (8)\n"
+        "  --level <n>           output level the makeup gain aims for (0.2)\n"
         "  --fixed-gain          keep the starting gain\n"
+        "  --focus <n>           keep only what rises above n times the background, 0 = off (0)\n"
+        "  --release-focus <n>   an event ends below n times the background (1.5)\n"
+        "  --input <in.wav>      translate a recording instead of a process (no pad)\n"
         "  --voice-gate <dll>    remove voices first (voice_gate 0.2 or later)\n"
         "  --voice-strength <n>  voice removal strength (1.0)\n"
         "  --dump <out.i8>       write the interleaved 1 kHz stream for the bench and haptic-play\n"
@@ -251,9 +305,16 @@ bool parse(int argc, char** argv, Options& options) {
             options.scalePercent = static_cast<unsigned>(value);
         } else if (argument == "--gain") {
             if (!number(argv[++index], 0.1, 50.0, options.haptics.makeup.initialGain)) return false;
+        } else if (argument == "--level") {
+            if (!number(argv[++index], 0.01, 2.0, options.haptics.makeup.targetRms)) return false;
         } else if (argument == "--max-gain") {
             if (!number(argv[++index], 0.1, 50.0, options.haptics.makeup.maximumGain)) return false;
         }
+        else if (argument == "--focus") {
+            if (!number(argv[++index], 0.0, 10.0, options.haptics.translator.eventFocus)) return false;
+        } else if (argument == "--release-focus") {
+            if (!number(argv[++index], 0.0, 10.0, options.haptics.translator.eventReleaseFocus)) return false;
+        } else if (argument == "--input") options.inputPath = argv[++index];
         else if (argument == "--voice-gate") options.voiceGatePath = argv[++index];
         else if (argument == "--voice-strength") {
             if (!number(argv[++index], 0.0, 4.0, options.voiceStrength)) return false;
@@ -265,6 +326,9 @@ bool parse(int argc, char** argv, Options& options) {
     auto& makeup = options.haptics.makeup;
     if (makeup.enabled && makeup.initialGain > makeup.maximumGain) return false;
     makeup.minimumGain = (std::min)(makeup.minimumGain, makeup.initialGain);
+    if (!options.inputPath.empty()) {
+        return options.processId == 0 && options.processName.empty() && !options.pad && options.wavPath.empty();
+    }
     return (options.processId != 0) != !options.processName.empty();
 }
 
@@ -278,7 +342,7 @@ public:
 
 int run(Options options) {
     std::string error;
-    if (options.processId == 0) {
+    if (options.processId == 0 && options.inputPath.empty()) {
         const auto matches = asb::tools::processesNamed(
             std::wstring(options.processName.begin(), options.processName.end()));
         if (matches.empty()) {
@@ -311,6 +375,35 @@ int run(Options options) {
         return 3;
     }
 #endif
+
+    if (!options.inputPath.empty()) {
+        std::vector<float> input;
+        if (!readRecording(options.inputPath, input)) {
+            std::fprintf(stderr, "%s is not a recording of this tool (48 kHz stereo PCM16)\n", options.inputPath.c_str());
+            return 3;
+        }
+        Apex6AudioHapticPipeline pipeline(options.haptics);
+        std::vector<std::int8_t> dump;
+        std::vector<float> packet;
+        constexpr std::size_t kPacket = std::size_t{ProcessAudioCapture::kSampleRate} / 100 * 2;
+        for (std::size_t position = 0; position < input.size(); position += kPacket) {
+            packet.assign(input.begin() + static_cast<std::ptrdiff_t>(position),
+                          input.begin() + static_cast<std::ptrdiff_t>((std::min)(position + kPacket, input.size())));
+#ifdef ASB_LIVE_VOICE_GATE
+            if (voice && !voice->process(packet)) {
+                std::fprintf(stderr, "the voice filter failed\n");
+                return 1;
+            }
+#endif
+            pipeline.process(packet.data(), packet.size() / 2,
+                             [&](const DualSenseFeedback& feedback) { appendDump(dump, feedback); });
+        }
+        printHaptics(pipeline.stats());
+#ifdef ASB_LIVE_VOICE_GATE
+        if (voice) std::printf("voice filter: open %.1f%% of the time\n", voice->openPercent());
+#endif
+        return options.dumpPath.empty() || writeDump(options.dumpPath, dump) ? 0 : 1;
+    }
 
     asb::tools::HardwareLock lock;
     std::unique_ptr<asb::flydigi::Apex5Device> device;
@@ -350,11 +443,7 @@ int run(Options options) {
     bool voiceFailed = false;
     const auto sink = [&](const DualSenseFeedback& feedback) {
         bridge.handle(feedback);
-        if (options.dumpPath.empty()) return;
-        for (std::size_t index = 0; index < feedback.leftHapticSamples.size(); ++index) {
-            dump.push_back(static_cast<std::int8_t>(feedback.leftHapticSamples[index] * 127 / 32767));
-            dump.push_back(static_cast<std::int8_t>(feedback.rightHapticSamples[index] * 127 / 32767));
-        }
+        if (!options.dumpPath.empty()) appendDump(dump, feedback);
     };
 
     if (!options.wavPath.empty()) recorded.reserve(kRecordLimit + ProcessAudioCapture::kSampleRate * 2);
@@ -420,12 +509,7 @@ int run(Options options) {
                 static_cast<unsigned long long>(audio.silentFrames),
                 static_cast<unsigned long long>(audio.discontinuities),
                 static_cast<double>(audio.maximumHandlerUs) / 1000.0);
-    std::printf("haptics: %llu blocks (%llu silent), rms %.1f, peak %.1f, gain %.2f (%.2f to %.2f), "
-                "%llu limited samples\n",
-                static_cast<unsigned long long>(haptics.blocks),
-                static_cast<unsigned long long>(haptics.silentBlocks), haptics.outputRms, haptics.outputPeak,
-                haptics.gain, haptics.minimumGain, haptics.maximumGain,
-                static_cast<unsigned long long>(haptics.limitedSamples));
+    printHaptics(haptics);
     std::printf("bridge: %llu blocks played, %llu overflow, %llu stale, %llu underruns, "
                 "queue wait %.1f ms mean %.1f ms max, %llu write failures\n",
                 static_cast<unsigned long long>(motor.waveformBlocksRendered),
@@ -452,14 +536,7 @@ int run(Options options) {
         status = 1;
     }
     if (capture.processExited()) std::puts("the process ended");
-    if (!options.dumpPath.empty()) {
-        std::ofstream stream(options.dumpPath, std::ios::binary);
-        stream.write(reinterpret_cast<const char*>(dump.data()), static_cast<std::streamsize>(dump.size()));
-        if (!stream) {
-            std::fprintf(stderr, "cannot write %s\n", options.dumpPath.c_str());
-            status = 1;
-        }
-    }
+    if (!options.dumpPath.empty() && !writeDump(options.dumpPath, dump)) status = 1;
     if (!options.wavPath.empty() && !writeWav(options.wavPath, recorded)) {
         std::fprintf(stderr, "cannot write %s\n", options.wavPath.c_str());
         status = 1;

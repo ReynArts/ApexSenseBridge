@@ -226,6 +226,73 @@ void testResetClearsState() {
     assert(first == second);
 }
 
+double peakBetween(const std::vector<double>& values, std::size_t first, std::size_t last) {
+    double result = 0.0;
+    for (std::size_t index = first; index < last; ++index) result = (std::max)(result, std::fabs(values[index]));
+    return result;
+}
+
+void testEventFocusRemovesSustainedSound() {
+    Apex6TranslatorConfig focused;
+    focused.eventFocus = 1.5;
+    for (const double frequency : {80.0, 1732.0, 4243.0, 8485.0}) {
+        const auto output = renderAll(tone(frequency, 0.3, 8.0), focused);
+        assert(peakBetween(output, 0, 300) > 0.1);
+        assert(peakBetween(output, 6000, 8000) < 1e-6);
+    }
+}
+
+void testEventFocusKeepsEventsOverABackground() {
+    Apex6TranslatorConfig focused;
+    focused.eventFocus = 1.5;
+    for (const double frequency : {80.0, 1732.0, 4243.0, 8485.0}) {
+        auto input = tone(frequency, 0.05, 8.0);
+        const auto burst = tone(frequency, 0.6, 0.15, 6.0, 8.0);
+        for (std::size_t index = 0; index < input.size(); ++index) input[index] += burst[index];
+        const auto plain = renderAll(input);
+        const auto output = renderAll(input, focused);
+        assert(peakBetween(output, 5000, 5990) < 1e-6);
+        const double kept = peakBetween(output, 6000, 6160) / peakBetween(plain, 6000, 6160);
+        assert(kept > 0.75 && kept <= 1.0);
+    }
+}
+
+void testEventFocusStreamsAndResets() {
+    Apex6TranslatorConfig focused;
+    focused.eventFocus = 2.0;
+    auto input = tone(90.0, 0.2, 1.0, 0.3, 2.0);
+    const auto high = tone(5000.0, 0.3, 0.2, 0.9, 2.0);
+    for (std::size_t index = 0; index < input.size(); ++index) input[index] += high[index];
+    const auto expected = renderAll(input, focused);
+    Apex6AudioTranslator translator(focused);
+    std::vector<double> output;
+    for (std::size_t position = 0; position < input.size(); position += 77) {
+        translator.render(input.data() + position, (std::min)(std::size_t{77}, input.size() - position), output);
+    }
+    assert(output == expected);
+    translator.reset();
+    std::vector<double> again;
+    translator.render(input.data(), input.size(), again);
+    assert(again == expected);
+}
+
+void testEventFocusKeepsEveryShotOfABurst() {
+    Apex6TranslatorConfig focused;
+    focused.eventFocus = 3.0;
+    for (const double frequency : {80.0, 1732.0, 4243.0, 8485.0}) {
+        auto input = tone(frequency, 0.02, 7.0);
+        for (int shot = 0; shot < 16; ++shot) {
+            const auto burst = tone(frequency, 0.5, 0.04, 4.0 + 0.125 * shot, 7.0);
+            for (std::size_t index = 0; index < input.size(); ++index) input[index] += burst[index];
+        }
+        const auto output = renderAll(input, focused);
+        const double first = peakBetween(output, 4000, 4125);
+        const double last = peakBetween(output, 5875, 6000);
+        std::fprintf(stderr, "burst at %.0f Hz: last shot %.0f%% of the first\n", frequency, 100.0 * last / first);
+        assert(last > 0.7 * first);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -241,6 +308,10 @@ int main() {
     testQuantizerIsBoundedAndLinearWhenSmall();
     testDeterminism();
     testResetClearsState();
+    testEventFocusRemovesSustainedSound();
+    testEventFocusKeepsEventsOverABackground();
+    testEventFocusStreamsAndResets();
+    testEventFocusKeepsEveryShotOfABurst();
     std::puts("apex6 audio translator tests passed");
     return 0;
 }

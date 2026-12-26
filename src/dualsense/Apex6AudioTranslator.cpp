@@ -14,6 +14,9 @@ constexpr std::array<double, 4> kButterworth8Q{
     0.50979557910415917, 0.60134488693504528, 0.89997622313641570, 2.56291544774150617};
 constexpr double kOutputRate = 1000.0;
 constexpr double kPunchPhase = 0.25;
+constexpr double kBackgroundFloor = 0.001;
+constexpr double kBackgroundLearnMs = 300.0;
+constexpr double kAboveBackground = 1.25;
 
 double decibelsToGain(double decibels) noexcept {
     return std::pow(10.0, decibels / 20.0);
@@ -67,6 +70,14 @@ Apex6AudioTranslator::Apex6AudioTranslator(const Apex6TranslatorConfig& config)
     }
     lowGain_ = decibelsToGain(config_.lowGainDb);
     attackCoefficient_ = followerCoefficient(config_.attackMs, rate);
+    lowReleaseCoefficient_ = followerCoefficient(config_.lowEnvelopeReleaseMs, rate);
+    tracker_.trigger = config_.eventFocus;
+    tracker_.release = (std::min)(config_.eventReleaseFocus, config_.eventFocus);
+    tracker_.rise = decibelsToGain(config_.backgroundRiseDbPerSecond / kOutputRate);
+    tracker_.fall = decibelsToGain(-config_.backgroundFallDbPerSecond / kOutputRate);
+    tracker_.learn = followerCoefficient(kBackgroundLearnMs, kOutputRate);
+    tracker_.sustainedSamples = static_cast<unsigned>(
+        (std::max)(config_.sustainedMs, 0.0) * 0.001 * kOutputRate);
     for (std::size_t index = 0; index < bands_.size(); ++index) {
         const auto& spec = config_.bands[index];
         auto& band = bands_[index];
@@ -83,22 +94,48 @@ Apex6AudioTranslator::Apex6AudioTranslator(const Apex6TranslatorConfig& config)
     }
 }
 
+double Apex6AudioTranslator::Background::keep(double envelope, const Tracker& tracker) noexcept {
+    if (!started && envelope > kBackgroundFloor) {
+        started = true;
+        above = tracker.sustainedSamples;
+    }
+    const double floor = (std::max)(level, kBackgroundFloor);
+    above = envelope > floor * kAboveBackground ? (std::min)(above + 1, tracker.sustainedSamples) : 0;
+    if (envelope > floor * tracker.trigger) open = true;
+    else if (envelope <= floor * tracker.release) open = false;
+    const double kept = open ? (envelope - floor * tracker.release) / envelope : 0.0;
+    if (above >= tracker.sustainedSamples) level = floor + tracker.learn * (envelope - floor);
+    else if (envelope > floor) level = (std::min)(floor * tracker.rise, envelope);
+    else level = (std::max)({floor * tracker.fall, envelope, kBackgroundFloor});
+    return kept;
+}
+
 void Apex6AudioTranslator::reset() noexcept {
     counter_ = 0;
+    lowEnvelope_ = 0.0;
+    lowBackground_ = {};
     for (auto& biquad : low_) biquad.z1 = biquad.z2 = 0.0;
     for (auto& band : bands_) {
         for (auto& biquad : band.highPass) biquad.z1 = biquad.z2 = 0.0;
         for (auto& biquad : band.lowPass) biquad.z1 = biquad.z2 = 0.0;
         band.envelope = 0.0;
+        band.background = {};
         band.phase = 0.0;
         band.active = false;
     }
 }
 
-double Apex6AudioTranslator::emit() noexcept {
-    double sum = 0.0;
+double Apex6AudioTranslator::emit(double lowValue) noexcept {
+    const bool focused = config_.eventFocus > 0.0;
+    double sum = lowValue * lowGain_;
+    if (focused) {
+        sum *= lowBackground_.keep(lowEnvelope_, tracker_);
+    }
     for (auto& band : bands_) {
-        const double level = band.envelope * config_.envelopeScale;
+        double level = band.envelope * config_.envelopeScale;
+        if (focused) {
+            level *= band.background.keep(band.envelope, tracker_);
+        }
         if (config_.punchPhaseReset) {
             if (!band.active && level >= config_.punchThreshold) {
                 band.phase = kPunchPhase;
@@ -123,6 +160,9 @@ void Apex6AudioTranslator::render(
         const double x = static_cast<double>(input[index]);
         lowValue = x;
         for (auto& biquad : low_) lowValue = biquad.step(lowValue);
+        const double lowRectified = std::fabs(lowValue);
+        lowEnvelope_ += (lowRectified > lowEnvelope_ ? attackCoefficient_ : lowReleaseCoefficient_) *
+                        (lowRectified - lowEnvelope_);
         for (auto& band : bands_) {
             double filtered = band.highPass[1].step(band.highPass[0].step(x));
             if (band.useLowPass) filtered = band.lowPass[1].step(band.lowPass[0].step(filtered));
@@ -133,7 +173,7 @@ void Apex6AudioTranslator::render(
         }
         if (++counter_ == decimation_) {
             counter_ = 0;
-            output.push_back(lowValue * lowGain_ + emit());
+            output.push_back(emit(lowValue));
         }
     }
 }

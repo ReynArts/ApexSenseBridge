@@ -34,6 +34,7 @@ struct Output {
     std::vector<std::int16_t> left;
     std::vector<std::int16_t> right;
     std::vector<std::uint32_t> sequences;
+    std::size_t awake = 0;
 };
 
 Output feed(Apex6AudioHapticPipeline& pipeline, const std::vector<float>& input, std::size_t chunk = 480) {
@@ -42,6 +43,11 @@ Output feed(Apex6AudioHapticPipeline& pipeline, const std::vector<float>& input,
     for (std::size_t position = 0; position < frames; position += chunk) {
         pipeline.process(input.data() + position * 2, (std::min)(chunk, frames - position),
                          [&](const DualSenseFeedback& feedback) {
+                             if (feedback.kind == FeedbackKind::AudioHaptics) {
+                                 assert(feedback.leftEnergy == 0 && feedback.rightEnergy == 0);
+                                 ++output.awake;
+                                 return;
+                             }
                              assert(feedback.kind == FeedbackKind::AudioHapticWaveform);
                              output.sequences.push_back(feedback.audioSequence);
                              output.left.insert(output.left.end(), feedback.leftHapticSamples.begin(),
@@ -201,6 +207,17 @@ void testGainMovesWithinABlock() {
     assert(largestStep < 0.45 * (highest - lowest));
 }
 
+void testBridgeStaysAwakeBetweenEventsThenRests() {
+    Apex6AudioHapticPipeline silent;
+    assert(feed(silent, std::vector<float>(kRate * 2, 0.0F)).awake == 0);
+    Apex6AudioHapticPipeline pipeline;
+    auto input = stereoTone(80.0, 0.3, 0.3, 1.0);
+    input.resize(kRate * 2 * 10, 0.0F);
+    const auto output = feed(pipeline, input);
+    assert(output.sequences.size() == 1250);
+    assert(output.awake >= 750 && output.awake < 800);
+}
+
 void testResetStartsOver() {
     Apex6AudioHapticPipeline pipeline;
     auto input = stereoTone(80.0, 0.05, 0.05, 5.0);
@@ -226,6 +243,7 @@ int main() {
     testOutputIsBounded();
     testInvalidSamplesDoNotPoisonTheFilters();
     testGainMovesWithinABlock();
+    testBridgeStaysAwakeBetweenEventsThenRests();
     testResetStartsOver();
     std::puts("apex6 audio haptic pipeline tests passed");
     return 0;

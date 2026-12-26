@@ -30,6 +30,12 @@ struct Apex6TranslatorConfig {
     double punchThreshold = 0.02;
     double drive = 1.0;
     double outputPeak = 112.0;
+    double eventFocus = 0.0;
+    double eventReleaseFocus = 1.5;
+    double backgroundRiseDbPerSecond = 6.0;
+    double backgroundFallDbPerSecond = 12.0;
+    double sustainedMs = 2500.0;
+    double lowEnvelopeReleaseMs = 60.0;
 };
 
 class Apex6AudioTranslator {
@@ -63,6 +69,24 @@ private:
         }
     };
 
+    struct Tracker {
+        double trigger = 0.0;
+        double release = 0.0;
+        double rise = 1.0;
+        double fall = 1.0;
+        double learn = 0.0;
+        unsigned sustainedSamples = 0;
+    };
+
+    struct Background {
+        double level = 0.0;
+        unsigned above = 0;
+        bool started = false;
+        bool open = false;
+
+        double keep(double envelope, const Tracker& tracker) noexcept;
+    };
+
     struct Band {
         std::array<Biquad, 2> highPass{};
         std::array<Biquad, 2> lowPass{};
@@ -71,13 +95,14 @@ private:
         double gain = 1.0;
         double carrierStep = 0.0;
         double envelope = 0.0;
+        Background background{};
         double phase = 0.0;
         bool active = false;
     };
 
     static Biquad makeLowPass(double sampleRate, double frequency, double q) noexcept;
     static Biquad makeHighPass(double sampleRate, double frequency, double q) noexcept;
-    [[nodiscard]] double emit() noexcept;
+    [[nodiscard]] double emit(double lowValue) noexcept;
 
     Apex6TranslatorConfig config_;
     std::size_t decimation_ = 0;
@@ -85,6 +110,10 @@ private:
     std::array<Biquad, 4> low_{};
     double lowGain_ = 1.0;
     double attackCoefficient_ = 0.0;
+    double lowEnvelope_ = 0.0;
+    double lowReleaseCoefficient_ = 0.0;
+    Tracker tracker_{};
+    Background lowBackground_{};
     std::array<Band, 3> bands_{};
 };
 

@@ -9,6 +9,7 @@ namespace {
 constexpr double kFullScale = 32767.0;
 constexpr double kMotorFullScale = 127.0;
 constexpr double kLimitedLevel = 0.95;
+constexpr double kFeltRms = 6.0;
 
 double smoothing(double elapsedMs, double timeConstantMs) noexcept {
     if (timeConstantMs <= 0.0) return 1.0;
@@ -58,6 +59,7 @@ void Apex6AudioHapticPipeline::reset() noexcept {
     rightPending_.clear();
     previousGain_ = makeup_.gain();
     sumSquares_ = 0.0;
+    awakeBlocks_ = 0;
     stats_ = {};
     stats_.minimumGain = stats_.maximumGain = makeup_.gain();
 }
@@ -86,6 +88,7 @@ void Apex6AudioHapticPipeline::emitBlock(const Sink& sink) {
     feedback.kind = FeedbackKind::AudioHapticWaveform;
     feedback.audioSequence = ++sequence_;
     bool silent = true;
+    const double before = sumSquares_;
     for (std::size_t index = 0; index < kBlockSamples; ++index) {
         const double current =
             (previousGain_ + step * static_cast<double>(index + 1)) * config_.translator.drive;
@@ -100,7 +103,19 @@ void Apex6AudioHapticPipeline::emitBlock(const Sink& sink) {
     stats_.maximumGain = (std::max)(stats_.maximumGain, gain);
     ++stats_.blocks;
     if (silent) ++stats_.silentBlocks;
-    if (sink) sink(feedback);
+    if (sumSquares_ - before >= kFeltRms * kFeltRms * 2.0 * kBlockSamples) ++stats_.feltBlocks;
+    if (!silent) {
+        awakeBlocks_ = static_cast<std::uint64_t>((std::max)(config_.keepAwakeMs, 0.0) / kBlockSamples);
+    }
+    if (!sink) return;
+    if (awakeBlocks_ != 0) {
+        --awakeBlocks_;
+        DualSenseFeedback awake{};
+        awake.kind = FeedbackKind::AudioHaptics;
+        awake.audioSequence = sequence_;
+        sink(awake);
+    }
+    sink(feedback);
 }
 
 void Apex6AudioHapticPipeline::process(

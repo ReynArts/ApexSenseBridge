@@ -41,12 +41,14 @@ private:
 struct Apex6AudioHapticConfig {
     Apex6TranslatorConfig translator{};
     Apex6MakeupGainConfig makeup{};
+    double keepAwakeMs = 5000.0;
 };
 
 struct Apex6AudioHapticStats {
     std::uint64_t inputFrames = 0;
     std::uint64_t blocks = 0;
     std::uint64_t silentBlocks = 0;
+    std::uint64_t feltBlocks = 0;
     std::uint64_t limitedSamples = 0;
     std::uint64_t replacedSamples = 0;
     double outputRms = 0.0;
@@ -81,6 +83,7 @@ private:
     std::vector<double> leftPending_;
     std::vector<double> rightPending_;
     std::uint32_t sequence_ = 0;
+    std::uint64_t awakeBlocks_ = 0;
     double previousGain_ = 1.0;
     double sumSquares_ = 0.0;
     Apex6AudioHapticStats stats_{};
