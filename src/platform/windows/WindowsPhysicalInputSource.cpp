@@ -16,6 +16,7 @@
 #include "flydigi/Apex5Protocol.h"
 #include "flydigi/Apex6Imu.h"
 #include "flydigi/Apex6Protocol.h"
+#include "dualsense/TouchpadStickMapper.h"
 #include "platform/Apex6InputFusion.h"
 #include "platform/HidTransport.h"
 #include "platform/XInputGamepad.h"
@@ -604,6 +605,8 @@ public:
                 latest_ = flydigi::apex6::convertMotion(raw, calibration_);
                 latestTriggers_ = Apex6VendorTriggers{
                     operatorTriggers.left, operatorTriggers.right, now};
+                latestExtraButtons_ = operatorTriggers.extraButtons;
+                latestSystemButtons_ = operatorTriggers.systemButtons;
                 lastAt_ = now;
                 ++states_;
                 break;
@@ -625,6 +628,13 @@ public:
 
     [[nodiscard]] std::optional<Apex6VendorTriggers> triggers() const noexcept {
         return latestTriggers_;
+    }
+
+    [[nodiscard]] std::uint16_t touchpadStickButtonMask(
+        std::chrono::steady_clock::time_point now) const noexcept {
+        if (!lastAt_ || now - *lastAt_ > kFreshness) return 0;
+        return dualsense::touchpadStickButtonsFromRaw(
+            latestExtraButtons_, latestSystemButtons_);
     }
 
     void setCalibration(const flydigi::apex6::MotionCalibration& calibration) noexcept {
@@ -658,6 +668,8 @@ private:
     flydigi::apex6::MotionCalibration calibration_{flydigi::apex6::kDefaultMotionCalibration};
     flydigi::apex6::MotionSample latest_{};
     std::optional<Apex6VendorTriggers> latestTriggers_;
+    std::uint8_t latestExtraButtons_ = 0;
+    std::uint8_t latestSystemButtons_ = 0;
     std::optional<std::chrono::steady_clock::time_point> lastAt_;
     std::uint64_t reports_ = 0;
     std::uint64_t states_ = 0;
@@ -798,6 +810,11 @@ public:
             motionStream_->setCalibration(
                 flydigi::apex6::calibrationForDeviceType(deviceType));
         }
+    }
+    [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {
+        return motionStream_ &&
+               motionStream_->touchpadStickButtonMask(
+                   std::chrono::steady_clock::now());
     }
 
 private:

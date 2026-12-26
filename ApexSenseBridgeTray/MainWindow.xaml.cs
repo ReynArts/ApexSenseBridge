@@ -66,8 +66,10 @@ namespace ApexSenseBridgeTray
             navItems.Add(NavNotifications);
             navItems.Add(NavSyncLightbar);
             navItems.Add(NavManualBridge);
+            navItems.Add(NavDockProfileSync);
             navItems.Add(NavLanguage);
             navItems.Add(NavTestController);
+            navItems.Add(NavTriggerStudio);
             navItems.Add(NavDatabase);
             navItems.Add(NavUpdate);
 
@@ -80,6 +82,7 @@ namespace ApexSenseBridgeTray
             ChkNotifications.IsChecked = settings.EnableNotifications;
             ChkSyncLightbar.IsChecked = settings.SyncLightbar;
             ChkManualBridge.IsChecked = settings.ForcedProfile == "standard";
+            ChkDockProfileSync.IsChecked = settings.DockProfileSyncEnabled;
 
             if (updateChecker != null)
             {
@@ -379,6 +382,20 @@ namespace ApexSenseBridgeTray
             ChkManualBridge.IsChecked = !ChkManualBridge.IsChecked;
         }
 
+        private void OnNavItemDockProfileSyncClick(object sender, MouseButtonEventArgs e)
+        {
+            ChkDockProfileSync.IsChecked = !ChkDockProfileSync.IsChecked;
+        }
+
+        private void OnDockProfileSyncChanged(object sender, RoutedEventArgs e)
+        {
+            if (!isInitialized) return;
+            settings.DockProfileSyncEnabled = ChkDockProfileSync.IsChecked == true;
+            settings.Save();
+            var app = Application.Current as App;
+            if (app != null) app.RefreshDockProfileSync();
+        }
+
         private async void OnUpdateDatabaseClick(object sender, RoutedEventArgs e)
         {
             TxtDatabaseInfo.Text = LocalizationManager.Get("Loc_Syncing");
@@ -449,6 +466,13 @@ namespace ApexSenseBridgeTray
             var win = new ControllerTestWindow(settings);
             win.Owner = this;
             win.ShowDialog();
+        }
+
+        private void OnOpenTriggerStudioClick(object sender, RoutedEventArgs e)
+        {
+            var win = new TriggerEffectStudioWindow(settings, sessionManager);
+            win.Owner = this;
+            win.Show();
         }
 
         private void OnHideWindowClick(object sender, RoutedEventArgs e)
@@ -620,6 +644,10 @@ namespace ApexSenseBridgeTray
             {
                 ChkManualBridge.IsChecked = !ChkManualBridge.IsChecked;
             }
+            else if (item == NavDockProfileSync)
+            {
+                ChkDockProfileSync.IsChecked = !ChkDockProfileSync.IsChecked;
+            }
             else if (item == NavLanguage)
             {
                 // Toggle between the two languages
@@ -635,6 +663,10 @@ namespace ApexSenseBridgeTray
             else if (item == NavUpdate)
             {
                 OnCheckUpdatesClick(null, null);
+            }
+            else if (item == NavTriggerStudio)
+            {
+                OnOpenTriggerStudioClick(null, null);
             }
         }
 

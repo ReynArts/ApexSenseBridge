@@ -67,6 +67,14 @@ public:
         (void)bindings;
         return false;
     }
+    // True while an Apex 6 expansion button (M1-M4, LM/RM), FN (quick
+    // profile switch) or TURBO is held in the raw operator report. These
+    // buttons are not exposed as separate mapped gamepad controls.
+    // Canonical bits of Apex 6 expansion buttons currently held (M1-M4, LM,
+    // RM, FN, TURBO); the bridge intersects them with the selected modifiers.
+    [[nodiscard]] virtual std::uint16_t touchpadStickButtonMask() const noexcept {
+        return 0;
+    }
 };
 
 // Uses the game-controller HID collection belonging to the same Windows

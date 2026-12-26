@@ -45,6 +45,7 @@ ParseResult parse(std::initializer_list<std::string_view> arguments) {
 int main() {
     using Backend = asb::dualsense::VirtualDualSenseBackend;
     using Profile = asb::dualsense::TouchpadGestureProfile;
+    using StickMode = asb::dualsense::TouchpadStickMode;
     using namespace std::chrono_literals;
 
     const auto defaults = parse({});
@@ -60,7 +61,16 @@ int main() {
     assert(defaults.options.apex4GyroStrengthPercent == 100);
     assert(defaults.options.apex4GyroYawStrengthPercent == 100);
     assert(defaults.options.touchpadProfile == Profile::None);
+    assert(defaults.options.touchpadStickMode == StickMode::Center);
+    assert(defaults.options.touchpadStickButtons ==
+           asb::dualsense::kAllTouchpadStickButtons);
     assert(defaults.options.zoneEmulation);
+    assert(!defaults.options.dockProfileSync);
+    assert(defaults.options.triggerLogPath.empty());
+    assert(defaults.options.triggerProfilesPath.empty());
+    assert(defaults.options.triggerGame.empty());
+    assert(!defaults.options.releasePhysicalController);
+    assert(!defaults.options.deferPhysicalControllerStop);
     assert(defaults.options.lightbarBrightnessPercent == 100);
 
     const auto complete = parse({
@@ -70,7 +80,14 @@ int main() {
         "--lightbar-brightness", "40",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
-        "--touchpad-profile", "warframe", "--apex-profile", "4",
+        "--release-physical-controller", "--defer-physical-controller-stop",
+        "--trigger-log", "C:\\Logs\\trigger.jsonl",
+        "--trigger-profiles", "C:\\Logs\\profiles.ini",
+        "--trigger-game", "vodka.exe",
+        "--dock-profile-sync",
+        "--touchpad-profile", "warframe", "--touchpad-stick-mode", "split",
+        "--touchpad-stick-buttons", "LM,RM,M1",
+        "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
         "--session-owner-pid", "4294967295"});
     assert(complete.succeeded);
@@ -87,7 +104,18 @@ int main() {
     assert(complete.options.apex4GyroStrengthPercent == 175);
     assert(complete.options.apex4GyroYawStrengthPercent == 225);
     assert(complete.options.verifyVirtualInput);
+    assert(complete.options.dockProfileSync);
+    assert(complete.options.triggerLogPath == "C:\\Logs\\trigger.jsonl");
+    assert(complete.options.triggerProfilesPath == "C:\\Logs\\profiles.ini");
+    assert(complete.options.triggerGame == "vodka.exe");
+    assert(complete.options.releasePhysicalController);
+    assert(complete.options.deferPhysicalControllerStop);
     assert(complete.options.touchpadProfile == Profile::Warframe);
+    assert(complete.options.touchpadStickMode == StickMode::Split);
+    assert(complete.options.touchpadStickButtons ==
+           (asb::dualsense::kTouchpadStickButtonLM |
+            asb::dualsense::kTouchpadStickButtonRM |
+            asb::dualsense::kTouchpadStickButtonM1));
     assert(complete.options.apexProfileSlot == std::uint8_t{3});
     assert(complete.options.sessionOwnerProcessId == UINT32_MAX);
 
@@ -97,6 +125,36 @@ int main() {
     const auto usage = asb::cli::bridgeCommandUsage();
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
+    assert(usage.find("--release-physical-controller") != std::string_view::npos);
+    assert(usage.find("--defer-physical-controller-stop") != std::string_view::npos);
+    assert(usage.find("--dock-profile-sync") != std::string_view::npos);
+    assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
+    assert(usage.find("--touchpad-stick-buttons") != std::string_view::npos);
+
+    assert(parse({"--touchpad-stick-mode", "off"}).options.touchpadStickMode ==
+           StickMode::Off);
+    assert(parse({"--touchpad-stick-mode", "center"}).options.touchpadStickMode ==
+           StickMode::Center);
+    assert(parse({"--touchpad-stick-mode", "split"}).options.touchpadStickMode ==
+           StickMode::Split);
+    assert(parse({"--touchpad-stick-mode", "sides"}).options.touchpadStickMode ==
+           StickMode::Split);
+    assert(parse({"--touchpad-stick-mode", "split"}).succeeded);
+    assert(!parse({"--touchpad-stick-mode", "both"}).succeeded);
+    assert(!parse({"--touchpad-stick-mode"}).succeeded);
+    assert(parse({"--touchpad-stick-buttons", "LM"}).options.touchpadStickButtons ==
+           asb::dualsense::kTouchpadStickButtonLM);
+    assert(parse({"--touchpad-stick-buttons", "M1,LM,FN,TURBO"}).options.touchpadStickButtons ==
+           (asb::dualsense::kTouchpadStickButtonM1 |
+            asb::dualsense::kTouchpadStickButtonLM |
+            asb::dualsense::kTouchpadStickButtonFn |
+            asb::dualsense::kTouchpadStickButtonTurbo));
+    assert(parse({"--touchpad-stick-buttons", "all"}).options.touchpadStickButtons ==
+           asb::dualsense::kAllTouchpadStickButtons);
+    assert(parse({"--touchpad-stick-buttons", "none"}).options.touchpadStickButtons == 0);
+    assert(!parse({"--touchpad-stick-buttons", "M5"}).succeeded);
+    assert(!parse({"--touchpad-stick-buttons", "LM,LMx"}).succeeded);
+    assert(!parse({"--touchpad-stick-buttons"}).succeeded);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);

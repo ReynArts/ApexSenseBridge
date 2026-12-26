@@ -93,6 +93,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TriggerEffectStudioWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="DockPresetWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -125,14 +133,34 @@
       <DependentUpon>ControllerTestWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="TriggerEffectStudioWindow.xaml.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="DockPresetWindow.xaml.cs">
+      <DependentUpon>DockPresetWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Models\LearnedExecutableBinding.cs" />
+    <Compile Include="Models\AudioDeviceOption.cs" />
     <Compile Include="Models\SupportedGame.cs" />
     <Compile Include="Models\TraySettings.cs" />
     <Compile Include="Services\CloudGameListService.cs" />
     <Compile Include="Services\ControllerDetectionService.cs" />
+    <Compile Include="Services\AudioDeviceService.cs" />
     <Compile Include="Services\ControllerSelection.cs" />
     <Compile Include="Services\ControllerTestService.cs" />
+    <Compile Include="Services\VirtualDualSenseBridgeClient.cs" />
+    <Compile Include="Services\ControllerAudioTestService.cs" />
+    <Compile Include="Services\TriggerEffectStudioService.cs" />
+    <Compile Include="Services\TriggerGameDetector.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />
+    <Compile Include="Services\DockProfileSyncService.cs" />
+    <Compile Include="Services\StartupRegistrationService.cs" />
+    <Compile Include="Services\DockPresetStore.cs" />
+    <Compile Include="Services\DockColorTools.cs" />
+    <Compile Include="Services\DockAnimationImporter.cs" />
+    <Compile Include="Services\DockPresetExchange.cs" />
     <Compile Include="Services\ExecutableLearningService.cs" />
     <Compile Include="Services\GameProcessSessionTracker.cs" />
     <Compile Include="Services\GameActivationPolicy.cs" />
@@ -176,6 +204,7 @@
     </Compile>
     <Compile Include="Common\NativeMethods.cs" />
     <Compile Include="Common\AppLog.cs" />
+    <Compile Include="Common\TriggerStudioPaths.cs" />
     <Compile Include="Common\StartupDiagnostics.cs" />
     <Compile Include="Common\TrayStartupOptions.cs" />
     <Compile Include="Common\ThemeManager.cs" />

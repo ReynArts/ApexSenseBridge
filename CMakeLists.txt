@@ -24,6 +24,7 @@ add_library(asb_core STATIC
     src/dualsense/DualSenseInput.cpp
     src/dualsense/VirtualDualSenseStartup.cpp
     src/dualsense/TouchpadGestureProfile.cpp
+    src/dualsense/TouchpadStickMapper.cpp
     src/dualsense/ViewTouchpadGesture.cpp
     src/dualsense/AdaptiveTriggerTranslation.cpp
     src/dualsense/AdaptiveTriggerBridge.cpp
@@ -52,6 +53,8 @@ add_library(asb_core STATIC
     src/flydigi/Apex6Imu.cpp
     src/flydigi/Apex6Lighting.cpp
     src/flydigi/Apex6Protocol.cpp
+    src/flydigi/ChargingDock.cpp
+    src/flydigi/DockPresets.cpp
     src/flydigi/Apex5Device.cpp
 )
 target_include_directories(asb_core PUBLIC src)
@@ -60,6 +63,7 @@ if(WIN32)
     target_sources(asb_core PRIVATE
         src/platform/windows/WindowsHidTransport.cpp
         src/platform/windows/WindowsAudioEndpointProtection.cpp
+        src/platform/windows/WindowsAudioRouting.cpp
         src/platform/windows/WindowsLibViiperVirtualDualSense.cpp
         src/platform/windows/WindowsVirtualDualSense.cpp
         src/platform/windows/WindowsXInputGamepad.cpp
@@ -69,11 +73,12 @@ if(WIN32)
         src/platform/windows/WindowsSessionControl.cpp
         src/platform/windows/WindowsSessionTuning.cpp
     )
-    target_link_libraries(asb_core PRIVATE setupapi hid cfgmgr32 ws2_32 xinput ole32)
+    target_link_libraries(asb_core PRIVATE setupapi hid cfgmgr32 ws2_32 xinput ole32 shell32)
 else()
     target_sources(asb_core PRIVATE
         src/platform/UnsupportedHidTransport.cpp
         src/platform/UnsupportedAudioEndpointProtection.cpp
+        src/platform/UnsupportedAudioRouting.cpp
         src/platform/UnsupportedVirtualDualSense.cpp
         src/platform/UnsupportedXInputGamepad.cpp
         src/platform/UnsupportedPhysicalControllerIsolation.cpp
@@ -97,6 +102,7 @@ add_executable(ApexSenseBridge
     src/cli/CommandSupport.cpp
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
+    src/cli/DockProfileSync.cpp
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/BridgeCommand.cpp
     ${ASB_RC_FILE}
@@ -217,6 +223,20 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6LightingTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_lighting COMMAND ApexSenseBridgeApex6LightingTests)
+
+    add_executable(ApexSenseBridgeChargingDockTests
+        tests/test_charging_dock.cpp
+        src/flydigi/ChargingDock.cpp
+        src/flydigi/DockPresets.cpp
+    )
+    target_include_directories(ApexSenseBridgeChargingDockTests PRIVATE src)
+    if(WIN32)
+        target_link_libraries(ApexSenseBridgeChargingDockTests PRIVATE setupapi hid)
+    endif()
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeChargingDockTests PRIVATE /W4 /permissive- /EHsc)
+    endif()
+    add_test(NAME charging_dock COMMAND ApexSenseBridgeChargingDockTests)
 
     add_executable(ApexSenseBridgeMotionTiltTests
         tests/test_motion_tilt.cpp
@@ -471,10 +491,23 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME touchpad_gesture_profiles COMMAND ApexSenseBridgeTouchpadGestureProfileTests)
 
+    add_executable(ApexSenseBridgeTouchpadStickMapperTests
+        tests/test_touchpad_stick_mapper.cpp
+        src/dualsense/TouchpadStickMapper.cpp
+    )
+    target_include_directories(ApexSenseBridgeTouchpadStickMapperTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeTouchpadStickMapperTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeTouchpadStickMapperTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME touchpad_stick_mapper COMMAND ApexSenseBridgeTouchpadStickMapperTests)
+
     add_executable(ApexSenseBridgeBridgeOptionsTests
         tests/test_bridge_options.cpp
         src/cli/BridgeOptions.cpp
         src/dualsense/TouchpadGestureProfile.cpp
+        src/dualsense/TouchpadStickMapper.cpp
         src/platform/SessionControl.cpp
     )
     target_include_directories(ApexSenseBridgeBridgeOptionsTests PRIVATE src)
@@ -557,6 +590,18 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME audio_endpoint_identity_guard
              COMMAND ApexSenseBridgeAudioEndpointProtectionTests)
+
+    add_executable(ApexSenseBridgeAudioTestMeterTests
+        tests/test_audio_test_meter.cpp
+    )
+    target_include_directories(ApexSenseBridgeAudioTestMeterTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeAudioTestMeterTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeAudioTestMeterTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME audio_test_meter
+             COMMAND ApexSenseBridgeAudioTestMeterTests)
 
     add_executable(ApexSenseBridgeHidHideClassFilterTests
         tests/test_hidhide_class_filters.cpp

@@ -465,6 +465,13 @@ namespace ApexSenseBridgeTray.Services
             return ParseCandidate(output, out candidate);
         }
 
+        internal static int ReadConnectedControllerCount()
+        {
+            string candidate;
+            ReadCandidate(out candidate);
+            return CountCandidates(candidate);
+        }
+
         internal static string ParseCandidate(string output, out string candidate)
         {
             candidate = string.Empty;
@@ -490,14 +497,25 @@ namespace ApexSenseBridgeTray.Services
 
         private static string DetectModel(int? index)
         {
-            string output;
-            int exitCode;
-            string arguments = index.HasValue
-                ? "identify " + index.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                : "identify";
-            if (!RunEngine(arguments, 4500, out output, out exitCode)) return "unavailable";
-            if (exitCode != 0) return "unavailable";
-            return ParseVerifiedModel(output);
+            // Let the charging-dock helper release the controller HID interface
+            // before the identity probe so both sides get their own replies.
+            DockProfileSyncService.PauseForProbe();
+            try
+            {
+                Thread.Sleep(300);
+                string output;
+                int exitCode;
+                string arguments = index.HasValue
+                    ? "identify " + index.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : "identify";
+                if (!RunEngine(arguments, 4500, out output, out exitCode)) return "unavailable";
+                if (exitCode != 0) return "unavailable";
+                return ParseVerifiedModel(output);
+            }
+            finally
+            {
+                DockProfileSyncService.ResumeAfterProbe();
+            }
         }
 
         internal static bool LocksOnboardProfile(string status)

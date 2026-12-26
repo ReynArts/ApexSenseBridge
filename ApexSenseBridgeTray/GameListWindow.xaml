@@ -1004,6 +1004,36 @@
                                             </DockPanel>
                                         </Border>
 
+                                        <Border x:Name="TileSettingAutostart" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingAutostartToggled" ToolTip="{DynamicResource Loc_AutostartHint}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingAutostart" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingAutostart" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 12,3 L 12,11 M 6.5,6.5 A 8,8 0 1 0 17.5,6.5"
+                                                      Style="{StaticResource IconPath}" Width="17" Height="17" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_Autostart}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <Border x:Name="TileSettingStartBridge" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingStartBridgeToggled" ToolTip="{DynamicResource Loc_StartBridgeAtStartupHint}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingStartBridge" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingStartBridge" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 13,2 L 4,14 L 11,14 L 10,22 L 20,9 L 13,9 Z"
+                                                      Style="{StaticResource IconPath}" Width="17" Height="17" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_StartBridgeAtStartup}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+
                                         <Border x:Name="TileSettingVersionStats" Style="{StaticResource SettingRow}" Cursor="Hand"
                                                 MouseLeftButtonDown="OnSettingVersionStatsToggled" ToolTip="{DynamicResource Loc_VersionStatsHint}">
                                             <DockPanel>
@@ -1035,8 +1065,45 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Border Style="{StaticResource SectionCard}">
-                                    <StackPanel>
+                                    <Border x:Name="PnlTouchpadStickSettings" Style="{StaticResource SectionCard}">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_TouchpadStick}" Style="{StaticResource SectionTitle}"
+                                                       ToolTip="{DynamicResource Loc_TouchpadStickHint}"/>
+                                            <Border x:Name="TileSettingTouchpadStick" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnSettingTouchpadStickModeClick" ToolTip="{DynamicResource Loc_TouchpadStickTooltip}">
+                                                <DockPanel>
+                                                    <TextBlock x:Name="TxtSettingTouchpadStickMode" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"
+                                                               Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                    <Path DockPanel.Dock="Left" Data="M 4,5 H 20 V 19 H 4 Z M 8,5 V 19 M 16,5 V 19"
+                                                          Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_TouchpadStick}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                            </Border>
+                                            <TextBlock Text="{DynamicResource Loc_TouchpadStickButtons}" Style="{StaticResource RowLabel}"
+                                                       ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}" Margin="4,2,4,5"/>
+                                            <WrapPanel x:Name="PnlTouchpadStickButtons" Margin="4,0,4,2">
+                                                <ToggleButton x:Name="TglTouchpadLM" Content="LM" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                                <ToggleButton x:Name="TglTouchpadRM" Content="RM" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                                <ToggleButton x:Name="TglTouchpadM1" Content="M1" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                                <ToggleButton x:Name="TglTouchpadM2" Content="M2" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                                <ToggleButton x:Name="TglTouchpadM3" Content="M3" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                                <ToggleButton x:Name="TglTouchpadM4" Content="M4" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                                <ToggleButton x:Name="TglTouchpadFN" Content="FN" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                                <ToggleButton x:Name="TglTouchpadTURBO" Content="TURBO" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                              Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource SectionCard}">
+                                        <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc_SectionControllerDiagnostic}" Style="{StaticResource SectionTitle}"/>
                                         <WrapPanel Margin="0,0,0,10">
                                             <Button x:Name="BtnOpenControllerTest" Style="{StaticResource BtnPrimary}" Margin="0,0,8,8"
@@ -1045,6 +1112,14 @@
                                                     <Path Data="M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12" Style="{StaticResource IconPath}"
                                                           Stroke="White" Width="14" Height="14" Margin="0,0,8,0"/>
                                                     <TextBlock Text="{DynamicResource Loc_BtnTestController}"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button x:Name="BtnOpenTriggerStudio" Style="{StaticResource BtnSecondary}" Margin="0,0,8,8"
+                                                    ToolTip="{DynamicResource Loc_NavTriggerStudioSubtitle}" Click="OnOpenTriggerStudioClick">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="M 3,12 L 7,12 L 10,5 L 14,19 L 17,12 L 21,12" Style="{StaticResource IconPath}"
+                                                          Stroke="White" Width="14" Height="14" Margin="0,0,8,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_BtnTriggerStudioOpen}"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button x:Name="BtnPreparedLaunch" Style="{StaticResource BtnSecondary}" Margin="0,0,8,8"
@@ -1212,6 +1287,101 @@
                                                 </DockPanel>
                                             </Border>
                                         </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border x:Name="CardDockProfileSync" Style="{StaticResource SectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_DockProfileSection}" Style="{StaticResource SectionTitle}"/>
+                                        <Border x:Name="TileSettingDockProfileSync" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnDockProfileSyncRowClick" ToolTip="{DynamicResource Loc_DockProfileSyncHint}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkDockProfileSync" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnDockProfileSyncChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_DockProfileSync}" Style="{StaticResource RowLabel}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Button x:Name="BtnDockPresets" Content="{DynamicResource Loc_DockPresetEditor}"
+                                                Style="{StaticResource BtnSecondary}" Padding="12,5" FontSize="11.5"
+                                                Margin="4,6,4,2" HorizontalAlignment="Left"
+                                                Click="OnOpenDockPresetEditorClick"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource SectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_SectionAudioRouting}" Style="{StaticResource SectionTitle}"/>
+                                        <TextBlock Text="{DynamicResource Loc_SpeakerAudioRouting}" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="White" Margin="4,0,0,8"/>
+                                        <Border x:Name="TileSpeakerAudioRouting" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSpeakerAudioRoutingRowClick" ToolTip="{DynamicResource Loc_SpeakerAudioRoutingHint}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkSpeakerAudioRouting" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnSpeakerAudioRoutingChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_EnableAudioRouting}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border x:Name="RowAudioOutput" Style="{StaticResource SettingRow}">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource Loc_AudioOutputDevice}" Style="{StaticResource RowLabel}"/>
+                                                <Grid Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox x:Name="CmbAudioOutputDevice" Grid.Column="0" Style="{StaticResource ExecutableCombo}"
+                                                              DisplayMemberPath="Label" SelectionChanged="OnAudioOutputDeviceChanged"/>
+                                                    <Button x:Name="BtnRefreshAudioDevices" Grid.Column="2" Content="{DynamicResource Loc_AudioRefresh}"
+                                                            Style="{StaticResource BtnSecondary}" Click="OnRefreshAudioDevicesClick"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border x:Name="RowAudioGain" Style="{StaticResource SettingRow}" ToolTip="{DynamicResource Loc_SpeakerAudioRoutingHint}">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock x:Name="TxtAudioGain" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                    <TextBlock Text="{DynamicResource Loc_AudioGain}" Style="{StaticResource RowLabel}"
+                                                               ToolTip="{DynamicResource Loc_SpeakerAudioRoutingHint}"/>
+                                                </DockPanel>
+                                                <Slider x:Name="SliderAudioGain" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="200"
+                                                        TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnAudioGainChanged" Margin="0,4,0,0"
+                                                        ToolTip="{DynamicResource Loc_SpeakerAudioRoutingHint}"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Height="1" Background="{DynamicResource ControlBorder}" Opacity="0.6" Margin="4,0,4,12"/>
+
+                                        <TextBlock Text="{DynamicResource Loc_MicrophoneRouting}" FontSize="14" FontWeight="SemiBold"
+                                                   Foreground="White" Margin="4,0,0,8"/>
+                                        <Border x:Name="TileMicrophoneAudioRouting" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnMicrophoneAudioRoutingRowClick" ToolTip="{DynamicResource Loc_MicrophoneRoutingHint}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkMicrophoneAudioRouting" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnMicrophoneAudioRoutingChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_EnableMicrophoneRouting}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Border x:Name="RowMicrophoneDevice" Style="{StaticResource SettingRow}" ToolTip="{DynamicResource Loc_MicrophoneRoutingHint}">
+                                            <StackPanel>
+                                                <TextBlock Text="{DynamicResource Loc_MicrophoneDevice}" Style="{StaticResource RowLabel}"
+                                                           ToolTip="{DynamicResource Loc_MicrophoneRoutingHint}"/>
+                                                <Grid Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="8"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <ComboBox x:Name="CmbMicrophoneDevice" Grid.Column="0" Style="{StaticResource ExecutableCombo}"
+                                                              DisplayMemberPath="Label" SelectionChanged="OnMicrophoneDeviceChanged"
+                                                              ToolTip="{DynamicResource Loc_MicrophoneRoutingHint}"/>
+                                                    <Button x:Name="BtnRefreshMicrophoneDevices" Grid.Column="2" Content="{DynamicResource Loc_AudioRefresh}"
+                                                            Style="{StaticResource BtnSecondary}" Click="OnRefreshAudioDevicesClick"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock x:Name="TxtAudioRoutingStatus" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="4,0,4,4"/>
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

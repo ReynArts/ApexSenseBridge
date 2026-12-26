@@ -493,6 +493,42 @@
         </Setter>
     </Style>
 
+    <Style x:Key="TouchpadButtonChip" TargetType="ToggleButton">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Margin" Value="0,0,6,6"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="ChipBorder" Height="30" CornerRadius="15" Padding="14,0"
+                            Background="#14FFFFFF" BorderBrush="Transparent" BorderThickness="1">
+                        <TextBlock x:Name="ChipText" Text="{TemplateBinding Content}"
+                                   Foreground="{TemplateBinding Foreground}"
+                                   FontSize="{TemplateBinding FontSize}"
+                                   FontWeight="{TemplateBinding FontWeight}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="ChipBorder" Property="Background" Value="{DynamicResource PlayStationBlue}"/>
+                            <Setter TargetName="ChipBorder" Property="BorderBrush" Value="{DynamicResource PlayStationBlue}"/>
+                            <Setter TargetName="ChipText" Property="Foreground" Value="White"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ChipBorder" Property="BorderBrush" Value="{DynamicResource TileHoverBorder}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ═══ Buttons (pills: MinHeight 36, radius 18; BorderBrush bound for the gamepad ring) ═══ -->
     <Style x:Key="BtnPrimary" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource PlayStationBlue}"/>
@@ -920,5 +956,24 @@
                 <Setter Property="Background" Value="{DynamicResource GamepadFocusFill}"/>
             </DataTrigger>
         </Style.Triggers>
+    </Style>
+
+    <!-- Hover descriptions share one compact dark card and always wrap onto
+         multiple lines instead of stretching into a single long strip. -->
+    <Style TargetType="{x:Type ToolTip}">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="MaxWidth" Value="460"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolTip}">
+                    <Border Background="#111C34" BorderBrush="#465A82" BorderThickness="1"
+                            CornerRadius="8" Padding="11,8" MaxWidth="440">
+                        <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap"
+                                   MaxWidth="410" Foreground="#EEF3FF"
+                                   FontFamily="Segoe UI" FontSize="11.5" LineHeight="17"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 </ResourceDictionary>

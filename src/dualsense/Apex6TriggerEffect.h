@@ -6,7 +6,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace asb::dualsense {
 
@@ -57,6 +59,17 @@ inline constexpr double kApex6TriggerTailDecayConstants = 4.0;
 inline constexpr double kApex6TriggerFeedbackDrivePerLevel = 8.0;
 inline constexpr double kApex6TriggerVibrationDrivePerLevel = 10.0;
 inline constexpr double kApex6TriggerLevelExponent = 1.0;
+// A single localized Feedback zone is a resistance "lock" near the end of the
+// trigger travel (the game uses zone 7, about 70-80%). Emulate the kickdown:
+// silence before the last ~15% of the travel, a steady medium vibration up to
+// the zone end, a strong button-like one-shot click exactly at the zone end,
+// then silence. The medium band is deliberately wide so a quick press still
+// feels it before the click.
+inline constexpr double kApex6TriggerFeedbackKickdownBand = 38.0;
+inline constexpr double kApex6TriggerFeedbackKickdownMediumDrive = 10.0;
+inline constexpr unsigned kApex6TriggerFeedbackKickdownBurstDrive = 127;
+inline constexpr double kApex6TriggerFeedbackKickdownRearmMargin = 4.0;
+inline constexpr std::size_t kApex6CustomEffectMaximum = 8;
 inline constexpr double kApex6TriggerBowDrivePerLevel = 6.0;
 inline constexpr double kApex6TriggerBowRampExponent = 1.0;
 inline constexpr double kApex6TriggerMachineDrivePerLevel = 12.0;
@@ -147,6 +160,46 @@ struct Apex6RhythmShape {
     bool operator==(const Apex6RhythmShape&) const = default;
 };
 
+// One timed effect (a click-like burst) placed on the trigger travel.
+struct Apex6CustomEffect {
+    double positionPercent = 80.0;
+    double drive = 127.0;
+    std::uint8_t shape = 0;
+
+    bool operator==(const Apex6CustomEffect&) const = default;
+};
+
+// A Tray-recorded, user-edited kickdown rendering for one Feedback effect.
+struct Apex6KickdownCustomization {
+    bool enabled = false;
+    double startPercent = 65.0;
+    double clickPercent = 80.0;
+    double mediumDrive = 10.0;
+    double clickDrive = 127.0;
+    double frequency = 85.0;
+    std::uint8_t shape = 0;
+    std::vector<Apex6CustomEffect> effects;
+    bool effectsSpecified = false;
+    bool restoreNative = false;
+
+    bool operator==(const Apex6KickdownCustomization&) const = default;
+};
+
+// Match profile stored by the Tray. A profile applies to a raw game Feedback
+// effect with the same side, mode, zone mask and packed strengths.
+struct Apex6TriggerCustomProfile {
+    std::optional<TriggerSide> side;
+    std::uint8_t mode = 0x21;
+    std::uint16_t mask = 0;
+    std::uint32_t packed = 0;
+    bool matchAnyFeedback = false;
+    std::string game;
+    std::string name;
+    Apex6KickdownCustomization customization;
+
+    bool operator==(const Apex6TriggerCustomProfile&) const = default;
+};
+
 struct Apex6TriggerEffect {
     Apex6TriggerType type = Apex6TriggerType::Off;
     std::array<std::uint8_t, 10> zoneStrengths{};
@@ -162,6 +215,8 @@ struct Apex6TriggerEffect {
     Apex6RhythmShape rhythm{};
     ForceTriggerCommand legacy{};
     bool detent = false;
+    Apex6KickdownCustomization custom{};
+    bool restoreNativeFeedback = false;
 
     bool operator==(const Apex6TriggerEffect&) const = default;
 };
@@ -176,6 +231,7 @@ struct Apex6TriggerRenderState {
     std::uint16_t burstLength = 0;
     std::uint8_t previousPosition = 0;
     std::uint8_t burstDrive = 0;
+    std::uint32_t customEffectArmed = 0xFFFFFFFFU;
     bool hasPreviousPosition = false;
     bool hasAmplitude = false;
     bool armed = true;
@@ -199,6 +255,7 @@ struct Apex6TriggerRenderState {
         previousPosition = kept.previousPosition;
         hasPreviousPosition = kept.hasPreviousPosition;
         armed = kept.armed;
+        customEffectArmed = kept.customEffectArmed;
     }
 };
 
@@ -266,5 +323,29 @@ inline constexpr std::size_t kApex6WeaponPresetCount = 12;
 [[nodiscard]] Apex6TriggerEffect makeApex6WeaponPreset(
     Apex6WeaponPreset preset, unsigned level,
     std::optional<std::uint8_t> startPosition = std::nullopt) noexcept;
+
+// A short, two-stage switch click: a crisp high-frequency contact tick followed
+// by a lower "thock" and a short body resonance. Used when a localized Feedback
+// lock is pressed through.
+[[nodiscard]] Apex6ImpactShape apex6KickdownClickShape() noexcept;
+
+// 0: button click, 1: shot, 2: short tick, 3: soft thud.
+[[nodiscard]] Apex6ImpactShape apex6KickdownClickShapeForId(std::uint8_t shape) noexcept;
+inline constexpr std::size_t kApex6TriggerCustomShapeCount = 4;
+
+// Load the Tray's simple [profile] key=value file. Missing files produce an
+// empty list and an empty error; malformed entries are reported in error.
+[[nodiscard]] std::vector<Apex6TriggerCustomProfile> loadApex6TriggerProfiles(
+    const std::string& path, std::string& error);
+
+[[nodiscard]] Apex6TriggerEffect makeApex6CustomFeedbackEffect(
+    const Apex6KickdownCustomization& customization) noexcept;
+[[nodiscard]] Apex6TriggerEffect makeApex6CustomTriggerProfileEffect(
+    const Apex6TriggerCustomProfile& profile) noexcept;
+
+[[nodiscard]] bool applyApex6TriggerCustomProfiles(
+    TriggerSide side, const std::array<std::uint8_t, 11>& bytes,
+    Apex6TriggerEffect& effect,
+    const std::vector<Apex6TriggerCustomProfile>& profiles) noexcept;
 
 } // namespace asb::dualsense

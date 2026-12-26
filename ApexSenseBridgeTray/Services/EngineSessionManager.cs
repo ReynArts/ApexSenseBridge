@@ -16,6 +16,7 @@ namespace ApexSenseBridgeTray.Services
         private const string SpaceStationProxyUnverifiedMarker = "Space Station virtual gamepad unverified: ";
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
+        private const int ManualBridgeReconnectAllowanceSeconds = 45;
         private static readonly Regex ExecutableInParentheses =
             new Regex(@"\(([^()\s]+\.exe)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -77,6 +78,7 @@ namespace ApexSenseBridgeTray.Services
         private string lastReason;
         private bool failed;
         private bool unexpectedExit;
+        private bool modelChangeRestartPending;
         private bool controllerLost;
         private int unexpectedExitCode;
         private string controller;
@@ -181,6 +183,7 @@ namespace ApexSenseBridgeTray.Services
                 if (external != null && external.Owner != "Tray")
                 {
                     observedExternalSession = external;
+                    modelChangeRestartPending = false;
                     lostToggled = SetControllerLost(ReportsLostController(external));
                     if (external.Phase == SessionPhase.Ready) recovery.Clear();
                     return false;
@@ -214,6 +217,12 @@ namespace ApexSenseBridgeTray.Services
             exitReason = lastReason;
             unexpectedExit = true;
             unexpectedExitCode = status.ExitCode;
+            // A model-change stop is a deliberate clean end of the stale
+            // session; the game window can start a fresh forced-manual session
+            // for the replacement controller. Ordinary failures never set
+            // this flag and keep the recovery / automatic-activation block.
+            modelChangeRestartPending =
+                IsModelChangeInterruption(status.Interruption);
             if (!recovery.Offer(activeGameTitle, activeProfileName, activeApexSlot, status.Interruption, status.Stages)) recovery.Clear();
             activeSession.Dispose();
             activeSession = null;
@@ -230,6 +239,25 @@ namespace ApexSenseBridgeTray.Services
                 reason = lastReason;
                 if (!unexpectedExit || activeSession != null || isStarting || isStopping) return false;
                 unexpectedExit = false;
+                return true;
+            }
+        }
+
+        internal static bool IsModelChangeInterruption(uint interruption)
+        {
+            return interruption == BridgeSession.ModelChangedInterruption;
+        }
+
+        // One-shot request raised when the engine reports that the physical
+        // controller was replaced by a different supported APEX model. The
+        // session itself is gone (the old model's state cannot be reused); the
+        // game window starts the fresh forced-manual session for the new model.
+        public bool ConsumeModelChangeRestart()
+        {
+            lock (syncLock)
+            {
+                if (!modelChangeRestartPending) return false;
+                modelChangeRestartPending = false;
                 return true;
             }
         }
@@ -411,8 +439,15 @@ namespace ApexSenseBridgeTray.Services
                     ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
+                // Forced manual sessions reconnect the physical controller before
+                // creating the virtual DualSense and again when stopping. A UAC
+                // prompt or a slow USB port reconnect can add delay, so keep the
+                // startup watchdog clear of that window.
+                bool manualBridge = settings != null &&
+                    string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
-                    settings != null ? settings.InitializationTimeoutSeconds : 20);
+                    settings != null ? settings.InitializationTimeoutSeconds : 20) +
+                    (manualBridge ? ManualBridgeReconnectAllowanceSeconds : 0);
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -492,6 +527,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 recovery.Clear();
                 unexpectedExit = false;
+                modelChangeRestartPending = false;
                 if (isStarting && activeSession == null) stopAfterStart = true;
                 if (activeSession == null) return;
                 sessionToStop = activeSession;
@@ -592,10 +628,40 @@ namespace ApexSenseBridgeTray.Services
             var arguments = BridgeArguments.Build(
                 profileName, false, 12, false, apexProfileSlot,
                 zoneEmulation: settings == null || settings.ZoneEmulation,
-                apex6Rate2k: settings == null || settings.Apex6Rate2kHz);
+                apex6Rate2k: settings == null || settings.Apex6Rate2kHz,
+                speakerAudioRouting: settings != null && settings.SpeakerAudioRoutingEnabled,
+                speakerAudioOutputDeviceId: settings != null ? settings.SpeakerAudioOutputDeviceId : null,
+                speakerAudioGainPercent: settings != null ? settings.SpeakerAudioGainPercent : 50,
+                microphoneAudioRouting: settings != null && settings.MicrophoneAudioRoutingEnabled,
+                microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
-            return arguments + (settings != null
+            // A manual bridge is commonly started after the game already opened
+            // the physical controller. Let the engine release those handles once
+            // isolation is active; the auto-game path starts before the game and
+            // does not need the elevated reconnect.
+            var releasePhysicalController = settings != null &&
+                string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+            return arguments +
+                (releasePhysicalController ? " --release-physical-controller" : string.Empty) +
+                (releasePhysicalController ? " --defer-physical-controller-stop" : string.Empty) +
+                " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
+                " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
+                (settings == null || settings.DockProfileSyncEnabled
+                    ? " --dock-profile-sync"
+                    : string.Empty) +
+                " --touchpad-stick-mode " +
+                TraySettings.NormalizeTouchpadStickMode(settings != null
+                    ? settings.TouchpadStickMode
+                    : null) +
+                " --touchpad-stick-buttons " +
+                TraySettings.NormalizeTouchpadStickButtons(settings != null
+                    ? settings.TouchpadStickButtons
+                    : null) +
+                (settings != null && !string.IsNullOrWhiteSpace(settings.TriggerStudioGameProcess)
+                    ? " --trigger-game \"" + settings.TriggerStudioGameProcess.Replace("\"", "") + "\""
+                    : string.Empty) +
+                (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);
         }

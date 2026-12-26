@@ -61,13 +61,34 @@ namespace ApexSenseBridgeTray.Models
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
         public bool EnableNotifications { get; set; }
+        // Keep a per-user HKCU Run entry that starts the Tray in the notification area.
+        public bool LaunchAtStartup { get; set; }
+        // Enable forced manual activation automatically when the Tray starts.
+        public bool StartBridgeAtStartup { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }
+        // Show the active onboard Apex profile (1..4) as one large digit on a
+        // connected Flydigi Charging Dock 2 Pro.
+        public bool DockProfileSyncEnabled { get; set; }
         public bool ZoneEmulation { get; set; }
         public bool Apex6Rate2kHz { get; set; }
+        // APEX 6: hold LM/RM, M1-M4, FN (quick profile switch) or TURBO and
+        // move a stick to drive the virtual DualSense touchpad.
+        // "center" = one touch from the centre, "split" = left stick left side
+        // and right stick right side, "off" = disabled.
+        public string TouchpadStickMode { get; set; }
+        // Which expansion buttons arm the stick touchpad: one or several of
+        // M1..M4, LM, RM, FN, TURBO. Canonical comma-separated list; "none"
+        // means no button arms it (the mode "off" is preferred for disabling).
+        public string TouchpadStickButtons { get; set; }
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
+        public bool SpeakerAudioRoutingEnabled { get; set; }
+        public string SpeakerAudioOutputDeviceId { get; set; }
+        public int SpeakerAudioGainPercent { get; set; }
+        public bool MicrophoneAudioRoutingEnabled { get; set; }
+        public string MicrophoneAudioDeviceId { get; set; }
         public int Apex4GyroStrengthPercent { get; set; }
         public int Apex4GyroYawStrengthPercent { get; set; }
         public Dictionary<string, string> GameExecutables { get; set; }
@@ -78,6 +99,9 @@ namespace ApexSenseBridgeTray.Models
         [ScriptIgnore]
         public string ForcedProfile { get; set; }
         public string Language { get; set; }
+        // Last game process selected in the Trigger Effect Studio. Passed to the
+        // bridge so only that game's custom trigger profiles are applied.
+        public string TriggerStudioGameProcess { get; set; }
         public bool SendVersionStats { get; set; }
         public string InstallId { get; set; }
         public string StatisticsOptOutApplied { get; set; }
@@ -188,19 +212,30 @@ namespace ApexSenseBridgeTray.Models
             TriggerOnAdaptiveTriggers = true;
             TriggerOnHapticFeedback = true;
             EnableNotifications = true;
+            LaunchAtStartup = false;
+            StartBridgeAtStartup = false;
             EnableRumble = true;
             SyncLightbar = false;
+            DockProfileSyncEnabled = true;
             ZoneEmulation = true;
             Apex6Rate2kHz = true;
+            TouchpadStickMode = "center";
+            TouchpadStickButtons = DefaultTouchpadStickButtons;
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
+            SpeakerAudioRoutingEnabled = false;
+            SpeakerAudioOutputDeviceId = string.Empty;
+            SpeakerAudioGainPercent = 50;
+            MicrophoneAudioRoutingEnabled = false;
+            MicrophoneAudioDeviceId = string.Empty;
             Apex4GyroStrengthPercent = 100;
             Apex4GyroYawStrengthPercent = 100;
             GameExecutables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             InitializationTimeoutSeconds = 20;
             ForcedProfile = "none";
             Language = "auto";
+            TriggerStudioGameProcess = string.Empty;
             SendVersionStats = true;
             ExcludedGames = new List<string>();
             ManualFixAllowedGames = new List<string>();
@@ -520,11 +555,17 @@ namespace ApexSenseBridgeTray.Models
                     if (settings != null)
                     {
                         settings.ResetTransientState();
+                        settings.TouchpadStickMode = NormalizeTouchpadStickMode(settings.TouchpadStickMode);
+                        settings.TouchpadStickButtons = NormalizeTouchpadStickButtons(settings.TouchpadStickButtons);
                         settings.TriggerStrengthPercent = Math.Max(0, Math.Min(100, settings.TriggerStrengthPercent));
                         settings.VibrationStrengthPercent = Math.Max(0, Math.Min(200, settings.VibrationStrengthPercent));
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));
                         settings.Apex4GyroYawStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroYawStrengthPercent));
                         settings.HapticThresholdPercent = Math.Max(0, Math.Min(95, settings.HapticThresholdPercent));
+                        settings.SpeakerAudioGainPercent = Math.Max(0, Math.Min(200, settings.SpeakerAudioGainPercent));
+                        if (settings.SpeakerAudioOutputDeviceId == null) settings.SpeakerAudioOutputDeviceId = string.Empty;
+                        if (settings.MicrophoneAudioDeviceId == null) settings.MicrophoneAudioDeviceId = string.Empty;
+                        if (settings.TriggerStudioGameProcess == null) settings.TriggerStudioGameProcess = string.Empty;
                         if (settings.GameExecutables == null) settings.GameExecutables = new Dictionary<string, string>();
                         if (settings.ExcludedGames == null) settings.ExcludedGames = new List<string>();
                         if (settings.ManualFixAllowedGames == null) settings.ManualFixAllowedGames = new List<string>();
@@ -560,6 +601,78 @@ namespace ApexSenseBridgeTray.Models
             catch
             {
             }
+        }
+
+        internal static string NormalizeTouchpadStickMode(string mode)
+        {
+            switch ((mode ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "off": return "off";
+                case "split":
+                case "sides": return "split";
+                case "center":
+                default: return "center";
+            }
+        }
+
+        private static readonly string[] TouchpadStickButtonNames =
+            { "M1", "M2", "M3", "M4", "LM", "RM", "FN", "TURBO" };
+
+        internal static string DefaultTouchpadStickButtons
+        {
+            get { return string.Join(",", TouchpadStickButtonNames); }
+        }
+
+        // Accepts "all", "none" or a comma/semicolon/space/plus separated list
+        // of button names (case-insensitive). Returns canonical order, "none"
+        // when nothing is selected, or all buttons when the value is empty or
+        // has no recognizable names (legacy settings used all buttons).
+        internal static string NormalizeTouchpadStickButtons(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return DefaultTouchpadStickButtons;
+            var tokens = value.Split(new[] { ',', ';', ' ', '\t', '\r', '\n', '+', '|' },
+                StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 1 && string.Equals(tokens[0].Trim(), "all", StringComparison.OrdinalIgnoreCase))
+                return DefaultTouchpadStickButtons;
+            bool none = false;
+            var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in tokens)
+            {
+                string token = raw.Trim();
+                if (token.Length == 0) continue;
+                if (string.Equals(token, "none", StringComparison.OrdinalIgnoreCase)) { none = true; continue; }
+                if (string.Equals(token, "all", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (string name in TouchpadStickButtonNames) selected.Add(name);
+                    continue;
+                }
+                foreach (string name in TouchpadStickButtonNames)
+                {
+                    if (string.Equals(token, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selected.Add(name);
+                        break;
+                    }
+                }
+            }
+            if (selected.Count == 0) return none ? "none" : DefaultTouchpadStickButtons;
+            var ordered = new List<string>();
+            foreach (string name in TouchpadStickButtonNames)
+            {
+                if (selected.Contains(name)) ordered.Add(name);
+            }
+            return string.Join(",", ordered);
+        }
+
+        internal static bool TouchpadStickButtonSelected(string value, string buttonName)
+        {
+            string normalized = NormalizeTouchpadStickButtons(value);
+            if (normalized == "none") return false;
+            foreach (string name in normalized.Split(','))
+            {
+                if (string.Equals(name, buttonName, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
         }
     }
 

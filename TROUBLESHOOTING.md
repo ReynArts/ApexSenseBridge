@@ -15,6 +15,7 @@ This document covers common questions, diagnostic interpretations, game-specific
 7. [Interface & System Tray Quick Reference (FR / EN)](#7-interface--system-tray-quick-reference-fr--en)
 8. [What Does "Manual fix" Mean?](#8-what-does-manual-fix-mean)
 9. [What to Attach to a Bug Report](#9-what-to-attach-to-a-bug-report)
+10. [Gamepad Diagnostics in Bridge Mode and Audio Tests](#10-gamepad-diagnostics-in-bridge-mode-and-audio-tests)
 
 ---
 
@@ -101,7 +102,7 @@ ApexSenseBridge's automatic game detection hooks into games as soon as their exe
 
 ### Xbox button prompts instead of PlayStation ones with adaptive triggers
 
-There is no supported way to get both. A delayed bridge start was tried: on Grand Theft Auto V Enhanced a bridge attaching after the game had chosen its controller type kept the Xbox prompts but the game then sent no adaptive-trigger effect, and one attaching earlier gave PlayStation prompts with working effects. If a game offers a button-prompt setting of its own, or a Steam Input controller-type override, use that instead; it changes only the icons and leaves the DualSense effects alone.
+A game that started with the physical pad may keep Xbox prompts even after the virtual DualSense appears. In **Force continuous activation**, the bridge hides every physical Apex HID collection and reconnects the controller's USB port before creating the virtual DualSense, so a running game or Steam releases handles it opened before isolation. On *Avatar: Frontiers of Pandora* this changed the already-running game to PlayStation prompts after the next controller input, and turning the bridge off reconnected the physical pad to the still-running game after a short USB reconnect. Some titles cache the controller type or only scan for pads at launch; if the prompts stay Xbox, use the game's own button-prompt setting, a Steam Input controller-type override, or restart the game while the bridge is active. On *Grand Theft Auto V Enhanced* a delayed attach kept Xbox prompts and sent no adaptive-trigger effect, so the game's prompt setting or a Steam Input override remains the safer choice there.
 
 ---
 
@@ -135,9 +136,19 @@ shared through the dashboard export workflow.
 
 **Symptoms:** a Steam game registers D-pad or button presses twice, Windows keeps announcing a new controller, or Steam lists both the Flydigi pad and a DualSense. Restarting Steam makes it go away.
 
-**Cause:** Steam was already running when the bridge started and had opened the physical APEX before HidHide began hiding it. HidHide blocks *new* connections to the controller; it cannot take back one that Steam already holds, so Steam keeps seeing both pads until it is restarted. ApexSenseBridge never restarts Steam by itself, because that could interrupt a running game or download. Since 1.0.1 the Tray shows one notification per Steam session that points to the steps below.
+**Cause:** Steam or the game was already running when the bridge started and had opened the physical APEX before HidHide began hiding it. HidHide blocks *new* connections to the controller; it cannot take back one that Steam already holds. The bridge never restarts Steam by itself, because that could interrupt a running game or download.
 
-**Start the bridge first, then restart Steam:**
+While the physical controller is visible, Steam's **Settings → Controller** page lists `XInput Controller #1` plus several `Flydigi APEX 6` entries (DirectInput gamepad, keyboard/mouse and vendor HID interfaces). Those are the Apex's own interfaces, not duplicates created by the bridge; the game uses `XInput Controller #1`. During a bridge session all of them are hidden and only the virtual DualSense remains.
+
+**Automatic handoff in Force continuous activation:**
+1. Leave the game and Steam running.
+2. Enable **Force continuous activation**. The bridge hides the gamepad, auxiliary and vendor HID collections of the physical Apex, then starts an elevated helper (approve UAC unless the Tray is already elevated) that reconnects the controller's USB port before creating the virtual DualSense.
+3. Wait for **Bridge ready**; a USB port reconnect usually takes a few seconds. Switch to the game and press a controller button once so the game updates its active layout. Once the game window is foreground, the Tray replays a window-size minimize/restore message pair (`WM_SIZE`) and then briefly (about 0.45 s) moves focus to an off-screen transparent helper window and back, so the running game rebinds its DualSense haptic audio and vibration starts without a manual minimize. During that pulse the game window is held topmost, so a fullscreen or borderless game does not reveal the Tray, browser or other windows behind it; no visible window switch or minimize is left on screen. Keep **Steam Input disabled** for the game (see Issue A). If vibration is still missing on a long-lived game process, switch to another window and back once, or restart the game.
+4. When you turn **Force continuous activation** off, the bridge restores HidHide. For a manual bridge the engine leaves the shutdown USB reconnect to the Tray; once the game window is foreground again and has settled for about 1.2 s, the Tray runs the elevated `reconnect-physical-controller` helper once, which finds the connected Apex and cycles its USB port. The still-running game then receives a single clean physical-controller arrival and resumes control after a few seconds. The helper may ask for UAC once; no window is minimized and the start focus pulse is not repeated on stop. Direct/CLI bridge stops still use the engine's own shutdown reconnect.
+
+The elevated helper is also used by `ApexSenseBridgeTray.exe --force-always-on`. Detection and prepared-launch sessions do not request it, because they isolate the controller before or as the game starts. For Bluetooth or a hub that cannot be cycled, the helper falls back to restarting the physical HID/XInput nodes; if a running game still does not reacquire the pad, restart the game or Steam. A game process that has been through many rapid bridge on/off cycles can also leave its controller stack stuck; restarting the game restores the clean behavior.
+
+**Fallback: start the bridge first, then restart Steam.** Use this if the game or Steam still lists both pads after the automatic handoff:
 1. Exit Steam completely (**Steam** ➔ **Exit**) and make sure its icon is gone from the notification area.
 2. In the Tray, enable **Force continuous activation** and wait for **Bridge ready** / **Bridge active**.
 3. Start Steam again and keep **Steam Input disabled** for the game (see Issue A).
@@ -249,6 +260,7 @@ If a game is not responding, follow this quick diagnostic flow to determine whet
   game. ApexSenseBridge prevents two simultaneous engine sessions, but using a
   single owner avoids duplicate notifications and ambiguous lifecycle events.
 - When the game exits, ApexSenseBridge automatically restores the previous HidHide state.
+- If HidHide was already active before the session (cloaking enabled by hand in HidHide Client, or inverse mode set by another tool), the bridge snapshots that configuration, takes it over for the session and restores it when the session ends, including crash or reboot recovery. A notice is written to the bridge log. Your manual configuration is preserved: if it hides the physical gamepad, the gamepad stays hidden outside sessions until you turn cloaking off or unhide it in HidHide Client.
 
 ### Why M1–M4 do not appear as separate buttons in a game
 
@@ -321,6 +333,145 @@ If the PC lost power or a game crashed unexpectedly while the controller was hid
   ```cmd
   ApexSenseBridge.exe restore-controller-visibility
   ```
+
+### Space Station web app cannot see the controller during a bridge
+
+While the bridge runs, HidHide hides the physical APEX from games. Browsers
+that host the Flydigi Space Station web configuration app through WebHID are
+added to the session's temporary HidHide whitelist: running Firefox, Edge,
+Chrome, Brave, Opera, Vivaldi, Chromium, LibreWolf, Waterfox and Floorp
+processes, plus standard installations of those browsers (including Yandex
+Browser), are allowed to see the controller. The original whitelist is
+restored when the bridge stops.
+
+If Space Station still shows no gamepad while the bridge is **Ready**:
+
+1. Reload the Space Station page (or close the tab and open it again). A tab
+   opened before the bridge started can keep an old WebHID permission.
+2. Check `tray_bridge.log` for `Notice: WebHID browsers (N) are allowed to see
+   the controller during this session`. `N = 0` means the running browser was
+   not recognized as a standard installation.
+3. For a portable or renamed browser, add that browser's `.exe` manually in
+   **HidHide Configuration Client → Applications** while the bridge is stopped.
+   The bridge preserves unrelated application entries in the whitelist.
+4. If the tab still does not see the pad, restart the browser once; closing
+   Flydigi's native service or X-Haptics is not required for WebHID.
+
+Space Station can configure the pad during a bridge session, but the game
+still receives input only through the virtual DualSense.
+
+### XInput device shows a problem code (Code 28) after rebooting with the bridge active
+
+After a reboot that happened while the bridge was active, the Tray may report
+that it could not identify the HID gamepad and USB game interfaces of the
+selected APEX. Device Manager shows the Apex XInput interface (for example
+`USB\VID_37D7&PID_2502&MI_00\...`) with a yellow warning, Code 28
+(`STATUS_PNP_NO_COMPAT_DRIVERS`), and `pnputil /restart-device` says the device
+is pending a system restart. Windows may also have updated the `xusb22` driver
+while the previous session was active.
+
+The bridge cannot hide a partial controller group, so it refuses to start until
+the XInput interface and its HID gamepad node are healthy again. Fix it in this
+order:
+
+1. Stop the bridge and close the Tray (or let Windows shut down normally; since
+   `audio.8` the Tray stops the bridge synchronously on shutdown/logoff so
+   HidHide and the temporary APEX profile are restored).
+2. **Restart Windows.** A pending restart for the XInput driver cannot be
+   cleared with `pnputil /restart-device` or by removing and rescanning the
+   device.
+3. After the reboot, plug the 2.4 GHz dongle into another USB port or unplug
+   and replug it, then wake the controller. If the controller was wired, use
+   the dongle or another cable.
+4. Check Device Manager → **Xbox 360 Peripherals** / **Human Interface
+   Devices**: the XInput entry should have no warning, and an
+   `HID\VID_37D7&PID_2502&IG_*` gamepad node should exist. Then start the Tray
+   again.
+
+If the warning survives a reboot and a dongle replug, reinstall the Flydigi
+driver (or let Windows reinstall the Xbox 360 controller driver) before
+retrying. Do not leave HidHide cloaking on while repairing the driver: with
+cloaking active the physical controller stays hidden when Windows binds it.
+
+### Flydigi Space Station 4 desktop page keeps refreshing
+
+Space Station 4's desktop app and `SpaceStationService` run the controller
+through the same vendor HID interface as the charging-dock helper. Every
+`0xA1` profile-status reply makes the service queue `DeviceConnectionChanged`,
+which the Electron page renders as its top-right loading spinner and a page
+reload. With a helper that polled the profile every second, the spinner was
+visible most of the time on an APEX 5; with a 5 s poll it still appeared every
+5 s.
+
+On APEX 5 the current helper avoids this: while `Flydigi Space Station.exe` is
+running it does not query the controller periodically. It follows the app's own
+`ApplyOnboardConfig` entries in
+`C:\Program Files\Flydigi Space Station\Logs\service_log_*.txt` and updates the
+dock from the applied `cfgId`; an apply without `cfgId` (and the first read
+when the helper starts) causes one profile read, and a 10 s fallback read is
+used only if the service log cannot be found.
+
+On APEX 6 Pro the helper keeps its normal 1 s profile polling even while Space
+Station 4 is open: APEX 6 profile replies do not make the service emit a page
+refresh (measured 0 % spinner over 20 s), and APEX 6 slot switches are not
+written to the `ApplyOnboardConfig` log. The event-driven mode is intentionally
+APEX 5-only for that reason.
+
+If the page still refreshes on APEX 5:
+
+1. Make sure the updated engine is deployed (`ApexSenseBridge.exe` next to the
+   Tray). In `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log`, look for
+   `Space Station desktop detected; watching its service log for profile
+   switches.`
+2. If the log says `service log not found; polling the active profile every 10
+   s`, Space Station is installed elsewhere or the log directory is unreadable.
+   Send that line with your Space Station version and installation path; the
+   fallback still works but refreshes the page every 10 s.
+3. Tray identity probes and diagnostics pause the helper without sending
+   `0xA1`, so they should not refresh the page. If the spinner appears only
+   when opening a profile or changing a setting, that is Space Station's own
+   update, not the helper.
+4. Closing the Space Station desktop app stops the event-driven mode and the
+   helper returns to 1 s polling; the web Space Station in a browser does not
+   listen to the service's `DeviceConnectionChanged` events.
+5. With the desktop app open, switching the profile on the controller hardware
+   itself (not in the app) is picked up when the app closes or the helper is
+   restarted; switching in the app is followed immediately.
+
+### Charging dock does not show the active profile digit
+
+The digit is available on a Flydigi Charging Dock 2 Pro with an APEX 5 or
+APEX 6 Pro. Check, in order:
+
+1. **Параметры → Зарядная док-станция → Показывать активный профиль на
+   зарядной док-станции** must be on. The card is hidden for APEX 4 and when
+   no controller is detected.
+2. The dock only shows the digit while its custom lighting mode is ours. A
+   lighting preset, animation or uploaded material chosen in Flydigi Space
+   Station replaces the digit; switch back to the profile or change the
+   profile once. Toggling the Tray setting off and on also redraws the digit.
+3. The helper polls the active profile about once a second when Space Station's
+   desktop app is closed (and the bridge engine every 4 s during a session).
+   With the Space Station 4 desktop app open on APEX 5 it follows profile
+   switches from the service log instead (see the previous section); on
+   APEX 6 Pro it keeps polling every second. Allow a few seconds after
+   switching the slot in Space Station, on the controller or in the Tray.
+   With the bridge active, a temporary per-game slot is shown and the original
+   slot returns when the session ends.
+4. A "Про" bank slot is shown as 1–4, like the "База" bank; the dock does not
+   distinguish the bank.
+5. Check `%LOCALAPPDATA%\ApexSenseBridge\logs\dock_profile.log` for
+   `active profile digit N shown on the charging dock`, `helper waiting for
+   dock`, `dock upload failed` or `Space Station desktop detected`. Engine
+   updates during a session also appear in `tray_bridge.log` as
+   `dock_profile: bridge: ...`.
+6. Reconnect the dock if the log says it is missing; the helper redraws the
+   digit when the dock returns. A Tray restart also redraws it.
+
+If the digit is upside down or hard to read, the dock's physical orientation
+and the LED row layout are fixed; the digit is drawn for the default upright
+triangle with rows 14, 15, 16 … 3 from the top. Do not leave Space Station's
+own effects running on top of the custom mode if you want the digit visible.
 
 ---
 
@@ -532,7 +683,7 @@ One user reported being unable to move the car after enabling **Allow automatic 
 - **Rumble but no adaptive triggers or haptics is expected without a working fix.** A manual-fix game does not send DualSense trigger effects by itself. It still sends ordinary rumble, which the bridge plays on the APEX grip motors, so you feel vibration when you shoot or crash and nothing in the triggers. For Red Dead Redemption 2, Control and Forza Horizon 6 the catalogue lists no haptic feedback at all, so no fix brings audio haptics to these games.
 - **The trigger effects come from the fix, not from the game.** In the catalogue, the fix for Red Dead Redemption 2 is a custom config that needs DSX, the fix for Control is a mod, and the fix for Forza Horizon 6 is DSX with RacingDSX, or Special K. Each tool sends the trigger commands to a DualSense itself. The bridge can only forward commands that reach its virtual DualSense, and none of these tools has been tested with it. Open the **Manual fix** badge in the Tray for the links, and follow each tool's own instructions.
 - **No controller at all with Steam Input disabled.** Disabling Steam Input (Issue A) only helps games that read a DualSense on their own. The README of the Control mod states that the game has no PS5 controller support by default, and asks Epic users to add it to Steam for that reason. A game like this does not see the virtual DualSense without Steam Input or a similar layer, and the physical APEX is hidden during the session, so it shows no controller. In that case, turn **Allow automatic activation** off for the game, or keep Steam Input enabled if the fix you use needs it.
-- **Tools that also use HidHide.** The bridge refuses to start if HidHide is already active with a configuration it did not set (for example when another tool such as DSX has been told to hide controllers). Turn that option off in the other tool while the bridge runs.
+- **Tools that also use HidHide.** If HidHide is already active with a configuration the bridge did not set (for example a manual cloak in HidHide Client, or another tool such as DSX hiding controllers), the bridge now snapshots that state, takes it over for the session and restores it when the session ends. Another tool that changes HidHide while the bridge runs may still conflict with the session, so turn its hiding off while bridging if possible. If you do not need the manual configuration, turn cloaking off or unhide the controller in HidHide Client, otherwise it comes back after the bridge stops and the physical APEX stays hidden outside sessions.
 
 If you test one of these combinations, a report saying what worked and what did not helps (see [section 9](#9-what-to-attach-to-a-bug-report)).
 
@@ -550,3 +701,137 @@ Open the Tray ➔ **Settings** ➔ **Controller Diagnostics & Test** ➔ **Repor
 - [ ] **What you did and what you saw:** the steps, a screenshot of the Tray status or error, and whether **Wireless Controller** in `joy.cpl` responds while the bridge is active.
 
 Attach files on the GitHub issue page itself: replying to a GitHub notification e-mail drops attachments. Read the logs before sharing them; they can contain game names and install paths.
+
+---
+
+## 10. Gamepad Diagnostics in Bridge Mode and Audio Tests
+
+### The diagnostic window works while the bridge runs
+
+When the Tray bridge is active, **Тест геймпада…** reads live input from the
+virtual DualSense and sends trigger, vibration and RGB test feedback to it, so
+the tests go through the bridge. You do not need to stop the bridge.
+
+- **Restarting the bridge while the window is open.** The window should switch
+  to **Ожидание ввода** during the restart and reconnect within a second or two
+  after **Мост → DualSense** becomes active again (the footer returns to
+  **Режим моста: живой ввод и тесты идут через виртуальный DualSense**).
+  If an older window remains at **Ожидание ввода**, close and reopen
+  **Тест геймпада…** once; the current build replaces the stalled HID reader
+  automatically.
+- **Latency tests still need the bridge stopped.** They either call XInput
+  directly or launch a temporary bridge to measure its startup path. The
+  window tells you this if you press a latency button during an active session.
+- **Weapon presets use the base DualSense translation.** In bridge mode the
+  twelve APEX 6 Pro weapon presets are played through the standard DualSense
+  translation (machine gun/rifle/SMG/LMG as vibration, the other presets as a
+  weapon effect); stop the bridge to run the direct APEX 6 preset playback.
+- **RGB returns to blue after the test.** The **Цвет RGB отправлен…** test holds
+  the chosen colour for about two seconds and then restores the standard
+  PlayStation blue. **Сброс** releases both triggers and rumble and restores
+  that same blue.
+
+### The audio test tone is not audible
+
+1. Look at the status line under **Вывод звука**. If it says **выбранное
+   устройство не найдено**, the playback device saved in
+   **Параметры → Аудио** is disconnected or was removed by Windows. Reconnect
+   it or pick an available device. Audio routing deliberately waits for a
+   missing selected device rather than choosing another one silently.
+2. If you changed the audio routing settings while the bridge was already
+   running, restart the bridge (stop and start the Tray session). Routing
+   settings apply at bridge start.
+3. Confirm **Маршрутизация вывода звука** is enabled in **Параметры → Аудио**
+   and the selected output is not muted / turned down in Windows. With the
+   bridge active the card must say **Через активный мост → …**; if it says
+   **Напрямую → …** while the bridge is running, speaker routing is off in
+   settings and the button is only testing the Windows output directly.
+4. The test chime plays the left channel, then the right, then both. A
+   single-channel speaker will only reproduce part of the three-note pattern.
+5. Check `tray_bridge.log` for `[audio-routing] Speaker routing started → …`
+   or an error explaining why the route could not start.
+
+With the bridge stopped, **Вывод звука** plays the chime directly on the
+selected/default Windows output and is a quick check of the speakers alone.
+
+### The microphone test shows only the noise floor
+
+- Speak while the four-second test is running. A peak below about −54 dBFS is
+  reported as **Сигнал микрофона не обнаружен**. Background noise around
+  −70…−80 dBFS is normal silence on many microphones.
+- In bridge mode the capture comes from the virtual DualSense microphone:
+  the selected physical microphone is opened by the bridge only during the
+  test. Check that **Маршрутизация микрофона** is enabled and that the saved
+  microphone exists (**выбранное устройство не найдено** means it is missing).
+  Microphone routing requires the integrated libVIIPER backend; a sidecar
+  fallback cannot expose the virtual microphone.
+- Check the Windows microphone privacy setting, the physical mute button on
+  the headset/HID controller, and the input level in Windows Sound settings.
+  With the bridge stopped the same button records the selected/default Windows
+  microphone directly, which helps separate a microphone problem from a
+  routing one.
+- For a bug report, include the output of
+  `ApexSenseBridge.exe audio-devices --json` and
+  `ApexSenseBridge.exe audio-test-mic --virtual --seconds 3 --json`
+  (or without `--virtual` when the bridge is stopped).
+
+## 11. Touchpad from the Sticks (APEX 6 / 6 Pro)
+
+### Holding LM/RM, M1–M4, FN or TURBO and moving a stick does nothing
+
+1. The stick touchpad works only on **APEX 6 / APEX 6 Pro** with the bridge
+   active. APEX 4 and APEX 5 do not expose these expansion buttons in the raw
+   operator stream.
+2. Check **Параметры → Тачпад стиками (APEX 6)**. The value
+   cycles **По центру → По сторонам → Выкл**; **Выкл** disables the feature.
+   The setting is saved in `tray_settings.json` and applied on the next bridge
+   start. The CLI equivalent is `--touchpad-stick-mode center|split|off`.
+   Under it, the toggle chips **LM, RM, M1–M4, FN, TURBO** choose **which**
+   modifier buttons work: one or several can be selected (all by default; at
+   least one stays selected while the mode is not **Выкл**). The CLI equivalent
+   is `--touchpad-stick-buttons LM,RM,M1` (or `all` / `none`). If you selected
+   only one button, the other expansion buttons will not arm the touchpad.
+3. Hold a **selected** modifier button **and move** the left or right stick
+   beyond its deadzone.
+   The first contact appears at its anchor when the stick leaves the deadzone;
+   holding a modifier alone (for example to switch a profile) intentionally
+   does not tap the touchpad. A small stick wobble below the deadzone creates
+   no contact.
+4. Open **Тест геймпада** while the bridge runs and look at the controller
+   touchpad in the live view. A warm dot is touch 1, a cyan dot is touch 2; the
+   line below the controller shows their X/Y coordinates (0–1920 × 0–943).
+   - **По центру:** either stick moves its own dot from the centre across the
+     whole pad. The left stick drives touch 1 (warm dot), the right stick drives
+     touch 2 (cyan dot); both sticks can be used at the same time.
+   - **По сторонам:** the left stick moves a dot in the left half, the right
+     stick moves a second dot in the right half. Using just one stick shows
+     only its dot.
+   - **Нажатие тачпада:** while holding a selected button, press the stick
+     (L3/R3). The touchpad artwork itself lights up (blue glow) and the readout
+     adds **«нажатие тачпада»**; at rest the touchpad stays plain. With the
+     stick centred, a dot appears at the anchor
+     (centre; in **По сторонам** L3 belongs to the left dot and R3 to the
+     right); if the stick is already deflected, the click happens at the
+     current contact. Releasing the stick removes the outline. Without a
+     selected modifier held, pressing a stick never clicks the touchpad.
+   - **Камера/стик не мешают:** while a selected modifier is held, the game
+     receives centred stick axes and no L3/R3 — the stick is used only for the
+     touchpad. That is why the stick pads in the test window stay centred while
+     you move the touchpad point, and why pressing L3/R3 shows the touchpad
+     click without a normal stick click. Release the modifier to get the normal
+     stick and L3/R3 back; without a held modifier they work as before. If the
+     camera still moves, check whether a button other than the selected chips
+     is held, or whether the mode was actually **Выкл**.
+   No dot means the game is not receiving a touchpad contact; check
+   `tray_bridge.log` for `Touchpad stick mode: …` at startup.
+5. The expansion buttons can also keep their ordinary Space Station mapping
+   (for example M1 → A); the touchpad contact is additional. While a stick
+   contact is active it replaces a contact synthesized by a per-game touchpad
+   gesture profile for that frame.
+6. After a session, the engine's final statistics include
+   `touchpad_stick_mode=…`, `touchpad_stick_buttons=…`,
+   `touchpad_stick_touch1_activations=…`,
+   `touchpad_stick_touch2_activations=…`,
+   `touchpad_stick_active_reports=…` and `touchpad_stick_clicks=…` to help
+   diagnose a report (plus `touchpad_stick_suppressed_reports=…` showing how
+   many reports had their stick axes/L3/R3 hidden from the game).

@@ -31,6 +31,11 @@ namespace ApexSenseBridgeTray
         private readonly ProcessMonitorService monitorService;
         private readonly UpdateCheckerService updateChecker;
         private readonly ControllerDetectionService controllerDetection;
+        private readonly List<AudioDeviceEntry> audioPlaybackDevices = new List<AudioDeviceEntry>();
+        private readonly List<AudioDeviceEntry> audioRecordingDevices = new List<AudioDeviceEntry>();
+        private bool updatingAudioSettings;
+        private bool audioDevicesLoading;
+        private string audioDevicesError;
 
         private readonly List<GameItemViewModel> allGameViewModels = new List<GameItemViewModel>();
         private readonly ObservableCollection<GameItemViewModel> filteredGames = new ObservableCollection<GameItemViewModel>();
@@ -47,7 +52,9 @@ namespace ApexSenseBridgeTray
         private bool windowClosed;
         private const int CoverPrefetchRows = 2;
         private bool updatingEffectSettings;
+        private bool updatingTouchpadStickButtons;
         private bool preparedLaunchPending;
+        private bool manualModelChangeRestartPending;
         private bool viewInitialized;
         private Brush hintErrorBrush;
         private readonly System.Windows.Threading.DispatcherTimer statusTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -90,6 +97,7 @@ namespace ApexSenseBridgeTray
             gamepadNav.DirectionNavigated += dir => { };
             PreviewKeyDown += OnWindowPreviewKeyDown;
             Loaded += (sender, args) => ScheduleSupportHint();
+            Loaded += async (sender, args) => await RefreshAudioDevicesAsync();
 
             UpdateGamepadHudVisibility(gamepadNav.IsGamepadActive);
             UpdateGamepadConnectionVisibility(gamepadNav.IsControllerConnected);
@@ -115,6 +123,7 @@ namespace ApexSenseBridgeTray
             LoadGames();
             LoadLearnedItems();
             UpdateDashboardStatus();
+            PopulateAudioDeviceCombos();
             UpdateSettingsView();
 
             controllerDetection = new ControllerDetectionService();
@@ -168,7 +177,11 @@ namespace ApexSenseBridgeTray
 
         private void OnSessionStarted(string game, string profile) => PostToUi(UpdateDashboardStatus);
 
-        private void OnSessionStopped(string reason) => PostToUi(UpdateDashboardStatus);
+        private void OnSessionStopped(string reason) => PostToUi(() =>
+        {
+            UpdateDashboardStatus();
+            _ = TryRestartForcedManualSessionAfterModelChangeAsync();
+        });
 
         private void OnSessionError(string error) => PostToUi(UpdateDashboardStatus);
 
@@ -197,6 +210,7 @@ namespace ApexSenseBridgeTray
                     }
                     UpdateTabTitles();
                     UpdateDashboardStatus();
+                    PopulateAudioDeviceCombos();
                     UpdateSettingsView();
                     UpdateDetailPane();
                     UpdateControllerStatus(lastControllerStatus);
@@ -501,7 +515,8 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingNotifications, TileSettingAutostart, TileSettingStartBridge,
+                TileSettingVersionStats, TileSettingLanguage,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -513,7 +528,9 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingSyncLightbar, RowLightbarBrightness, TileSettingZoneEmulation, TileSettingApex6Rate2kHz, RowTriggerStrength, RowVibrationStrength,
-                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations
+                RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations,
+                TileSettingDockProfileSync,
+                TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
         }
@@ -535,6 +552,7 @@ namespace ApexSenseBridgeTray
             if (row == RowGyroStrength) return SliderApex4GyroStrength;
             if (row == RowGyroYawStrength) return SliderApex4GyroYawStrength;
             if (row == RowVibrationThreshold) return SliderVibrationThreshold;
+            if (row == RowAudioGain) return SliderAudioGain;
             return null;
         }
 
@@ -1081,12 +1099,17 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
+                else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
+                else if (item == TileSettingStartBridge) OnSettingStartBridgeToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
                 else if (item == TileSettingLanguage) OpenLanguagePicker();
                 else if (item == RowGripVibrations) ToggleGripVibrations();
+                else if (item == TileSettingDockProfileSync) ToggleDockProfileSync();
+                else if (item == TileSpeakerAudioRouting) ToggleSpeakerAudioRouting();
+                else if (item == TileMicrophoneAudioRouting) ToggleMicrophoneAudioRouting();
                 else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 // Keep the focus ring on the same element after a toggle changed which rows are visible.
                 if (item != null)
@@ -1776,6 +1799,69 @@ namespace ApexSenseBridgeTray
             UpdateManualBridgeTile();
             UpdateDashboardStatus();
             UpdateSettingsView();
+        }
+
+        // A controller swapped for another supported model at runtime ends the
+        // old engine session on purpose: the model-specific trigger/haptic setup
+        // and calibration cannot be reused, and the engine reports the clean
+        // ModelChanged interruption (Phase Stopped, exit code 0) with a one-shot
+        // request for a fresh forced-manual session. ControllerDetectionService
+        // re-enumerates the replacement shortly after the old session ends, so
+        // wait briefly for it, then start a new manual session for the new
+        // model without asking the user to toggle anything. Only an
+        // engine-reported model change reaches here; ordinary failures keep
+        // their recovery / automatic-start block untouched.
+        private async Task TryRestartForcedManualSessionAfterModelChangeAsync()
+        {
+            if (settings == null || sessionManager == null || manualModelChangeRestartPending) return;
+            if (!sessionManager.ConsumeModelChangeRestart()) return;
+            if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase)) return;
+            manualModelChangeRestartPending = true;
+            try
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(20);
+                while (DateTime.UtcNow < deadline && !windowClosed)
+                {
+                    if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase)) return;
+                    if (preparedLaunchPending)
+                    {
+                        await Task.Delay(150);
+                        continue;
+                    }
+                    if (sessionManager.IsSessionActive) return;
+                    if (sessionManager.IsBusy)
+                    {
+                        await Task.Delay(150);
+                        continue;
+                    }
+                    if (controllerDetection != null && controllerDetection.CandidateCount >= 1)
+                    {
+                        string error = null;
+                        bool started = await Task.Run(() => sessionManager.StartSession(
+                            LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error));
+                        if (started && !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                        {
+                            // The user switched forced activation off while the
+                            // replacement session was still starting.
+                            await Task.Run(() => sessionManager.StopSession("Manual bridge disabled"));
+                            return;
+                        }
+                        if (started) return;
+                        await Task.Delay(1000);
+                        continue;
+                    }
+                    await Task.Delay(200);
+                }
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[ModelChangeRestart] " + ex); } catch { }
+            }
+            finally
+            {
+                manualModelChangeRestartPending = false;
+                PostToUi(UpdateDashboardStatus);
+            }
         }
 
         private void OnDashboardFeaturedGameClicked(object sender, MouseButtonEventArgs e)
@@ -3165,6 +3251,8 @@ namespace ApexSenseBridgeTray
             TileSettingSyncLightbar.IsEnabled = lastControllerStatus == "apex5" || lastControllerStatus == "apex6";
             // Show only what the identified model supports; keep the locked message otherwise.
             TileSettingSyncLightbar.Visibility = TileSettingSyncLightbar.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+            CardDockProfileSync.Visibility = lastControllerStatus == "apex5" || lastControllerStatus == "apex6"
+                ? Visibility.Visible : Visibility.Collapsed;
             SliderLightbarBrightness.IsEnabled = TileSettingSyncLightbar.IsEnabled;
             RowLightbarBrightness.Visibility = TileSettingSyncLightbar.Visibility;
             TileSettingZoneEmulation.IsEnabled = lastControllerStatus == "apex5";
@@ -3186,10 +3274,25 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
+            UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
+            UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
+            if (PnlTouchpadStickSettings != null)
+            {
+                PnlTouchpadStickSettings.Visibility =
+                    lastControllerStatus == "apex5" || lastControllerStatus == "apex6"
+                        ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (TxtSettingTouchpadStickMode != null)
+            {
+                TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(settings.TouchpadStickMode);
+            }
+            UpdateTouchpadStickButtonsView();
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
+            if (ChkDockProfileSync != null)
+                ChkDockProfileSync.IsChecked = settings.DockProfileSyncEnabled;
 
             if (PnlSettingCriteria != null)
             {
@@ -3198,6 +3301,7 @@ namespace ApexSenseBridgeTray
             }
 
             UpdateLanguageDisplay();
+            UpdateAudioSettingsView();
 
             if (updateChecker != null && TxtVersionInfo != null)
             {
@@ -3285,6 +3389,286 @@ namespace ApexSenseBridgeTray
             if (ChkGripVibrations == null || !ChkGripVibrations.IsEnabled) return;
             ChkGripVibrations.IsChecked = ChkGripVibrations.IsChecked != true;
             OnGripVibrationsChanged(ChkGripVibrations, null);
+        }
+
+        private void OnDockProfileSyncChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DockProfileSyncEnabled = ChkDockProfileSync.IsChecked == true;
+            settings.Save();
+            var app = Application.Current as App;
+            if (app != null) app.RefreshDockProfileSync();
+        }
+
+        private void OnDockProfileSyncRowClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleDockProfileSync();
+        }
+
+        private void ToggleDockProfileSync()
+        {
+            if (ChkDockProfileSync == null || !ChkDockProfileSync.IsEnabled) return;
+            ChkDockProfileSync.IsChecked = ChkDockProfileSync.IsChecked != true;
+            OnDockProfileSyncChanged(ChkDockProfileSync, null);
+        }
+
+        private void OnOpenDockPresetEditorClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var editor = new DockPresetWindow { Owner = this };
+                editor.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[DockPresets] " + ex); } catch { }
+                MessageBox.Show(this, ex.Message, LocalizationManager.Get("Loc_DockPresetEditorTitle"),
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void UpdateAudioSettingsView()
+        {
+            if (settings == null) return;
+            updatingAudioSettings = true;
+            try
+            {
+                if (ChkSpeakerAudioRouting != null)
+                    ChkSpeakerAudioRouting.IsChecked = settings.SpeakerAudioRoutingEnabled;
+                if (ChkMicrophoneAudioRouting != null)
+                    ChkMicrophoneAudioRouting.IsChecked = settings.MicrophoneAudioRoutingEnabled;
+                if (SliderAudioGain != null)
+                    SliderAudioGain.Value = Math.Max(0, Math.Min(200, settings.SpeakerAudioGainPercent));
+                SelectAudioDeviceOption(CmbAudioOutputDevice, settings.SpeakerAudioOutputDeviceId);
+                SelectAudioDeviceOption(CmbMicrophoneDevice, settings.MicrophoneAudioDeviceId);
+            }
+            finally
+            {
+                updatingAudioSettings = false;
+            }
+            UpdateAudioGainLabel();
+            UpdateAudioRoutingStatus();
+        }
+
+        private void PopulateAudioDeviceCombos()
+        {
+            if (CmbAudioOutputDevice == null || CmbMicrophoneDevice == null) return;
+            updatingAudioSettings = true;
+            try
+            {
+                var outputDeviceId = settings != null ? settings.SpeakerAudioOutputDeviceId : null;
+                CmbAudioOutputDevice.ItemsSource = BuildAudioDeviceOptions(audioPlaybackDevices, outputDeviceId);
+                SelectAudioDeviceOption(CmbAudioOutputDevice, outputDeviceId);
+                var microphoneDeviceId = settings != null ? settings.MicrophoneAudioDeviceId : null;
+                CmbMicrophoneDevice.ItemsSource = BuildAudioDeviceOptions(audioRecordingDevices, microphoneDeviceId);
+                SelectAudioDeviceOption(CmbMicrophoneDevice, microphoneDeviceId);
+            }
+            finally
+            {
+                updatingAudioSettings = false;
+            }
+            UpdateAudioRoutingStatus();
+        }
+
+        private static List<AudioDeviceOption> BuildAudioDeviceOptions(
+            List<AudioDeviceEntry> devices, string savedDeviceId)
+        {
+            var options = new List<AudioDeviceOption>
+            {
+                new AudioDeviceOption
+                {
+                    Id = string.Empty,
+                    Label = LocalizationManager.Get("Loc_AudioFollowDefault")
+                }
+            };
+            var saved = (savedDeviceId ?? string.Empty).Trim();
+            bool savedFound = saved.Length == 0;
+            foreach (var device in devices ?? new List<AudioDeviceEntry>())
+            {
+                options.Add(new AudioDeviceOption { Id = device.Id, Label = device.Name });
+                if (string.Equals(device.Id, saved, StringComparison.OrdinalIgnoreCase))
+                    savedFound = true;
+            }
+            if (!savedFound)
+            {
+                options.Add(new AudioDeviceOption
+                {
+                    Id = saved,
+                    Label = LocalizationManager.Get("Loc_AudioDeviceUnavailable")
+                });
+            }
+            return options;
+        }
+
+        private static void SelectAudioDeviceOption(ComboBox combo, string deviceId)
+        {
+            if (combo == null || combo.Items.Count == 0) return;
+            var wanted = (deviceId ?? string.Empty).Trim();
+            foreach (var item in combo.Items)
+            {
+                var option = item as AudioDeviceOption;
+                if (option != null &&
+                    string.Equals((option.Id ?? string.Empty).Trim(), wanted,
+                                  StringComparison.OrdinalIgnoreCase))
+                {
+                    combo.SelectedItem = item;
+                    return;
+                }
+            }
+            combo.SelectedIndex = 0;
+        }
+
+        private async Task RefreshAudioDevicesAsync()
+        {
+            if (audioDevicesLoading) return;
+            audioDevicesLoading = true;
+            UpdateAudioDeviceRefreshButtons();
+            try
+            {
+                var snapshot = await AudioDeviceService.LoadAsync();
+                if (snapshot == null) return;
+                if (string.IsNullOrEmpty(snapshot.Error))
+                {
+                    audioPlaybackDevices.Clear();
+                    audioPlaybackDevices.AddRange(snapshot.Playback);
+                    audioRecordingDevices.Clear();
+                    audioRecordingDevices.AddRange(snapshot.Recording);
+                    audioDevicesError = null;
+                }
+                else
+                {
+                    audioDevicesError = snapshot.Error;
+                }
+                if (!IsLoaded) return;
+                PopulateAudioDeviceCombos();
+                UpdateAudioSettingsView();
+            }
+            catch (Exception exception)
+            {
+                audioDevicesError = exception.Message;
+                if (IsLoaded) UpdateAudioRoutingStatus();
+            }
+            finally
+            {
+                audioDevicesLoading = false;
+                UpdateAudioDeviceRefreshButtons();
+            }
+        }
+
+        private void UpdateAudioDeviceRefreshButtons()
+        {
+            if (BtnRefreshAudioDevices != null) BtnRefreshAudioDevices.IsEnabled = !audioDevicesLoading;
+            if (BtnRefreshMicrophoneDevices != null) BtnRefreshMicrophoneDevices.IsEnabled = !audioDevicesLoading;
+        }
+
+        private void UpdateAudioGainLabel()
+        {
+            if (TxtAudioGain == null || SliderAudioGain == null) return;
+            TxtAudioGain.Text = string.Format(CultureInfo.InvariantCulture, "x{0:0.00}",
+                                              SliderAudioGain.Value / 100.0);
+        }
+
+        private void UpdateAudioRoutingStatus()
+        {
+            if (TxtAudioRoutingStatus == null || settings == null) return;
+            string key;
+            if (!settings.SpeakerAudioRoutingEnabled && !settings.MicrophoneAudioRoutingEnabled)
+                key = "Loc_AudioRoutingStopped";
+            else if (!string.IsNullOrEmpty(audioDevicesError))
+                key = "Loc_AudioDevicesFailed";
+            else
+                key = "Loc_AudioRoutingNextSession";
+            TxtAudioRoutingStatus.Text = LocalizationManager.Get(key);
+            TxtAudioRoutingStatus.ToolTip = string.IsNullOrEmpty(audioDevicesError)
+                ? null : audioDevicesError;
+        }
+
+        private void OnSpeakerAudioRoutingRowClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleSpeakerAudioRouting();
+        }
+
+        private void ToggleSpeakerAudioRouting()
+        {
+            if (ChkSpeakerAudioRouting == null || !ChkSpeakerAudioRouting.IsEnabled) return;
+            ChkSpeakerAudioRouting.IsChecked = ChkSpeakerAudioRouting.IsChecked != true;
+            OnSpeakerAudioRoutingChanged(ChkSpeakerAudioRouting, null);
+        }
+
+        private void OnSpeakerAudioRoutingChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            settings.SpeakerAudioRoutingEnabled = ChkSpeakerAudioRouting != null &&
+                                                  ChkSpeakerAudioRouting.IsChecked == true;
+            settings.Save();
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnMicrophoneAudioRoutingRowClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleMicrophoneAudioRouting();
+        }
+
+        private void ToggleMicrophoneAudioRouting()
+        {
+            if (ChkMicrophoneAudioRouting == null || !ChkMicrophoneAudioRouting.IsEnabled) return;
+            ChkMicrophoneAudioRouting.IsChecked = ChkMicrophoneAudioRouting.IsChecked != true;
+            OnMicrophoneAudioRoutingChanged(ChkMicrophoneAudioRouting, null);
+        }
+
+        private void OnMicrophoneAudioRoutingChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            settings.MicrophoneAudioRoutingEnabled = ChkMicrophoneAudioRouting != null &&
+                                                     ChkMicrophoneAudioRouting.IsChecked == true;
+            settings.Save();
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnAudioOutputDeviceChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            var selected = CmbAudioOutputDevice != null
+                ? CmbAudioOutputDevice.SelectedItem as AudioDeviceOption : null;
+            if (selected == null) return;
+            var id = selected.Id ?? string.Empty;
+            if (!string.Equals(settings.SpeakerAudioOutputDeviceId ?? string.Empty, id,
+                               StringComparison.OrdinalIgnoreCase))
+            {
+                settings.SpeakerAudioOutputDeviceId = id;
+                settings.Save();
+            }
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnMicrophoneDeviceChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (settings == null || updatingAudioSettings) return;
+            var selected = CmbMicrophoneDevice != null
+                ? CmbMicrophoneDevice.SelectedItem as AudioDeviceOption : null;
+            if (selected == null) return;
+            var id = selected.Id ?? string.Empty;
+            if (!string.Equals(settings.MicrophoneAudioDeviceId ?? string.Empty, id,
+                               StringComparison.OrdinalIgnoreCase))
+            {
+                settings.MicrophoneAudioDeviceId = id;
+                settings.Save();
+            }
+            UpdateAudioRoutingStatus();
+        }
+
+        private void OnAudioGainChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingAudioSettings || settings == null || SliderAudioGain == null) return;
+            settings.SpeakerAudioGainPercent =
+                Math.Max(0, Math.Min(200, (int)Math.Round(SliderAudioGain.Value)));
+            settings.Save();
+            UpdateAudioGainLabel();
+        }
+
+        private async void OnRefreshAudioDevicesClick(object sender, RoutedEventArgs e)
+        {
+            await RefreshAudioDevicesAsync();
         }
 
         private void UpdateLanguageDisplay()
@@ -3378,12 +3762,108 @@ namespace ApexSenseBridgeTray
             UpdateSettingsView();
         }
 
+        private void OnSettingAutostartToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            bool wanted = !settings.LaunchAtStartup;
+            string error;
+            if (!StartupRegistrationService.TrySetEnabled(wanted, out error))
+            {
+                MessageBox.Show(this,
+                    LocalizationManager.Format("Loc_AutostartError", error ?? string.Empty),
+                    LocalizationManager.Get("Loc_AutostartTitle"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            settings.LaunchAtStartup = wanted;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingStartBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.StartBridgeAtStartup = !settings.StartBridgeAtStartup;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
         private void OnSettingVersionStatsToggled(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
             settings.SetSendVersionStats(!settings.SendVersionStats);
             settings.Save();
             UpdateSettingsView();
+        }
+
+        private void OnSettingTouchpadStickModeClick(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            string mode = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode);
+            settings.TouchpadStickMode = mode == "center" ? "split" : mode == "split" ? "off" : "center";
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void UpdateTouchpadStickButtonsView()
+        {
+            if (PnlTouchpadStickButtons == null || TglTouchpadLM == null) return;
+            bool enabled = TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode) != "off";
+            updatingTouchpadStickButtons = true;
+            try
+            {
+                TglTouchpadLM.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "LM");
+                TglTouchpadRM.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "RM");
+                TglTouchpadM1.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M1");
+                TglTouchpadM2.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M2");
+                TglTouchpadM3.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M3");
+                TglTouchpadM4.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "M4");
+                TglTouchpadFN.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "FN");
+                TglTouchpadTURBO.IsChecked = TraySettings.TouchpadStickButtonSelected(settings.TouchpadStickButtons, "TURBO");
+            }
+            finally
+            {
+                updatingTouchpadStickButtons = false;
+            }
+            PnlTouchpadStickButtons.IsEnabled = enabled;
+            PnlTouchpadStickButtons.Opacity = enabled ? 1.0 : 0.45;
+        }
+
+        private void OnTouchpadStickButtonChanged(object sender, RoutedEventArgs e)
+        {
+            if (updatingTouchpadStickButtons || settings == null) return;
+            var names = new List<string>();
+            if (TglTouchpadLM.IsChecked == true) names.Add("LM");
+            if (TglTouchpadRM.IsChecked == true) names.Add("RM");
+            if (TglTouchpadM1.IsChecked == true) names.Add("M1");
+            if (TglTouchpadM2.IsChecked == true) names.Add("M2");
+            if (TglTouchpadM3.IsChecked == true) names.Add("M3");
+            if (TglTouchpadM4.IsChecked == true) names.Add("M4");
+            if (TglTouchpadFN.IsChecked == true) names.Add("FN");
+            if (TglTouchpadTURBO.IsChecked == true) names.Add("TURBO");
+            string next = names.Count == 0
+                ? "none"
+                : TraySettings.NormalizeTouchpadStickButtons(string.Join(",", names));
+            // At least one modifier must stay selected while the feature is on.
+            if (next == "none" &&
+                TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode) != "off")
+            {
+                UpdateTouchpadStickButtonsView();
+                return;
+            }
+            settings.TouchpadStickButtons = next;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private static string TouchpadStickModeLabel(string mode)
+        {
+            switch (TraySettings.NormalizeTouchpadStickMode(mode))
+            {
+                case "off": return LocalizationManager.Get("Loc_TouchpadStickModeOff");
+                case "split": return LocalizationManager.Get("Loc_TouchpadStickModeSplit");
+                default: return LocalizationManager.Get("Loc_TouchpadStickModeCenter");
+            }
         }
 
         private void OnSettingSyncLightbarToggled(object sender, MouseButtonEventArgs e)
@@ -3457,6 +3937,13 @@ namespace ApexSenseBridgeTray
             var win = new ControllerTestWindow(settings);
             win.Owner = this;
             win.ShowDialog();
+        }
+
+        private void OnOpenTriggerStudioClick(object sender, RoutedEventArgs e)
+        {
+            var win = new TriggerEffectStudioWindow(settings, sessionManager, monitorService);
+            win.Owner = this;
+            win.Show();
         }
 
         #region First-run support callout

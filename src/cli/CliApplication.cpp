@@ -1,6 +1,7 @@
 #include "cli/Commands.h"
 #include "cli/BridgeRuntimeSupport.h"
 #include "cli/CommandSupport.h"
+#include "cli/DockProfileSync.h"
 #include "diagnostics/HidDiagnostics.h"
 #include "dualsense/DualSenseFirmware.h"
 #include "dualsense/VirtualDualSense.h"
@@ -22,6 +23,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -44,6 +46,41 @@
 
 namespace asb::cli {
 
+namespace {
+
+void appendPhysicalReleaseLog(const std::string& message) {
+    try {
+        std::filesystem::path directory;
+#ifdef _WIN32
+        wchar_t localAppData[32768]{};
+        const DWORD length = GetEnvironmentVariableW(
+            L"LOCALAPPDATA", localAppData, 32768);
+        if (length == 0 || length >= 32768) return;
+        directory = std::filesystem::path(localAppData) / L"ApexSenseBridge" / L"logs";
+#else
+        return;
+#endif
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        std::ofstream output(directory / L"physical_release.log", std::ios::app);
+        if (!output) return;
+        const std::time_t now = std::chrono::system_clock::to_time_t(
+            std::chrono::system_clock::now());
+        std::tm local{};
+#ifdef _WIN32
+        localtime_s(&local, &now);
+#endif
+        char timestamp[40]{};
+        std::strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%S", &local);
+        output << timestamp << ' ' << message << '\n';
+    } catch (...) {
+        // The elevated helper is best-effort diagnostics; never fail the
+        // controller reconnect itself because its log could not be written.
+    }
+}
+
+} // namespace
+
 void printUsage() {
     std::cout
         << "ApexSenseBridge 1.2.0\n\n"
@@ -53,11 +90,18 @@ void printUsage() {
         << "Engine / command-line diagnostics. Main application: ApexSenseBridgeTray.exe\n\n"
         << "Commands:\n"
         << "  list                         List APEX 4/5/6 vendor HID candidates\n"
+        << "  audio-devices [--json]       List playback and recording endpoints for audio routing\n"
+        << "  audio-test-tone [--virtual] [--device ID] [--seconds 1..10] [--json]\n"
+        << "                               Play a stereo diagnostic chime to a speaker endpoint\n"
+        << "  audio-test-mic [--virtual] [--device ID] [--seconds 1..15] [--json]\n"
+        << "                               Capture a microphone and print live level reports\n"
         << "  diagnose [--all-hid] [--json]\n"
         << "                               Read-only HID interface diagnostic\n"
         << "  input-status [index] [--seconds N] [--json]\n"
         << "                               Validate the complete APEX input proxy source\n"
         << "  stop-active-sessions         Gracefully detach/restore an active bridge\n"
+        << "  dock-profile-sync [--owner-pid PID] [--stop-file PATH]\n"
+        << "                               Mirror the active Apex profile (1..4) on the Charging Dock 2 Pro\n"
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
@@ -73,9 +117,16 @@ void printUsage() {
         << "                  Vibration above 100% boosts APEX 4/5 grip motors only; APEX 6 stays capped at 100%.\n"
         << "                  [--apex6-haptic-gain 100..200] (experimental native grip PCM only)\n"
         << "                  [--apex6-rate 1000|2000] (Apex 6 Pro grip stream; 2000 is the default with --rumble, 1000 restores the previous stream)\n"
+        << "                  [--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200]\n"
+        << "                  [--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID]\n"
+        << "                  [--release-physical-controller] (reconnect the hidden physical pad around virtual controller start/stop; requires elevation)\n"
         << "                  [--verify-virtual-input]\n"
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
+        << "                  [--touchpad-stick-mode off|center|split]\n"
+        << "                  APEX 6: hold LM/RM, M1-M4, FN or TURBO and move a stick to control the virtual touchpad. center = one touch point from the middle; split = left stick left side, right stick right side.\n"
+        << "                  [--touchpad-stick-buttons M1,M2,M3,M4,LM,RM,FN,TURBO|all|none]\n"
+        << "                  Choose one or several modifier buttons that arm the touchpad (default: all). Pressing L3/R3 while one is held also presses the touchpad.\n"
         << "                  [--apex-profile 1..4]\n"
         << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
         << "                  APEX 4: sends the rear buttons as DualSense buttons. Off by default. Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, DpadRight.\n"
@@ -198,6 +249,64 @@ int run(int argc, char** argv) {
         std::cout << "No active bridge remains; virtual input, controller visibility, and profile cleanup completed.\n";
         return 0;
     }
+    if (command == "release-physical-controller") {
+        appendPhysicalReleaseLog(
+            "Elevated helper invoked with " + std::to_string(argc - 2) +
+            " argument(s).");
+        std::wstring containerId;
+        for (int index = 2; index < argc; ++index) {
+            const std::string_view argument = argv[index];
+            if (argument == "--container") {
+                if (++index >= argc) {
+                    std::cerr << "--container requires the selected controller's Windows container ID.\n";
+                    appendPhysicalReleaseLog("Helper argument error: --container value is missing.");
+                    return 2;
+                }
+                const std::string_view value = argv[index];
+                containerId.assign(value.begin(), value.end());
+                continue;
+            }
+            std::cerr << "Unknown release-physical-controller option: "
+                      << argument << '\n';
+            appendPhysicalReleaseLog("Helper argument error: unknown option.");
+            return 2;
+        }
+        if (containerId.empty()) {
+            std::cerr << "Usage: ApexSenseBridge release-physical-controller --container <Windows container ID>\n";
+            appendPhysicalReleaseLog("Helper argument error: --container is missing.");
+            return 2;
+        }
+        std::string releaseError;
+        const bool released =
+            asb::platform::restartPhysicalControllerInputs(
+                containerId, releaseError);
+        const std::string message = released
+            ? "Reconnected the physical controller for the bridge session."
+            : "Physical controller release failed: " + releaseError;
+        if (released) {
+            std::cout << message << '\n';
+        } else {
+            std::cerr << message << '\n';
+        }
+        appendPhysicalReleaseLog(message);
+        return released ? 0 : 1;
+    }
+    if (command == "reconnect-physical-controller") {
+        appendPhysicalReleaseLog("Elevated reconnect helper invoked for the running game.");
+        std::string reconnectError;
+        const bool reconnected =
+            asb::platform::reconnectConnectedPhysicalController(reconnectError);
+        const std::string message = reconnected
+            ? "Reconnected the physical controller for the running game."
+            : "Physical controller reconnect failed: " + reconnectError;
+        if (reconnected) {
+            std::cout << message << '\n';
+        } else {
+            std::cerr << message << '\n';
+        }
+        appendPhysicalReleaseLog(message);
+        return reconnected ? 0 : 1;
+    }
     if (command == "hidhide-watchdog") {
         if (argc != 3 && argc != 4) return 1;
         try {
@@ -216,6 +325,18 @@ int run(int argc, char** argv) {
     }
     if (command == "list") {
         return commandList();
+    }
+    if (command == "dock-profile-sync") {
+        return commandDockProfileSync(argc, argv);
+    }
+    if (command == "audio-devices") {
+        return commandAudioDevices(argc, argv);
+    }
+    if (command == "audio-test-tone") {
+        return commandAudioTestTone(argc, argv);
+    }
+    if (command == "audio-test-mic") {
+        return commandAudioTestMic(argc, argv);
     }
     if (command == "diagnose") {
         return commandDiagnose(argc, argv);

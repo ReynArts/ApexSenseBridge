@@ -142,6 +142,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             options.routeRumble = true;
         } else if (value == "--sync-lightbar") {
             options.syncLightbar = true;
+        } else if (value == "--dock-profile-sync") {
+            options.dockProfileSync = true;
         } else if (value == "--lightbar-brightness") {
             if (++i >= argc) {
                 error = "--lightbar-brightness requires an integer percentage from 0 to 100.";
@@ -197,6 +199,31 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = rangeError;
                 return false;
             }
+        } else if (value == "--audio-routing") {
+            options.speakerAudioRouting = true;
+        } else if (value == "--audio-output") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--audio-output requires a Windows audio endpoint id.";
+                return false;
+            }
+            options.speakerAudioOutputDeviceId = argv[i];
+            options.speakerAudioOutputExplicit = true;
+        } else if (value == "--audio-gain") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 200, options.speakerAudioGainPercent)) {
+                error = "--audio-gain requires an integer percentage from 0 to 200.";
+                return false;
+            }
+            options.speakerAudioGainExplicit = true;
+        } else if (value == "--microphone-routing") {
+            options.microphoneAudioRouting = true;
+        } else if (value == "--microphone-device") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--microphone-device requires a Windows audio endpoint id.";
+                return false;
+            }
+            options.microphoneAudioDeviceId = argv[i];
+            options.microphoneAudioDeviceExplicit = true;
         } else if (value == "--apex6-haptic-gain") {
             if (++i >= argc) {
                 error = "--apex6-haptic-gain requires an integer percentage from 100 to 200.";
@@ -267,6 +294,22 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--verify-virtual-input") {
             options.verifyVirtualInput = true;
+        } else if (value == "--release-physical-controller") {
+            options.releasePhysicalController = true;
+        } else if (value == "--defer-physical-controller-stop") {
+            options.deferPhysicalControllerStop = true;
+        } else if (value == "--trigger-log" || value == "--trigger-profiles" ||
+                   value == "--trigger-game") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = std::string(value) + " requires a file path.";
+                return false;
+            }
+            if (value == "--trigger-game") {
+                options.triggerGame = argv[i];
+            } else {
+                (value == "--trigger-log" ? options.triggerLogPath
+                                          : options.triggerProfilesPath) = argv[i];
+            }
         } else if (value == "--touchpad-profile") {
             if (++i >= argc) {
                 error = "--touchpad-profile requires one of: none, spider-man-2, miles-morales, ghost-of-tsushima, warframe, death-stranding-2, alan-wake-2.";
@@ -279,6 +322,29 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.touchpadProfile = *profile;
+        } else if (value == "--touchpad-stick-mode") {
+            if (++i >= argc) {
+                error = "--touchpad-stick-mode requires off, center or split.";
+                return false;
+            }
+            const auto mode = asb::dualsense::parseTouchpadStickMode(argv[i]);
+            if (!mode) {
+                error = "Unknown --touchpad-stick-mode. Expected off, center or split.";
+                return false;
+            }
+            options.touchpadStickMode = *mode;
+        } else if (value == "--touchpad-stick-buttons") {
+            if (++i >= argc) {
+                error = "--touchpad-stick-buttons requires a comma-separated list: M1,M2,M3,M4,LM,RM,FN,TURBO, all or none.";
+                return false;
+            }
+            const auto buttons =
+                asb::dualsense::parseTouchpadStickButtons(argv[i]);
+            if (!buttons) {
+                error = "Unknown --touchpad-stick-buttons. Use a comma-separated list: M1,M2,M3,M4,LM,RM,FN,TURBO, all or none.";
+                return false;
+            }
+            options.touchpadStickButtons = *buttons;
         } else if (value == "--view-hold-swipe-up") {
             options.touchpadProfile =
                 asb::dualsense::TouchpadGestureProfile::LegacyViewHoldSwipeUp;
@@ -381,6 +447,18 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
         error = "--session-owner-pid requires --session-token.";
         return false;
     }
+    if (options.speakerAudioOutputExplicit && !options.speakerAudioRouting) {
+        error = "--audio-output requires --audio-routing.";
+        return false;
+    }
+    if (options.speakerAudioGainExplicit && !options.speakerAudioRouting) {
+        error = "--audio-gain requires --audio-routing.";
+        return false;
+    }
+    if (options.microphoneAudioDeviceExplicit && !options.microphoneAudioRouting) {
+        error = "--microphone-device requires --microphone-routing.";
+        return false;
+    }
     if (options.apex6HapticGainExplicit && !options.routeRumble) {
         error = "--apex6-haptic-gain requires --rumble.";
         return false;
@@ -406,13 +484,20 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
+           "[--dock-profile-sync] "
            "[--haptic-threshold 0..95] "
            "[--trigger-strength 0..100] [--vibration-strength 0..200] "
            "[--apex6-haptic-gain 100..200] [--apex6-rate 1000|2000] "
            "[--controller-calibration MODEL:TRIGGER:VIBRATION:THRESHOLD:RUMBLE:RGB:GYRO:YAW[:RGBBRIGHTNESS]] "
            "[--apex4-gyro-strength 25..400] "
            "[--apex4-gyro-yaw-strength 25..400] "
-           "[--verify-virtual-input] [--touchpad-profile NAME] "
+           "[--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200] "
+           "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
+           "[--verify-virtual-input] [--release-physical-controller] "
+           "[--defer-physical-controller-stop] "
+           "[--touchpad-profile NAME] "
+           "[--touchpad-stick-mode off|center|split] "
+           "[--touchpad-stick-buttons LIST|all|none] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
            "[--rear-map M1=ACTION,M2=ACTION,...] "
            "[--session-token 32HEX] [--session-owner-pid PID]";

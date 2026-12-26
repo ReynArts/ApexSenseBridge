@@ -6,6 +6,9 @@ int run(int argc, char** argv);
 int commandVirtualDs(int argc, char** argv);
 int commandDiagnose(int argc, char** argv);
 int commandInputStatus(int argc, char** argv);
+int commandAudioDevices(int argc, char** argv);
+int commandAudioTestTone(int argc, char** argv);
+int commandAudioTestMic(int argc, char** argv);
 int commandBridgeTriggers(int argc, char** argv);
 int commandList();
 int commandDryRun();
@@ -20,5 +23,6 @@ int commandTestGyro(int argc, char** argv);
 int commandApex4PortTest(int argc, char** argv);
 int commandApex4GyroCapture(int argc, char** argv);
 int commandXInputViewTest(int argc, char** argv);
+int commandDockProfileSync(int argc, char** argv);
 
 } // namespace asb::cli

@@ -10,6 +10,7 @@ using System.IO;
 using System.Threading;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Interop;
 using Application = System.Windows.Application;
 using MessageBox = System.Windows.MessageBox;
 
@@ -33,10 +34,16 @@ namespace ApexSenseBridgeTray
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
         private RegisteredWaitHandle showDashboardWait;
+        private volatile bool sessionEnding;
+        private DockProfileSyncService dockProfileSyncService;
+        private int manualBridgeGeneration;
+        private volatile bool manualBridgeActive;
+        private Window focusPulseWindow;
 
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            SessionEnding += OnSessionEnding;
 
             AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {
@@ -72,6 +79,8 @@ namespace ApexSenseBridgeTray
                 LocalizationManager.Initialize(settings.Language);
                 StartupDiagnostics.Mark("theme");
                 ThemeManager.Initialize();
+                StartupDiagnostics.Mark("startup-registration");
+                StartupRegistrationService.Reconcile(settings.LaunchAtStartup);
 
                 StartupDiagnostics.Mark("single-instance");
                 bool isNewInstance;
@@ -100,6 +109,7 @@ namespace ApexSenseBridgeTray
 
                 StartupDiagnostics.Mark("session-manager");
                 sessionManager = new EngineSessionManager();
+                dockProfileSyncService = new DockProfileSyncService();
                 widgetServer = new WidgetControlServer(
                     new WidgetControlService(
                         new LiveWidgetBackend(),
@@ -124,6 +134,7 @@ namespace ApexSenseBridgeTray
 
                 StartupDiagnostics.Mark("tray-icon");
                 InitializeNotifyIcon();
+                dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
                 showDashboardWait = ThreadPool.RegisterWaitForSingleObject(showDashboardEvent,
@@ -219,14 +230,32 @@ namespace ApexSenseBridgeTray
 
                 sessionManager.SessionStarted += (game, profile) =>
                 {
+                    bool manual = settings != null &&
+                        string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+                    int generation = Interlocked.Increment(ref manualBridgeGeneration);
+                    manualBridgeActive = manual;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try { UpdateTrayStatus(); } catch { }
                     }));
+                    if (manual)
+                    {
+                        ThreadPool.QueueUserWorkItem(_ =>
+                            RefreshGameHapticsWhenForeground(generation));
+                    }
                 };
 
                 sessionManager.SessionStopped += (reason) =>
                 {
+                    if (sessionEnding) return;
+                    int generation = Interlocked.Increment(ref manualBridgeGeneration);
+                    bool wasManual = manualBridgeActive;
+                    manualBridgeActive = false;
+                    if (wasManual)
+                    {
+                        ThreadPool.QueueUserWorkItem(_ =>
+                            ReconnectPhysicalAfterManualStopWhenForeground(generation));
+                    }
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
@@ -350,9 +379,16 @@ namespace ApexSenseBridgeTray
                 {
                     try { await updateChecker.CheckForUpdatesAsync(true); } catch { }
                 });
+                bool startBridgeOnLaunch = startupOptions.ForceAlwaysOn || settings.StartBridgeAtStartup;
+                if (startBridgeOnLaunch && !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Durable "Start bridge" preference: treat this launch as
+                    // forced manual activation for the current run only.
+                    settings.ForcedProfile = "standard";
+                }
                 if (startupOptions.ShowDashboard) ShowMainWindow();
                 StartupDiagnostics.Complete();
-                if (startupOptions.ForceAlwaysOn) StartForcedAlwaysOnSession();
+                if (startBridgeOnLaunch) StartForcedAlwaysOnSession(startupOptions.ForceAlwaysOn);
             }
             catch (Exception ex)
             {
@@ -371,23 +407,325 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private void StartForcedAlwaysOnSession()
+        private void RefreshGameHapticsWhenForeground(int generation)
+        {
+            try
+            {
+                // Let the virtual DualSense audio endpoint settle before looking
+                // for the game window.
+                Thread.Sleep(1500);
+                IntPtr windowHandle = IntPtr.Zero;
+                string runningGame = null;
+                var findDeadline = DateTime.UtcNow.AddSeconds(15);
+                while (Volatile.Read(ref manualBridgeGeneration) == generation &&
+                       sessionManager.IsSessionActive &&
+                       DateTime.UtcNow < findDeadline)
+                {
+                    if (monitorService != null &&
+                        monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) &&
+                        windowHandle != IntPtr.Zero)
+                    {
+                        break;
+                    }
+                    windowHandle = IntPtr.Zero;
+                    Thread.Sleep(500);
+                }
+                if (windowHandle == IntPtr.Zero) return;
+
+                // Wait until the user switches to the game. The window-size pair
+                // primes haptic rebinding; PulseGameFocus then adds the short
+                // focus transition some long-lived game processes require,
+                // without minimizing or visibly switching windows.
+                while (Volatile.Read(ref manualBridgeGeneration) == generation &&
+                       sessionManager.IsSessionActive &&
+                       NativeMethods.IsWindow(windowHandle))
+                {
+                    if (NativeMethods.GetForegroundWindow() == windowHandle)
+                    {
+                        // Let the game finish processing its focus transition
+                        // before replaying the size pair. A trigger fired in the
+                        // same instant as the alt-tab is often ignored.
+                        Thread.Sleep(1200);
+                        if (NativeMethods.GetForegroundWindow() == windowHandle)
+                        {
+                            AppLog.WriteLine(
+                                "tray_detection.log",
+                                "[ManualBridge] Refreshing game haptic binding without minimizing: " +
+                                runningGame);
+                            NativeMethods.RefreshGameWindowHaptics(windowHandle);
+                            AppLog.WriteLine(
+                                "tray_detection.log",
+                                "[ManualBridge] Running invisible game-focus pulse to complete haptic binding.");
+                            if (!PulseGameFocus(windowHandle))
+                            {
+                                AppLog.WriteLine(
+                                    "tray_detection.log",
+                                    "[ManualBridge] Game focus pulse did not restore the game foreground.");
+                            }
+                            break;
+                        }
+                    }
+                    Thread.Sleep(250);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[ManualBridge] Game haptic refresh failed: " + ex.Message);
+                }
+                catch { }
+            }
+        }
+
+        private Window EnsureFocusPulseWindow()
+        {
+            if (focusPulseWindow == null)
+            {
+                focusPulseWindow = new Window
+                {
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Background = System.Windows.Media.Brushes.Transparent,
+                    ShowInTaskbar = false,
+                    ResizeMode = ResizeMode.NoResize,
+                    Width = 1,
+                    Height = 1,
+                    Left = -32000,
+                    Top = -32000,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    ShowActivated = true,
+                    Topmost = false,
+                    Focusable = false
+                };
+                focusPulseWindow.Show();
+                focusPulseWindow.Hide();
+            }
+            return focusPulseWindow;
+        }
+
+        // The game's haptic audio binding can require a real focus loss/gain,
+        // not only a window-size transition. Focus an off-screen transparent
+        // helper window for a moment, then return focus to the game. Nothing is
+        // minimized, moved, or visibly switched.
+        private bool PulseGameFocus(IntPtr gameWindow)
+        {
+            bool gameWasTopmost = NativeMethods.IsWindowTopmost(gameWindow);
+            try
+            {
+                // A fullscreen or borderless game reveals the windows behind it
+                // while focus is briefly away. Keep the game above them for the
+                // duration of the pulse so no other window unfolds on screen.
+                if (!gameWasTopmost)
+                {
+                    NativeMethods.SetWindowTopmost(gameWindow, true);
+                }
+
+                IntPtr helperHandle = IntPtr.Zero;
+                Dispatcher.Invoke(new Action(() =>
+                {
+                    Window helper = EnsureFocusPulseWindow();
+                    helper.Show();
+                    helperHandle = new WindowInteropHelper(helper).Handle;
+                    NativeMethods.SetWindowPos(
+                        helperHandle, IntPtr.Zero, -32000, -32000, 1, 1,
+                        NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+                }));
+                if (helperHandle == IntPtr.Zero)
+                {
+                    if (!gameWasTopmost) NativeMethods.SetWindowTopmost(gameWindow, false);
+                    return false;
+                }
+
+                bool helperActive = NativeMethods.ForceForegroundWindow(helperHandle);
+                Thread.Sleep(450);
+                // Hide the helper before restoring the game. This lets Windows
+                // transfer foreground back cleanly instead of leaving another
+                // window (or the hidden helper) as the active window.
+                Dispatcher.Invoke(new Action(() =>
+                {
+                    try
+                    {
+                        if (focusPulseWindow != null) focusPulseWindow.Hide();
+                        NativeMethods.ShowWindow(helperHandle, 0);
+                    }
+                    catch { }
+                }));
+                bool restored = false;
+                for (int attempt = 0; attempt < 5 && !restored; attempt++)
+                {
+                    if (attempt > 0) Thread.Sleep(120);
+                    restored = NativeMethods.ForceForegroundWindow(gameWindow);
+                }
+                if (!gameWasTopmost)
+                {
+                    // Let the game paint one frame above the other windows before
+                    // returning it to the normal z-order.
+                    Thread.Sleep(250);
+                    NativeMethods.SetWindowTopmost(gameWindow, false);
+                }
+
+                AppLog.WriteLine(
+                    "tray_detection.log",
+                    "[ManualBridge] Focus pulse result: helperActive=" + helperActive +
+                    ", gameRestored=" + restored +
+                    ", gameTopmost=" + gameWasTopmost);
+                return restored;
+            }
+            catch (Exception ex)
+            {
+                if (!gameWasTopmost)
+                {
+                    try { NativeMethods.SetWindowTopmost(gameWindow, false); } catch { }
+                }
+                try
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[ManualBridge] Invisible game-focus pulse failed: " + ex.Message);
+                }
+                catch { }
+                return false;
+            }
+        }
+
+        private void ReconnectPhysicalAfterManualStopWhenForeground(int generation)
+        {
+            try
+            {
+                IntPtr windowHandle = IntPtr.Zero;
+                string runningGame = null;
+                if (monitorService == null ||
+                    !monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) ||
+                    windowHandle == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                // The engine restored controller visibility and left the
+                // physical USB reconnect to the Tray for manual sessions. Wait
+                // until the game is active and settled, then perform the single
+                // physical reconnect while the game is foreground. Doing it
+                // twice (engine stop plus Tray) made repeated toggles lose the
+                // gamepad because the game saw two back-to-back arrivals.
+                while (Volatile.Read(ref manualBridgeGeneration) == generation &&
+                       !sessionManager.IsSessionActive &&
+                       NativeMethods.IsWindow(windowHandle))
+                {
+                    if (NativeMethods.GetForegroundWindow() == windowHandle)
+                    {
+                        Thread.Sleep(1200);
+                        if (NativeMethods.GetForegroundWindow() == windowHandle)
+                        {
+                            AppLog.WriteLine(
+                                "tray_detection.log",
+                                "[ManualBridge] Reconnecting physical controller after manual bridge stop: " +
+                                runningGame);
+                            bool reconnected = false;
+                            string error = null;
+                            try
+                            {
+                                reconnected = RunPhysicalReconnectHelper();
+                            }
+                            catch (Exception ex)
+                            {
+                                error = ex.Message;
+                            }
+                            AppLog.WriteLine(
+                                "tray_detection.log",
+                                reconnected
+                                    ? "[ManualBridge] Physical controller reconnect completed."
+                                    : "[ManualBridge] Physical controller reconnect failed: " +
+                                      (error ?? "helper did not complete."));
+                            break;
+                        }
+                    }
+                    Thread.Sleep(250);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[ManualBridge] Deferred physical reconnect failed: " + ex.Message);
+                }
+                catch { }
+            }
+        }
+
+        private bool RunPhysicalReconnectHelper()
+        {
+            string enginePath = InstallLocator.ResolveEngine();
+            if (string.IsNullOrWhiteSpace(enginePath) || !File.Exists(enginePath))
+            {
+                return false;
+            }
+            var startInfo = new ProcessStartInfo(enginePath, "reconnect-physical-controller")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+                WorkingDirectory = Path.GetDirectoryName(enginePath)
+            };
+            using (var process = Process.Start(startInfo))
+            {
+                if (process == null) return false;
+                if (!process.WaitForExit(15000)) return false;
+                return process.ExitCode == 0;
+            }
+        }
+
+        private void StartForcedAlwaysOnSession(bool viaArgument)
         {
             var sessionTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
-                    if (sessionManager.AutomaticActivationBlocked)
-                        sessionManager.StopSession("Fresh manual activation requested");
-                    string error;
-                    if (!sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                    while (true)
                     {
+                        if (settings == null ||
+                            !string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                            return;
+                        if (sessionManager == null || sessionManager.IsSessionActive || sessionManager.IsBusy)
+                            return;
+
+                        // Startup activation waits for the controller to be
+                        // connected instead of failing before enumeration settles.
+                        if (ControllerDetectionService.ReadConnectedControllerCount() < 1)
+                        {
+                            Thread.Sleep(1000);
+                            continue;
+                        }
+
+                        if (sessionManager.AutomaticActivationBlocked)
+                            sessionManager.StopSession("Fresh manual activation requested");
+                        string error;
+                        if (sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                            return;
+
+                        // Another path may be starting the session; do not clear
+                        // forced activation in that case.
+                        if (sessionManager.IsSessionActive || sessionManager.IsBusy) return;
+                        if (!string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase))
+                            return;
+                        if (ControllerDetectionService.ReadConnectedControllerCount() < 1)
+                        {
+                            Thread.Sleep(500);
+                            continue;
+                        }
+
                         settings.ForcedProfile = "none";
                         AppLog.WriteLine("tray_detection.log",
-                            "--force-always-on could not start the bridge (" + error +
+                            (viaArgument ? "--force-always-on" : "Start bridge at startup") +
+                            " could not start the bridge (" + error +
                             "). Automatic detection resumes.");
                         monitorService.ForceCheck();
+                        return;
                     }
                 }
                 catch (Exception ex)
@@ -754,6 +1092,7 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();
@@ -774,6 +1113,7 @@ namespace ApexSenseBridgeTray
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (showDashboardWait != null) showDashboardWait.Unregister(null);
             if (showDashboardEvent != null) showDashboardEvent.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
@@ -785,6 +1125,58 @@ namespace ApexSenseBridgeTray
             if (notifyIcon != null) notifyIcon.Dispose();
             if (singleInstanceMutex != null) singleInstanceMutex.Dispose();
             base.OnExit(e);
+        }
+
+        internal void RefreshDockProfileSync()
+        {
+            try
+            {
+                if (dockProfileSyncService != null && settings != null)
+                {
+                    dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Could not apply setting: " + ex.Message);
+                }
+                catch { }
+            }
+        }
+
+        // Windows logoff/shutdown terminates processes before the engine's
+        // watchdog can restore HidHide. Stop the bridge synchronously so the
+        // engine restores the previous HidHide state before the session ends;
+        // otherwise the next boot can start with the session blacklist active,
+        // hiding the physical Apex while Windows installs or binds its drivers.
+        private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+        {
+            sessionEnding = true;
+            try
+            {
+                if (sessionManager != null && sessionManager.IsSessionActive)
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[Shutdown] Windows session ending; stopping the bridge to restore HidHide.");
+                    sessionManager.StopSession("Windows session ending");
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[Shutdown] Bridge stop completed.");
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[Shutdown] Could not stop the bridge cleanly: " + ex.Message);
+                }
+                catch { }
+            }
         }
         private static void ModernizeMenuWindow(ToolStripDropDown menu)
         {

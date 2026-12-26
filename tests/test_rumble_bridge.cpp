@@ -389,11 +389,11 @@ int main() {
     {
         LightbarBridge lightbar(device);
         assert(!lightbar.failed());
-        // The brightness saved by Flydigi Space Station (70 here) is kept; the
-        // default limit of 100 does not raise it.
+        // The Tray brightness slider (100 here) is the actual LED brightness;
+        // the Space Station value (70) is still read and reported.
         assert(lightbar.storedBrightness() == 70);
         assert(lightbar.maxBrightness() == 100);
-        assert(lightbar.brightness() == 70);
+        assert(lightbar.brightness() == 100);
         const auto writesBeforeLightbarUpdate = transport->writes.size();
         DualSenseFeedback lightbarFeedback{};
         lightbarFeedback.hasLightbar = true;
@@ -440,7 +440,7 @@ int main() {
         assert((latchValues == std::vector<std::uint8_t>{1, 0}));
         assert(writtenConfig[3] == 0);
         assert(writtenConfig[4] == 9);
-        assert(writtenConfig[asb::flydigi::kRgbBrightnessOffset] == 70);
+        assert(writtenConfig[asb::flydigi::kRgbBrightnessOffset] == 100);
         assert(writtenConfig[8] == 4);
         for (std::size_t offset = 20; offset + 2 < writtenConfig.size();
              offset += 3) {
@@ -499,14 +499,14 @@ int main() {
     }
 
     {
-        // A limit below the saved brightness caps every synchronized color; a
-        // limit above it leaves the saved brightness alone. Restore always
-        // puts the original configuration back.
+        // The slider value is written as the actual brightness; 255 is clamped
+        // to 100. Restore always puts the original Space Station configuration
+        // (including its 70% brightness) back.
         const auto expectedBackup =
             asb::flydigi::buildStaticRgbPayload(32, 48, 64, 70);
         for (const auto& [limit, expected] :
              std::initializer_list<std::pair<std::uint8_t, std::uint8_t>>{
-                 {40, 40}, {100, 70}, {0, 0}, {255, 70}}) {
+                 {40, 40}, {100, 100}, {0, 0}, {255, 100}}) {
             LightbarBridge limited(device, 0, limit);
             assert(!limited.failed());
             assert(limited.storedBrightness() == 70);

@@ -209,6 +209,58 @@
 
 ### Fixes
 
+- **A running game now hands over to the virtual DualSense and back without
+  losing the physical pad.** In **Force continuous activation** started after
+  the game and Steam already opened the physical Apex, HidHide now hides every
+  physical HID collection of the selected controller (DirectInput gamepad,
+  auxiliary keyboard/mouse and vendor `MI_02`/`MI_03` collections), not only
+  the gamepad and XInput nodes. A hidden elevated helper then reconnects the
+  controller's USB port before the virtual DualSense is created, so Steam sees
+  a real device removal, drops the old physical controller entry and opens the
+  virtual DualSense as controller 0. The bridge waits for the physical pad to
+  return under isolation before it initializes feedback, so trigger/grip
+  haptics and rumble are set up on the new device handle; previously a
+  reconnect after virtual-controller setup could leave the bridge without
+  vibration. On shutdown HidHide is restored first and the USB port is
+  reconnected once more, so a still-running game receives a physical-controller
+  arrival and resumes control; Steam reopens `XInput Controller #1` as
+  controller 0. This also removes the post-bridge state where the game lost
+  input even though Steam had reopened XInput slot 0. The extra `Flydigi APEX 6`
+  entries in Steam's controller page while the physical pad is visible are the
+  Apex's own HID interfaces, not bridge duplicates. Topologies without a
+  cyclable USB hub fall back to restarting the physical HID/XInput nodes. The
+  helper asks for UAC at start and stop unless the Tray is elevated; manual
+  sessions get a longer startup watchdog and initialization timeout for the
+  reconnect. Verified live on an APEX 6 Pro in *Avatar: Frontiers of Pandora*
+  with the game and Steam already running: bridge on showed PlayStation prompts
+  with working controls and vibration; bridge off restored the physical pad in
+  the same running session. Detection/prepared-launch sessions continue to
+  start isolation before or as the game starts and do not request the elevated
+  helper.
+- **Vibration and gamepad return without minimizing the running game.** After a
+  manual bridge starts while a supported game is already running, the Tray now
+  watches for the game window to become foreground, sends it a window-size
+  minimize/restore message pair (`WM_SIZE`), and then briefly moves focus to an
+  off-screen transparent helper window and back (~0.45 s). The game reinitializes
+  its DualSense haptic audio binding; previously vibration only appeared after
+  the user minimized the game or switched windows by hand. During the pulse the
+  game window is held topmost so a fullscreen or borderless game does not reveal
+  the windows behind it; nothing is minimized and no other window is left on
+  screen. When a manual bridge stops, the engine restores HidHide and leaves the
+  physical USB reconnect to the Tray (`--defer-physical-controller-stop`); once
+  the game is foreground again and has settled for 1.2 s, the Tray runs the
+  elevated `reconnect-physical-controller` helper once. The still-running game
+  receives a single clean physical-controller arrival and resumes control.
+  Removing the engine's separate shutdown reconnect fixed repeated on/off cycles
+  where the game saw two back-to-back controller arrivals and missed the second.
+  CLI and non-Tray stops still use the engine's shutdown reconnect. The deferred
+  helper asks for UAC once unless the Tray is elevated. Verified live on an APEX
+  6 Pro in *Avatar: Frontiers of Pandora*, windowed and fullscreen, including
+  repeated enable/disable cycles and a fullscreen session with the Tray, browser
+  and other windows open behind the game: vibration appeared without a manual
+  window switch, other windows did not unfold, and the physical gamepad worked
+  after disabling the bridge. If a long-lived game process has accumulated many
+  rapid hot toggles and its controller stack stays stuck, restart the game.
 - **APEX 6 Pro with RGB sync no longer fails to start**
   ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)). The Tray sends the
   RGB setting in the APEX 6 calibration since 1.1.0, but the engine still refused

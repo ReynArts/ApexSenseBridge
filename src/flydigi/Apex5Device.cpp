@@ -1566,7 +1566,15 @@ void Apex5Device::writerLoop() {
 std::optional<std::vector<std::uint8_t>> Apex5Device::apex6RamExchange(
     const apex6::Report& request, std::uint8_t command, std::uint8_t mode,
     std::string& error) {
-    constexpr auto kSpacing = std::chrono::milliseconds(220);
+    // Profile/RAM reads keep the conservative 220 ms gap. A lighting color
+    // write is four short frames (begin, two chunks, commit); waiting 220 ms
+    // between each of them made a single color take about a second before the
+    // controller even started showing it. Writes use a short gap so a color
+    // change reaches the LEDs quickly; the 750 ms reply timeout and the write
+    // retry still guard against a slow or busy controller.
+    const auto kSpacing = command == apex6::kCmdRamWrite
+        ? std::chrono::milliseconds(60)
+        : std::chrono::milliseconds(220);
     std::chrono::steady_clock::time_point last;
     {
         const auto lock = acquireWriteLock();
