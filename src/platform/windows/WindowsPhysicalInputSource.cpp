@@ -805,10 +805,11 @@ public:
                          std::uint8_t chargeState) noexcept override {
         mappedGamepad_->setBatteryState(batteryPercent, chargeState);
     }
-    void setApex6DeviceType(std::uint8_t deviceType) noexcept override {
+    void setApex6Identity(std::uint8_t deviceType,
+                          std::uint16_t firmwareMain) noexcept override {
         if (motionStream_) {
             motionStream_->setCalibration(
-                flydigi::apex6::calibrationForDeviceType(deviceType));
+                flydigi::apex6::calibrationFor(deviceType, firmwareMain));
         }
     }
     [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {

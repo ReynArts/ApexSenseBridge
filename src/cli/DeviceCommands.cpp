@@ -121,7 +121,8 @@ int runInputStatus(asb::flydigi::Apex5Device& device,
         return 3;
     }
     if (device.identity() && device.identity()->isApex6()) {
-        input->setApex6DeviceType(device.identity()->deviceType());
+        input->setApex6Identity(device.identity()->deviceType(),
+                                device.identity()->apex6Firmware().main);
     }
     const std::string warning = error;
 
@@ -2066,7 +2067,8 @@ int commandTestGyro(int argc, char** argv) {
         return fail(3, "APEX input source unavailable: " + error);
     }
     if (device->identity() && device->identity()->isApex6()) {
-        input->setApex6DeviceType(device->identity()->deviceType());
+        input->setApex6Identity(device->identity()->deviceType(),
+                                device->identity()->apex6Firmware().main);
     }
     if (session &&
         (!session->publish(asb::platform::SessionPhase::Ready, 0, "Motion diagnostic ready", error) ||

@@ -60,8 +60,10 @@ public:
         (void)batteryPercent;
         (void)chargeState;
     }
-    virtual void setApex6DeviceType(std::uint8_t deviceType) noexcept {
+    virtual void setApex6Identity(std::uint8_t deviceType,
+                                  std::uint16_t firmwareMain) noexcept {
         (void)deviceType;
+        (void)firmwareMain;
     }
     virtual bool setRearButtonBindings(const rear::RearButtonBindings& bindings) noexcept {
         (void)bindings;
