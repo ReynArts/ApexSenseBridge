@@ -42,6 +42,10 @@
   ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)), LT and RT work
   in the Xbox Full Screen Experience, and a one-trigger effect no longer plays on
   both triggers on firmware 9.0.7.6.
+- **Updating from 1.1.0 needs the installer once.** Its update button refuses the
+  self-signed 1.2.0 and opens the release page: download `ApexSenseBridge-Setup.exe`
+  and run it over the current version. From 1.2.0 on, the button also accepts
+  releases signed with the project's own certificate.
 - **Privacy and code signing:** the installer now shows the privacy policy and
   lets you turn off the anonymous version statistics at install time, and the
   README has a code signing policy and a privacy policy.
@@ -286,6 +290,16 @@
 
 ### Fixes
 
+- **Updates between self-signed releases.** 1.1.0 only accepted an update whose
+  signature Windows trusts, so it refuses every release signed with the project's
+  SignPath test certificate. The Tray, the Playnite extension, the updater and
+  `update-app.ps1` now also accept that exact certificate, recognised by its SHA-256
+  fingerprint, on an unaltered file. Another self-signed certificate, even with the
+  same name and serial number, and any altered file are still refused. Once a release
+  signed by SignPath Foundation is installed, only that publisher is accepted. The
+  release workflow now fails if the built Tray would refuse its own setup or update
+  package. 1.2.0 itself is published without `ApexSenseBridge-Update.zip`, because
+  1.1.0 would close, ask for administrator rights and then refuse it.
 - **APEX 6 Pro with RGB sync no longer fails to start**
   ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)). The Tray sends the
   RGB setting in the APEX 6 calibration since 1.1.0, but the engine still refused

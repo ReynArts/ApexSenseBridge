@@ -64,6 +64,7 @@ internal static class UpdatePackageTests
             TestExtractRechecksPackage();
             TestRealAuthenticodeRejectsUnsignedPackage();
             TestRealDefaultsRejectUnsignedInstalledEngine();
+            TestProjectTestSignature();
         }
         finally
         {
@@ -998,6 +999,54 @@ internal static class UpdatePackageTests
             UpdatePackage.SignatureTrustCheck = trust;
             UpdatePackage.SignerSubjectReader = subject;
             UpdatePackage.InstalledVersionReader = version;
+        }
+    }
+
+    private static void TestProjectTestSignature()
+    {
+        const uint untrustedRoot = 0x800B0109;
+        const uint badDigest = 0x80096010;
+        string directory = NewCaseDirectory("project-test-signature");
+        string fixture = TrayLearningTests.FindRepositoryFile(
+            System.IO.Path.Combine("tests", "fixtures", "project-test-signed.bin"));
+        Assert(fixture != null, "the file signed with the project test certificate is missing");
+        byte[] original = File.ReadAllBytes(fixture);
+        string signed = System.IO.Path.Combine(directory, "signed.exe");
+        File.WriteAllBytes(signed, original);
+
+        byte[] signer;
+        uint status = ReleaseSecurity.VerifySignature(signed, out signer);
+        Assert(status == 0 || status == untrustedRoot,
+            "the project test signature is no longer intact: 0x" + status.ToString("X8"));
+        Assert(ReleaseSecurity.HasAcceptedSignature(signed),
+            "a file signed with the project test certificate must be accepted");
+        Assert(!ReleaseSecurity.HasPublisherSignature(signed),
+            "the project test certificate must not lock an install to that publisher");
+        Assert(ReleaseSecurity.IsProjectTestSignature(untrustedRoot, signer) &&
+               ReleaseSecurity.IsProjectTestSignature(0, signer),
+            "the project test certificate must be recognised by its fingerprint");
+        Assert(!ReleaseSecurity.IsProjectTestSignature(badDigest, signer) &&
+               !ReleaseSecurity.IsProjectTestSignature(0x80096004, signer) &&
+               !ReleaseSecurity.IsProjectTestSignature(0x800B0101, signer),
+            "any other signature failure must be rejected even with the project test certificate");
+        byte[] otherCertificate = (byte[])signer.Clone();
+        otherCertificate[otherCertificate.Length - 1] ^= 1;
+        Assert(!ReleaseSecurity.IsProjectTestSignature(untrustedRoot, otherCertificate) &&
+               !ReleaseSecurity.IsProjectTestSignature(untrustedRoot, new byte[0]) &&
+               !ReleaseSecurity.IsProjectTestSignature(untrustedRoot, null),
+            "another self-signed certificate must be rejected");
+
+        int certificateTable = BitConverter.ToInt32(original,
+            BitConverter.ToInt32(original, 0x3C) + 24 +
+            (BitConverter.ToUInt16(original, BitConverter.ToInt32(original, 0x3C) + 24) == 0x20B ? 112 : 96) + 32);
+        foreach (int offset in new[] { 5000, certificateTable + 8 + 1640, certificateTable + 8 + 2100 })
+        {
+            byte[] altered = (byte[])original.Clone();
+            altered[offset] ^= 0x55;
+            string path = System.IO.Path.Combine(directory, "altered-" + offset + ".exe");
+            File.WriteAllBytes(path, altered);
+            Assert(!ReleaseSecurity.HasAcceptedSignature(path),
+                "a file altered at offset " + offset + " must be rejected");
         }
     }
 

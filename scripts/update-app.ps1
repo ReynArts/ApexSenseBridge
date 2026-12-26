@@ -28,6 +28,26 @@ function Test-SetupProductName($ProductName) {
     return (ConvertTo-VersionField $ProductName) -eq "ApexSenseBridge"
 }
 
+$projectTestCertificateSha256 = "1A08B215F38AB47D6363F2F17B44FC671B1E63DC06D15A5D5770E6C30F64A594"
+
+function Test-ProjectTestSignature($Signature) {
+    if ($null -eq $Signature -or $null -eq $Signature.SignerCertificate) { return $false }
+    if ($Signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
+        $untrustedRoot = [System.ComponentModel.Win32Exception]::new(-2146762487).Message
+        if ($Signature.Status -ne [System.Management.Automation.SignatureStatus]::UnknownError -or
+            $Signature.StatusMessage -cne $untrustedRoot) {
+            return $false
+        }
+    }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = [BitConverter]::ToString($sha.ComputeHash($Signature.SignerCertificate.RawData)).Replace("-", "")
+    } finally {
+        $sha.Dispose()
+    }
+    return $hash -ceq $projectTestCertificateSha256
+}
+
 $repo = "ReynArts/ApexSenseBridge"
 $apiUrl = "https://api.github.com/repos/$repo/releases/latest"
 
@@ -121,7 +141,8 @@ Invoke-WebRequest -Uri $downloadUrl -OutFile $tempInstaller -Headers $headers -U
 Write-Host "Download complete: $tempInstaller" -ForegroundColor Green
 
 $signature = Get-AuthenticodeSignature -LiteralPath $tempInstaller
-if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
+if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid -and
+    -not (Test-ProjectTestSignature $signature)) {
     Remove-Item -LiteralPath $tempInstaller -Force -ErrorAction SilentlyContinue
     throw "Downloaded setup has no valid trusted Authenticode signature ($($signature.Status))."
 }
@@ -151,7 +172,8 @@ if (-not (Test-SameReleaseVersion $setupVersion $latestTag)) {
 $installedExecutable = Join-Path ${env:ProgramFiles} "ApexSenseBridge\ApexSenseBridge.exe"
 if (Test-Path -LiteralPath $installedExecutable) {
     $installedSignature = Get-AuthenticodeSignature -LiteralPath $installedExecutable
-    $installedIsTrusted = $installedSignature.Status -eq [System.Management.Automation.SignatureStatus]::Valid
+    $installedIsTrusted = $installedSignature.Status -eq [System.Management.Automation.SignatureStatus]::Valid -and
+        -not (Test-ProjectTestSignature $installedSignature)
     $publisherAccepted = if (-not $installedIsTrusted) {
         -not [string]::IsNullOrEmpty($signature.SignerCertificate.Subject)
     } else {

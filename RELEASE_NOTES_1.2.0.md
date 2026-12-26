@@ -33,8 +33,9 @@ ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro 
 - **Change settings during a game:** trigger strength, vibration strength, grip mute and the touchpad profile now apply at once from the Tray sliders, without restarting the bridge. A first version of an Xbox Game Bar widget does the same with the controller alone; it is a separate package and is not in the installer yet.
 - **New logo.**
 
-## 4. Privacy and signing
+## 4. Privacy, signing and updates
 
+- **Updating from 1.1.0 or older:** the update button says that the installer's identity could not be verified, then opens the release page. This is expected, because 1.1.0 only accepts certificates that Windows trusts. Download `ApexSenseBridge-Setup.exe` and run it over your current version. From 1.2.0 on, the update button also accepts releases signed with the project's own certificate.
 - The installer now shows the privacy policy and has a **Send anonymous version statistics** option, on by default, that you can untick during setup (`/MERGETASKS="!anonymousstats"` for a silent install). The same choice stays in the Tray settings and in the Playnite extension settings.
 - The README has a **code signing policy** and a **privacy policy**. Releases are still signed with a self-signed certificate until the SignPath Foundation certificate is issued; Windows does not trust it, and SmartScreen may warn on first launch. Verify downloads against `SHA256SUMS.txt`.
 

@@ -57,13 +57,13 @@ namespace ApexSenseBridge.Security
         };
 
         internal static Func<string, bool> SignatureTrustCheck =
-            ReleaseSecurity.HasTrustedAuthenticodeSignature;
+            ReleaseSecurity.HasAcceptedSignature;
 
         internal static Func<string, string> SignerSubjectReader =
             ReleaseSecurity.ReadSignerSubject;
 
         internal static Func<string, bool> InstalledTrustCheck =
-            ReleaseSecurity.HasTrustedAuthenticodeSignature;
+            ReleaseSecurity.HasPublisherSignature;
 
         internal static Func<string, Version> InstalledVersionReader =
             ReadInstalledVersion;

@@ -258,6 +258,11 @@ jobs:
           $notes = ($extracted -join [Environment]::NewLine).Trim()
           if ($env:GITHUB_EVENT_NAME -ne 'push') {
             $notice = "> **This release is signed with a self-signed test certificate.** Windows shows the publisher as an unknown test certificate and SmartScreen may warn on first launch. Verify the downloads against ``SHA256SUMS.txt``. Releases signed by SignPath Foundation will follow once its certificate is issued, and updating from this version to a signed release is supported."
+            if ($cleanTag -eq '1.2.0') {
+              $notice += [Environment]::NewLine + ">" + [Environment]::NewLine + "> **Updating from 1.1.0 or older:** the update button says that the installer's identity could not be verified, then opens this page. This is expected: 1.1.0 only accepts certificates that Windows trusts. Download ``ApexSenseBridge-Setup.exe`` below and run it over your current version; your settings are kept. From 1.2.0 on, the update button also accepts the project's own certificate."
+              $sums = @(Get-Content -LiteralPath "dist/SHA256SUMS.txt" | Where-Object { $_ -notmatch 'ApexSenseBridge-Update\.zip$' })
+              [System.IO.File]::WriteAllLines("$PWD/dist/SHA256SUMS.txt", $sums, (New-Object System.Text.UTF8Encoding($false)))
+            }
             $notes = $notice + [Environment]::NewLine + [Environment]::NewLine + $notes
           }
           [System.IO.File]::WriteAllText("dist/release-notes.md", $notes, (New-Object System.Text.UTF8Encoding($false)))
@@ -273,7 +278,7 @@ jobs:
           files: |
             dist/ApexSenseBridge-Setup.exe
             dist/ApexSenseBridge-Portable.zip
-            dist/ApexSenseBridge-Update.zip
+            ${{ env.RELEASE_TAG != 'v1.2.0' && 'dist/ApexSenseBridge-Update.zip' || '' }}
             dist/*.pext
             dist/SHA256SUMS.txt
           generate_release_notes: false

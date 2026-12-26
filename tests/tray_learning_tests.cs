@@ -4156,7 +4156,7 @@ internal static class TrayLearningTests
         return path;
     }
 
-    private static string FindRepositoryFile(string relativePath)
+    internal static string FindRepositoryFile(string relativePath)
     {
         string directory = AppDomain.CurrentDomain.BaseDirectory;
         for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(directory); depth++)
