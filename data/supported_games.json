@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-19T09:53:59.901978+00:00",
+  "updatedAt": "2026-12-26T10:50:50.153164+00:00",
   "totalGames": 229,
   "discordExecutableGames": 137,
   "games": [
@@ -3919,7 +3919,7 @@
       "title": "Wuthering Waves",
       "normalized": "wutheringwaves",
       "adaptiveTriggers": true,
-      "hapticFeedback": false,
+      "hapticFeedback": true,
       "profile": "standard",
       "steamAppId": 3513350,
       "steamAppIdVerified": true,
