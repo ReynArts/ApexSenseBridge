@@ -532,7 +532,7 @@ private:
         }
         if (!regularFileExists(viiperPath)) {
             error = "Patched viiper.exe was not found at: " + viiperPath.string() +
-                    ". Place v0.9.0-asb2 beside ApexSenseBridge.exe or pass --viiper PATH.";
+                    ". Place v0.9.0-asb3 beside ApexSenseBridge.exe or pass --viiper PATH.";
             return false;
         }
         if (!spawnServer(viiperPath, error)) {
@@ -921,6 +921,18 @@ public:
 
     VirtualDualSenseStats stats() const override {
         return active_ ? active_->stats() : VirtualDualSenseStats{};
+    }
+
+    [[nodiscard]] bool supportsMicrophoneAudio() const noexcept override {
+        return active_ && active_->supportsMicrophoneAudio();
+    }
+
+    bool submitMicrophoneAudio(std::span<const std::int16_t> samples) override {
+        return active_ && active_->submitMicrophoneAudio(samples);
+    }
+
+    [[nodiscard]] bool microphoneStreaming() const noexcept override {
+        return active_ && active_->microphoneStreaming();
     }
 
 private:

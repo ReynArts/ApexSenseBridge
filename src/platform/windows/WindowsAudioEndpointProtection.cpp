@@ -276,6 +276,7 @@ struct VirtualDualSenseAudioEndpointProtection::Impl {
     std::size_t restoredRoles = 0;
     bool captured = false;
     HapticAudioFormat hapticFormat{};
+    std::wstring virtualEndpointId;
 };
 
 VirtualDualSenseAudioEndpointProtection::VirtualDualSenseAudioEndpointProtection()
@@ -288,6 +289,7 @@ bool VirtualDualSenseAudioEndpointProtection::capture(std::string& error) noexce
     impl_->status = AudioDefaultProtectionStatus::NotCaptured;
     impl_->activeEndpointIds.clear();
     impl_->defaultEndpointIds = {};
+    impl_->virtualEndpointId.clear();
     error.clear();
 
     try {
@@ -418,6 +420,14 @@ bool VirtualDualSenseAudioEndpointProtection::protectAfterVirtualDualSenseStart(
             if (!candidates.empty() && !candidateObservedAt) {
                 candidateObservedAt = now;
             }
+            if (candidates.size() == 1 && impl_->virtualEndpointId.empty()) {
+                for (const auto& endpoint : endpoints) {
+                    if (candidates.contains(normalized(endpoint.id))) {
+                        impl_->virtualEndpointId = endpoint.id;
+                        break;
+                    }
+                }
+            }
 
             bool redirected = false;
             if (!candidates.empty()) {
@@ -495,6 +505,10 @@ AudioDefaultProtectionStatus VirtualDualSenseAudioEndpointProtection::status() c
 }
 std::size_t VirtualDualSenseAudioEndpointProtection::restoredRoles() const noexcept {
     return impl_->restoredRoles;
+}
+
+std::wstring VirtualDualSenseAudioEndpointProtection::virtualRenderEndpointId() const {
+    return impl_->virtualEndpointId;
 }
 
 HapticAudioFormat VirtualDualSenseAudioEndpointProtection::hapticFormat() const noexcept {

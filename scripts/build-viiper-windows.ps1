@@ -10,8 +10,8 @@ $patchName = "viiper-v0.9.0-asb.patch"
 $patchPath = Join-Path $projectRoot "third_party\viiper-patches\$patchName"
 $baseTag = "v0.9.0"
 $expectedCommit = "ef817d51ca1175c86c6c485c0bf52822c5d6ae49"
-$version = "v0.9.0-asb2"
-$linkerCommit = "ef817d5+asb2"
+$version = "v0.9.0-asb3"
+$linkerCommit = "ef817d5+asb3"
 $linkerDate = "2026-11-09"
 
 if ([string]::IsNullOrWhiteSpace($OutputPath)) {

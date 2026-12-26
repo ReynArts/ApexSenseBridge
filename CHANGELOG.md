@@ -17,6 +17,9 @@
 - **The APEX 6 Pro keeps its virtual DualSense through a controller power
   cycle**, like the APEX 4 and APEX 5, and slow trigger vibrations follow the
   game's zones (patches by leef627 and TomHuynhSG).
+- **DualSense speaker and microphone routing** to the Windows devices you
+  choose, and a **free touchpad with FN and the right stick** on the APEX 6 Pro
+  ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)), based on work by flippo2kk. Both are off by default.
 - **APEX 5 gyro aiming no longer behaves like a steering wheel** (the motion
   sensors are sent in the DualSense axes,
   [#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)), and the **APEX 4
@@ -25,7 +28,8 @@
 - **The Tray uses far less memory** (about 460 MB down to 93 MB in an offscreen
   test) and its game list stays in place, and **isolation errors say what
   failed** ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91)).
-- **Not yet checked on real hardware:** the power-cycle recovery, the trigger
+- **Not yet checked on real hardware:** the audio routing, the stick touchpad, the
+  power-cycle recovery, the trigger
   zones, the APEX 5 gyro axes, the APEX 4 rear buttons, the `0x99` edition and
   vibration above 100 %. Each entry below says so.
 - **Lower input latency** from the VIIPER v0.9.0 virtual-controller backend.
@@ -45,6 +49,33 @@
 
 ### Added
 
+- **DualSense speaker and microphone routing** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101),
+  based on PR [#129](https://github.com/ReynArts/ApexSenseBridge/pull/129) by flippo2kk). A game sends some sounds only to the DualSense
+  speaker, and they were lost because the virtual controller has none. The new
+  **Audio routing** card in the Tray plays them on a chosen Windows playback device
+  (WASAPI loopback of the virtual speaker, front channels only, so the haptic
+  channels are never heard) with a 0 to 2x gain, and feeds the virtual microphone
+  from a chosen recording device, opened only while an application listens to the
+  controller's microphone. A device left on "Follow Windows default" is resolved
+  before the virtual controller appears, so the DualSense never routes to itself;
+  a disconnected device is waited for, never replaced. Compared with the PR, the
+  speaker path keeps about 30 ms of buffer instead of about 100 ms and the default
+  gain is 1x. Off by default. New options `--audio-routing`, `--audio-output`,
+  `--audio-gain`, `--microphone-routing`, `--microphone-device` and the command
+  `audio-devices [--json]`. The microphone needs a new libVIIPER function, so the
+  backend becomes `v0.9.0-asb3`. Tray sessions only for now. Checked with unit
+  tests and the device list; **not yet checked in a game**.
+- **APEX 6 Pro: free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101),
+  based on PR [#129](https://github.com/ReynArts/ApexSenseBridge/pull/129) by flippo2kk). While a chosen button is held (FN by default, or
+  LM, RM, M1–M4, TURBO, read from the controller's vendor report), the right stick
+  touches the DualSense touchpad anywhere and its click presses the touchpad. The
+  *Right stick* mode leaves the left stick to the game; *Both sticks* and *One half
+  per stick* give two contacts. The sticks in use are hidden from the game while the
+  button is held. Off by default; the PR had it on for every rear button, which
+  would have frozen the sticks of anyone using M1–M4, and it did not tell the
+  buttons apart. New options `--touchpad-stick-mode` and `--touchpad-stick-buttons`.
+  Checked with unit tests; the button bits were read by the author on firmware
+  9.0.8.6 and are **not yet checked on firmware 9.0.7.6**.
 - **APEX 6 Pro editions with DeviceType `0x99` (features `0x9F`).** The identity
   check refused them ("only verified Apex 6 Pro variants 0x96/0x98 may receive
   haptic writes"), so the Zenless Zone Zero edition connected and showed its
@@ -182,7 +213,7 @@
   and the Playnite icon, and `scripts/generate-widget-assets.ps1` the widget tiles.
 - **VIIPER upgraded from v0.7.0 to v0.9.0.** The patched virtual DualSense backend is rebuilt on VIIPER v0.9.0. The
   integrated `libVIIPER.dll` and the fallback `viiper.exe` now share one version,
-  `v0.9.0-asb2` (they were `v0.7.0-asb14` and `v0.7.0-asb11`). The adaptive-trigger
+  `v0.9.0-asb3` (they were `v0.7.0-asb14` and `v0.7.0-asb11`). The adaptive-trigger
   feedback, the 2 kHz haptics frames and the firmware report are unchanged, and
   the library exports the same functions.
 - VIIPER 0.9 answers the controller's input polls when the bridge sends a new

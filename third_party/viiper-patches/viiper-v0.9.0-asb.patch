@@ -153,10 +153,10 @@ index 0000000..09018dd
 +}
 diff --git a/device/dualsense/asb_extensions.go b/device/dualsense/asb_extensions.go
 new file mode 100644
-index 0000000..a3dd901
+index 0000000..6453ea7
 --- /dev/null
 +++ b/device/dualsense/asb_extensions.go
-@@ -0,0 +1,539 @@
+@@ -0,0 +1,546 @@
 +package dualsense
 +
 +import (
@@ -462,6 +462,7 @@ index 0000000..a3dd901
 +	}
 +	if dir == usbip.DirIn && ep == 2 {
 +		data := make([]byte, isoPayloadLength(packets, 196))
++		d.micRing.fill(data)
 +		return data, completeIsoPackets(packets, data)
 +	}
 +	return nil, completeIsoPackets(packets, out)
@@ -471,6 +472,12 @@ index 0000000..a3dd901
 +	if int(interfaceNumber) < len(d.interfaceAlt) {
 +		if interfaceNumber == 1 && d.interfaceAlt[interfaceNumber] != alternateSetting {
 +			d.resetAudioWaveform2kOnStreamChange()
++		}
++		if interfaceNumber == 2 && d.interfaceAlt[interfaceNumber] != alternateSetting {
++			// A host starting or stopping microphone capture must not hear
++			// samples left over from its previous stream.
++			d.micRing.clear()
++			d.micStreaming.Store(alternateSetting == 1)
 +		}
 +		d.interfaceAlt[interfaceNumber] = alternateSetting
 +	}
@@ -1092,6 +1099,200 @@ index 0000000..ffad349
 +	ds.mtx.Unlock()
 +	if report := ds.HandleTransfer(context.Background(), 4, usbip.DirIn, nil); report[6] != newer.R2 {
 +		t.Fatalf("report woken by a stale input handoff carries R2=%d, want the newest state's %d", report[6], newer.R2)
++	}
++}
+diff --git a/device/dualsense/asb_microphone.go b/device/dualsense/asb_microphone.go
+new file mode 100644
+index 0000000..b2f7f01
+--- /dev/null
++++ b/device/dualsense/asb_microphone.go
+@@ -0,0 +1,98 @@
++package dualsense
++
++import (
++	"encoding/binary"
++	"sync"
++)
++
++// ApexSenseBridge routes a host microphone into the virtual DualSense capture
++// endpoint. Keep the source at the endpoint's fixed 48 kHz stereo/16-bit
++// format and allow a short queue so normal WASAPI packet jitter does not turn
++// into audible dropouts. Excess audio is dropped from the oldest side to keep
++// latency bounded instead of accumulating stale speech.
++const asbMicrophoneRingFrames = 4800 // 100 ms at 48 kHz
++
++type asbMicrophoneRing struct {
++	mu    sync.Mutex
++	data  []int16
++	read  int
++	count int
++}
++
++func (r *asbMicrophoneRing) ensureLocked() {
++	if len(r.data) != asbMicrophoneRingFrames*2 {
++		r.data = make([]int16, asbMicrophoneRingFrames*2)
++		r.read = 0
++		r.count = 0
++	}
++}
++
++func (r *asbMicrophoneRing) clear() {
++	r.mu.Lock()
++	r.read = 0
++	r.count = 0
++	r.mu.Unlock()
++}
++
++func (r *asbMicrophoneRing) pushInterleavedStereo(samples []int16) {
++	if len(samples) < 2 {
++		return
++	}
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	r.ensureLocked()
++	capacity := len(r.data)
++	for index := 0; index+1 < len(samples); index += 2 {
++		if r.count+2 > capacity {
++			r.read = (r.read + 2) % capacity
++			r.count -= 2
++		}
++		write := (r.read + r.count) % capacity
++		r.data[write] = samples[index]
++		r.data[(write+1)%capacity] = samples[index+1]
++		r.count += 2
++	}
++}
++
++// fill consumes enough frames for a USB isochronous microphone packet. A
++// missing sample is silence rather than a stall: the host audio clock must
++// keep running even when the physical capture device has not delivered data.
++func (r *asbMicrophoneRing) fill(destination []byte) {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	r.ensureLocked()
++	capacity := len(r.data)
++	for index := 0; index+3 < len(destination); index += 4 {
++		var left, right int16
++		if r.count >= 2 {
++			left = r.data[r.read]
++			right = r.data[(r.read+1)%capacity]
++			r.read = (r.read + 2) % capacity
++			r.count -= 2
++		}
++		binary.LittleEndian.PutUint16(destination[index:index+2], uint16(left))
++		binary.LittleEndian.PutUint16(destination[index+2:index+4], uint16(right))
++	}
++	for index := len(destination) - len(destination)%4; index < len(destination); index++ {
++		destination[index] = 0
++	}
++}
++
++// PushASBMicrophoneAudio accepts interleaved stereo signed 16-bit samples in
++// little-endian byte order at 48 kHz. The accepted payload is bounded to one
++// buffer's worth of audio so a misbehaving caller cannot grow the queue.
++func (d *DualSense) PushASBMicrophoneAudio(data []byte) bool {
++	if len(data) == 0 || len(data)%4 != 0 || len(data) > asbMicrophoneRingFrames*4 {
++		return false
++	}
++	samples := make([]int16, len(data)/2)
++	for index := 0; index < len(data); index += 2 {
++		samples[index/2] = int16(binary.LittleEndian.Uint16(data[index : index+2]))
++	}
++	d.micRing.pushInterleavedStereo(samples)
++	return true
++}
++
++func (d *DualSense) ASBMicrophoneStreaming() bool {
++	return d.micStreaming.Load()
++}
+diff --git a/device/dualsense/asb_microphone_test.go b/device/dualsense/asb_microphone_test.go
+new file mode 100644
+index 0000000..7ebe163
+--- /dev/null
++++ b/device/dualsense/asb_microphone_test.go
+@@ -0,0 +1,84 @@
++package dualsense
++
++import (
++	"encoding/binary"
++	"testing"
++
++	"github.com/Alia5/VIIPER/usb"
++	"github.com/Alia5/VIIPER/usbip"
++)
++
++func TestASBMicrophoneRoute(t *testing.T) {
++	ds, err := New(nil)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if ds.ASBMicrophoneStreaming() {
++		t.Fatal("microphone stream started before the host selected the interface")
++	}
++	ds.SetInterfaceAlt(2, 1)
++	if !ds.ASBMicrophoneStreaming() {
++		t.Fatal("microphone stream was not marked active")
++	}
++
++	input := make([]byte, 24)
++	samples := []int16{123, -456, 789, -1011, 1213, -1415}
++	for index, sample := range samples {
++		binary.LittleEndian.PutUint16(input[index*2:index*2+2], uint16(sample))
++	}
++	if !ds.PushASBMicrophoneAudio(input) {
++		t.Fatal("valid microphone audio was rejected")
++	}
++	if ds.PushASBMicrophoneAudio(nil) || ds.PushASBMicrophoneAudio([]byte{1, 2, 3}) ||
++		ds.PushASBMicrophoneAudio(make([]byte, asbMicrophoneRingFrames*4+4)) {
++		t.Fatal("invalid microphone audio was accepted")
++	}
++
++	data, packets := ds.HandleIsoTransfer(2, usbip.DirIn, nil, []usb.IsoPacket{{Length: 24}})
++	if len(data) != len(input) || len(packets) != 1 || packets[0].ActualLength != 24 {
++		t.Fatalf("unexpected microphone transfer: len=%d packets=%+v", len(data), packets)
++	}
++	for index := range input {
++		if data[index] != input[index] {
++			t.Fatalf("microphone byte %d = %d, want %d", index, data[index], input[index])
++		}
++	}
++
++	// Underrun must produce silence without consuming the endpoint.
++	silence, _ := ds.HandleIsoTransfer(2, usbip.DirIn, nil, []usb.IsoPacket{{Length: 8}})
++	for _, value := range silence {
++		if value != 0 {
++			t.Fatal("microphone underrun was not silent")
++		}
++	}
++
++	// Stopping the host stream discards stale queued audio. Starting it again
++	// must not leak the previous stream.
++	ds.PushASBMicrophoneAudio(input)
++	ds.SetInterfaceAlt(2, 0)
++	if ds.ASBMicrophoneStreaming() {
++		t.Fatal("microphone stream remained active after the host stopped it")
++	}
++	ds.SetInterfaceAlt(2, 1)
++	cleared, _ := ds.HandleIsoTransfer(2, usbip.DirIn, nil, []usb.IsoPacket{{Length: 16}})
++	for _, value := range cleared {
++		if value != 0 {
++			t.Fatal("microphone audio leaked across host stream restarts")
++		}
++	}
++}
++
++func TestASBMicrophoneRingDropsOldest(t *testing.T) {
++	var ring asbMicrophoneRing
++	for frame := 0; frame < asbMicrophoneRingFrames+2; frame++ {
++		ring.pushInterleavedStereo([]int16{int16(frame), int16(-frame)})
++	}
++	output := make([]byte, 8)
++	ring.fill(output)
++	if got := int16(binary.LittleEndian.Uint16(output[0:2])); got != 2 {
++		t.Fatalf("ring kept stale sample %d, want 2", got)
++	}
++	if got := int16(binary.LittleEndian.Uint16(output[2:4])); got != -2 {
++		t.Fatalf("ring kept stale right sample %d, want -2", got)
 +	}
 +}
 diff --git a/device/dualsense/asb_waveform2k.go b/device/dualsense/asb_waveform2k.go
@@ -1838,7 +2039,7 @@ index 530b457..eae31f8 100644
  
  const (
 diff --git a/device/dualsense/device.go b/device/dualsense/device.go
-index 20cd2c8..48e916b 100644
+index 20cd2c8..0ef5556 100644
 --- a/device/dualsense/device.go
 +++ b/device/dualsense/device.go
 @@ -10,6 +10,7 @@ import (
@@ -1849,7 +2050,7 @@ index 20cd2c8..48e916b 100644
  	"time"
  
  	"github.com/Alia5/VIIPER/device"
-@@ -22,15 +23,54 @@ type DualSense struct {
+@@ -22,15 +23,56 @@ type DualSense struct {
  	inputState *InputState
  	metaState  *MetaState
  
@@ -1907,10 +2108,12 @@ index 20cd2c8..48e916b 100644
 +	audioRawLeftSquares  uint64
 +	audioRawRightSquares uint64
 +	audioRawFrames       uint32
++	micRing              asbMicrophoneRing
++	micStreaming         atomic.Bool
  }
  
  func New(o *device.CreateOptions) (*DualSense, error) {
-@@ -87,13 +127,15 @@ func new(o *device.CreateOptions, edge bool) (*DualSense, error) {
+@@ -87,13 +129,15 @@ func new(o *device.CreateOptions, edge bool) (*DualSense, error) {
  	}
  
  	d := &DualSense{
@@ -1927,7 +2130,7 @@ index 20cd2c8..48e916b 100644
  	}
  
  	if o != nil {
-@@ -126,9 +168,35 @@ func (d *DualSense) SetMetaState(meta MetaState) {
+@@ -126,9 +170,35 @@ func (d *DualSense) SetMetaState(meta MetaState) {
  }
  
  func (d *DualSense) SetOutputCallback(f func(OutputState)) {
@@ -1963,7 +2166,7 @@ index 20cd2c8..48e916b 100644
  func (d *DualSense) UpdateInputState(state *InputState) {
  	d.mtx.Lock()
  	d.inputState = state
-@@ -174,8 +242,9 @@ func (d *DualSense) HandleTransfer(ctx context.Context, ep uint32, dir uint32, o
+@@ -174,8 +244,9 @@ func (d *DualSense) HandleTransfer(ctx context.Context, ep uint32, dir uint32, o
  					return d.buildUSBInputReport(is, &ms)
  				}
  				return nil
@@ -1974,7 +2177,7 @@ index 20cd2c8..48e916b 100644
  				ms := *d.metaState
  				d.mtx.Unlock()
  				return d.buildUSBInputReport(is, &ms)
-@@ -187,8 +256,10 @@ func (d *DualSense) HandleTransfer(ctx context.Context, ep uint32, dir uint32, o
+@@ -187,8 +258,10 @@ func (d *DualSense) HandleTransfer(ctx context.Context, ep uint32, dir uint32, o
  
  	if dir == usbip.DirOut && ep == 3 {
  		if len(out) >= 48 && out[0] == ReportIDOutput {
@@ -1987,7 +2190,7 @@ index 20cd2c8..48e916b 100644
  			}
  		}
  	}
-@@ -239,14 +310,22 @@ func (d *DualSense) HandleControl(bmRequestType, bRequest uint8, wValue, wIndex,
+@@ -239,14 +312,22 @@ func (d *DualSense) HandleControl(bmRequestType, bRequest uint8, wValue, wIndex,
  			case reportType == reportTypeFeature:
  				return nil, true
  			case reportType == reportTypeOutput && reportID == ReportIDOutput && len(data) >= 48:
@@ -2012,7 +2215,7 @@ index 20cd2c8..48e916b 100644
  	slog.Warn("DualSense control request unhandled",
  		"bmRequestType", bmRequestType,
  		"bRequest", bRequest,
-@@ -328,36 +407,20 @@ func (d *DualSense) featureReportPairing() []byte {
+@@ -328,36 +409,20 @@ func (d *DualSense) featureReportPairing() []byte {
  }
  
  func (d *DualSense) featureReportFirmware() []byte {
@@ -2063,7 +2266,7 @@ index 20cd2c8..48e916b 100644
  }
  
  func (d *DualSense) featureReportCommandResponse() []byte {
-@@ -406,8 +469,7 @@ func (d *DualSense) buildUSBInputReport(s *InputState, m *MetaState) []byte {
+@@ -406,8 +471,7 @@ func (d *DualSense) buildUSBInputReport(s *InputState, m *MetaState) []byte {
  	b[5] = s.L2
  	b[6] = s.R2
  
@@ -2073,7 +2276,7 @@ index 20cd2c8..48e916b 100644
  
  	usbDPad := uint8(DPadUSBNeutral)
  	switch {
-@@ -457,8 +519,20 @@ func (d *DualSense) buildUSBInputReport(s *InputState, m *MetaState) []byte {
+@@ -457,8 +521,20 @@ func (d *DualSense) buildUSBInputReport(s *InputState, m *MetaState) []byte {
  	b[37] = touch2
  	encodeTouchCoords(b[38:41], s.Touch2X, s.Touch2Y)
  
@@ -3865,7 +4068,7 @@ index 0000000..2282494
 +	}
 +}
 diff --git a/lib/viiper/dualsense.go b/lib/viiper/dualsense.go
-index 05a7849..82c9f44 100644
+index 05a7849..7c8d836 100644
 --- a/lib/viiper/dualsense.go
 +++ b/lib/viiper/dualsense.go
 @@ -93,10 +93,16 @@ typedef struct {
@@ -3902,7 +4105,7 @@ index 05a7849..82c9f44 100644
 +//
 +//export GetVIIPERASBPatchVersion
 +func GetVIIPERASBPatchVersion() C.uint32_t {
-+	return 2
++	return 3
 +}
 +
 +// SetDualSenseASBInputState updates a DualSense from ApexSenseBridge's compact
@@ -3930,7 +4133,7 @@ index 05a7849..82c9f44 100644
  // SetDualSenseOutputCallback sets a callback to be invoked when the host sends output (rumble/LED) commands to the device.
  // @param handle Handle to the DualSense device.
  // @param callback Callback receiving rumbleSmall, rumbleLarge, ledRed, ledGreen, ledBlue, playerLeds. Pass NULL to clear.
-@@ -317,6 +354,42 @@ func SetDualSenseOutputCallback(handle C.DSDeviceHandle, cb C.DSOutputCallback)
+@@ -317,6 +354,83 @@ func SetDualSenseOutputCallback(handle C.DSDeviceHandle, cb C.DSOutputCallback)
  	return true
  }
  
@@ -3968,6 +4171,47 @@ index 05a7849..82c9f44 100644
 +		)
 +	})
 +	return true
++}
++
++// SetDualSenseASBMicrophoneAudio queues interleaved stereo signed 16-bit PCM
++// at 48 kHz for the virtual DualSense microphone endpoint. The host USB audio
++// driver consumes it from the isochronous IN endpoint. Audio beyond the small
++// queue is discarded from the oldest side so latency stays bounded.
++//
++//export SetDualSenseASBMicrophoneAudio
++func SetDualSenseASBMicrophoneAudio(handle C.DSDeviceHandle, data *C.uint8_t, size C.uint32_t) bool {
++	if data == nil || size == 0 || size%4 != 0 || size > 4800*4 {
++		return false
++	}
++	dh := cgo.Handle(handle)
++	dhw, ok := dh.Value().(*deviceHandleWrapper)
++	if !ok {
++		return false
++	}
++	dsDevice, ok := dhw.device.(*dualsense.DualSense)
++	if !ok {
++		return false
++	}
++	input := C.GoBytes(unsafe.Pointer(data), C.int(size))
++	return dsDevice.PushASBMicrophoneAudio(input)
++}
++
++// GetDualSenseASBMicrophoneActive reports whether the host audio driver has
++// selected the virtual microphone's streaming alternate setting. ApexSenseBridge
++// uses this to keep the physical microphone closed until a game opens it.
++//
++//export GetDualSenseASBMicrophoneActive
++func GetDualSenseASBMicrophoneActive(handle C.DSDeviceHandle) bool {
++	dh := cgo.Handle(handle)
++	dhw, ok := dh.Value().(*deviceHandleWrapper)
++	if !ok {
++		return false
++	}
++	dsDevice, ok := dhw.device.(*dualsense.DualSense)
++	if !ok {
++		return false
++	}
++	return dsDevice.ASBMicrophoneStreaming()
 +}
 +
  // RemoveDualSenseDevice removes the DualSense device associated with the given handle from the server.

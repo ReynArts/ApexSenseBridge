@@ -40,6 +40,7 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\WidgetPackageLocator.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\SteamProcessChecker.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerDetectionService.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\AudioDeviceService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerSelection.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ProcessMonitorService.cs" />
     <Compile Include="..\shared\UpdatePackage.cs">

@@ -592,7 +592,16 @@ namespace ApexSenseBridgeTray.Services
             var arguments = BridgeArguments.Build(
                 profileName, false, 12, false, apexProfileSlot,
                 zoneEmulation: settings == null || settings.ZoneEmulation,
-                apex6Rate2k: settings == null || settings.Apex6Rate2kHz);
+                apex6Rate2k: settings == null || settings.Apex6Rate2kHz,
+                speakerAudioRouting: settings != null && settings.SpeakerAudioRoutingEnabled,
+                speakerAudioOutputDeviceId: settings != null ? settings.SpeakerAudioOutputDeviceId : null,
+                speakerAudioGainPercent: settings != null ? settings.SpeakerAudioGainPercent : 100,
+                microphoneAudioRouting: settings != null && settings.MicrophoneAudioRoutingEnabled,
+                microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null,
+                stickTouchpadMode: settings != null
+                    ? TraySettings.NormalizeChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes) : null,
+                stickTouchpadButton: settings != null
+                    ? TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons) : null);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             return arguments + (settings != null

@@ -45,6 +45,7 @@ ParseResult parse(std::initializer_list<std::string_view> arguments) {
 int main() {
     using Backend = asb::dualsense::VirtualDualSenseBackend;
     using Profile = asb::dualsense::TouchpadGestureProfile;
+    using StickMode = asb::dualsense::TouchpadStickMode;
     using namespace std::chrono_literals;
 
     const auto defaults = parse({});
@@ -60,6 +61,7 @@ int main() {
     assert(defaults.options.apex4GyroStrengthPercent == 100);
     assert(defaults.options.apex4GyroYawStrengthPercent == 100);
     assert(defaults.options.touchpadProfile == Profile::None);
+    assert(defaults.options.touchpadStickMode == StickMode::Off);
     assert(defaults.options.zoneEmulation);
     assert(defaults.options.lightbarBrightnessPercent == 100);
 
@@ -70,7 +72,8 @@ int main() {
         "--lightbar-brightness", "40",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
-        "--touchpad-profile", "warframe", "--apex-profile", "4",
+        "--touchpad-profile", "warframe", "--touchpad-stick-mode", "split",
+        "--touchpad-stick-buttons", "LM,RM,M1", "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
         "--session-owner-pid", "4294967295"});
     assert(complete.succeeded);
@@ -88,6 +91,7 @@ int main() {
     assert(complete.options.apex4GyroYawStrengthPercent == 225);
     assert(complete.options.verifyVirtualInput);
     assert(complete.options.touchpadProfile == Profile::Warframe);
+    assert(complete.options.touchpadStickMode == StickMode::Split);
     assert(complete.options.apexProfileSlot == std::uint8_t{3});
     assert(complete.options.sessionOwnerProcessId == UINT32_MAX);
 
@@ -97,6 +101,26 @@ int main() {
     const auto usage = asb::cli::bridgeCommandUsage();
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
+    assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
+    assert(usage.find("--audio-routing") != std::string_view::npos);
+    assert(parse({}).options.touchpadStickMode == StickMode::Off);
+    assert(parse({}).options.touchpadStickButtons == asb::dualsense::kTouchpadStickButtonFn);
+    assert(parse({"--touchpad-stick-mode", "right"}).options.touchpadStickMode == StickMode::RightStick);
+    assert(!parse({"--touchpad-stick-mode", "both"}).succeeded);
+    assert(!parse({"--touchpad-stick-mode"}).succeeded);
+    assert(parse({"--touchpad-stick-buttons", "FN,LM"}).options.touchpadStickButtons ==
+           (asb::dualsense::kTouchpadStickButtonFn | asb::dualsense::kTouchpadStickButtonLM));
+    assert(!parse({"--touchpad-stick-buttons", "M5"}).succeeded);
+    assert(!parse({"--touchpad-stick-buttons"}).succeeded);
+    const auto audio = parse({"--audio-routing", "--audio-output", "{id}", "--audio-gain", "150",
+                              "--microphone-routing", "--microphone-device", "{mic}"});
+    assert(audio.succeeded && audio.options.speakerAudioRouting && audio.options.microphoneAudioRouting);
+    assert(audio.options.speakerAudioOutputDeviceId == "{id}" && audio.options.microphoneAudioDeviceId == "{mic}");
+    assert(audio.options.speakerAudioGainPercent == 150);
+    assert(parse({"--audio-routing"}).options.speakerAudioGainPercent == 100);
+    assert(!parse({"--audio-gain", "50"}).succeeded);
+    assert(!parse({"--audio-routing", "--audio-gain", "201"}).succeeded);
+    assert(!parse({"--microphone-device", "{mic}"}).succeeded);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);

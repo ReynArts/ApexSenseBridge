@@ -53,6 +53,7 @@ void printUsage() {
         << "Engine / command-line diagnostics. Main application: ApexSenseBridgeTray.exe\n\n"
         << "Commands:\n"
         << "  list                         List APEX 4/5/6 vendor HID candidates\n"
+        << "  audio-devices [--json]       List playback and recording endpoints for audio routing\n"
         << "  diagnose [--all-hid] [--json]\n"
         << "                               Read-only HID interface diagnostic\n"
         << "  input-status [index] [--seconds N] [--json]\n"
@@ -73,9 +74,15 @@ void printUsage() {
         << "                  Vibration above 100% boosts APEX 4/5 grip motors only; APEX 6 stays capped at 100%.\n"
         << "                  [--apex6-haptic-gain 100..200] (experimental native grip PCM only)\n"
         << "                  [--apex6-rate 1000|2000] (Apex 6 Pro grip stream; 2000 is the default with --rumble, 1000 restores the previous stream)\n"
+        << "                  [--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200]\n"
+        << "                  [--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID]\n"
         << "                  [--verify-virtual-input]\n"
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
         << "                  [--touchpad-profile NAME]\n"
+        << "                  [--touchpad-stick-mode off|right|center|split]\n"
+        << "                  APEX 6: hold a chosen button and move a stick to touch the virtual touchpad, press R3 to click it. Off by default. right = right stick only; center = both sticks from the middle; split = one half per stick.\n"
+        << "                  [--touchpad-stick-buttons FN,LM,RM,M1,M2,M3,M4,TURBO|all|none]\n"
+        << "                  Buttons that arm the stick touchpad (default FN).\n"
         << "                  [--apex-profile 1..4]\n"
         << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
         << "                  APEX 4: sends the rear buttons as DualSense buttons. Off by default. Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, DpadRight.\n"
@@ -216,6 +223,9 @@ int run(int argc, char** argv) {
     }
     if (command == "list") {
         return commandList();
+    }
+    if (command == "audio-devices") {
+        return commandAudioDevices(argc, argv);
     }
     if (command == "diagnose") {
         return commandDiagnose(argc, argv);

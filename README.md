@@ -88,6 +88,8 @@ content instead of being folded down. See
 - **🔁 The virtual DualSense survives a controller power cycle.** Switching the APEX 6 Pro off and on no longer stops the bridge: it reattaches like the APEX 4 and APEX 5. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)). **Not yet checked on an APEX 6 Pro.** See [Disconnection Recovery](#disconnection-recovery).
 - **🎯 Slow trigger vibrations follow the game's zones.** A vibration at 30 Hz or less now pulses only in the zones the game set, each with its own strength, instead of from the first zone to the end of the pull. Based on a patch by TomHuynhSG ([#99](https://github.com/ReynArts/ApexSenseBridge/pull/99)). **Not yet felt on an APEX 6 Pro.**
 
+- **👆 Free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Hold FN (or another button you choose) and move the right stick to touch the DualSense touchpad anywhere; press the stick to click it. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). **Not yet checked on the maintainer's controller.** See [Touchpad With a Stick](#touchpad-with-a-stick-apex-6-pro).
+
 ### APEX 5 and APEX 4
 
 - **🧭 APEX 5 gyro aiming no longer behaves like a steering wheel** ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). The gyroscope and accelerometer are now sent in the DualSense axes; `test-gyro` also uses them for every model, which fixes the APEX 4 horizon in the Tray. **Not yet checked on an APEX 5 or in a game**; if aiming feels worse than in 1.1.0, please tell us.
@@ -96,6 +98,7 @@ content instead of being folded down. See
 
 ### All controllers
 
+- **🔈 DualSense speaker and microphone routing** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Sounds a game sends to the DualSense speaker (a gun reload in Returnal, for example) can be played on any Windows audio device, and a microphone of your choice can feed the DualSense microphone. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). **Not yet checked in a game.** See [Audio Routing](#audio-routing).
 - **🧠 The Tray uses far less memory and the game list stays in place.** Covers are decoded smaller, cached and loaded only when visible, and closing the dashboard frees its window (about 460 MB down to 93 MB in an offscreen test with 226 games, related to [#84](https://github.com/ReynArts/ApexSenseBridge/issues/84)). The list only scrolls when the selected row is out of view. By draviken ([#122](https://github.com/ReynArts/ApexSenseBridge/pull/122), [#123](https://github.com/ReynArts/ApexSenseBridge/pull/123)); not yet checked by hand in the Tray.
 - **🛡️ Isolation errors say what failed** ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91), based on a patch by Cormor in [#115](https://github.com/ReynArts/ApexSenseBridge/pull/115)). A Flydigi Space Station virtual gamepad (GeniTech) that is not started is ignored, a started one is named, and HidHide's class filters are checked before the controller is hidden. Checked with unit tests only.
 
@@ -109,7 +112,6 @@ content instead of being folded down. See
 - **Releases are still signed with a self-signed certificate** until the SignPath Foundation certificate is issued. Windows does not trust it, so SmartScreen may warn on first launch; verify the download against `SHA256SUMS.txt`.
 - **APEX 5:** the gyroscope and accelerometer axes changed (see above). Games should now read your aim correctly; if they do not, tell us with `test-gyro` output.
 - **APEX 4:** `--rear-map` is off by default, so nothing changes until you pass it.
-- **Not in 1.2.0:** DualSense speaker and microphone routing to a Windows audio device, and free-form touchpad input, are planned (see the [roadmap](ROADMAP.md)).
 
 ---
 
@@ -433,6 +435,50 @@ controller. Existing strength/rumble preferences migrate without being reset;
 subsequent edits affect only the selected model. Playnite keeps its independent
 settings.
 
+### Audio Routing
+
+Tray preferences include an **Audio routing** card for the virtual DualSense
+audio endpoints:
+
+- **Speaker audio routing** captures the virtual DualSense speaker with Windows
+  WASAPI loopback and plays it on a selected playback device (or the Windows
+  default at session start). Gain runs from 0 to 2x (1x by default); 0 mutes the
+  route. The bridge adds about 30 ms of buffering. The game must send audio to
+  the DualSense speaker for this route to carry sound; the normal game output is
+  not redirected. It also helps when you choose the DualSense as the output
+  device of a game to get its haptics: you then hear that sound on the selected
+  device.
+- **Microphone routing** sends a selected recording device (or the Windows
+  default at session start) to the virtual DualSense microphone. The real
+  microphone is opened only while an application is capturing from the virtual
+  controller microphone. Microphone routing requires the integrated libVIIPER
+  backend.
+- The selectors exclude the virtual DualSense endpoints. **Refresh** reloads the
+  lists. Settings are saved and take effect on the next bridge session. If a
+  selected device is disconnected, that route waits for the same device instead
+  of silently choosing another one.
+- The command-line equivalents are `--audio-routing`, `--audio-output <endpoint id>`,
+  `--audio-gain 0..200`, `--microphone-routing` and
+  `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
+  lists usable playback and recording endpoints.
+
+### Touchpad With a Stick (APEX 6 Pro)
+
+Hold a button and move a stick to touch the virtual DualSense touchpad anywhere,
+in any game, without a per-game profile. Press the stick to click the touchpad.
+
+- Tray settings, controller section: **Touchpad with a stick** chooses *Off*
+  (default), *Right stick*, *Both sticks* or *One half per stick*, and **Button to
+  hold** chooses FN (default), LM, RM, M1–M4 or TURBO.
+- With *Right stick*, the left stick keeps moving your character. While the button
+  is held, the sticks used for the touchpad and their clicks are hidden from the
+  game, so avoid a rear button you already use in Space Station.
+- It takes effect on the next bridge session. Command line:
+  `--touchpad-stick-mode off|right|center|split` and
+  `--touchpad-stick-buttons FN,LM,...`.
+- It needs the controller's vendor stream, so it is available on the APEX 6 Pro
+  only.
+
 ### Disconnection Recovery
 
 **Switching the controller off and on.** On an APEX 4, an APEX 5 or, since 1.2.0
@@ -563,6 +609,7 @@ ApexSenseBridge.exe list
 ApexSenseBridge.exe diagnose [--all-hid] [--json]
 ApexSenseBridge.exe identify [index]
 ApexSenseBridge.exe input-status [index] [--seconds N] [--json]
+ApexSenseBridge.exe audio-devices [--json]
 ApexSenseBridge.exe test-rt [index]
 ApexSenseBridge.exe test-trigger [index] [--side lt|rt|both] [--seconds N]
 ApexSenseBridge.exe test-rumble [index] [--left 0..255] [--right 0..255] [--seconds N]

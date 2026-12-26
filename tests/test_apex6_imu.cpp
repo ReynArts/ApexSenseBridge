@@ -41,6 +41,10 @@ std::vector<std::uint8_t> operatorReport(const RawMotion& motion,
     report[1] = kMagic0;
     report[2] = kMagic1;
     report[3] = kCmdOperatorData;
+    report[1 + kOperatorPrimaryButtonsOffset] = triggers.primaryButtons;
+    report[1 + kOperatorSecondaryButtonsOffset] = triggers.secondaryButtons;
+    report[1 + kOperatorExtraButtonsOffset] = triggers.extraButtons;
+    report[1 + kOperatorSystemButtonsOffset] = triggers.systemButtons;
     report[1 + kOperatorLeftTriggerOffset] = triggers.left;
     report[1 + kOperatorRightTriggerOffset] = triggers.right;
     for (std::size_t axis = 0; axis < 3; ++axis) {
@@ -130,14 +134,38 @@ int main() {
                                decodedBoth) == OperatorParse::Motion);
     assert(decodedBoth == bothPressed);
 
+    OperatorTriggers allButtons{};
+    allButtons.left = 7;
+    allButtons.right = 233;
+    allButtons.primaryButtons = 0x4C;
+    allButtons.secondaryButtons = 0xCA;
+    allButtons.extraButtons =
+        static_cast<std::uint8_t>(kOperatorExtraM1 | kOperatorExtraM2 |
+                                  kOperatorExtraM3 | kOperatorExtraM4 |
+                                  kOperatorExtraLM | kOperatorExtraRM);
+    allButtons.systemButtons =
+        static_cast<std::uint8_t>(kOperatorSystemFn |
+                                  kOperatorSystemTurbo |
+                                  kOperatorSystemGuide);
+    RawMotion buttonsMotion{};
+    OperatorTriggers decodedButtons{};
+    assert(parseOperatorReport(operatorReport(buttonsMotion, allButtons),
+                               buttonsMotion, decodedButtons) ==
+           OperatorParse::Motion);
+    assert(decodedButtons == allButtons);
+    assert(decodedButtons.extraButtons == 0xFC);
+    assert(decodedButtons.systemButtons == 0x0B);
+
     OperatorTriggers untouchedTriggers{};
     untouchedTriggers.left = 9;
     untouchedTriggers.right = 9;
+    untouchedTriggers.extraButtons = 0x04;
     auto corruptedTriggers = operatorReport(expected, expectedTriggers);
     corruptedTriggers[32] ^= 0x08;
     assert(parseOperatorReport(corruptedTriggers, triggerMotion, untouchedTriggers) ==
            OperatorParse::InvalidChecksum);
     assert(untouchedTriggers.left == 9 && untouchedTriggers.right == 9);
+    assert(untouchedTriggers.extraButtons == 0x04);
 
     RawMotion untouched{};
     untouched.gyro = {7, 7, 7};

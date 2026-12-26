@@ -11,7 +11,7 @@ $patchPath = Join-Path $projectRoot "third_party\viiper-patches\$patchName"
 $toolsDirectory = Join-Path $projectRoot ".tools\libviiper-build"
 $baseTag = "v0.9.0"
 $expectedCommit = "ef817d51ca1175c86c6c485c0bf52822c5d6ae49"
-$version = "v0.9.0-asb2"
+$version = "v0.9.0-asb3"
 
 $goVersion = "1.27.2"
 $goArchiveName = "go$goVersion.windows-amd64.zip"

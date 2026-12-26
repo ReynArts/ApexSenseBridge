@@ -67,6 +67,9 @@ public:
         (void)bindings;
         return false;
     }
+    [[nodiscard]] virtual std::uint16_t touchpadStickButtonMask() const noexcept {
+        return 0;
+    }
 };
 
 // Uses the game-controller HID collection belonging to the same Windows

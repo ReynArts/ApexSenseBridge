@@ -95,6 +95,13 @@ input path; do not test USB filter removal on a development workstation.
   crossing of 100 %); switch the controller off and on during a session and confirm
   the virtual DualSense stays, the same controller reattaches and the triggers work;
   a game with slow trigger vibrations (zones only).
+- Speaker routing: in a game that uses the DualSense speaker (Returnal, reload), the
+  sound comes out of the chosen device, without clicks or audible delay, and the grip
+  haptics are unchanged. Unplug and replug that device during the session.
+- Microphone routing: with a real microphone, Windows sound settings show a level on
+  the DualSense microphone, and a game's voice chat hears it.
+- APEX 6 Pro stick touchpad: FN + right stick moves the contact, the click works, the
+  left stick still moves the character, and nothing changes when it is off.
 - APEX 5: `test-gyro` and a game with gyro aiming (no more "steering wheel").
 - APEX 4: Tray horizon at rest, and `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3`
   in DInput mode.

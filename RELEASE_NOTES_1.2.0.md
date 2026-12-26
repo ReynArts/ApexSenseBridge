@@ -13,6 +13,8 @@ ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro 
 - **Power-cycle recovery:** switching the APEX 6 Pro off and on no longer stops the bridge; the virtual DualSense stays connected and the same controller is reattached, as on the APEX 4 and APEX 5. Three seconds without a vendor report count as a disconnect. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)); the gyroscope part of that patch is not included.
 - **Slow trigger vibrations follow the game's zones:** a vibration at 30 Hz or less now pulses only in the zones the game set, each with its own strength. Based on a patch by TomHuynhSG ([#99](https://github.com/ReynArts/ApexSenseBridge/pull/99)).
 
+- **Free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)): hold FN (or LM, RM, M1–M4, TURBO) and move the right stick to touch the DualSense touchpad anywhere, press it to click. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)).
+
 ## 2. APEX 5 and APEX 4
 
 - **APEX 5 gyro aiming:** the gyroscope and accelerometer are now sent in the DualSense axes, which fixes the "steering wheel" aiming ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). `test-gyro` uses the same axes for every model, which also fixes the APEX 4 horizon in the Tray.
@@ -21,6 +23,7 @@ ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro 
 
 ## 3. All controllers
 
+- **DualSense speaker and microphone routing** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)): play the sounds a game sends to the DualSense speaker on any Windows audio device, and feed the DualSense microphone from a recording device you choose. Off by default, in the Tray settings under **Audio routing**. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)).
 - **Tray memory and game list:** covers are decoded smaller, cached and loaded only when visible, closing the dashboard frees its window (about 460 MB down to 93 MB in an offscreen test with 226 games), and the list only scrolls when the selected row is out of view. By draviken ([#122](https://github.com/ReynArts/ApexSenseBridge/pull/122), [#123](https://github.com/ReynArts/ApexSenseBridge/pull/123)).
 - **Isolation errors say what failed:** a Flydigi Space Station virtual gamepad (GeniTech) that is not started is ignored, a started one is named, and HidHide's class filters are checked before the controller is hidden ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91), based on a patch by Cormor in [#115](https://github.com/ReynArts/ApexSenseBridge/pull/115)).
 - **Lower input latency:** the virtual-controller backend is now VIIPER v0.9.0. A new controller state reaches Windows as soon as the bridge sends it instead of waiting for the next 1 ms tick.
@@ -34,8 +37,8 @@ ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro 
 
 ## 5. Known limits and what is not yet checked on hardware
 
-- **Not yet checked on real hardware:** the APEX 6 Pro power-cycle recovery, the slow trigger vibration zones, the APEX 5 gyro axes, the APEX 4 rear buttons (`--rear-map`), the `0x99` edition (including its yaw direction), vibration above 100 % on the APEX 6 Pro, the Tray memory changes in the real Tray, and the isolation messages on a PC where HidHide or the GeniTech driver is actually broken. If one of them misbehaves, please open an issue with the logs.
+- **Not yet checked on real hardware:** the speaker and microphone routing in a game, the stick touchpad, the APEX 6 Pro power-cycle recovery, the slow trigger vibration zones, the APEX 5 gyro axes, the APEX 4 rear buttons (`--rear-map`), the `0x99` edition (including its yaw direction), vibration above 100 % on the APEX 6 Pro, the Tray memory changes in the real Tray, and the isolation messages on a PC where HidHide or the GeniTech driver is actually broken. If one of them misbehaves, please open an issue with the logs.
 - Bridging two controllers at once is not supported.
 - The 2 kHz grip haptics mode introduced in 1.1.0 has still not been tested over the long term.
 - The VIIPER v0.9.0 backend has been checked in Call of Duty and by tests; other games and long sessions are still to be confirmed on hardware.
-- Speaker and microphone routing of the DualSense, free-form touchpad input and other requested features are not in 1.2.0; see [`ROADMAP.md`](ROADMAP.md).
+- The stick touchpad works on the APEX 6 Pro only. Microphone routing needs the integrated libVIIPER backend. Neither is available in sessions started by Playnite yet.

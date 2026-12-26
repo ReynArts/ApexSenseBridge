@@ -53,6 +53,10 @@ OperatorParse parseOperatorReport(std::span<const std::uint8_t> report,
         return OperatorParse::NotOperatorFrame;
     }
     if (frame[31] != checksum(frame)) return OperatorParse::InvalidChecksum;
+    triggers.primaryButtons = frame[kOperatorPrimaryButtonsOffset];
+    triggers.secondaryButtons = frame[kOperatorSecondaryButtonsOffset];
+    triggers.extraButtons = frame[kOperatorExtraButtonsOffset];
+    triggers.systemButtons = frame[kOperatorSystemButtonsOffset];
     triggers.left = frame[kOperatorLeftTriggerOffset];
     triggers.right = frame[kOperatorRightTriggerOffset];
     for (std::size_t axis = 0; axis < 3; ++axis) {

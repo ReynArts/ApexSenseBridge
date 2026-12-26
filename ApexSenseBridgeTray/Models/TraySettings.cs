@@ -2,6 +2,7 @@ using ApexSenseBridge.Common;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Web.Script.Serialization;
 
 namespace ApexSenseBridgeTray.Models
@@ -68,6 +69,13 @@ namespace ApexSenseBridgeTray.Models
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
+        public string StickTouchpadMode { get; set; }
+        public string StickTouchpadButton { get; set; }
+        public bool SpeakerAudioRoutingEnabled { get; set; }
+        public string SpeakerAudioOutputDeviceId { get; set; }
+        public int SpeakerAudioGainPercent { get; set; }
+        public bool MicrophoneAudioRoutingEnabled { get; set; }
+        public string MicrophoneAudioDeviceId { get; set; }
         public int Apex4GyroStrengthPercent { get; set; }
         public int Apex4GyroYawStrengthPercent { get; set; }
         public Dictionary<string, string> GameExecutables { get; set; }
@@ -195,6 +203,13 @@ namespace ApexSenseBridgeTray.Models
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
+            StickTouchpadMode = StickTouchpadModes[0];
+            StickTouchpadButton = StickTouchpadButtons[0];
+            SpeakerAudioRoutingEnabled = false;
+            SpeakerAudioOutputDeviceId = string.Empty;
+            SpeakerAudioGainPercent = 100;
+            MicrophoneAudioRoutingEnabled = false;
+            MicrophoneAudioDeviceId = string.Empty;
             Apex4GyroStrengthPercent = 100;
             Apex4GyroYawStrengthPercent = 100;
             GameExecutables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -369,6 +384,20 @@ namespace ApexSenseBridgeTray.Models
             return id;
         }
 
+        internal static readonly string[] StickTouchpadModes = { "off", "right", "center", "split" };
+        internal static readonly string[] StickTouchpadButtons = { "FN", "LM", "RM", "M1", "M2", "M3", "M4", "TURBO" };
+
+        internal static string NormalizeChoice(string value, string[] choices)
+        {
+            return choices.FirstOrDefault(choice =>
+                string.Equals(choice, (value ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+        }
+
+        internal static string NextChoice(string value, string[] choices)
+        {
+            return choices[(Array.IndexOf(choices, NormalizeChoice(value, choices)) + 1) % choices.Length];
+        }
+
         public void SetSendVersionStats(bool enabled)
         {
             lock (this)
@@ -525,6 +554,9 @@ namespace ApexSenseBridgeTray.Models
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));
                         settings.Apex4GyroYawStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroYawStrengthPercent));
                         settings.HapticThresholdPercent = Math.Max(0, Math.Min(95, settings.HapticThresholdPercent));
+                        settings.SpeakerAudioGainPercent = Math.Max(0, Math.Min(200, settings.SpeakerAudioGainPercent));
+                        if (settings.SpeakerAudioOutputDeviceId == null) settings.SpeakerAudioOutputDeviceId = string.Empty;
+                        if (settings.MicrophoneAudioDeviceId == null) settings.MicrophoneAudioDeviceId = string.Empty;
                         if (settings.GameExecutables == null) settings.GameExecutables = new Dictionary<string, string>();
                         if (settings.ExcludedGames == null) settings.ExcludedGames = new List<string>();
                         if (settings.ManualFixAllowedGames == null) settings.ManualFixAllowedGames = new List<string>();

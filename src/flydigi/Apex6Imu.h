@@ -14,12 +14,25 @@ inline constexpr std::uint8_t kFeatureImu = 0x01;
 inline constexpr std::uint8_t kCmdReadTransport = 0x10;
 inline constexpr std::uint8_t kCmdSetTransport = 0x11;
 inline constexpr std::uint8_t kTransportKeep = 0xFF;
+inline constexpr std::size_t kOperatorPrimaryButtonsOffset = 11;
+inline constexpr std::size_t kOperatorSecondaryButtonsOffset = 12;
+inline constexpr std::size_t kOperatorExtraButtonsOffset = 13;
+inline constexpr std::size_t kOperatorSystemButtonsOffset = 14;
 inline constexpr std::size_t kOperatorLeftTriggerOffset = 15;
 inline constexpr std::size_t kOperatorRightTriggerOffset = 16;
 inline constexpr std::size_t kOperatorGyroOffset = 17;
 inline constexpr std::size_t kOperatorAccelOffset = 23;
 inline constexpr std::size_t kOperatorMinimumFrame = 29;
 
+inline constexpr std::uint8_t kOperatorExtraM1 = 0x04;
+inline constexpr std::uint8_t kOperatorExtraM2 = 0x08;
+inline constexpr std::uint8_t kOperatorExtraM3 = 0x10;
+inline constexpr std::uint8_t kOperatorExtraM4 = 0x20;
+inline constexpr std::uint8_t kOperatorExtraLM = 0x40;
+inline constexpr std::uint8_t kOperatorExtraRM = 0x80;
+inline constexpr std::uint8_t kOperatorSystemFn = 0x01;
+inline constexpr std::uint8_t kOperatorSystemTurbo = 0x02;
+inline constexpr std::uint8_t kOperatorSystemGuide = 0x08;
 struct RawMotion {
     std::array<std::int16_t, 3> gyro{};
     std::array<std::int16_t, 3> accel{};
@@ -30,6 +43,10 @@ struct RawMotion {
 struct OperatorTriggers {
     std::uint8_t left = 0;
     std::uint8_t right = 0;
+    std::uint8_t primaryButtons = 0;
+    std::uint8_t secondaryButtons = 0;
+    std::uint8_t extraButtons = 0;
+    std::uint8_t systemButtons = 0;
 
     bool operator==(const OperatorTriggers&) const = default;
 };

@@ -74,6 +74,25 @@ try {
         if ((Get-Control "SliderLightbarBrightness").Value -ne $expectedBrightness) { throw "UI lost the lightbar brightness limit for $model" }
         $count++
     }
+    $settings.SpeakerAudioRoutingEnabled = $true
+    $settings.SpeakerAudioOutputDeviceId = ""
+    $settings.SpeakerAudioGainPercent = 175
+    $settings.MicrophoneAudioRoutingEnabled = $true
+    $settings.MicrophoneAudioDeviceId = ""
+    $windowType.GetMethod("UpdateSettingsView", $flags).Invoke($window, @())
+    if ((Get-Control "ChkSpeakerAudioRouting").IsChecked -ne $true) { throw "Speaker audio routing was not reflected in the UI" }
+    if ((Get-Control "ChkMicrophoneAudioRouting").IsChecked -ne $true) { throw "Microphone routing was not reflected in the UI" }
+    if ([Math]::Round((Get-Control "SliderAudioGain").Value) -ne 175) { throw "Audio gain was not reflected in the UI" }
+    if ((Get-Control "TxtAudioGain").Text -ne "x1.75") { throw "Audio gain label is wrong" }
+    if ((Get-Control "CmbAudioOutputDevice").Items.Count -lt 1 -or (Get-Control "CmbMicrophoneDevice").Items.Count -lt 1) {
+        throw "Audio routing selectors have no default option"
+    }
+    if ((Get-Control "CmbAudioOutputDevice").DisplayMemberPath -ne "Label" -or
+        (Get-Control "CmbMicrophoneDevice").DisplayMemberPath -ne "Label") {
+        throw "Audio routing selectors do not display device labels"
+    }
+    if ([string]::IsNullOrWhiteSpace((Get-Control "TxtAudioRoutingStatus").Text)) { throw "Audio routing status is empty" }
+    $count++
     [string]$catalog = (@{ games = @([ordered]@{ title = "Profile Test"; normalized = "profiletest"; adaptiveTriggers = $true; hapticFeedback = $true }) } | ConvertTo-Json -Depth 4 -Compress)
     if (-not [ApexSenseBridgeTray.Services.CloudGameListService].GetMethod("ParseAndLoadJson", $flags).Invoke($service, [object[]]@($catalog))) { throw "Catalogue rejected" }
     $windowType.GetMethod("LoadGames", $flags).Invoke($window, @())

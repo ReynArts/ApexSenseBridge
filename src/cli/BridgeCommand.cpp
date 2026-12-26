@@ -20,6 +20,7 @@
 #include "dualsense/RumbleBridge.h"
 #include "dualsense/LightbarBridge.h"
 #include "dualsense/TouchpadGestureProfile.h"
+#include "dualsense/TouchpadStickMapper.h"
 #include "flydigi/Apex4Input.h"
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Device.h"
@@ -27,6 +28,7 @@
 #include "platform/HidTransport.h"
 #include "flydigi/Apex6BatteryRefresher.h"
 #include "platform/AudioEndpointProtection.h"
+#include "platform/AudioRouting.h"
 #include "platform/CompetingHapticsEngines.h"
 #include "platform/PhysicalControllerIsolation.h"
 #include "platform/PhysicalInputFreshnessWatchdog.h"
@@ -45,7 +47,9 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -485,6 +489,33 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << message << '\n';
         return failSession(16, message);
     }
+    std::string resolvedSpeakerAudioOutputDeviceId = options.speakerAudioOutputDeviceId;
+    std::string resolvedMicrophoneAudioDeviceId = options.microphoneAudioDeviceId;
+    if (options.speakerAudioRouting || options.microphoneAudioRouting) {
+        const auto resolveDefault = [](asb::platform::AudioRoutingDeviceDirection direction,
+                                       std::string& target) {
+            if (!target.empty()) return;
+            std::vector<asb::platform::AudioRoutingDevice> devices;
+            std::string ignored;
+            if (!asb::platform::enumerateAudioRoutingDevices(direction, devices, ignored)) {
+                return;
+            }
+            for (const auto& device : devices) {
+                if (device.isDefault) {
+                    target = device.id;
+                    return;
+                }
+            }
+        };
+        if (options.speakerAudioRouting) {
+            resolveDefault(asb::platform::AudioRoutingDeviceDirection::Playback,
+                           resolvedSpeakerAudioOutputDeviceId);
+        }
+        if (options.microphoneAudioRouting) {
+            resolveDefault(asb::platform::AudioRoutingDeviceDirection::Recording,
+                           resolvedMicrophoneAudioDeviceId);
+        }
+    }
     asb::dualsense::VirtualDualSenseOptions backendOptions{};
     backendOptions.viiperExecutable = std::move(options.viiperExecutable);
     backendOptions.backend = options.virtualBackend;
@@ -492,6 +523,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
+    std::unique_ptr<asb::platform::VirtualDualSenseAudioRouter> audioRouter;
     asb::dualsense::FeedbackRouter feedbackRouter;
     const auto makeFeedbackSink = [&]() -> asb::dualsense::FeedbackRouter::Sink {
         return [apex6 = apex6Bridge.get(),
@@ -965,12 +997,60 @@ int commandBridgeTriggers(int argc, char** argv) {
                       << options.apex6TriggerCeilingPercent << "% of full scale.\n";
         }
     }
+    if (options.speakerAudioRouting || options.microphoneAudioRouting) {
+        if (options.speakerAudioRouting && audioProtectionFuture.valid()) {
+            audioProtectionOk = audioProtectionFuture.get();
+            if (!audioProtectionOk) {
+                std::cerr << "Warning: Windows default-audio protection failed: "
+                          << audioProtectionError << '\n';
+            }
+        }
+        asb::platform::AudioRoutingConfig audioConfig;
+        audioConfig.speakerEnabled = options.speakerAudioRouting;
+        audioConfig.speakerOutputDeviceId = resolvedSpeakerAudioOutputDeviceId;
+        audioConfig.speakerGainPercent = options.speakerAudioGainPercent;
+        audioConfig.microphoneEnabled =
+            options.microphoneAudioRouting && virtualDualSense->supportsMicrophoneAudio();
+        audioConfig.microphoneDeviceId = resolvedMicrophoneAudioDeviceId;
+        if (options.microphoneAudioRouting && !virtualDualSense->supportsMicrophoneAudio()) {
+            std::cerr << "Warning: the virtual DualSense backend does not support "
+                         "microphone routing; use the integrated libVIIPER backend.\n";
+        }
+        if (audioConfig.speakerEnabled || audioConfig.microphoneEnabled) {
+            auto logMutex = std::make_shared<std::mutex>();
+            const auto audioLog = [logMutex](std::string_view message) {
+                std::lock_guard lock(*logMutex);
+                std::cerr << "[audio-routing] " << std::string(message) << '\n';
+            };
+            auto candidate = std::make_unique<asb::platform::VirtualDualSenseAudioRouter>();
+            const auto virtualSpeakerEndpointId = audioProtection.virtualRenderEndpointId();
+            if (!candidate->start(
+                    audioConfig, virtualSpeakerEndpointId,
+                    [target = virtualDualSense.get()](
+                        std::span<const std::int16_t> samples) {
+                        return target->submitMicrophoneAudio(samples);
+                    },
+                    [target = virtualDualSense.get()]() {
+                        return target->microphoneStreaming();
+                    },
+                    audioLog, error)) {
+                std::cerr << "Warning: audio routing did not start: " << error << '\n';
+            } else {
+                audioRouter = std::move(candidate);
+                std::cout << "Audio routing requested: speaker="
+                          << (audioConfig.speakerEnabled ? "on" : "off")
+                          << ", microphone="
+                          << (audioConfig.microphoneEnabled ? "on" : "off") << '\n';
+            }
+        }
+    }
     if (sessionControl) {
         const bool readyPublished = sessionControl->publish(asb::platform::SessionPhase::Ready, 0,
                                      "ASB_READY|" + device->identity()->describe(), error);
         if (readyPublished) sessionControl->markProgress(asb::platform::SessionProgress::RuntimeReady);
         if (!readyPublished ||
             !sessionControl->signalReady(error)) {
+            if (audioRouter) audioRouter->stop();
             virtualDualSense->close();
             const std::string signalError = error;
             std::string profileRollbackError;
@@ -1053,6 +1133,15 @@ int commandBridgeTriggers(int argc, char** argv) {
                             std::string(asb::dualsense::touchpadGestureProfileName(
                                 options.touchpadProfile)) + ".\n"
                       : "")
+              << (options.touchpadStickMode != asb::dualsense::TouchpadStickMode::Off
+                      ? "Touchpad stick mode: " +
+                            std::string(asb::dualsense::touchpadStickModeName(
+                                options.touchpadStickMode)) +
+                            " (hold " +
+                            asb::dualsense::formatTouchpadStickButtons(
+                                options.touchpadStickButtons) +
+                            " and move a stick, R3 to click).\n"
+                      : "")
               << (options.apexProfileSlot
                       ? "Apex onboard profile: " +
                             std::to_string(*options.apexProfileSlot + 1) +
@@ -1122,6 +1211,15 @@ int commandBridgeTriggers(int argc, char** argv) {
     ButtonHoldTracker virtualTouchpadHold;
     asb::dualsense::TouchpadGestureMapper touchpadGestureMapper(
         options.touchpadProfile);
+    asb::dualsense::TouchpadStickMapper touchpadStickMapper(
+        options.touchpadStickMode);
+    const auto applyTouchpadStick = [&](asb::dualsense::DualSenseInputState& state) {
+        if (options.touchpadStickMode == asb::dualsense::TouchpadStickMode::Off) return;
+        const bool held = (inputSource->touchpadStickButtonMask() &
+                           options.touchpadStickButtons) != 0;
+        touchpadStickMapper.apply(state, held);
+        if (held) asb::dualsense::suppressStickInput(state, options.touchpadStickMode);
+    };
     auto lastInputForwardedAt = std::chrono::steady_clock::now();
     constexpr auto kInputKeepalive = std::chrono::milliseconds(100);
     auto lastBatteryRefreshAt = std::chrono::steady_clock::now();
@@ -1365,6 +1463,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::string neutralError;
         (void)virtualDualSense->updateInput(neutral, neutralError);
         lastForwardedInput = neutral;
+        touchpadStickMapper.reset();
 
         const asb::HidDeviceInfo lostInterface = device->info();
         feedbackRouter.detach();
@@ -1624,6 +1723,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 neutral.chargeState = input.chargeState;
                 if (virtualDualSense->updateInput(neutral, inputProxyError)) {
                     lastForwardedInput = neutral;
+                    touchpadStickMapper.reset();
                     recovered = restartIndependentTriggerStream(input, inputProxyError);
                 }
             } else {
@@ -1682,6 +1782,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                 touchpadGestureMapper.transform(input, inputObservedAt);
             }
+            applyTouchpadStick(input);
             // Changed states go out immediately; unchanged ones only as a keepalive.
             forwardInput = !lastForwardedInput || *lastForwardedInput != input ||
                            (inputSource->eventDriven() &&
@@ -1706,6 +1807,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                     touchpadGestureMapper.transform(input, inputObservedAt);
                 }
+                applyTouchpadStick(input);
                 forwardInput = !lastForwardedInput ||
                                *lastForwardedInput != input ||
                                inputObservedAt - lastInputForwardedAt >= kInputKeepalive;
@@ -1868,6 +1970,12 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << "Warning: virtual input neutralization during cleanup failed: "
                   << neutralizationError << '\n';
     }
+    std::optional<asb::platform::AudioRoutingStats> audioRoutingStats;
+    if (audioRouter) {
+        audioRouter->stop();
+        audioRoutingStats = audioRouter->stats();
+        audioRouter.reset();
+    }
     virtualDualSense->close(); // joins the feedback callback before touching the HID device
     if (adaptiveBridge) adaptiveBridge->quiesce();
     device->stopAsyncWrites(); // no queued effect may overtake the reset below
@@ -1875,6 +1983,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     const bool apex6ResetOk = !apex6Bridge || apex6Bridge->stop(apex6ResetError);
     const auto virtualStats = virtualDualSense->stats();
     const auto touchpadGestureStats = touchpadGestureMapper.stats();
+    const auto touchpadStickStats = touchpadStickMapper.stats();
     const auto bridgeStats = adaptiveBridge
         ? adaptiveBridge->stats()
         : asb::dualsense::AdaptiveTriggerBridgeStats{};
@@ -2159,6 +2268,17 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "touchpad_swipes_down=" << touchpadGestureStats.swipesByDirection[1] << '\n'
               << "touchpad_swipes_left=" << touchpadGestureStats.swipesByDirection[2] << '\n'
               << "touchpad_swipes_right=" << touchpadGestureStats.swipesByDirection[3] << '\n'
+              << "touchpad_stick_mode="
+              << asb::dualsense::touchpadStickModeName(options.touchpadStickMode) << '\n'
+              << "touchpad_stick_buttons="
+              << asb::dualsense::formatTouchpadStickButtons(options.touchpadStickButtons) << '\n'
+              << "touchpad_stick_clicks=" << touchpadStickStats.touchpadClicks << '\n'
+              << "touchpad_stick_touch1_activations="
+              << touchpadStickStats.touch1Activations << '\n'
+              << "touchpad_stick_touch2_activations="
+              << touchpadStickStats.touch2Activations << '\n'
+              << "touchpad_stick_active_reports="
+              << touchpadStickStats.activeReports << '\n'
               << "seen_buttons=0x" << std::hex << std::uppercase << std::setw(4)
               << std::setfill('0') << seenButtons << std::dec << std::setfill(' ') << '\n'
               << "seen_dpad=0x" << std::hex << std::uppercase
@@ -2212,6 +2332,20 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (virtualInputReports == 0
                       ? 0 : static_cast<unsigned>(virtualMinimumRightStickY))
               << ',' << static_cast<unsigned>(virtualMaximumRightStickY) << '\n';
+    if (audioRoutingStats) {
+        std::cout << "audio_routing_speaker_status="
+                  << audioRoutingStats->speakerStatus << '\n'
+                  << "audio_routing_speaker_frames="
+                  << audioRoutingStats->speakerFrames << '\n'
+                  << "audio_routing_speaker_overruns="
+                  << audioRoutingStats->speakerOverruns << '\n'
+                  << "audio_routing_microphone_status="
+                  << audioRoutingStats->microphoneStatus << '\n'
+                  << "audio_routing_microphone_chunks="
+                  << audioRoutingStats->microphoneChunks << '\n'
+                  << "audio_routing_microphone_frames="
+                  << audioRoutingStats->microphoneFrames << '\n';
+    }
     if (!apex6Pro) {
         std::cout << "translated_effects=" << bridgeStats.translated << '\n'
                   << "active_effects=" << bridgeStats.active << '\n'
