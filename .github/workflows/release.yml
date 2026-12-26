@@ -225,7 +225,7 @@ jobs:
       - name: Extract Release Notes from CHANGELOG
         shell: powershell
         run: |
-          $raw = Get-Content -LiteralPath "CHANGELOG.md" -Raw
+          $raw = Get-Content -LiteralPath "CHANGELOG.md" -Raw -Encoding UTF8
           $tag = $env:RELEASE_TAG
           if ([string]::IsNullOrWhiteSpace($tag) -and $env:GITHUB_REF -and $env:GITHUB_REF.StartsWith("refs/tags/")) {
             $tag = $env:GITHUB_REF.Substring("refs/tags/".Length)
