@@ -89,12 +89,18 @@ input path; do not test USB filter removal on a development workstation.
   directly. Switching it back on in the Tray survives the next start.
 - Uninstall removes the `StatisticsOptOut` value with the rest of the key.
 
-## Hardware checks pending for 1.2.0 (the CHANGELOG says "not yet checked" for each)
+## Hardware checks for 1.2.0
 
-- APEX 6 Pro: vibration at 100 / 150 / 200 % (Continue / Cancel window on each
-  crossing of 100 %); switch the controller off and on during a session and confirm
-  the virtual DualSense stays, the same controller reattaches and the triggers work;
-  a game with slow trigger vibrations (zones only).
+Done on 2026-12-27 on an APEX 6 Pro `0x96` (firmware 9.0.8.6, dongle), outside a game:
+gyro axes, FN + right stick touchpad, vibration at 100 / 150 / 200 %, two controller
+power cycles, slow trigger zones, speaker routing with a test sound, and
+`apex6_audio_format=quadraphonic` at session start.
+
+Still pending:
+
+- APEX 6 Pro: the Continue / Cancel window on each crossing of 100 %; the feel of the
+  triggers after a power cycle; a game with gyro aiming; a game with slow trigger
+  vibrations (zones only).
 - Speaker routing: in a game that uses the DualSense speaker (Returnal, reload), the
   sound comes out of the chosen device, without clicks or audible delay, and the grip
   haptics are unchanged. Unplug and replug that device during the session.
@@ -103,9 +109,10 @@ input path; do not test USB filter removal on a development workstation.
 - Automatic Quadraphonic setup: with a virtual DualSense never configured before,
   `apex6_audio_format=quadraphonic` and `apex6_audio_physical_speaker_mask=51` in the
   log, and the default output device and its volume are unchanged.
-- APEX 6 Pro stick touchpad: FN + right stick moves the contact, the click works, the
-  left stick still moves the character, and nothing changes when it is off.
-- APEX 5: `test-gyro` and a game with gyro aiming (no more "steering wheel").
+- APEX 6 Pro stick touchpad, in a game: the left stick still moves the character while
+  FN is held, and nothing changes when it is off.
+- APEX 5: a game with gyro aiming (no more "steering wheel"); the axes are confirmed by
+  leef627's raw captures (PR #112).
 - APEX 4: Tray horizon at rest, and `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3`
   in DInput mode.
 - A `0x99` edition if one is available: it bridges, and the yaw direction in a game.

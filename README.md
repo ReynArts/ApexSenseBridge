@@ -13,8 +13,8 @@ Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
 warning, **lowers the input latency**, fixes several APEX 6 Pro problems, **keeps
 the APEX 6 Pro's virtual DualSense through a controller power cycle**, fixes the
 APEX 5 gyro axes, maps the APEX 4 rear buttons, cuts the Tray's memory use and adds
-a privacy policy to the installer. Several of these changes are **not yet checked
-on real hardware**; each one says so. See [What's new in 1.2.0](#whats-new-in-120).
+a privacy policy to the installer. Some of these changes are **not yet checked
+on real hardware or in a game**; each one says so. See [What's new in 1.2.0](#whats-new-in-120).
 
 **1.1.0 was a major update**, even though the version number only moved from
 1.0 to 1.1. **Trigger effects have been reworked on the APEX 6 Pro and the
@@ -85,22 +85,22 @@ content instead of being folded down. See
 - **🆕 New editions accepted.** Controllers that report DeviceType `0x99` (the Zenless Zone Zero edition) were refused with "unsupported APEX 6 DeviceType" and never bridged ([#124](https://github.com/ReynArts/ApexSenseBridge/issues/124), [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125), [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)). They now take the same path as the other APEX 6 Pro, with their own gyroscope axes. Contributed by Cormor ([#113](https://github.com/ReynArts/ApexSenseBridge/pull/113)); **not checked on a real `0x99` controller by the maintainer**. If your edition is still refused, open an issue with the logs.
 - **🔊 Vibration up to 200 %.** The vibration slider goes beyond 100 %, behind a Continue / Cancel warning each time you cross 100 %. See [Controller Feel & Per-Model Settings](#controller-feel--per-model-settings).
 - **🐞 Fixes.** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers (checked in a game).
-- **🔁 The virtual DualSense survives a controller power cycle.** Switching the APEX 6 Pro off and on no longer stops the bridge: it reattaches like the APEX 4 and APEX 5. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)). **Not yet checked on an APEX 6 Pro.** See [Disconnection Recovery](#disconnection-recovery).
+- **🔁 The virtual DualSense survives a controller power cycle.** Switching the APEX 6 Pro off and on no longer stops the bridge: it reattaches like the APEX 4 and APEX 5. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)). Checked on an APEX 6 Pro. See [Disconnection Recovery](#disconnection-recovery).
 - **🧭 Gyro aiming uses the right axes on recent firmware** ([#97](https://github.com/ReynArts/ApexSenseBridge/issues/97)). From firmware 9.0.7.6 on, the bridge follows the controller's new axis order. Also from leef627's patch, measured on two controllers with firmware 9.0.8.6.
-- **🎯 Slow trigger vibrations follow the game's zones.** A vibration at 30 Hz or less now pulses only in the zones the game set, each with its own strength, instead of from the first zone to the end of the pull. Based on a patch by TomHuynhSG ([#99](https://github.com/ReynArts/ApexSenseBridge/pull/99)). **Not yet felt on an APEX 6 Pro.**
+- **🎯 Slow trigger vibrations follow the game's zones.** A vibration at 30 Hz or less now pulses only in the zones the game set, each with its own strength, instead of from the first zone to the end of the pull. Based on a patch by TomHuynhSG ([#99](https://github.com/ReynArts/ApexSenseBridge/pull/99)). Checked on an APEX 6 Pro with a test effect, not yet in a game.
 
 - **🎵 No more manual Quadraphonic setup.** Games that send haptics through the DualSense's audio channels, such as Zenless Zone Zero, now work without opening the Windows sound settings: the bridge configures the virtual DualSense itself, and only that device. By Cormor ([#114](https://github.com/ReynArts/ApexSenseBridge/pull/114)).
-- **👆 Free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Hold FN (or another button you choose) and move the right stick to touch the DualSense touchpad anywhere; press the stick to click it. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). **Not yet checked on the maintainer's controller.** See [Touchpad With a Stick](#touchpad-with-a-stick-apex-6-pro).
+- **👆 Free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Hold FN (or another button you choose) and move the right stick to touch the DualSense touchpad anywhere; press the stick to click it. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). Checked with FN on an APEX 6 Pro with firmware 9.0.8.6; **not yet checked in a game or on older firmware.** See [Touchpad With a Stick](#touchpad-with-a-stick-apex-6-pro).
 
 ### APEX 5 and APEX 4
 
-- **🧭 APEX 5 gyro aiming no longer behaves like a steering wheel** ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). The gyroscope and accelerometer are now sent in the DualSense axes; `test-gyro` also uses them for every model, which fixes the APEX 4 horizon in the Tray. **Not yet checked on an APEX 5 or in a game**; if aiming feels worse than in 1.1.0, please tell us.
+- **🧭 APEX 5 gyro aiming no longer behaves like a steering wheel** ([#121](https://github.com/ReynArts/ApexSenseBridge/issues/121)). The gyroscope and accelerometer are now sent in the DualSense axes; `test-gyro` also uses them for every model, which fixes the APEX 4 horizon in the Tray. The axes match raw captures from an APEX 5; **not yet checked in a game**; if aiming feels worse than in 1.1.0, please tell us.
 - **🔘 APEX 4 rear buttons M1–M4 in DInput mode** ([#109](https://github.com/ReynArts/ApexSenseBridge/issues/109)). They are decoded and can be mapped with `bridge-triggers --rear-map M1=R1,M2=L1,M3=R3,M4=L3`. Off by default, no Tray setting yet. **Not yet checked on an APEX 4.** See [Touchpad Shortcuts](#touchpad-shortcuts).
 - **A clearer log on APEX 5** when the controller comes back without its LT/RT stream ([#116](https://github.com/ReynArts/ApexSenseBridge/issues/116)); diagnostic only.
 
 ### All controllers
 
-- **🔈 DualSense speaker and microphone routing** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Sounds a game sends to the DualSense speaker (a gun reload in Returnal, for example) can be played on any Windows audio device, and a microphone of your choice can feed the DualSense microphone. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). **Not yet checked in a game.** See [Audio Routing](#audio-routing).
+- **🔈 DualSense speaker and microphone routing** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Sounds a game sends to the DualSense speaker (a gun reload in Returnal, for example) can be played on any Windows audio device, and a microphone of your choice can feed the DualSense microphone. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). The speaker was checked with a test sound; **neither is checked in a game yet, and the microphone has not been checked at all.** See [Audio Routing](#audio-routing).
 - **🧠 The Tray uses far less memory and the game list stays in place.** Covers are decoded smaller, cached and loaded only when visible, and closing the dashboard frees its window (about 460 MB down to 93 MB in an offscreen test with 226 games, related to [#84](https://github.com/ReynArts/ApexSenseBridge/issues/84)). The list only scrolls when the selected row is out of view. By draviken ([#122](https://github.com/ReynArts/ApexSenseBridge/pull/122), [#123](https://github.com/ReynArts/ApexSenseBridge/pull/123)); not yet checked by hand in the Tray.
 - **🛡️ Isolation errors say what failed** ([#91](https://github.com/ReynArts/ApexSenseBridge/issues/91), based on a patch by Cormor in [#115](https://github.com/ReynArts/ApexSenseBridge/pull/115)). A Flydigi Space Station virtual gamepad (GeniTech) that is not started is ignored, a started one is named, and HidHide's class filters are checked before the controller is hidden. Checked with unit tests only.
 
@@ -226,7 +226,7 @@ See the [changelog](CHANGELOG.md) for the development history and the
 
 | Controller | Connection Modes | Hardware Verification Status | Special Features |
 |---|---|---|---|
-| **Flydigi APEX 6 Pro** | 2.4 GHz Dongle / Wired USB | ✅ Verified in Hardware (Standard & PBZ `0x98`), including the 1.1.0 additions | Four voice-coil actuators, native DualSense PCM haptics & companding gain, trigger effects translated into vibration by meaning, 12 weapon presets, gyroscope & accelerometer, battery level, onboard profile slots 1–4, survives a controller power cycle (1.2.0, not yet validated on hardware) |
+| **Flydigi APEX 6 Pro** | 2.4 GHz Dongle / Wired USB | ✅ Verified in Hardware (Standard & PBZ `0x98`), including the 1.1.0 additions | Four voice-coil actuators, native DualSense PCM haptics & companding gain, trigger effects translated into vibration by meaning, 12 weapon presets, gyroscope & accelerometer, battery level, onboard profile slots 1–4, survives a controller power cycle (1.2.0) |
 | **Flydigi APEX 5** | 2.4 GHz Dongle / Wired USB | ✅ Fully Verified in Hardware & Gameplay | Full FORCEADAPT Trigger Resistance with per-zone & rhythmic emulation, Audio Haptics, 0–200% Grip Rumble Gain, Onboard Profiles 1–4 switching, survives a controller power cycle |
 | **Flydigi APEX 4** | 2.4 GHz Dongle / Wired USB (DInput) | ✅ Fully Verified in Hardware & Gameplay | Direct 16-bit Native Gyroscope with 25–400% sensitivity & yaw correction, FORCEADAPT Resistance, 0–200% Grip Rumble Gain, 32-byte/64-byte interface auto-detection, rear buttons M1–M4 with `--rear-map` (1.2.0, not yet checked) |
 
@@ -483,8 +483,8 @@ in any game, without a per-game profile. Press the stick to click the touchpad.
 
 ### Disconnection Recovery
 
-**Switching the controller off and on.** On an APEX 4, an APEX 5 or, since 1.2.0
-(not yet checked on a real controller), an APEX 6 Pro, turning the
+**Switching the controller off and on.** On an APEX 4, an APEX 5 or, since 1.2.0,
+an APEX 6 Pro, turning the
 controller off, letting it fall asleep or unplugging it during a session does
 not end the session. The virtual DualSense stays connected with neutral input,
 so the game never sees a controller disappear, does not need to be restarted

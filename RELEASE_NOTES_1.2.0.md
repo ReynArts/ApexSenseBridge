@@ -1,6 +1,6 @@
 # ApexSenseBridge 1.2.0 — Release Notes
 
-ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro editions, lets the APEX 6 Pro vibrate harder, keeps its virtual DualSense through a power cycle, lowers the input latency, fixes the APEX 5 gyro axes, maps the APEX 4 rear buttons and cuts the Tray's memory use. **Several of these changes are not yet checked on real hardware** (section 5). The complete list is in `CHANGELOG.md`.
+ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro editions, lets the APEX 6 Pro vibrate harder, keeps its virtual DualSense through a power cycle, lowers the input latency, fixes the APEX 5 gyro axes, maps the APEX 4 rear buttons and cuts the Tray's memory use. **Some of these changes are not yet checked on real hardware or in a game** (section 5). The complete list is in `CHANGELOG.md`.
 
 ---
 
@@ -39,7 +39,8 @@ ApexSenseBridge 1.2.0 follows 1.1.0 by six weeks. It accepts the new APEX 6 Pro 
 
 ## 5. Known limits and what is not yet checked on hardware
 
-- **Not yet checked on real hardware:** the speaker and microphone routing in a game, the stick touchpad, the APEX 6 Pro power-cycle recovery, the slow trigger vibration zones, the APEX 5 gyro axes, the APEX 4 rear buttons (`--rear-map`), the `0x99` edition (including its yaw direction), vibration above 100 % on the APEX 6 Pro, the Tray memory changes in the real Tray, and the isolation messages on a PC where HidHide or the GeniTech driver is actually broken. If one of them misbehaves, please open an issue with the logs.
+- **Checked on a real APEX 6 Pro (firmware 9.0.8.6), outside a game:** the gyro axes, the stick touchpad with FN, the power-cycle recovery, the slow trigger vibration zones, the speaker routing with a test sound, and vibration above 100 % (150 % and 200 % felt stronger than 100 %, but 200 % did not feel stronger than 150 %).
+- **Not yet checked on real hardware:** the microphone routing, the APEX 4 rear buttons (`--rear-map`), the `0x99` edition by the maintainer (including its yaw direction), the stick touchpad on older firmware, the Tray memory changes in the real Tray, and the isolation messages on a PC where HidHide or the GeniTech driver is actually broken. The APEX 5 gyro axes match raw captures from a real controller but are not yet checked in a game. If one of them misbehaves, please open an issue with the logs.
 - Bridging two controllers at once is not supported.
 - The 2 kHz grip haptics mode introduced in 1.1.0 has still not been tested over the long term.
 - The VIIPER v0.9.0 backend has been checked in Call of Duty and by tests; other games and long sessions are still to be confirmed on hardware.
