@@ -88,6 +88,7 @@ content instead of being folded down. See
 - **🔁 The virtual DualSense survives a controller power cycle.** Switching the APEX 6 Pro off and on no longer stops the bridge: it reattaches like the APEX 4 and APEX 5. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)). **Not yet checked on an APEX 6 Pro.** See [Disconnection Recovery](#disconnection-recovery).
 - **🎯 Slow trigger vibrations follow the game's zones.** A vibration at 30 Hz or less now pulses only in the zones the game set, each with its own strength, instead of from the first zone to the end of the pull. Based on a patch by TomHuynhSG ([#99](https://github.com/ReynArts/ApexSenseBridge/pull/99)). **Not yet felt on an APEX 6 Pro.**
 
+- **🎵 No more manual Quadraphonic setup.** Games that send haptics through the DualSense's audio channels, such as Zenless Zone Zero, now work without opening the Windows sound settings: the bridge configures the virtual DualSense itself, and only that device. By Cormor ([#114](https://github.com/ReynArts/ApexSenseBridge/pull/114)).
 - **👆 Free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101)). Hold FN (or another button you choose) and move the right stick to touch the DualSense touchpad anywhere; press the stick to click it. Off by default. Based on work by flippo2kk ([#129](https://github.com/ReynArts/ApexSenseBridge/pull/129)). **Not yet checked on the maintainer's controller.** See [Touchpad With a Stick](#touchpad-with-a-stick-apex-6-pro).
 
 ### APEX 5 and APEX 4
@@ -408,9 +409,9 @@ without the Tray's per-model profile, the engine still caps an APEX 6 identity
 at 100%.
 On the APEX 6 Pro the same slider also reaches 200%, but only after you accept a
 warning: each time you move it from 100% or less to above 100%, the Tray asks
-you to Continue or Cancel. Above 100% the bridge applies a linear digital gain
-to the grip signal and clips it at the protocol's ±127 limit, so high levels add
-energy and distortion rather than a cleaner, stronger sensation. Intensities
+you to Continue or Cancel. Above 100% the bridge amplifies the grip signal and eases it
+into the protocol's ±127 limit with a soft knee, so weak and medium effects get
+stronger while the strongest ones, already near the limit, barely change. Intensities
 that are too high can, over time, wear out the motors or reduce the precision of
 the vibrations: start with a modest increase and stop if the grips get hot or
 noisy. Triggers stay capped at 100%, and the Game Bar widget stays at 100% for

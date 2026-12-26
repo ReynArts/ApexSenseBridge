@@ -14,11 +14,25 @@ template<class T>
     return static_cast<T>(static_cast<int>(value) * static_cast<int>((std::min)(percent, 100U)) / 100);
 }
 
+[[nodiscard]] constexpr int boostApex6Magnitude(
+    int magnitude, unsigned percent, int ceiling) noexcept {
+    if (magnitude >= ceiling) return ceiling;
+    const std::int64_t amplified = std::int64_t{magnitude} *
+        std::clamp(percent, 100U, kApex6MaxVibrationPercent);
+    if (amplified <= std::int64_t{ceiling} * 75) return static_cast<int>(amplified / 100);
+    const std::int64_t remaining = std::int64_t{ceiling} * 125 - amplified;
+    if (remaining <= 0) return ceiling;
+    const std::int64_t divisor = std::int64_t{ceiling} * 10000;
+    const int limited = ceiling -
+        static_cast<int>((remaining * remaining + divisor - 1) / divisor);
+    return (std::max)(magnitude, limited);
+}
+
 [[nodiscard]] inline std::int8_t scaleApex6GripStrength(std::int8_t value, unsigned percent) noexcept {
     const unsigned capped = (std::min)(percent, kApex6MaxVibrationPercent);
     if (capped <= 100U) return scaleEffectStrength(value, capped);
-    const int boosted = static_cast<int>(value) * static_cast<int>(capped) / 100;
-    return static_cast<std::int8_t>(std::clamp(boosted, -127, 127));
+    const int boosted = boostApex6Magnitude(value < 0 ? -int{value} : int{value}, capped, 127);
+    return static_cast<std::int8_t>(value < 0 ? -boosted : boosted);
 }
 
 // Conventional grip-motor gain only. Never use this on signed PCM samples or

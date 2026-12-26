@@ -1396,6 +1396,25 @@ void testPcmGainCurve() {
     assert(scaleApex6Pcm(10028, 200) == 59); // ZZZ capture peak, not a linear 2x/clipping boost.
     assert(scaleApex6Pcm(1000, 999) == scaleApex6Pcm(1000, 200));
     assert(scaleApex6Pcm(1000, 0) == scaleApex6Pcm(1000));
+    using asb::dualsense::scaleApex6GripPcm;
+    int previousHigh = -127;
+    for (int sample = -32768; sample <= 32767; ++sample) {
+        const auto pcm = static_cast<std::int16_t>(sample);
+        const int plain = std::abs(int(scaleApex6Pcm(pcm)));
+        assert(scaleApex6GripPcm(pcm, 100, 100) == scaleApex6Pcm(pcm));
+        assert(scaleApex6GripPcm(pcm, 0, 100) == 0);
+        const int medium = std::abs(int(scaleApex6GripPcm(pcm, 150, 100)));
+        const int high = int(scaleApex6GripPcm(pcm, 200, 100));
+        assert(plain <= medium && medium <= std::abs(high) && std::abs(high) <= 127);
+        assert(high >= previousHigh);
+        previousHigh = high;
+    }
+    assert(scaleApex6GripPcm(10028, 150, 100) == 58);
+    assert(scaleApex6GripPcm(10028, 200, 100) == 77);
+    assert(scaleApex6GripPcm(10028, 200, 150) == 77);
+    assert(scaleApex6GripPcm(16384, 200, 100) > 117 && scaleApex6GripPcm(16384, 200, 100) < 121);
+    assert(scaleApex6GripPcm(200, 200, 100) == 1 && scaleApex6Pcm(200) == 0);
+    assert(scaleApex6GripPcm(32767, 200, 100) == 127 && scaleApex6GripPcm(-32768, 200, 100) == -127);
 }
 
 void testApex6EnvelopeThresholdPolicy() {
@@ -1456,8 +1475,8 @@ void testStrength(unsigned strength, double threshold, int pcmAmplitude = 30000,
         }
     }
     if (strength == 0) assert(maximumGrip == 0);
-    else assert(maximumGrip == std::abs(int(scaleApex6GripStrength(
-        scaleApex6Pcm(static_cast<std::int16_t>(pcmAmplitude), gain), strength))));
+    else assert(maximumGrip == std::abs(int(scaleApex6GripPcm(
+        static_cast<std::int16_t>(pcmAmplitude), strength, gain))));
     if (strength == 0) assert(maximumTrigger == 0);
     else assert(maximumTrigger > 0 && maximumTrigger <= int((std::min)(strength, 100U)));
     const auto stats = bridge.stats();
@@ -1466,8 +1485,8 @@ void testStrength(unsigned strength, double threshold, int pcmAmplitude = 30000,
     assert(stats.waveformLeftThresholded == 0 && stats.waveformRightThresholded == 0);
     assert(stats.pcmGainPercent == gain);
     assert(stats.pcmOutputLeftPeak == static_cast<unsigned>(maximumGrip));
-    const auto expectedRight = leftOnly ? 0 : std::abs(int(scaleApex6GripStrength(
-        scaleApex6Pcm(static_cast<std::int16_t>(-pcmAmplitude), gain), strength)));
+    const auto expectedRight = leftOnly ? 0 : std::abs(int(scaleApex6GripPcm(
+        static_cast<std::int16_t>(-pcmAmplitude), strength, gain)));
     assert(stats.pcmOutputRightPeak == static_cast<unsigned>(expectedRight));
 }
 
@@ -2354,7 +2373,7 @@ void testExtendedGripStrengthCurve() {
     assert(scaleApex6GripStrength(std::int8_t{-128}, 200) == -127);
     assert(scaleApex6GripStrength(std::int8_t{10}, 200) == 20);
     assert(scaleApex6GripStrength(std::int8_t{10}, 150) == 15);
-    assert(scaleApex6GripStrength(std::int8_t{100}, 150) == 127);
+    assert(scaleApex6GripStrength(std::int8_t{100}, 150) == 126);
     assert(scaleApex6GripStrength(std::int8_t{127}, 101) == 127);
 }
 

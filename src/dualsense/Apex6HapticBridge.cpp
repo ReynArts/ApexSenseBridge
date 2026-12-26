@@ -948,9 +948,12 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     if (routeGrips_ && ((rumbleLow != 0 && !leftRumble) || (rumbleHigh != 0 && !rightRumble))) {
         gripRumbleMaskedFrames_.fetch_add(1, std::memory_order_relaxed);
     }
+    const unsigned vibrationStrength = gripMute_.load(std::memory_order_relaxed)
+        ? 0U : vibrationStrengthPercent_.load(std::memory_order_relaxed);
     for (std::size_t index = 0; routeGrips_ && index < count; ++index) {
         if (leftPcmActive) {
-            output[index].leftGrip = scaleApex6Pcm(leftPcm[index], pcmGainPercent_);
+            output[index].leftGrip = scaleApex6GripPcm(
+                leftPcm[index], vibrationStrength, pcmGainPercent_);
         } else if (leftEnvelope) {
             output[index].leftGrip = sineSample(
                 leftGripPhase_, 85.0 / rateScale, envelope.lowFrequency);
@@ -960,7 +963,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
                 rumbleLow);
         }
         if (rightPcmActive) {
-            output[index].rightGrip = scaleApex6Pcm(rightPcm[index], pcmGainPercent_);
+            output[index].rightGrip = scaleApex6GripPcm(
+                rightPcm[index], vibrationStrength, pcmGainPercent_);
         } else if (rightEnvelope) {
             output[index].rightGrip = sineSample(
                 rightGripPhase_, 85.0 / rateScale, envelope.highFrequency);
@@ -971,8 +975,6 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         }
     }
 
-    const unsigned vibrationStrength = gripMute_.load(std::memory_order_relaxed)
-        ? 0U : vibrationStrengthPercent_.load(std::memory_order_relaxed);
     const unsigned triggerStrength = triggerEffectsOff_.load(std::memory_order_relaxed)
         ? 0U : triggerStrengthPercent_.load(std::memory_order_relaxed);
     unsigned leftPcmOutputPeak = 0;
@@ -982,8 +984,12 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     bool gripDucked = false;
     std::uint64_t triggerLimited = 0;
     for (std::size_t index = 0; index < count; ++index) {
-        output[index].leftGrip = scaleApex6GripStrength(output[index].leftGrip, vibrationStrength);
-        output[index].rightGrip = scaleApex6GripStrength(output[index].rightGrip, vibrationStrength);
+        if (!leftPcmActive) {
+            output[index].leftGrip = scaleApex6GripStrength(output[index].leftGrip, vibrationStrength);
+        }
+        if (!rightPcmActive) {
+            output[index].rightGrip = scaleApex6GripStrength(output[index].rightGrip, vibrationStrength);
+        }
         if (gripDuckGain != kApex6GripNoDuckPermille) {
             const auto duckedLeft = applyApex6GripDuck(output[index].leftGrip, gripDuckGain);
             const auto duckedRight = applyApex6GripDuck(output[index].rightGrip, gripDuckGain);

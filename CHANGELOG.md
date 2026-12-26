@@ -65,6 +65,16 @@
   `audio-devices [--json]`. The microphone needs a new libVIIPER function, so the
   backend becomes `v0.9.0-asb3`. Tray sessions only for now. Checked with unit
   tests and the device list; **not yet checked in a game**.
+- **APEX 6 Pro: the virtual DualSense's audio is set up for haptics
+  automatically** (PR [#114](https://github.com/ReynArts/ApexSenseBridge/pull/114)
+  by Cormor). Games that drive the grips through the DualSense's four audio
+  channels, such as Zenless Zone Zero, stayed silent until **Quadraphonic** was
+  chosen by hand in the Windows sound settings. When an APEX 6 Pro session with grip
+  vibration starts, the bridge now sets the virtual DualSense to four full-range
+  speakers, unmutes it and puts its Windows volume at 100 %. Only that virtual
+  device is changed, never your speakers; if Windows refuses, the previous message
+  with the manual steps still appears. Verified by the author on an APEX 6 Pro with
+  Windows 11; not yet checked by the maintainer.
 - **APEX 6 Pro: free touchpad with a stick** ([#101](https://github.com/ReynArts/ApexSenseBridge/issues/101),
   based on PR [#129](https://github.com/ReynArts/ApexSenseBridge/pull/129) by flippo2kk). While a chosen button is held (FN by default, or
   LM, RM, M1–M4, TURBO, read from the controller's vendor report), the right stick
@@ -123,9 +133,12 @@
   high can, over time, wear out the motors or reduce the precision of the
   vibrations. Above 100 % the value and the slider turn amber and a one-line
   warning appears under the slider (also on APEX 4/5). In the engine the grip
-  signal (native PCM, envelopes and rumble) gets a linear gain, `value * percent
-  / 100`, clipped at the protocol's ±127 limit, so high levels add energy and
-  distortion rather than a cleaner, stronger sensation. Up to 100 % the output is
+  signal (native PCM, envelopes and rumble) is amplified by the chosen percentage up
+  to 75 % of full scale, then eased into the protocol's ±127 limit by a soft knee
+  instead of being cut flat; native PCM is amplified at its 16-bit precision before
+  the 8-bit output, so quiet effects keep their detail (curve from PR
+  [#99](https://github.com/ReynArts/ApexSenseBridge/pull/99) by TomHuynhSG). At 200 %,
+  input above about 62 % still reaches the limit, so high levels mostly add energy. Up to 100 % the output is
   unchanged bit for bit, triggers stay capped at 100 %, and the live tuning limit
   and the `--controller-calibration` vibration field now accept up to 200 % for
   the APEX 6 too. Nothing changes until the warning has been accepted once:
