@@ -1,14 +1,7 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
+#include "../common/Apex6ToolDevice.h"
 
 #include <mmsystem.h>
 #include <timeapi.h>
-#include <tlhelp32.h>
-
-#include "flydigi/Apex5Device.h"
-#include "flydigi/Apex6Protocol.h"
-#include "platform/HidTransport.h"
 
 #include <algorithm>
 #include <atomic>
@@ -35,51 +28,7 @@ constexpr auto kReportPeriod = std::chrono::milliseconds(8);
 constexpr int kLimit = 112;
 constexpr double kPi = 3.14159265358979323846;
 
-std::atomic<bool> gStop{false};
-
-BOOL WINAPI onConsoleEvent(DWORD type) {
-    if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT || type == CTRL_CLOSE_EVENT) {
-        gStop.store(true);
-        return TRUE;
-    }
-    return FALSE;
-}
-
-bool processRunning(const wchar_t* name) {
-    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return false;
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof(entry);
-    bool found = false;
-    for (BOOL ok = Process32FirstW(snapshot, &entry); ok && !found; ok = Process32NextW(snapshot, &entry)) {
-        found = _wcsicmp(entry.szExeFile, name) == 0;
-    }
-    CloseHandle(snapshot);
-    return found;
-}
-
-class HardwareLock {
-public:
-    bool acquire(std::string& error) {
-        wchar_t buffer[MAX_PATH] = {};
-        ExpandEnvironmentStringsW(L"%LOCALAPPDATA%\\Temp\\asb-apex6-hw.lock", buffer, MAX_PATH);
-        path_ = buffer;
-        if (!CreateDirectoryW(path_.c_str(), nullptr)) {
-            error = "the APEX 6 hardware lock already exists: another session is using the pad";
-            return false;
-        }
-        held_ = true;
-        return true;
-    }
-
-    ~HardwareLock() {
-        if (held_) RemoveDirectoryW(path_.c_str());
-    }
-
-private:
-    std::wstring path_;
-    bool held_ = false;
-};
+using asb::tools::gStop;
 
 class DeadlineTimer {
 public:
@@ -288,49 +237,28 @@ int main(int argc, char** argv) {
         }
     }
 
-    SetConsoleCtrlHandler(onConsoleEvent, TRUE);
+    const asb::tools::ConsoleStop consoleStop;
     timeBeginPeriod(1);
-    const wchar_t* conflicts[] = {L"ApexSenseBridge.exe", L"ApexSenseBridgeTray.exe", L"xHaptics Engine.exe",
-                                  L"XHaptics.exe", L"x-haptic-engine-fusion.exe"};
-    for (const auto* name : conflicts) {
-        if (processRunning(name) && !options.force) {
-            std::fprintf(stderr, "refusing to run: %ls is running and would also write to the pad\n", name);
-            timeEndPeriod(1);
-            return 3;
-        }
+    const auto writer = asb::tools::runningPadWriter();
+    if (!writer.empty() && !options.force) {
+        std::fprintf(stderr, "refusing to run: %ls is running and would also write to the pad\n", writer.c_str());
+        timeEndPeriod(1);
+        return 3;
     }
-    HardwareLock lock;
+    asb::tools::HardwareLock lock;
     std::string error;
     if (!lock.acquire(error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         timeEndPeriod(1);
         return 3;
     }
-    const auto candidates = asb::flydigi::Apex5Device::findCandidates(error);
-    const asb::HidDeviceInfo* chosen = nullptr;
-    for (const auto& candidate : candidates) {
-        if (apex6::isProduct(candidate.vendorId, candidate.productId) && candidate.usagePage == apex6::kUsagePage) {
-            chosen = &candidate;
-            break;
-        }
-    }
-    if (!chosen) {
-        std::fprintf(stderr, "no APEX 6 Pro vendor interface found%s%s\n", error.empty() ? "" : ": ", error.c_str());
+    const auto opened = asb::tools::openApex6(error);
+    if (!opened) {
+        std::fprintf(stderr, "%s\n", error.c_str());
         timeEndPeriod(1);
         return 3;
     }
-    asb::flydigi::TransportPtr transport(asb::platform::createHidTransport(*chosen, error));
-    if (!transport || !transport->isOpen()) {
-        std::fprintf(stderr, "cannot open the APEX 6 Pro: %s\n", error.c_str());
-        timeEndPeriod(1);
-        return 3;
-    }
-    asb::flydigi::Apex5Device device(std::move(transport));
-    if (!device.verifyIdentity(error) || !device.identity() || !device.identity()->supportsRealtimeHaptics()) {
-        std::fprintf(stderr, "identity check failed or realtime haptics unsupported: %s\n", error.c_str());
-        timeEndPeriod(1);
-        return 3;
-    }
+    auto& device = *opened;
     std::printf("device: %s\n", device.identity()->describe().c_str());
     if (!device.enableApex6Haptics(error)) {
         std::fprintf(stderr, "motor enable failed: %s\n", error.c_str());

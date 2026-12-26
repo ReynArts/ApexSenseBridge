@@ -370,6 +370,19 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME apex6_audio_translator COMMAND ApexSenseBridgeApex6AudioTranslatorTests)
 
+    add_executable(ApexSenseBridgeApex6AudioHapticPipelineTests
+        tests/test_apex6_audio_haptic_pipeline.cpp
+        src/dualsense/Apex6AudioHapticPipeline.cpp
+        src/dualsense/Apex6AudioTranslator.cpp
+    )
+    target_include_directories(ApexSenseBridgeApex6AudioHapticPipelineTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeApex6AudioHapticPipelineTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeApex6AudioHapticPipelineTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME apex6_audio_haptic_pipeline COMMAND ApexSenseBridgeApex6AudioHapticPipelineTests)
+
     if(WIN32)
         add_executable(ApexSenseBridgeHapticPlay EXCLUDE_FROM_ALL tools/haptic-play/main.cpp)
         target_include_directories(ApexSenseBridgeHapticPlay PRIVATE src)
@@ -379,7 +392,23 @@ if(BUILD_TESTING)
         endif()
     endif()
     if(WIN32)
-        set(ASB_VOICE_GATE_DIR "" CACHE PATH "Directory holding voice_gate.h for the offline haptic bench (optional)")
+        set(ASB_VOICE_GATE_DIR "" CACHE PATH "Directory holding voice_gate.h for the haptic tools (optional)")
+        add_executable(ApexSenseBridgeHapticLive EXCLUDE_FROM_ALL
+            tools/haptic-live/main.cpp
+            src/dualsense/Apex6AudioHapticPipeline.cpp
+            src/dualsense/Apex6AudioTranslator.cpp
+            src/platform/windows/WindowsProcessAudioCapture.cpp
+        )
+        target_include_directories(ApexSenseBridgeHapticLive PRIVATE src)
+        target_link_libraries(ApexSenseBridgeHapticLive PRIVATE asb_core avrt mmdevapi ole32 winmm)
+        if(ASB_VOICE_GATE_DIR)
+            target_include_directories(ApexSenseBridgeHapticLive PRIVATE "${ASB_VOICE_GATE_DIR}")
+            target_compile_definitions(ApexSenseBridgeHapticLive PRIVATE ASB_LIVE_VOICE_GATE=1)
+        endif()
+        if(MSVC)
+            target_compile_options(ApexSenseBridgeHapticLive PRIVATE /W4 /permissive- /EHsc /utf-8)
+        endif()
+
         add_executable(ApexSenseBridgeHapticTranslateBench EXCLUDE_FROM_ALL
             tools/haptic-translate-bench/main.cpp
             src/dualsense/Apex6AudioTranslator.cpp
