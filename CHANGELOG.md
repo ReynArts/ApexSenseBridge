@@ -85,7 +85,7 @@
   would have frozen the sticks of anyone using M1–M4, and it did not tell the
   buttons apart. New options `--touchpad-stick-mode` and `--touchpad-stick-buttons`.
   Checked with unit tests; the button bits were read by the author on firmware
-  9.0.8.6 and are **not yet checked on firmware 9.0.7.6**.
+  9.0.8.6; **not yet checked by the maintainer or on older firmware**.
 - **APEX 6 Pro editions with DeviceType `0x99` (features `0x9F`).** The identity
   check refused them ("only verified Apex 6 Pro variants 0x96/0x98 may receive
   haptic writes"), so the Zenless Zone Zero edition connected and showed its
