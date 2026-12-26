@@ -66,6 +66,7 @@ internal static class TrayLearningTests
             TestControllerCalibrations();
             TestLiveTuningResolution();
             TestExtendedVibrationGate();
+            TestExtendedTriggerGate();
             TestInstallerStatisticsChoice();
             TestExtendedVibrationLocalization();
             TestSessionTuningClientProtocol();
@@ -1508,7 +1509,7 @@ internal static class TrayLearningTests
             TriggerStrengthPercent = 500, VibrationStrengthPercent = 500, HapticThresholdPercent = 500
         });
         stored = settings.GetGameTuning("alpha");
-        Assert(stored.TriggerStrengthPercent == 100 && stored.VibrationStrengthPercent == 200 && stored.HapticThresholdPercent == 95,
+        Assert(stored.TriggerStrengthPercent == 200 && stored.VibrationStrengthPercent == 200 && stored.HapticThresholdPercent == 95,
             "The per-game tuning was not bounded.");
         settings.SetGameTuning("alpha", "Alpha", null);
         Assert(settings.GetGameTuning("alpha") == null && settings.GetGameTuning("Alpha") == null &&
@@ -2050,6 +2051,30 @@ internal static class TrayLearningTests
         Assert(reloaded.StatisticsOptOutApplied == "2027-01-02 08:00:00" &&
             !reloaded.ApplyInstallerStatisticsChoice("2027-01-02 08:00:00"),
             "The applied installer choice was not persisted.");
+    }
+
+    private static void TestExtendedTriggerGate()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>(
+            "{\"ControllerCalibrations\":{\"apex6\":{\"TriggerStrengthPercent\":180},\"apex5\":{\"TriggerStrengthPercent\":180}}}");
+        Assert(settings.MaxTriggerPercent("apex6") == 100 && settings.GetControllerCalibration("apex6").TriggerStrengthPercent == 100,
+            "The extended trigger range was open before the warning was accepted.");
+        settings.ExtendedVibrationAcknowledged = true;
+        Assert(settings.MaxTriggerPercent("apex6") == 200 && settings.MaxTriggerPercent("apex5") == 100 &&
+            settings.MaxTriggerPercent("apex4") == 100, "The extended trigger range is not limited to the APEX 6 Pro.");
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning
+        {
+            TriggerStrengthPercent = 170, VibrationStrengthPercent = 100, HapticThresholdPercent = 12
+        });
+        var arguments = settings.BuildControllerCalibrationArguments(settings.GetGameTuning("alpha"));
+        Assert(arguments.Contains("apex6:170:100:") && arguments.Contains("apex5:100:100:") && arguments.Contains("apex4:100:100:"),
+            "A per-game trigger strength was not limited per model.");
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").TriggerStrengthPercent == 170u &&
+            settings.BuildLiveTuning("Alpha", "apex5").TriggerStrengthPercent == 100u,
+            "The live trigger strength was not limited per model.");
+        settings.GetControllerCalibration("apex6").TriggerStrengthPercent = 500;
+        Assert(settings.GetControllerCalibration("apex6").TriggerStrengthPercent == 200, "The trigger strength exceeded 200%.");
     }
 
     private static void TestExtendedVibrationGate()

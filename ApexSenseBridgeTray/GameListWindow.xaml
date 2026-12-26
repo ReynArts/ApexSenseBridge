@@ -748,8 +748,10 @@
                                                         <TextBlock Text="{DynamicResource Loc_TriggerStrength}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
                                                     <Slider x:Name="SliderGameTrigger" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="100"
-                                                            TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnGameTuningChanged" Margin="0,4,0,10"/>
-                                                    <DockPanel>
+                                                            TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnGameTuningChanged" Margin="0,4,0,0"/>
+                                                    <TextBlock x:Name="TxtGameTriggerWarning" Text="{DynamicResource Loc_VibrationExtendedWarning}"
+                                                               FontSize="11" TextWrapping="Wrap" Foreground="#FBBF24" Margin="0,6,0,0" Visibility="Collapsed"/>
+                                                    <DockPanel Margin="0,10,0,0">
                                                         <TextBlock x:Name="TxtGameVibration" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
                                                         <TextBlock Text="{DynamicResource Loc_VibrationStrength}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
@@ -1166,6 +1168,8 @@
                                                         <TextBlock Text="{DynamicResource Loc_TriggerStrength}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
                                                     <Slider x:Name="SliderTriggerStrength" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="OnEffectSettingChanged" Margin="0,4,0,0"/>
+                                                    <TextBlock x:Name="TxtTriggerExtendedWarning" Text="{DynamicResource Loc_VibrationExtendedWarning}"
+                                                               FontSize="11" TextWrapping="Wrap" Foreground="#FBBF24" Margin="0,6,0,0" Visibility="Collapsed"/>
                                                 </StackPanel>
                                             </Border>
                                             <Border x:Name="RowVibrationStrength" Style="{StaticResource SettingRow}" ToolTip="{DynamicResource Loc_VibrationStrengthHint}">

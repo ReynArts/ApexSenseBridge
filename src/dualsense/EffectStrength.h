@@ -8,6 +8,7 @@
 namespace asb::dualsense {
 
 inline constexpr unsigned kApex6MaxVibrationPercent = 200U;
+inline constexpr unsigned kApex6MaxTriggerPercent = 200U;
 
 template<class T>
 [[nodiscard]] T scaleEffectStrength(T value, unsigned percent) noexcept {
@@ -32,6 +33,16 @@ template<class T>
     const unsigned capped = (std::min)(percent, kApex6MaxVibrationPercent);
     if (capped <= 100U) return scaleEffectStrength(value, capped);
     const int boosted = boostApex6Magnitude(value < 0 ? -int{value} : int{value}, capped, 127);
+    return static_cast<std::int8_t>(value < 0 ? -boosted : boosted);
+}
+
+[[nodiscard]] inline std::int8_t scaleApex6TriggerDrive(
+    std::int8_t value, unsigned percent, int continuousMaximum) noexcept {
+    const unsigned capped = (std::min)(percent, kApex6MaxTriggerPercent);
+    if (capped <= 100U) return scaleEffectStrength(value, capped);
+    const int magnitude = (std::min)(value < 0 ? -int{value} : int{value}, 127);
+    const int boosted = (std::max)(magnitude,
+                                   boostApex6Magnitude(magnitude, capped, continuousMaximum));
     return static_cast<std::int8_t>(value < 0 ? -boosted : boosted);
 }
 

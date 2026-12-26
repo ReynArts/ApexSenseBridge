@@ -20,9 +20,9 @@ namespace ApexSenseBridgeTray.Models
         public int GyroStrengthPercent { get; set; } = 100;
         public int GyroYawStrengthPercent { get; set; } = 100;
 
-        internal void Normalize(string model, int vibrationMaximum)
+        internal void Normalize(string model, int triggerMaximum, int vibrationMaximum)
         {
-            TriggerStrengthPercent = Math.Max(0, Math.Min(100, TriggerStrengthPercent));
+            TriggerStrengthPercent = Math.Max(0, Math.Min(triggerMaximum, TriggerStrengthPercent));
             VibrationStrengthPercent = Math.Max(0, Math.Min(vibrationMaximum, VibrationStrengthPercent));
             HapticThresholdPercent = model == "apex6" ? 0 : Math.Max(0, Math.Min(95, HapticThresholdPercent));
             SyncLightbar = (model == "apex5" || model == "apex6") && SyncLightbar;
@@ -49,7 +49,7 @@ namespace ApexSenseBridgeTray.Models
         {
             return new GameTuning
             {
-                TriggerStrengthPercent = Math.Max(0, Math.Min(100, TriggerStrengthPercent)),
+                TriggerStrengthPercent = Math.Max(0, Math.Min(200, TriggerStrengthPercent)),
                 VibrationStrengthPercent = Math.Max(0, Math.Min(200, VibrationStrengthPercent)),
                 HapticThresholdPercent = Math.Max(0, Math.Min(95, HapticThresholdPercent))
             };
@@ -113,6 +113,11 @@ namespace ApexSenseBridgeTray.Models
             return model == "apex6" && !ExtendedVibrationAcknowledged ? 100 : 200;
         }
 
+        public int MaxTriggerPercent(string model)
+        {
+            return model == "apex6" && ExtendedVibrationAcknowledged ? 200 : 100;
+        }
+
         internal static bool CrossesExtendedVibration(string model, double previous, double requested)
         {
             return model == "apex6" && previous <= 100 && requested > 100;
@@ -142,7 +147,7 @@ namespace ApexSenseBridgeTray.Models
                     };
                     ControllerCalibrations[model] = calibration;
                 }
-                calibration.Normalize(model, MaxVibrationPercent(model));
+                calibration.Normalize(model, MaxTriggerPercent(model), MaxVibrationPercent(model));
                 return calibration;
             }
         }
@@ -161,7 +166,7 @@ namespace ApexSenseBridgeTray.Models
                     int threshold = c.HapticThresholdPercent;
                     if (tuning != null)
                     {
-                        trigger = tuning.TriggerStrengthPercent;
+                        trigger = Math.Min(MaxTriggerPercent(model), tuning.TriggerStrengthPercent);
                         vibration = Math.Min(MaxVibrationPercent(model), tuning.VibrationStrengthPercent);
                         if (model != "apex6") threshold = tuning.HapticThresholdPercent;
                     }
@@ -185,7 +190,7 @@ namespace ApexSenseBridgeTray.Models
             vibration = Math.Min(MaxVibrationPercent(model), vibration);
             return new SessionTuningChange
             {
-                TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(100, trigger)),
+                TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(MaxTriggerPercent(model), trigger)),
                 VibrationStrengthPercent = (uint)Math.Max(0, vibration)
             };
         }

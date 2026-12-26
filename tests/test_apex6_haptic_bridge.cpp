@@ -2348,6 +2348,27 @@ void testLiveTriggerEffectsOffKeepsGrips() {
     assert(half.second > 0 && half.second < reference.second);
 }
 
+void testExtendedTriggerStrengthCurve() {
+    using namespace asb::dualsense;
+    for (int value = -127; value <= 127; ++value) {
+        const auto sample = static_cast<std::int8_t>(value);
+        int previous = 0;
+        for (unsigned percent = 0; percent <= 200; ++percent) {
+            const int scaled = int(scaleApex6TriggerDrive(sample, percent, kApex6TriggerNativeMaximumDrive));
+            if (percent <= 100) assert(scaled == int(scaleEffectStrength(sample, percent)));
+            else assert(std::abs(scaled) >= std::abs(value) &&
+                        std::abs(scaled) <= (std::max)(std::abs(value), int(kApex6TriggerNativeMaximumDrive)));
+            assert(std::abs(scaled) >= previous && (scaled == 0 || (scaled > 0) == (value > 0)));
+            previous = std::abs(scaled);
+        }
+    }
+    assert(scaleApex6TriggerDrive(std::int8_t{30}, 200, kApex6TriggerNativeMaximumDrive) == 60);
+    assert(scaleApex6TriggerDrive(std::int8_t{54}, 150, kApex6TriggerNativeMaximumDrive) == 80);
+    assert(scaleApex6TriggerDrive(std::int8_t{54}, 200, kApex6TriggerNativeMaximumDrive) == 94);
+    assert(scaleApex6TriggerDrive(std::int8_t{120}, 200, kApex6TriggerNativeMaximumDrive) == 120);
+    assert(scaleApex6TriggerDrive(std::int8_t{-128}, 200, kApex6TriggerNativeMaximumDrive) == -127);
+}
+
 void testExtendedGripStrengthCurve() {
     using namespace asb::dualsense;
     for (int value = -128; value <= 127; ++value) {
@@ -2532,6 +2553,7 @@ int main() {
     testStrength(200, 0.0, 30000);
     testStrength(200, 0.0, 1000, 150, true);
     testExtendedGripStrengthCurve();
+    testExtendedTriggerStrengthCurve();
     testExtendedGripStrengthOnRumble();
     testPowerCycleRetiresTheFailedWriterWithoutReplay();
 

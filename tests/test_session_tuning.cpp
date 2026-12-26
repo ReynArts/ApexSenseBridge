@@ -73,6 +73,12 @@ void testInterpretation() {
     SessionTuningRequest wide;
     wide.vibrationStrengthPercent = 200;
     assert(interpretSessionTuningRequest(wide, limits).vibrationStrengthPercent == 200U);
+    wide.triggerStrengthPercent = 200;
+    assert(!interpretSessionTuningRequest(wide, limits).triggerStrengthPercent);
+    limits.maxTriggerPercent = 200;
+    assert(interpretSessionTuningRequest(wide, limits).triggerStrengthPercent == 200U);
+    wide.triggerStrengthPercent = 201;
+    assert(!interpretSessionTuningRequest(wide, limits).triggerStrengthPercent);
 }
 
 void testNaming() {

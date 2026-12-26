@@ -6,7 +6,7 @@ Next steps and ideas. No dates and no commitment: items under "To explore" are e
 
 - APEX 6 Pro editions reporting DeviceType `0x99` are accepted (issues #124, #125, #126, patch by Cormor in PR #113).
 - DualSense speaker and microphone routing, and a free touchpad with a stick on the APEX 6 Pro (issue #101, based on PR #129 by flippo2kk).
-- Vibration strength up to 200 % on the APEX 6 Pro, behind a Continue / Cancel warning.
+- Vibration and trigger strength up to 200 % on the APEX 6 Pro, behind a Continue / Cancel warning.
 - The APEX 6 Pro keeps its virtual DualSense through a controller power cycle and uses the gyroscope axis order of recent firmware (PR #112 by leef627).
 - APEX 5 gyroscope and accelerometer in the DualSense axes (#121), APEX 4 rear buttons M1–M4 with `--rear-map` (#109; the same binding format could serve the APEX 5, PR #100), slow trigger vibrations in the game's zones (part of PR #99), a lighter Tray (PRs #122 and #123) and clearer isolation errors (#91, PR #115). The rear buttons are not yet checked on hardware.
 - VIIPER v0.9.0 backend and lower input latency; live tuning channel and a first Xbox Game Bar widget (not in the installer yet).

@@ -298,6 +298,13 @@ int main() {
     assert(maximumApex6.options.vibrationStrengthPercent == 200);
     assert(!parse({"--controller-calibration", "apex6:100:201:0:1:0:100:100"}).succeeded);
     assert(!parse({"--controller-calibration", "apex5:100:201:12:1:0:100:100"}).succeeded);
+    auto strongTriggers = parse({"--controller-calibration", "apex6:200:100:0:1:0:100:100"});
+    assert(strongTriggers.succeeded);
+    assert(asb::cli::applyControllerCalibration(strongTriggers.options, "apex6", boostError));
+    assert(strongTriggers.options.triggerStrengthPercent == 200);
+    assert(!parse({"--controller-calibration", "apex6:201:100:0:1:0:100:100"}).succeeded);
+    assert(!parse({"--controller-calibration", "apex5:101:100:12:1:0:100:100"}).succeeded);
+    assert(!parse({"--controller-calibration", "apex4:101:100:12:1:0:100:100"}).succeeded);
 
     const auto calibrated = parse({
         "--controller-calibration", "apex4:35:60:24:0:0:175:225",

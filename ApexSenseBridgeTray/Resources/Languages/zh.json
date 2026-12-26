@@ -42,7 +42,7 @@
   "Loc_VibrationStrength": "振动力度",
   "Loc_VibrationStrengthHint": "APEX 4/5：0 至 200%，默认 100%。APEX 6 Pro：0 至 200%，超过 100% 时会出现确认提示。超过 100% 会在电机指令范围内增强现有握把振动（强度较高时信号会被削波），但无法恢复被阈值过滤的音频。扳机阻力独立控制，Space Station 的强度设置仍会影响效果。会话运行中实时生效；建议从小幅增加开始。",
   "Loc_VibrationExtendedWarning": "强度过高可能长期损耗电机，或降低振动的精确度。",
-  "Loc_VibrationExtendedConfirm": "超过 100% 可能长期损耗电机，或降低振动的精确度：信号会被放大，直到在手柄的上限处被削波。请先小幅增加，如果握把发烫或有噪音请立即停止。仍要继续吗？",
+  "Loc_VibrationExtendedConfirm": "超过 100% 可能长期损耗电机，或降低振动的精确度：信号会被放大，直至手柄的上限。请先小幅增加，如果手柄发烫或有噪音请立即停止。仍要继续吗？",
   "Loc_Continue": "继续",
   "Loc_Apex4GyroStrength": "Apex 4 陀螺仪灵敏度",
   "Loc_Apex4GyroYawStrength": "Apex 4 偏航修正",

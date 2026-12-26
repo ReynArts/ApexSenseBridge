@@ -358,7 +358,7 @@ Apex6HapticBridge::Apex6HapticBridge(flydigi::Apex5Device& device,
                                      unsigned gripDuckPercent, unsigned triggerCeilingPercent,
                                      unsigned sampleRateHz)
     : device_(device), hapticProcessor_(apex6HapticConfig(config)), routeGrips_(routeGrips),
-      triggerStrengthPercent_(triggerStrengthPercent),
+      triggerStrengthPercent_((std::min)(triggerStrengthPercent, kApex6MaxTriggerPercent)),
       vibrationStrengthPercent_((std::min)(vibrationStrengthPercent, kApex6MaxVibrationPercent)),
       pcmGainPercent_(std::clamp(pcmGainPercent, 100U, 200U)),
       gripDuckPercent_((std::min)(gripDuckPercent, 100U)),
@@ -746,7 +746,8 @@ Apex6DualPolicy Apex6HapticBridge::dualPolicy() const noexcept {
 }
 
 void Apex6HapticBridge::setTriggerStrengthPercent(unsigned percent) noexcept {
-    triggerStrengthPercent_.store((std::min)(percent, 100U), std::memory_order_relaxed);
+    triggerStrengthPercent_.store((std::min)(percent, kApex6MaxTriggerPercent),
+                                  std::memory_order_relaxed);
 }
 
 void Apex6HapticBridge::setVibrationStrengthPercent(unsigned percent) noexcept {
@@ -1006,8 +1007,10 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
             rightPcmOutputPeak = (std::max)(rightPcmOutputPeak,
                 static_cast<unsigned>(std::abs(int(output[index].rightGrip))));
         }
-        const auto scaledLeftTrigger = scaleEffectStrength(leftTrigger[index], triggerStrength);
-        const auto scaledRightTrigger = scaleEffectStrength(rightTrigger[index], triggerStrength);
+        const auto scaledLeftTrigger = scaleApex6TriggerDrive(
+            leftTrigger[index], triggerStrength, kApex6TriggerNativeMaximumDrive);
+        const auto scaledRightTrigger = scaleApex6TriggerDrive(
+            rightTrigger[index], triggerStrength, kApex6TriggerNativeMaximumDrive);
         leftTrigger[index] = limitApex6TriggerSample(scaledLeftTrigger, triggerCeilingPercent_);
         rightTrigger[index] = limitApex6TriggerSample(scaledRightTrigger, triggerCeilingPercent_);
         if (leftTrigger[index] != scaledLeftTrigger) ++triggerLimited;

@@ -98,6 +98,7 @@ power cycles, slow trigger zones, speaker routing with a test sound, and
 
 Still pending:
 
+- APEX 6 Pro: trigger strength at 100 / 150 / 200 % with a weak and a strong effect.
 - APEX 6 Pro: the Continue / Cancel window on each crossing of 100 %; the feel of the
   triggers after a power cycle; a game with gyro aiming; a game with slow trigger
   vibrations (zones only).

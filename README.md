@@ -9,7 +9,7 @@ into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
-Zenless Zone Zero edition), **lets the APEX 6 Pro vibrate up to 200 %** behind a
+Zenless Zone Zero edition), **lets the APEX 6 Pro grips and triggers go up to 200 %** behind a
 warning, **lowers the input latency**, fixes several APEX 6 Pro problems, **keeps
 the APEX 6 Pro's virtual DualSense through a controller power cycle**, fixes the
 APEX 5 gyro axes, maps the APEX 4 rear buttons, cuts the Tray's memory use and adds
@@ -83,7 +83,7 @@ content instead of being folded down. See
 ### APEX 6 Pro
 
 - **🆕 New editions accepted.** Controllers that report DeviceType `0x99` (the Zenless Zone Zero edition) were refused with "unsupported APEX 6 DeviceType" and never bridged ([#124](https://github.com/ReynArts/ApexSenseBridge/issues/124), [#125](https://github.com/ReynArts/ApexSenseBridge/issues/125), [#126](https://github.com/ReynArts/ApexSenseBridge/issues/126)). They now take the same path as the other APEX 6 Pro, with their own gyroscope axes. Contributed by Cormor ([#113](https://github.com/ReynArts/ApexSenseBridge/pull/113)); **not checked on a real `0x99` controller by the maintainer**. If your edition is still refused, open an issue with the logs.
-- **🔊 Vibration up to 200 %.** The vibration slider goes beyond 100 %, behind a Continue / Cancel warning each time you cross 100 %. See [Controller Feel & Per-Model Settings](#controller-feel--per-model-settings).
+- **🔊 Vibration and triggers up to 200 %** ([#98](https://github.com/ReynArts/ApexSenseBridge/issues/98)). The vibration and trigger strength sliders go beyond 100 %, behind a Continue / Cancel warning each time you cross 100 %. See [Controller Feel & Per-Model Settings](#controller-feel--per-model-settings).
 - **🐞 Fixes.** RGB sync no longer stops the bridge ([#87](https://github.com/ReynArts/ApexSenseBridge/issues/87)); the motors no longer buzz while the bridge is idle; a bow shot's trigger vibration stops even when the game repeats "off" ([#90](https://github.com/ReynArts/ApexSenseBridge/issues/90)); LT and RT work in the Xbox Full Screen Experience; on firmware 9.0.7.6 a one-trigger effect no longer plays on both triggers (checked in a game).
 - **🔁 The virtual DualSense survives a controller power cycle.** Switching the APEX 6 Pro off and on no longer stops the bridge: it reattaches like the APEX 4 and APEX 5. Based on a patch by leef627 ([#112](https://github.com/ReynArts/ApexSenseBridge/pull/112)). Checked on an APEX 6 Pro. See [Disconnection Recovery](#disconnection-recovery).
 - **🧭 Gyro aiming uses the right axes on recent firmware** ([#97](https://github.com/ReynArts/ApexSenseBridge/issues/97)). From firmware 9.0.7.6 on, the bridge follows the controller's new axis order. Also from leef627's patch, measured on two controllers with firmware 9.0.8.6.
@@ -397,7 +397,7 @@ Its manual session can be stopped from the home toggle or tray.
 
 The home page shows session phase, owner (Tray or Playnite), game, controller,
 profile and refusal/stop reason. Per-model controller-feel settings live in Tray
-preferences: trigger strength (0–100%), grip vibration strength (0–200%) and
+preferences: trigger strength (0–100%, up to 200% on the APEX 6 Pro), grip vibration strength (0–200%) and
 audio-haptic threshold (0–95%). They apply on
 the next Tray session, except trigger and vibration strength, which also apply at once to a running Tray session; 100% preserves original strength and 0% mutes the effect.
 Standard rumble is not gated by the audio threshold.
@@ -415,8 +415,9 @@ into the protocol's ±127 limit with a soft knee, so weak and medium effects get
 stronger while the strongest ones, already near the limit, barely change. Intensities
 that are too high can, over time, wear out the motors or reduce the precision of
 the vibrations: start with a modest increase and stop if the grips get hot or
-noisy. Triggers stay capped at 100%, and the Game Bar widget stays at 100% for
-the APEX 6 Pro.
+noisy. The trigger strength slider works the same way on the APEX 6 Pro, up to 200%
+behind the same warning: weak and medium effects get stronger, while the strongest
+shots do not change. The Game Bar widget stays at 100% for the APEX 6 Pro.
 Connect a single supported controller and wait for its verified identity before
 editing hardware settings. Controls lock on disconnect, failed identification
 or ambiguous detection. APEX 4, APEX 5 and APEX 6 profiles are saved separately
