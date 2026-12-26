@@ -365,9 +365,19 @@
   without a vendor `0xEF` report now count as a disconnect (the input fusion's
   heartbeat hid it before); with `--reattach-seconds 0` the bridge stops, as before.
   A trigger effect that was playing returns with the game's next trigger command.
-  The gyroscope axis change proposed in the same PR is not included yet: it waits for
-  a check on a `0x96` controller with firmware 9.0.7.6. Checked with unit tests;
+  The gyroscope axis change of the same PR is the next entry. Checked with unit tests;
   **not yet checked on an APEX 6 Pro**.
+- **APEX 6 Pro: gyro aiming uses the right axes on recent firmware**
+  ([#97](https://github.com/ReynArts/ApexSenseBridge/issues/97), PR
+  [#112](https://github.com/ReynArts/ApexSenseBridge/pull/112) by leef627). The order of
+  the gyroscope words measured for 1.1.0 on firmware 9.0.6.8 no longer matches newer
+  firmware, so a tilt moved the aim sideways and a flat turn was read as roll. From
+  firmware 9.0.7.6 on, word 0 is pitch (X), word 2 is yaw (Y) and word 1, inverted, is
+  roll (Z), like the accelerometer; older firmware keeps the 1.1.0 order and the `0x99`
+  edition keeps its own calibration. The new order was measured on two `0x96` controllers
+  with firmware 9.0.8.6 (leef627 and the maintainer: three gestures, twice, checked
+  against gravity). That 9.0.7.6 already uses it is inferred from the user reports, not
+  measured.
 
 ## 1.1.0
 

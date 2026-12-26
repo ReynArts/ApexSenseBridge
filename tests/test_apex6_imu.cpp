@@ -162,9 +162,9 @@ int main() {
     rest.gyro = {3, -2, 1};
     rest.accel = {0, 0, 4500};
     const auto converted = convertMotion(rest);
-    assert(converted.gyroX == -2);
-    assert(converted.gyroY == -3);
-    assert(converted.gyroZ == -1);
+    assert(converted.gyroX == 3);
+    assert(converted.gyroY == 1);
+    assert(converted.gyroZ == 2);
     assert(converted.accelX == 0);
     assert(converted.accelY == 9459);
     assert(converted.accelZ == 0);
@@ -183,7 +183,7 @@ int main() {
     saturated.accel = {32767, -32768, -32768};
     const auto clamped = convertMotion(saturated);
     assert(clamped.gyroX == -32768);
-    assert(clamped.gyroY == 32767);
+    assert(clamped.gyroY == -32768);
     assert(clamped.gyroZ == 32767);
     assert(clamped.accelX == 32767);
     assert(clamped.accelY == -32768);
@@ -206,13 +206,31 @@ int main() {
     outOfRange.gyroSource = {9, 4, 5};
     const auto wrapped = convertMotion(sample, outOfRange);
     assert(wrapped.gyroX == sample.gyro[0]);
-    assert(wrapped.gyroY == -sample.gyro[1]);
+    assert(wrapped.gyroY == sample.gyro[1]);
     assert(wrapped.gyroZ == -sample.gyro[2]);
 
-    const auto stdCal = calibrationForDeviceType(kDeviceType);
-    assert(stdCal.gyroSource == kDefaultMotionCalibration.gyroSource);
-    assert(stdCal.gyroSign == kDefaultMotionCalibration.gyroSign);
-    const auto customCal = calibrationForDeviceType(kCustomEditionDeviceType);
+    using Axes = std::array<std::int16_t, 3>;
+    const auto gyroOf = [](const Axes& gyro, std::uint8_t deviceType,
+                           std::uint16_t firmwareMain) {
+        RawMotion input{};
+        input.gyro = gyro;
+        RawMotion parsed{};
+        assert(parseOperatorReport(operatorReport(input), parsed) == OperatorParse::Motion);
+        const auto motion = convertMotion(parsed, calibrationFor(deviceType, firmwareMain));
+        return Axes{motion.gyroX, motion.gyroY, motion.gyroZ};
+    };
+    const Axes usbEdgeUp{700, 0, 0};
+    const Axes turnLeft{0, 0, 900};
+    const Axes rightGripDown{0, 500, 0};
+    for (const std::uint16_t firmware : std::array<std::uint16_t, 3>{0x9076, 0x9086, 0x0000}) {
+        assert((gyroOf(usbEdgeUp, kDeviceType, firmware) == Axes{700, 0, 0}));
+        assert((gyroOf(turnLeft, kDeviceType, firmware) == Axes{0, 900, 0}));
+        assert((gyroOf(rightGripDown, kDeviceType, firmware) == Axes{0, 0, -500}));
+    }
+    for (const std::uint16_t firmware : std::array<std::uint16_t, 3>{0x9050, 0x9068, 0x9075}) {
+        assert((gyroOf({10, 20, 30}, kDeviceType, firmware) == Axes{20, -10, -30}));
+    }
+    const auto customCal = calibrationFor(kCustomEditionDeviceType, 0x9086);
     const auto customConverted = convertMotion(sample, customCal);
     assert(customConverted.gyroX == 10);
     assert(customConverted.gyroY == -30);

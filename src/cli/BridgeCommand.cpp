@@ -381,7 +381,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             device->identity()->batteryPercent(),
             device->identity()->chargeState());
         if (device->identity()->isApex6()) {
-            inputSource->setApex6DeviceType(device->identity()->deviceType());
+            inputSource->setApex6Identity(device->identity()->deviceType(),
+                                          device->identity()->apex6Firmware().main);
         }
     }
     const bool rearMapAccepted =
@@ -796,7 +797,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 device->identity()->batteryPercent(),
                 device->identity()->chargeState());
             if (device->identity()->isApex6()) {
-                inputSource->setApex6DeviceType(device->identity()->deviceType());
+                inputSource->setApex6Identity(device->identity()->deviceType(),
+                                              device->identity()->apex6Firmware().main);
             }
         }
         inputSource->setRearButtonBindings(options.rearButtonBindings);
@@ -853,7 +855,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 inputSource->setBatteryState(
                     device->identity()->batteryPercent(), device->identity()->chargeState());
                 if (device->identity()->isApex6()) {
-                    inputSource->setApex6DeviceType(device->identity()->deviceType());
+                    inputSource->setApex6Identity(device->identity()->deviceType(),
+                                                  device->identity()->apex6Firmware().main);
                 }
             }
             inputSource->setRearButtonBindings(options.rearButtonBindings);
@@ -1279,7 +1282,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             reopened->setBatteryState(device->identity()->batteryPercent(),
                                       device->identity()->chargeState());
             if (device->identity()->isApex6()) {
-                reopened->setApex6DeviceType(device->identity()->deviceType());
+                reopened->setApex6Identity(device->identity()->deviceType(),
+                                           device->identity()->apex6Firmware().main);
             }
         }
         reopened->setRearButtonBindings(options.rearButtonBindings);
