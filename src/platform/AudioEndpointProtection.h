@@ -62,7 +62,6 @@ public:
     [[nodiscard]] AudioDefaultProtectionStatus status() const noexcept;
     [[nodiscard]] std::size_t restoredRoles() const noexcept;
     [[nodiscard]] std::wstring virtualRenderEndpointId() const;
-    // Read-only inspection, requested only by the APEX 6 native PCM path.
     [[nodiscard]] HapticAudioFormat hapticFormat() const noexcept;
 
 private:

@@ -100,6 +100,9 @@ input path; do not test USB filter removal on a development workstation.
   haptics are unchanged. Unplug and replug that device during the session.
 - Microphone routing: with a real microphone, Windows sound settings show a level on
   the DualSense microphone, and a game's voice chat hears it.
+- Automatic Quadraphonic setup: with a virtual DualSense never configured before,
+  `apex6_audio_format=quadraphonic` and `apex6_audio_physical_speaker_mask=51` in the
+  log, and the default output device and its volume are unchanged.
 - APEX 6 Pro stick touchpad: FN + right stick moves the contact, the click works, the
   left stick still moves the character, and nothing changes when it is off.
 - APEX 5: `test-gyro` and a game with gyro aiming (no more "steering wheel").
