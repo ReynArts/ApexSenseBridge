@@ -1496,18 +1496,9 @@ namespace ApexSenseBridgeTray
                 string readable = null;
                 if (!string.IsNullOrWhiteSpace(reason))
                 {
-                    readable = reason.StartsWith("Loc_") ? LocalizationManager.Get(reason) : reason;
-                    var hidHideBusy = HidHideBusyMessage.TryLocalize(reason);
-                    if (hidHideBusy != null)
-                    {
+                    readable = SessionErrorMessage.Localize(reason);
+                    if (readable != reason && !reason.StartsWith("Loc_"))
                         details += "\n" + reason;
-                        readable = hidHideBusy;
-                    }
-                    else if (reason.StartsWith("Temporary APEX isolation failed:", StringComparison.Ordinal))
-                    {
-                        details += "\n" + reason;
-                        readable = LocalizationManager.Get("Loc_RefusedIsolation");
-                    }
                 }
                 string waitingText = waitingForController && readable == null ? LocalizationManager.Get("Loc_SessionControllerLostHint") : null;
                 string hintText = readable ?? waitingText;
@@ -1605,7 +1596,7 @@ namespace ApexSenseBridgeTray
             string error = null;
             BtnResumeSession.IsEnabled = false;
             bool success = await Task.Run(() => sessionManager.ResumeSession(settings, out error));
-            if (!success) MessageBox.Show(this, error != null && error.StartsWith("Loc_") ? LocalizationManager.Get(error) : error,
+            if (!success) MessageBox.Show(this, SessionErrorMessage.Localize(error),
                 "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
             UpdateDashboardStatus();
         }
@@ -1716,7 +1707,7 @@ namespace ApexSenseBridgeTray
             if (!started)
             {
                 settings.ForcedProfile = "none";
-                MessageBox.Show(this, error, "ApexSenseBridge",
+                MessageBox.Show(this, SessionErrorMessage.Localize(error), "ApexSenseBridge",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 UpdateManualBridgeTile();
                 return;
