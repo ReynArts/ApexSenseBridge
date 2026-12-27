@@ -29,6 +29,7 @@ Both are based on work by flippo2kk ([#150](https://github.com/ReynArts/ApexSens
 - **Cleaner look:** the Tray no longer draws outlines around cards, switches, tooltips, arrows, covers and windows; they stand out by their background only. The drawn controller icon is gone.
 - **Controller picker:** each model is now shown with its picture.
 - **Selection ring:** the white ring around the selected item only appears when you navigate with a controller or the keyboard.
+- **Controller off:** the "APEX identity check failed" notification now appears once per game instead of at every automatic retry. The bridge still starts when you turn the controller on ([#157](https://github.com/ReynArts/ApexSenseBridge/issues/157), reported by funyhao0930).
 
 ## 5. Updating
 

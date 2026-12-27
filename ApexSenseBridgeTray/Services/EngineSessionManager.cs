@@ -107,7 +107,7 @@ namespace ApexSenseBridgeTray.Services
             StateChanged?.Invoke();
             bool success = false;
             int exitCode;
-            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode); return success; }
+            try { success = StartSessionCore(game, profile, settings, slot, true, null, out error, out exitCode); return success; }
             finally { lock (syncLock) { if (recovery.Resuming) recovery.Complete(success); } StateChanged?.Invoke(); }
         }
 
@@ -337,6 +337,7 @@ namespace ApexSenseBridgeTray.Services
         public event Action<string, string> SessionStarted;
         public event Action<string> SessionStopped;
         public event Action<string> SessionError;
+        public event Action<string> SessionErrorNotification;
         public event Action<string> LogMessage;
         public event Action SteamAlreadyRunning;
 
@@ -355,11 +356,19 @@ namespace ApexSenseBridgeTray.Services
         public bool StartSession(string gameTitle, string profileName, TraySettings settings,
                                  int apexProfileSlot, out string error, out int exitCode)
         {
-            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode);
+            return StartSession(gameTitle, profileName, settings, apexProfileSlot, null, out error, out exitCode);
+        }
+
+        internal bool StartSession(string gameTitle, string profileName, TraySettings settings,
+                                 int apexProfileSlot, Func<int, string, bool> isAlreadyAnnounced,
+                                 out string error, out int exitCode)
+        {
+            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, isAlreadyAnnounced, out error, out exitCode);
         }
 
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, bool resuming, out string error, out int exitCode)
+                                 int apexProfileSlot, bool resuming, Func<int, string, bool> isAlreadyAnnounced,
+                                 out string error, out int exitCode)
         {
             error = null;
             exitCode = 0;
@@ -428,7 +437,8 @@ namespace ApexSenseBridgeTray.Services
                 if (session == null)
                 {
                     exitCode = engineExitCode;
-                    RaiseSessionError(error ?? "Loc_ErrBridgeStartFailed");
+                    RaiseSessionError(error ?? "Loc_ErrBridgeStartFailed",
+                        isAlreadyAnnounced == null || !isAlreadyAnnounced(exitCode, error));
                     return false;
                 }
 
@@ -532,7 +542,7 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private void RaiseSessionError(string err)
+        private void RaiseSessionError(string err, bool notify = true)
         {
             lock (syncLock) { lastReason = err; failed = true; }
             StateChanged?.Invoke();
@@ -541,6 +551,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 errHandler(err);
             }
+            var notificationHandler = SessionErrorNotification;
+            if (notify && notificationHandler != null) notificationHandler(err);
         }
 
         internal static bool IsExternalSessionActive()

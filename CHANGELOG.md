@@ -97,6 +97,12 @@ shelf, translated bridge errors and readable audio tooltips.
   USB bus, so a real DualSense with the same name is never picked. The delay of the
   sound is unchanged (about 30 ms of buffer). Checked with quick restarts on
   an APEX 6 Pro.
+- **The Tray no longer repeats the "APEX identity check failed" notification while the
+  controller is off** ([#157](https://github.com/ReynArts/ApexSenseBridge/issues/157)).
+  It came back at every automatic retry, about every 15 seconds. It now appears once per
+  game, and again after a session has started, the game has been closed or you press
+  Retry. The retries continue in the background, so the bridge still starts when you
+  turn the controller on. Checked with unit tests.
 
 ### Issues and pull requests in this release
 
@@ -104,6 +110,7 @@ shelf, translated bridge errors and readable audio tooltips.
 
 - [#131](https://github.com/ReynArts/ApexSenseBridge/issues/131): reversed left / right gyroscope on `0x99`, false full trigger pull, trigger test felt on both triggers, missing motion stream at start
 - [#102](https://github.com/ReynArts/ApexSenseBridge/issues/102): cutscenes too fast when the DualSense is the output device (probable cause fixed, to be confirmed)
+- [#157](https://github.com/ReynArts/ApexSenseBridge/issues/157): identity check notification repeated while the controller is off
 
 **Pull requests**
 

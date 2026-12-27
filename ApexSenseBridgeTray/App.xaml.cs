@@ -250,9 +250,16 @@ namespace ApexSenseBridgeTray
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
+                        try { UpdateTrayStatus(); } catch { }
+                    }));
+                };
+
+                sessionManager.SessionErrorNotification += (err) =>
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
                         try
                         {
-                            UpdateTrayStatus();
                             if (settings.EnableNotifications && notifyIcon != null && !string.IsNullOrWhiteSpace(err))
                             {
                                 notifyIcon.ShowBalloonTip(
