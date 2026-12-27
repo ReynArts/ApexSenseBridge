@@ -123,6 +123,7 @@ namespace ApexSenseBridgeTray
                 monitorService = new ProcessMonitorService(
                     gameListService, sessionManager, learningService, settings);
                 gameListService.GamesUpdated += monitorService.ForceCheck;
+                monitorService.ManualModeGameChanged += title => sessionManager.SetManualModeGame(title, settings);
                 updateChecker = new UpdateCheckerService(settings);
                 bool updateAttemptPending = !string.IsNullOrEmpty(settings.UpdateAttemptVersion);
                 string failedUpdateVersion = settings.ResolveUpdateAttempt(updateChecker.GetCurrentVersion());

@@ -35,6 +35,7 @@
   virtual DualSense disappears for a few seconds, so some games may need a moment. If the
   new controller does not answer, the Tray says so. A bridge started by Playnite must
   still be stopped first. **Not yet checked with two controllers.**
+- With "Force continuous activation", the trigger and vibration settings saved for a game now apply while that game runs, and the general settings come back when it closes. If several games are open, the one in front counts. Automatic game detection must stay on. From an idea by flippo2kk (#155).
 
 ## 1.2.1
 

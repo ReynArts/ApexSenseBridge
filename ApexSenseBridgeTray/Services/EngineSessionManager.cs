@@ -76,6 +76,8 @@ namespace ApexSenseBridgeTray.Services
         private bool switchingController;
         private bool controllerSwitchCancelled;
         private string activeControllerKey;
+        private string manualModeGame;
+        private string appliedTuningTitle;
         private bool stopAfterStart;
         private string lastReason;
         private bool failed;
@@ -273,6 +275,28 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        public void SetManualModeGame(string title, TraySettings settings)
+        {
+            lock (syncLock) manualModeGame = title;
+            RefreshTuningTitle(settings);
+        }
+
+        internal static string TuningTitle(string sessionTitle, string runningGame, TraySettings settings)
+        {
+            return settings != null && settings.ForcedProfile != "none" && settings.GetGameTuning(runningGame) != null
+                ? runningGame : sessionTitle;
+        }
+
+        private void RefreshTuningTitle(TraySettings settings)
+        {
+            lock (syncLock)
+            {
+                if (activeSession == null || isStopping ||
+                    string.Equals(appliedTuningTitle, TuningTitle(activeGameTitle, manualModeGame, settings), StringComparison.Ordinal)) return;
+            }
+            ApplyLiveTuning(settings);
+        }
+
         public bool ApplyLiveTuning(TraySettings settings)
         {
             if (settings == null) return false;
@@ -282,7 +306,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 if (activeSession == null || isStopping) return false;
                 processId = activeSession.ProcessId;
-                gameTitle = activeGameTitle;
+                gameTitle = TuningTitle(activeGameTitle, manualModeGame, settings);
             }
             if (processId == 0) return false;
             try
@@ -296,7 +320,9 @@ namespace ApexSenseBridgeTray.Services
                     if (applied == null) return false;
                     var model = applied.ControllerModel == 6 ? "apex6" : applied.ControllerModel == 4 ? "apex4" : "apex5";
                     var change = settings.BuildLiveTuning(gameTitle, model);
-                    return change != null && client.Submit(change);
+                    if (change == null || !client.Submit(change)) return false;
+                    lock (syncLock) appliedTuningTitle = gameTitle;
+                    return true;
                 }
             }
             catch
@@ -453,7 +479,9 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
-                var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
+                string tuningTitle;
+                lock (syncLock) tuningTitle = TuningTitle(gameTitle, manualModeGame, settings);
+                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
                     (switchKey != null
                         ? ControllerSelection.ExplicitDeviceArgument(switchKey)
                         : ControllerSelection.DevicePathArgument(settings != null ? settings.SelectedControllerKey : null));
@@ -493,6 +521,7 @@ namespace ApexSenseBridgeTray.Services
                         var status = session.ReadStatus();
                         controller = BridgeSession.ReadyController(status.Message);
                         activeControllerKey = BridgeSession.ReadyControllerKey(status.Message);
+                        appliedTuningTitle = tuningTitle;
                     }
                 }
                 if (cancelled)
@@ -517,6 +546,8 @@ namespace ApexSenseBridgeTray.Services
                     }
                 }
                 catch { }
+
+                RefreshTuningTitle(settings);
 
                 var startHandler = SessionStarted;
                 if (startHandler != null)

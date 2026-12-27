@@ -116,6 +116,7 @@ internal static class TrayLearningTests
             TestUnexpectedEngineExitBacksOff();
             TestLauncherHandoffGraceAndInstallFolder();
             TestForegroundSwitchesNeverRestartSession();
+            TestManualModeGameTuning();
             TestPreparedLaunchLifecycle();
             TestProcessLivenessClassification();
             TestProtectedGameProcessStaysAttached(testRoot);
@@ -3753,6 +3754,82 @@ internal static class TrayLearningTests
             }
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestManualModeGameTuning()
+    {
+        var catalog = CreateGameList("{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}," +
+            "{\"title\":\"Beta Game\",\"normalized\":\"betagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+        var settings = new TraySettings { ForcedProfile = "standard", EnableRumble = false };
+        const string alphaPath = @"C:\Fake\Alpha Game\Alpha.exe";
+        const string betaPath = @"C:\Fake\Beta Game\Beta.exe";
+        settings.SetGameExecutable("alphagame", alphaPath);
+        settings.SetGameExecutable("betagame", betaPath);
+        settings.SetGameTuning("alphagame", "Alpha Game", new GameTuning { TriggerStrengthPercent = 55, VibrationStrengthPercent = 65, HapticThresholdPercent = 40 });
+        settings.SetGameExcluded("alphagame", true);
+
+        Assert(EngineSessionManager.TuningTitle("Manual bridge", "Alpha Game", settings) == "Alpha Game" &&
+               EngineSessionManager.TuningTitle("Manual bridge", "Beta Game", settings) == "Manual bridge" &&
+               EngineSessionManager.TuningTitle("Manual bridge", null, settings) == "Manual bridge",
+            "Continuous activation did not use the settings of the running game only when it has some.");
+        settings.ForcedProfile = "none";
+        Assert(EngineSessionManager.TuningTitle("Beta Game", "Alpha Game", settings) == "Beta Game",
+            "An automatic session took another game's settings.");
+        settings.ForcedProfile = "standard";
+
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.ManualTuningTest." + Guid.NewGuid().ToString("N"), () => false);
+        string arguments = null, error;
+        manager.LogMessage += line => { if (line.StartsWith("Starting bridge:")) arguments = line; };
+        try
+        {
+            using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", flags);
+                var prune = typeof(ProcessMonitorService).GetMethod("PruneManualModeGames", flags);
+                var titles = new List<string>();
+                monitor.ManualModeGameChanged += title => { titles.Add(title); manager.SetManualModeGame(title, settings); };
+                var creation = new Dictionary<uint, long> { { 8701, 1000 }, { 8702, 2000 } };
+                monitor.livenessSource = (uint id, long expected, out long ticks) =>
+                {
+                    ticks = 0;
+                    if (!creation.TryGetValue(id, out ticks)) return ProcessLivenessState.Exited;
+                    return expected > 0 && expected != ticks ? ProcessLivenessState.Replaced : ProcessLivenessState.Alive;
+                };
+
+                check.Invoke(monitor, new object[] { 8701u, "Alpha.exe", alphaPath, 0L, null, "poll", true });
+                check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "poll", true });
+                Assert(titles.SequenceEqual(new[] { "Alpha Game" }), "A background game replaced the running game.");
+                Assert(manager.StartSession("Manual bridge", "standard", settings, out error), "The manual bridge did not start: " + error);
+                Assert(arguments.Contains("--controller-calibration apex5:55:65:40:0:"),
+                    "The manual bridge ignored the running game's settings, or turned vibration back on.");
+                Assert(manager.ActiveGameTitle == "Manual bridge", "The running game renamed the manual session.");
+                manager.StopSession("Test stop");
+
+                check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "foreground", true });
+                Assert(titles.Last() == "Beta Game" && manager.StartSession("Manual bridge", "standard", settings, out error) &&
+                       arguments.Contains("--controller-calibration apex5:100:100:12:0:"),
+                    "The game in front kept another game's settings.");
+                manager.StopSession("Test stop");
+
+                creation.Remove(8702);
+                prune.Invoke(monitor, null);
+                Assert(titles.Last() == "Alpha Game", "Closing the game in front did not return to the other running game.");
+                creation[8701] = 9999;
+                prune.Invoke(monitor, null);
+                Assert(titles.Last() == null, "A reused process ID kept the closed game's settings.");
+
+                creation[8701] = 1000;
+                check.Invoke(monitor, new object[] { 8701u, "Alpha.exe", alphaPath, 0L, null, "poll", true });
+                settings.ForcedProfile = "none";
+                prune.Invoke(monitor, null);
+                Assert(titles.Last() == null, "Leaving continuous activation kept the running game.");
+                monitor.livenessSource = ProcessLiveness.Check;
+            }
+        }
+        finally { manager.StopSession("Manual tuning test finished"); manager.Dispose(); }
     }
 
     private const uint MissingProcessId = 0x7FFFFFF0;

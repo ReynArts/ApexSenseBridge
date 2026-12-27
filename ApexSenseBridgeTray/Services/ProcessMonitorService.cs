@@ -36,6 +36,16 @@ namespace ApexSenseBridgeTray.Services
         private readonly Dictionary<uint, long> trackedCreationTicks = new Dictionary<uint, long>();
         private readonly HashSet<uint> unclassifiedTrackedProcesses = new HashSet<uint>();
 
+        private readonly Dictionary<uint, ManualModeGame> manualModeGames = new Dictionary<uint, ManualModeGame>();
+        private uint manualModeGamePid;
+        private string manualModeGameTitle;
+
+        private sealed class ManualModeGame
+        {
+            public string Title;
+            public long CreationTicks;
+        }
+
         private ManagementEventWatcher startWatcher;
         private ManagementEventWatcher stopWatcher;
 
@@ -51,6 +61,7 @@ namespace ApexSenseBridgeTray.Services
         public event Action<string> GameExited;
         public event Action<SupportedGame> ManualFixRequired;
         public event Action<string, string> AutomaticStartPaused;
+        public event Action<string> ManualModeGameChanged;
 
         public bool HasPausedAutomaticStart
         {
@@ -268,6 +279,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 PruneExitedTrackedProcesses();
                 PruneStartRetries();
+                PruneManualModeGames();
 
                 if (!IsManualBridgeMode()) CancelPreparedLaunch();
                 else if (DateTime.UtcNow >= nextPreparedLaunchCheckUtc)
@@ -488,6 +500,7 @@ namespace ApexSenseBridgeTray.Services
             }
             if (matchedGame != null)
             {
+                if (passiveLearning) ObserveManualModeGame(pid, matchedGame.Title, detectionSource == "foreground");
                 if (sessionManager.AutomaticActivationBlocked)
                 {
                     var recovery = sessionManager.Recovery;
@@ -550,6 +563,61 @@ namespace ApexSenseBridgeTray.Services
                     sessionManager.ReportActivationRefused(matchedGame.Title, excluded ? "Loc_RefusedExcluded" : "Loc_RefusedCriteria");
                 }
             }
+        }
+
+        private void ObserveManualModeGame(uint pid, string title, bool foreground)
+        {
+            lock (manualModeGames)
+            {
+                ManualModeGame known;
+                if (!manualModeGames.TryGetValue(pid, out known))
+                {
+                    long creationTicks;
+                    livenessSource(pid, 0, out creationTicks);
+                    known = new ManualModeGame { CreationTicks = creationTicks };
+                    manualModeGames[pid] = known;
+                }
+                known.Title = title;
+                if (foreground || !manualModeGames.ContainsKey(manualModeGamePid)) manualModeGamePid = pid;
+            }
+            PublishManualModeGame();
+        }
+
+        private void PruneManualModeGames()
+        {
+            lock (manualModeGames)
+            {
+                if (manualModeGames.Count == 0) return;
+                bool manual = IsManualBridgeMode();
+                foreach (var pid in new List<uint>(manualModeGames.Keys))
+                {
+                    long creationTicks;
+                    var state = manual
+                        ? livenessSource(pid, manualModeGames[pid].CreationTicks, out creationTicks)
+                        : ProcessLivenessState.Exited;
+                    if (state == ProcessLivenessState.Exited || state == ProcessLivenessState.Replaced) manualModeGames.Remove(pid);
+                }
+                if (!manualModeGames.ContainsKey(manualModeGamePid))
+                {
+                    manualModeGamePid = 0;
+                    foreach (var pid in manualModeGames.Keys) manualModeGamePid = pid;
+                }
+            }
+            PublishManualModeGame();
+        }
+
+        private void PublishManualModeGame()
+        {
+            string title;
+            lock (manualModeGames)
+            {
+                ManualModeGame current;
+                title = manualModeGames.TryGetValue(manualModeGamePid, out current) ? current.Title : null;
+                if (string.Equals(title, manualModeGameTitle, StringComparison.Ordinal)) return;
+                manualModeGameTitle = title;
+            }
+            var handler = ManualModeGameChanged;
+            if (handler != null) handler(title);
         }
 
         private void HandlePassiveLearningDetected(
