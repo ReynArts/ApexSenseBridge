@@ -64,6 +64,11 @@ public:
             reply[30] = features;
             replies_.push_back(sealed(std::move(reply)));
         } else if (report[3] == apex6::kCmdReadTransport) {
+            ++transportReads;
+            if (lostTransportReplies > 0) {
+                --lostTransportReplies;
+                return true;
+            }
             std::vector<std::uint8_t> reply(33, 0);
             reply[1] = apex6::kMagic0;
             reply[2] = apex6::kMagic1;
@@ -72,6 +77,10 @@ public:
             reply[6] = takeover ? 1 : 0;
             replies_.push_back(sealed(std::move(reply)));
         } else if (report[3] == apex6::kCmdSetTransport) {
+            if (report[6] == 1 && ignoredRawEnables > 0) {
+                --ignoredRawEnables;
+                return true;
+            }
             raw_ = report[6] == 1;
         }
         return true;
@@ -120,6 +129,9 @@ public:
     bool takeover = false;
     bool streamAlways = false;
     bool streamOnRaw = true;
+    int lostTransportReplies = 0;
+    int ignoredRawEnables = 0;
+    int transportReads = 0;
 
 private:
     asb::HidDeviceInfo info_{};
@@ -183,6 +195,7 @@ int main() {
             asb::ApexMotionDiagnosticGuard guard(device);
             assert(!guard.enable(error));
             assert(error.find("owns") != std::string::npos);
+            assert(fake->transportReads == 1);
         }
         assert(fake->transportWrites(true) == 0);
         assert(fake->transportWrites(false) == 0);
@@ -198,9 +211,44 @@ int main() {
             asb::ApexMotionDiagnosticGuard guard(device);
             assert(!guard.enable(error));
             assert(error.find("no") != std::string::npos);
-            assert(fake->transportWrites(true) == 1);
+            assert(fake->transportWrites(true) ==
+                   asb::ApexMotionDiagnosticGuard::kApex6StartAttempts);
         }
         assert(fake->transportWrites(false) == 1);
+    }
+
+    for (const bool loseReply : {true, false}) {
+        FakeApex6Transport* fake = nullptr;
+        auto device = makeDevice(fake);
+        assert(device.verifyIdentity(error));
+        (loseReply ? fake->lostTransportReplies : fake->ignoredRawEnables) = 2;
+        error.clear();
+        {
+            asb::ApexMotionDiagnosticGuard guard(device);
+            assert(guard.enable(error));
+            assert(error.empty());
+            assert(fake->rawEnabled());
+            assert(fake->transportReads == 3);
+            assert(fake->transportWrites(true) == (loseReply ? 1U : 3U));
+        }
+        assert(!fake->rawEnabled());
+        assert(fake->transportWrites(false) == 1);
+    }
+
+    for (const int attempts : {1, 3}) {
+        FakeApex6Transport* fake = nullptr;
+        auto device = makeDevice(fake);
+        assert(device.verifyIdentity(error));
+        fake->lostTransportReplies = 100;
+        error.clear();
+        {
+            asb::ApexMotionDiagnosticGuard guard(device);
+            assert(!guard.enable(error, attempts));
+            assert(error.find("0x10") != std::string::npos);
+            assert(fake->transportReads == attempts);
+        }
+        assert(fake->transportWrites(true) == 0);
+        assert(fake->transportWrites(false) == 0);
     }
 
     {
