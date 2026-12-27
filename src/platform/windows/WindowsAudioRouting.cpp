@@ -34,12 +34,14 @@ namespace {
 using Microsoft::WRL::ComPtr;
 
 constexpr std::uint32_t kRoutingSampleRate = 48000;
-constexpr REFERENCE_TIME kCaptureBufferDuration = 2000000; // 200 ms
-constexpr REFERENCE_TIME kRenderBufferDuration = 1000000; // 100 ms
-constexpr std::size_t kMaximumQueuedSpeakerFrames = 4800; // 100 ms
+constexpr REFERENCE_TIME kCaptureBufferDuration = 2000000;
+constexpr REFERENCE_TIME kRenderBufferDuration = 1000000;
+constexpr std::size_t kMaximumQueuedSpeakerFrames = 1920;
+constexpr UINT32 kTargetSpeakerPaddingFrames = 1440;
+constexpr UINT32 kSpeakerPrimeFrames = 480;
 constexpr std::size_t kMaximumMicrophoneFramesPerCall = 4800;
+constexpr int kMaximumUsbAncestorDepth = 8;
 
-// Avoid requiring ksmedia.h/initguid.h just for the two subformat GUIDs.
 constexpr GUID kSubtypePcm{
     0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
 constexpr GUID kSubtypeIeeeFloat{
@@ -353,52 +355,58 @@ bool tryInitializeRender(IAudioClient* client, bool floatingPoint,
     return true;
 }
 
-// During a fast bridge restart Windows may reuse the previous render
-// endpoint. It won't appear in the startup snapshot's set of new devices.
-// Check the USB ancestry before accepting an existing DualSense: a physical
-// controller has the same VID/PID and can have the same localized name.
-bool onEmulatedUsbBus(std::wstring instance) {
-    DEVINST node{};
-    if (instance.empty() ||
-        CM_Locate_DevNodeW(&node, instance.data(), CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS)
+bool isOnEmulatedUsbBus(std::wstring instanceId) {
+    DEVINST node = 0;
+    if (instanceId.empty() ||
+        CM_Locate_DevNodeW(&node, instanceId.data(), CM_LOCATE_DEVNODE_NORMAL) !=
+            CR_SUCCESS) {
         return false;
-    for (int depth = 0; depth < 8; ++depth) {
-        DEVINST parent{};
-        if (CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) break;
+    }
+    for (int depth = 0; depth < kMaximumUsbAncestorDepth; ++depth) {
+        DEVINST parent = 0;
+        if (CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) return false;
         node = parent;
         wchar_t service[128]{};
-        ULONG bytes = sizeof(service);
+        ULONG bytes = sizeof(service) - sizeof(wchar_t);
         ULONG type = 0;
-        if (CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_SERVICE, &type,
-                service, &bytes, 0) == CR_SUCCESS && type == REG_SZ &&
-            _wcsicmp(service, L"usbip2_ude") == 0) return true;
+        if (CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_SERVICE, &type, service,
+                                              &bytes, 0) == CR_SUCCESS &&
+            type == REG_SZ && _wcsicmp(service, L"usbip2_ude") == 0) {
+            return true;
+        }
     }
     return false;
 }
 
-bool findBridgeSpeaker(IMMDeviceEnumerator* enumerator, ComPtr<IMMDevice>& device,
-                       std::string& error) {
+bool findVirtualSpeaker(IMMDeviceEnumerator* enumerator,
+                        ComPtr<IMMDevice>& device, std::string& error) {
+    device.Reset();
     ComPtr<IMMDeviceCollection> collection;
     UINT count = 0;
-    if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &collection)) ||
-        FAILED(collection->GetCount(&count))) {
-        error = "Cannot enumerate active playback devices.";
+    HRESULT result = enumerator->EnumAudioEndpoints(
+        eRender, DEVICE_STATE_ACTIVE, &collection);
+    if (SUCCEEDED(result)) result = collection->GetCount(&count);
+    if (FAILED(result)) {
+        error = hresultMessage("Virtual speaker search", result);
         return false;
     }
-    for (UINT i = 0; i < count; ++i) {
+    for (UINT index = 0; index < count; ++index) {
         ComPtr<IMMDevice> candidate;
-        if (FAILED(collection->Item(i, &candidate))) continue;
-        const auto instance = audioControllerInstanceId(candidate.Get(), enumerator);
-        if (!detail::matchesVirtualDualSenseAudioIdentity(instance, {}) ||
-            !onEmulatedUsbBus(instance)) continue;
+        if (FAILED(collection->Item(index, &candidate))) continue;
+        const auto instanceId = audioControllerInstanceId(candidate.Get(), enumerator);
+        if (!detail::matchesVirtualDualSenseAudioIdentity(instanceId, {}) ||
+            !isOnEmulatedUsbBus(instanceId)) {
+            continue;
+        }
         if (device) {
-            error = "Multiple virtual DualSense speakers are active.";
+            device.Reset();
+            error = "More than one virtual DualSense speaker is active.";
             return false;
         }
         device = candidate;
     }
     if (device) return true;
-    error = "Waiting for the virtual DualSense speaker.";
+    error = "The virtual DualSense speaker is not available yet.";
     return false;
 }
 
@@ -413,13 +421,13 @@ bool openSpeakerSession(const AudioRoutingConfig& config,
     if (!createEnumerator(enumerator, error)) return false;
 
     ComPtr<IMMDevice> captureDevice;
-    DWORD state = 0;
+    DWORD captureState = 0;
     if (virtualSpeakerEndpointId.empty() ||
         FAILED(enumerator->GetDevice(virtualSpeakerEndpointId.c_str(), &captureDevice)) ||
-        FAILED(captureDevice->GetState(&state)) || !(state & DEVICE_STATE_ACTIVE)) {
-        captureDevice.Reset();
-        if (!findBridgeSpeaker(enumerator.Get(), captureDevice, error)) return false;
-        if (log) log("Found active DualSense speaker on the emulated USB bus.");
+        FAILED(captureDevice->GetState(&captureState)) ||
+        (captureState & DEVICE_STATE_ACTIVE) == 0) {
+        if (!findVirtualSpeaker(enumerator.Get(), captureDevice, error)) return false;
+        if (log) log("Virtual DualSense speaker found on the emulated USB bus.");
     }
 
     ComPtr<IAudioClient> captureClient;
@@ -614,8 +622,11 @@ bool openSpeakerSession(const AudioRoutingConfig& config,
             stoppedCleanly = false;
             break;
         }
-        const UINT32 available = renderBufferFrames > padding
-            ? renderBufferFrames - padding : 0;
+        const UINT32 target = (std::min)(renderBufferFrames, kTargetSpeakerPaddingFrames);
+        const UINT32 sourceFrames = static_cast<UINT32>(pending.size() / 2);
+        if (padding == 0 && sourceFrames < kSpeakerPrimeFrames) continue;
+        const UINT32 available = target > padding
+            ? (std::min)(target - padding, sourceFrames) : 0;
         if (available == 0) continue;
         BYTE* output = nullptr;
         result = render->GetBuffer(available, &output);
@@ -624,17 +635,11 @@ bool openSpeakerSession(const AudioRoutingConfig& config,
             stoppedCleanly = false;
             break;
         }
-        const UINT32 sourceFrames = static_cast<UINT32>(pending.size() / 2);
-        const UINT32 copiedFrames = (std::min)(available, sourceFrames);
         for (UINT32 frameIndex = 0; frameIndex < available; ++frameIndex) {
-            float left = 0.0f;
-            float right = 0.0f;
-            if (frameIndex < copiedFrames) {
-                left = pending.front();
-                pending.pop_front();
-                right = pending.front();
-                pending.pop_front();
-            }
+            const float left = pending.front();
+            pending.pop_front();
+            const float right = pending.front();
+            pending.pop_front();
             if (renderFloat) {
                 auto* samples = reinterpret_cast<float*>(output) +
                                 frameIndex * 2;
@@ -649,7 +654,7 @@ bool openSpeakerSession(const AudioRoutingConfig& config,
                     (std::max)(-1.0f, (std::min)(1.0f, right)) * 32767.0f);
             }
         }
-        framesWritten.fetch_add(copiedFrames, std::memory_order_relaxed);
+        framesWritten.fetch_add(available, std::memory_order_relaxed);
         result = render->ReleaseBuffer(available, 0);
         if (FAILED(result)) {
             error = hresultMessage("Speaker output release", result);
@@ -824,7 +829,7 @@ bool runMicrophoneSession(const AudioRoutingConfig& config,
     return clean;
 }
 
-} // namespace
+}
 
 bool enumerateAudioRoutingDevices(
     AudioRoutingDeviceDirection direction,
@@ -920,7 +925,6 @@ struct VirtualDualSenseAudioRouter::Impl {
                 speakerOverruns, error);
             if (clean) {
                 if (stop.load(std::memory_order_relaxed)) break;
-                // The normal reason for a clean return is session shutdown.
                 break;
             }
             if (stop.load(std::memory_order_relaxed)) break;
@@ -959,9 +963,6 @@ struct VirtualDualSenseAudioRouter::Impl {
             if (clean) {
                 lastError.clear();
                 if (stop.load(std::memory_order_relaxed)) break;
-                // The application closed the virtual microphone. Wait until a
-                // new stream selects the interface before reopening the physical
-                // recording device.
                 continue;
             }
             if (stop.load(std::memory_order_relaxed)) break;
@@ -1006,8 +1007,6 @@ bool VirtualDualSenseAudioRouter::start(
     impl_->microphoneChunks.store(0, std::memory_order_relaxed);
     impl_->stop.store(false, std::memory_order_relaxed);
 
-    // The speaker worker retries discovery while Windows finishes publishing
-    // the endpoint, independently of microphone routing.
     const bool speaker = config.speakerEnabled;
     const bool microphone =
         config.microphoneEnabled && impl_->microphoneSink &&

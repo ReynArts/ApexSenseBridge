@@ -23,6 +23,7 @@ namespace ApexSenseBridgeTray.Services
             public DateTime LastFailureUtc;
             public DateTime RetryAtUtc;
             public readonly HashSet<uint> ProcessIds = new HashSet<uint>();
+            public readonly HashSet<string> AnnouncedReasons = new HashSet<string>(StringComparer.Ordinal);
             public DateTime? NoProcessSinceUtc;
         }
 
@@ -104,9 +105,43 @@ namespace ApexSenseBridgeTray.Services
                     failure.NoProcessSinceUtc = nowUtc;
         }
 
+        public void MarkAnnounced(string game, int exitCode, string reason)
+        {
+            FailureHistory failure;
+            if (exitCode == IdentityCheckFailedExitCode && failures.TryGetValue(game ?? string.Empty, out failure))
+                failure.AnnouncedReasons.Add(reason ?? string.Empty);
+        }
+
+        public bool IsAnnounced(string game, int exitCode, string reason)
+        {
+            FailureHistory failure;
+            return exitCode == IdentityCheckFailedExitCode &&
+                   failures.TryGetValue(game ?? string.Empty, out failure) &&
+                   failure.AnnouncedReasons.Contains(reason ?? string.Empty);
+        }
+
+        public void ClearAnnouncements()
+        {
+            foreach (var failure in failures.Values) failure.AnnouncedReasons.Clear();
+        }
+
         public void Reset()
         {
             failures.Clear();
+        }
+
+        public void ResetRetries()
+        {
+            var silent = failures.Where(entry => entry.Value.AnnouncedReasons.Count == 0)
+                                 .Select(entry => entry.Key).ToList();
+            foreach (var game in silent) failures.Remove(game);
+            foreach (var failure in failures.Values)
+            {
+                failure.Repeats = 0;
+                failure.QuickRetryUsed = false;
+                failure.Paused = false;
+                failure.RetryAtUtc = DateTime.MinValue;
+            }
         }
 
         public bool HasEntries

@@ -490,10 +490,6 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << message << '\n';
         return failSession(16, message);
     }
-    // Resolve "follow Windows default" before creating the virtual controller.
-    // Otherwise Windows may make the new DualSense microphone the default
-    // capture endpoint, and microphone routing would select its own virtual
-    // endpoint instead of the physical microphone that was active before.
     std::string resolvedSpeakerAudioOutputDeviceId = options.speakerAudioOutputDeviceId;
     std::string resolvedMicrophoneAudioDeviceId = options.microphoneAudioDeviceId;
     if (options.speakerAudioRouting || options.microphoneAudioRouting) {
@@ -524,11 +520,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::dualsense::VirtualDualSenseOptions backendOptions{};
     backendOptions.viiperExecutable = std::move(options.viiperExecutable);
     backendOptions.backend = options.virtualBackend;
-    // VIIPER paces USB audio packets against the wall clock in waveform
-    // mode. Without pacing Apex 5 loopback outruns the real speaker by ~8x.
-    // The regular AudioHaptics energy reports still drive Apex 5 rumble.
-    backendOptions.captureAudioHapticsWaveform =
-        apex6Pro || (apex5 && options.speakerAudioRouting);
+    backendOptions.captureAudioHapticsWaveform = true;
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
@@ -547,9 +539,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
     feedbackRouter.attach(makeFeedbackSink());
     asb::dualsense::VirtualDualSense::FeedbackHandler feedbackHandler =
-        [&feedbackRouter, apex6Pro](const asb::dualsense::DualSenseFeedback& feedback) {
-            using asb::dualsense::FeedbackKind;
-            if (!apex6Pro && feedback.kind == FeedbackKind::AudioHapticWaveform) return;
+        [&feedbackRouter](const asb::dualsense::DualSenseFeedback& feedback) {
             feedbackRouter.route(feedback);
         };
     std::future<bool> audioProtectionFuture;
@@ -1368,7 +1358,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
             if (kApex6MotionRouting && asb::flydigi::apex6::hasImu(device->identity()->features())) {
                 apex6MotionRouting = std::make_unique<asb::ApexMotionDiagnosticGuard>(*device);
-                if (!apex6MotionRouting->enable(bringUpError)) return false;
+                if (!apex6MotionRouting->enable(bringUpError, 1)) return false;
             }
         } else {
             if (!device->clearAll(bringUpError)) return false;

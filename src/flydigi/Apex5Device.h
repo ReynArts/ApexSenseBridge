@@ -172,6 +172,7 @@ private:
     [[nodiscard]] bool usesApex6Protocol() const noexcept;
     [[nodiscard]] bool apex6ParkingAllowed() const noexcept;
     bool syncApex6Park(apex6::TriggerRoute route, bool enableTrigger, std::string& error);
+    bool releaseApex6Park(std::string& error);
     void forgetApex6Park() noexcept;
     [[nodiscard]] std::unique_lock<std::recursive_mutex> acquireWriteLock() const noexcept;
     [[nodiscard]] bool writeSpacedOutputReport(std::span<const std::uint8_t> report,

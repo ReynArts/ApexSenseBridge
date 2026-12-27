@@ -27,16 +27,17 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Card" CornerRadius="21" Background="{TemplateBinding Background}"
-                                    BorderBrush="Transparent" BorderThickness="2" Padding="18,0">
-                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border x:Name="Card" CornerRadius="21" Background="{TemplateBinding Background}">
+                                <Border x:Name="Lift" CornerRadius="21" Background="Transparent" Padding="20,2">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="Card" Property="Opacity" Value="0.85"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Card" Property="BorderBrush" Value="White"/>
+                                    <Setter TargetName="Lift" Property="Background" Value="#3DFFFFFF"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
