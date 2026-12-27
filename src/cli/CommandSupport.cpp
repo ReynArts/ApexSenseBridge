@@ -249,6 +249,26 @@ std::string describeCandidateSelection(const CandidateSelection& selection,
     return output.str();
 }
 
+std::optional<asb::flydigi::Apex5Device> openSelectedPath(
+    const std::string& path, const std::function<bool()>& shouldStop,
+    std::string& error, DeviceOpenFailure& failure) {
+    failure = DeviceOpenFailure::Other;
+    const auto candidates = orderedCandidates(error);
+    const auto candidate = std::find_if(candidates.begin(), candidates.end(),
+        [&path](const auto& info) { return narrowAscii(info.path) == path; });
+    if (candidate == candidates.end()) {
+        error = "Selected APEX controller is no longer connected.";
+        return std::nullopt;
+    }
+    auto device = asb::flydigi::Apex5Device::open(*candidate, error);
+    if (!device) return std::nullopt;
+    if (!device->verifyIdentity(error, shouldStop)) {
+        if (device->identityUnanswered()) failure = DeviceOpenFailure::IdentityUnanswered;
+        return std::nullopt;
+    }
+    return device;
+}
+
 std::optional<asb::flydigi::Apex5Device> openFirstVerifiedCandidate(
     const std::function<bool()>& shouldStop, std::string& error,
     DeviceOpenFailure& failure, CandidateSelection& selection) {
