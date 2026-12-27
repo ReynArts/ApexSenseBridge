@@ -142,6 +142,12 @@
                                 </Border>
                             </Button>
 
+                            <Border x:Name="BadgeHeaderBattery" CornerRadius="17" Height="34" Background="#14FFFFFF"
+                                    Padding="14,0" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock x:Name="TxtHeaderBattery" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                            </Border>
+
                             <TextBlock x:Name="TxtClock" FontSize="15" Foreground="{DynamicResource TextPrimary}"
                                        VerticalAlignment="Center" Margin="0,0,14,0"/>
 

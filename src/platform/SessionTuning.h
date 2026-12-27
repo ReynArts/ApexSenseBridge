@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -45,9 +46,11 @@ struct SessionTuningBlock {
     std::uint32_t version = kSessionTuningVersion;
     SessionTuningRequest request{};
     SessionTuningApplied applied{};
-    std::uint32_t reserved[10] = {};
+    std::uint32_t batteryState = 0;
+    std::uint32_t reserved[9] = {};
 };
 static_assert(sizeof(SessionTuningBlock) == 128);
+static_assert(offsetof(SessionTuningBlock, batteryState) == 88);
 
 inline constexpr std::size_t kSessionTuningBlockSize = sizeof(SessionTuningBlock);
 
@@ -84,6 +87,7 @@ public:
 
     [[nodiscard]] virtual bool poll(SessionTuningRequest& request) noexcept = 0;
     virtual void publishApplied(const SessionTuningApplied& applied) noexcept = 0;
+    virtual void publishBattery(std::uint32_t state) noexcept = 0;
 };
 
 [[nodiscard]] std::unique_ptr<SessionTuning> createSessionTuning(

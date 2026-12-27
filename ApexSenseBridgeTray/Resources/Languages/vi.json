@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "Có {0} tay cầm hoặc bộ thu APEX được kết nối. Hãy chọn tay cầm cần kiểm tra bằng huy hiệu tay cầm ở thanh trên cùng của bảng điều khiển, rồi thử lại.",
   "Loc_ControllerPickerTitle": "Tay cầm",
   "Loc_ControllerPickerHint": "Chọn tay cầm cần cấu hình",
+  "Loc_HeaderBattery": "Pin {0}%",
+  "Loc_HeaderBatteryCharging": "Pin {0}% · đang sạc",
   "Loc_ControllerPickerNotResponding": "Không phản hồi",
   "Loc_ControllerPickerLocked": "Một phiên cầu nối đang chạy. Hãy dừng nó để chọn tay cầm khác.",
   "Loc_ControllerPickerSwitch": "Chọn tay cầm để tự động chuyển cầu nối đang hoạt động.",

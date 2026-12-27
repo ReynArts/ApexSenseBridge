@@ -34,6 +34,7 @@
 #include "platform/PhysicalInputFreshnessWatchdog.h"
 #include "platform/PhysicalInputSource.h"
 #include "platform/RunningProcesses.h"
+#include "platform/SessionBattery.h"
 #include "platform/SessionControl.h"
 #include "platform/SessionTuning.h"
 #include "platform/XInputGamepad.h"
@@ -1233,6 +1234,23 @@ int commandBridgeTriggers(int argc, char** argv) {
     constexpr bool kApex6PeriodicBatteryRefresh = true;
     asb::flydigi::Apex6BatteryRefresher apex6BatteryRefresher(std::chrono::steady_clock::now());
     bool apex6BatteryRefreshDisableReported = false;
+    asb::platform::SessionBattery sessionBattery;
+    std::uint64_t observedBatteryReplies = 0;
+    const auto observeBattery = [&](std::uint8_t percent, std::uint8_t chargeState,
+                                    std::chrono::steady_clock::time_point now) {
+        sessionBattery.observe(
+            percent, chargeState == asb::dualsense::chargeStatus::kCharging, now);
+    };
+    const auto observeIdentityBattery = [&](std::chrono::steady_clock::time_point now) {
+        const auto& identity = device->identity();
+        if (identity && identity->hasBatteryLevel()) {
+            observeBattery(identity->batteryPercent(), identity->chargeState(), now);
+        }
+    };
+    const auto publishBattery = [&](std::chrono::steady_clock::time_point now) {
+        if (sessionTuning) sessionTuning->publishBattery(sessionBattery.state(now));
+    };
+    observeIdentityBattery(lastBatteryRefreshAt);
     asb::platform::PhysicalInputFreshnessWatchdog inputFreshness(
         std::chrono::seconds(1), started);
     asb::Apex4GyroValidation apex4GyroValidation;
@@ -1498,6 +1516,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                   << "); the virtual DualSense stays connected. Waiting up to "
                   << options.reattachWindow.count() << " s for the controller." << std::endl;
         if (sessionControl) sessionControl->markProgress(asb::platform::SessionProgress::PhysicalLost);
+        sessionBattery.forget();
+        publishBattery(lostAt);
 
         asb::dualsense::DualSenseInputState neutral{};
         if (lastPhysicalInput) {
@@ -1594,6 +1614,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     lastInputForwardedAt = resumedAt;
                     lastBatteryRefreshAt = resumedAt;
                     apex6BatteryRefresher.reset(resumedAt);
+                    observeIdentityBattery(resumedAt);
                     inputFreshness.observeFreshState(resumedAt);
                     independentTriggerLoss.streamReady();
                     lastIdentity = device->identity();
@@ -1731,6 +1752,12 @@ int commandBridgeTriggers(int argc, char** argv) {
         if (device->identity() && device->identity()->isApex5() &&
             loopNow - lastBatteryRefreshAt >= kBatteryRefreshInterval) {
             lastBatteryRefreshAt = loopNow;
+            const auto batteryReplies = inputSource->stats().batteryReplies;
+            if (batteryReplies != 0 && batteryReplies != observedBatteryReplies && lastPhysicalInput) {
+                observeBattery(lastPhysicalInput->batteryPercent,
+                               lastPhysicalInput->chargeState, loopNow);
+            }
+            observedBatteryReplies = batteryReplies;
             std::string refreshError;
             (void)device->requestBatteryRefresh(refreshError);
         }
@@ -1738,6 +1765,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             if (const auto reading = apex6BatteryRefresher.tick(*device, loopNow);
                 reading && reading->hasBatteryLevel()) {
                 inputSource->setBatteryState(reading->batteryPercent(), reading->chargeState());
+                observeBattery(reading->batteryPercent(), reading->chargeState(), loopNow);
             }
             if (!apex6BatteryRefreshDisableReported &&
                 apex6BatteryRefresher.disabledReason() !=
@@ -1749,6 +1777,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                           << ".\n";
             }
         }
+        publishBattery(loopNow);
         if (rumbleBridge) rumbleBridge->poll();
         asb::dualsense::DualSenseInputState input{};
         const auto inputWait = inputSource->eventDriven()

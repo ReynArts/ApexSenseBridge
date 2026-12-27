@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "{0} manettes ou récepteurs APEX sont connectés. Choisissez la manette à tester avec le badge de manette de la barre du haut du tableau de bord, puis réessayez.",
   "Loc_ControllerPickerTitle": "Manettes",
   "Loc_ControllerPickerHint": "Choisir la manette à configurer",
+  "Loc_HeaderBattery": "Batterie {0} %",
+  "Loc_HeaderBatteryCharging": "Batterie {0} % · en charge",
   "Loc_ControllerPickerNotResponding": "Ne répond pas",
   "Loc_ControllerPickerLocked": "Une session du pont est en cours. Arrêtez-la pour choisir une autre manette.",
   "Loc_ControllerPickerSwitch": "Choisissez une manette pour transférer automatiquement le pont actif.",

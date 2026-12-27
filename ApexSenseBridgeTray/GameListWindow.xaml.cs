@@ -128,6 +128,7 @@ namespace ApexSenseBridgeTray
             controllerDetection.Select(settings != null ? settings.SelectedControllerKey : null);
             controllerDetection.ControllersChanged += OnDetectionControllersChanged;
             controllerDetection.StatusChanged += OnDetectionStatusChanged;
+            controllerDetection.BatteryChanged += OnDetectionBatteryChanged;
             UpdateControllerStatus("disconnected");
             statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); };
             UpdateClock();
@@ -182,6 +183,8 @@ namespace ApexSenseBridgeTray
         private void OnGamesUpdated() => PostToUi(LoadGames);
 
         private void OnDetectionControllersChanged() => PostToUi(OnControllersChanged);
+
+        private void OnDetectionBatteryChanged() => PostToUi(UpdateHeaderBattery);
 
         private void OnDetectionStatusChanged(string status)
         {
@@ -1356,7 +1359,22 @@ namespace ApexSenseBridgeTray
                     BadgeHeaderController.Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
                 }
             }
+            UpdateHeaderBattery();
             UpdateContextualGamepadHints();
+        }
+
+        private void UpdateHeaderBattery()
+        {
+            ShowHeaderBattery(controllerDetection != null && ControllerDetectionService.IsApexModel(lastControllerStatus)
+                ? controllerDetection.Battery : null);
+        }
+
+        private void ShowHeaderBattery(ControllerBattery battery)
+        {
+            if (BadgeHeaderBattery == null || TxtHeaderBattery == null) return;
+            BadgeHeaderBattery.Visibility = battery != null ? Visibility.Visible : Visibility.Collapsed;
+            TxtHeaderBattery.Text = battery == null ? string.Empty
+                : LocalizationManager.Format(battery.Charging ? "Loc_HeaderBatteryCharging" : "Loc_HeaderBattery", battery.Percent);
         }
 
         private static readonly Dictionary<string, ImageSource> controllerHeroCache = new Dictionary<string, ImageSource>();
@@ -4143,6 +4161,7 @@ namespace ApexSenseBridgeTray
             {
                 controllerDetection.ControllersChanged -= OnDetectionControllersChanged;
                 controllerDetection.StatusChanged -= OnDetectionStatusChanged;
+                controllerDetection.BatteryChanged -= OnDetectionBatteryChanged;
                 controllerDetection.Dispose();
             }
             LocalizationManager.LanguageChanged -= OnLanguageChanged;

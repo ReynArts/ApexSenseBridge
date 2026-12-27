@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "{0} APEX controllers or receivers are connected. Choose the controller to test with the controller badge in the top bar of the dashboard, then try again.",
   "Loc_ControllerPickerTitle": "Controllers",
   "Loc_ControllerPickerHint": "Choose which controller to configure",
+  "Loc_HeaderBattery": "Battery {0}%",
+  "Loc_HeaderBatteryCharging": "Battery {0}% · charging",
   "Loc_ControllerPickerNotResponding": "Not responding",
   "Loc_ControllerPickerLocked": "A bridge session is running. Stop it to choose another controller.",
   "Loc_ControllerPickerSwitch": "Select a controller to transfer the active bridge automatically.",

@@ -37,6 +37,7 @@ namespace ApexSenseBridge.Common
         private const int BlockSize = 128;
         private const int RequestOffset = 8;
         private const int AppliedOffset = 40;
+        private const int BatteryOffset = 88;
         private const int WriterTimeoutMilliseconds = 250;
         private const int ReadAttempts = 8;
 
@@ -140,6 +141,11 @@ namespace ApexSenseBridge.Common
                 if (before == 0u) return null;
             }
             return null;
+        }
+
+        public uint ReadBatteryState()
+        {
+            return disposed ? 0u : view.ReadUInt32(BatteryOffset);
         }
 
         public void Dispose()

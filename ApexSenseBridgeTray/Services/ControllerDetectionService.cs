@@ -16,6 +16,12 @@ namespace ApexSenseBridgeTray.Services
         public string Model { get; set; }
     }
 
+    internal sealed class ControllerIdentity
+    {
+        public string Model { get; set; }
+        public ControllerBattery Battery { get; set; }
+    }
+
     internal sealed class ControllerDetectionService : IDisposable
     {
         internal const string Ambiguous = "ambiguous";
@@ -29,14 +35,19 @@ namespace ApexSenseBridgeTray.Services
         private readonly Timer timer;
         internal delegate string CandidateReader(out string candidate);
         private readonly CandidateReader candidateReader;
-        private readonly Func<int?, string> modelReader;
+        private readonly Func<int?, ControllerIdentity> identityReader;
+        private readonly Func<BridgeSession.SessionInfo, ControllerBattery> sessionBatteryReader;
         private readonly Func<BridgeSession.SessionInfo> activeSessionReader;
         private readonly Func<bool> ownerProbe;
         private readonly Func<long> clock;
         private readonly object gate = new object();
         private readonly object publishGate = new object();
         private readonly Dictionary<string, ControllerRecord> records = new Dictionary<string, ControllerRecord>(StringComparer.Ordinal);
+        private readonly Dictionary<string, ControllerBattery> batteries = new Dictionary<string, ControllerBattery>(StringComparer.Ordinal);
         private List<DetectedController> controllers = new List<DetectedController>();
+        private ControllerBattery battery;
+        private ControllerBattery bridgedBattery;
+        private bool bridged;
         private string preferredKey = string.Empty;
         private string lastSignature = string.Empty;
         private int scanRunning;
@@ -57,16 +68,21 @@ namespace ApexSenseBridgeTray.Services
 
         public event Action<string> StatusChanged;
         public event Action ControllersChanged;
+        public event Action BatteryChanged;
 
         public int CandidateCount { get { return Volatile.Read(ref candidateCount); } }
 
-        public ControllerDetectionService() : this(ReadCandidate, index => DetectModel(index),
-            () => BridgeSession.ReadActiveSession(), EngineSessionManager.IsExternalSessionActive, true) { }
+        public ControllerBattery Battery { get { lock (gate) return battery; } }
+
+        public ControllerDetectionService() : this(ReadCandidate, DetectIdentity,
+            () => BridgeSession.ReadActiveSession(), EngineSessionManager.IsExternalSessionActive,
+            ControllerBattery.ReadSession, () => uptime.ElapsedMilliseconds, true) { }
 
         internal static ControllerDetectionService CreateOnDemand()
         {
-            return new ControllerDetectionService(ReadCandidate, index => DetectModel(index),
-                () => BridgeSession.ReadActiveSession(), EngineSessionManager.IsExternalSessionActive, false);
+            return new ControllerDetectionService(ReadCandidate, DetectIdentity,
+                () => BridgeSession.ReadActiveSession(), EngineSessionManager.IsExternalSessionActive,
+                ControllerBattery.ReadSession, () => uptime.ElapsedMilliseconds, false);
         }
 
         internal ControllerDetectionService(CandidateReader candidateReader, Func<string> modelReader,
@@ -86,11 +102,19 @@ namespace ApexSenseBridgeTray.Services
         internal ControllerDetectionService(CandidateReader candidateReader, Func<int?, string> modelReader,
             Func<BridgeSession.SessionInfo> activeSessionReader, Func<bool> ownerProbe,
             Func<long> clock, bool startTimer)
+            : this(candidateReader, index => new ControllerIdentity { Model = modelReader(index) },
+                activeSessionReader, ownerProbe, session => null, clock, startTimer) { }
+
+        internal ControllerDetectionService(CandidateReader candidateReader, Func<int?, ControllerIdentity> identityReader,
+            Func<BridgeSession.SessionInfo> activeSessionReader, Func<bool> ownerProbe,
+            Func<BridgeSession.SessionInfo, ControllerBattery> sessionBatteryReader,
+            Func<long> clock, bool startTimer)
         {
             this.candidateReader = candidateReader;
-            this.modelReader = modelReader;
+            this.identityReader = identityReader;
             this.activeSessionReader = activeSessionReader;
             this.ownerProbe = ownerProbe;
+            this.sessionBatteryReader = sessionBatteryReader;
             this.clock = clock;
             timer = new Timer(Scan, null, startTimer ? 250 : Timeout.Infinite, 2000);
         }
@@ -129,6 +153,7 @@ namespace ApexSenseBridgeTray.Services
             }
             if (model != null) Publish(model);
             RaiseControllersChanged();
+            RefreshBattery();
         }
 
         internal void Scan(object state)
@@ -140,23 +165,25 @@ namespace ApexSenseBridgeTray.Services
                 string candidate;
                 string stateStatus = candidateReader(out candidate);
                 Volatile.Write(ref candidateCount, CountCandidates(candidate));
-                if (stateStatus == Ambiguous)
+                bool sessionSeen;
+                if (stateStatus == Ambiguous) sessionSeen = ScanSeveral(candidate);
+                else
                 {
-                    ScanSeveral(candidate);
-                    return;
+                    sessionSeen = ScanSingle(stateStatus, candidate);
+                    MirrorSingle(stateStatus, candidate);
                 }
-                ScanSingle(stateStatus, candidate);
-                MirrorSingle(stateStatus, candidate);
+                if (!sessionSeen) LeaveSession();
+                if (stateStatus != "disconnected" || !IsApexModel(lastStatus)) RefreshBattery();
             }
             finally { Volatile.Write(ref scanRunning, 0); }
         }
 
-        private void ScanSingle(string stateStatus, string candidate)
+        private bool ScanSingle(string stateStatus, string candidate)
         {
             if (stateStatus != null)
             {
                 Downgrade(stateStatus == "disconnected" ? stateStatus : "unavailable");
-                return;
+                return false;
             }
             // During a bridge, use its live IPC identity, not extra HID
             // readers that can steal replies/input from the active engine.
@@ -166,7 +193,8 @@ namespace ApexSenseBridgeTray.Services
                 verifiedCandidate = string.Empty; // Force verification after stop.
                 failures = 0;
                 Publish(ParseActiveModel(active));
-                return;
+                EnterSession(active);
+                return true;
             }
             if (candidate != verifiedCandidate) AdoptRecordedModel(candidate);
             // Lock editing immediately when a different HID interface
@@ -175,10 +203,11 @@ namespace ApexSenseBridgeTray.Services
             else if (failures == 0 && clock() - verifiedAt < ReverifyMilliseconds)
             {
                 Publish(verifiedModel);
-                return;
+                return false;
             }
             // Periodic recheck: a receiver can remain enumerated while the controller is asleep.
-            var model = modelReader(null);
+            var identity = identityReader(null);
+            var model = identity.Model;
             string after;
             string afterStatus = candidateReader(out after);
             if (afterStatus == null && after != candidate) Lock("unavailable");
@@ -190,17 +219,19 @@ namespace ApexSenseBridgeTray.Services
                 verifiedModel = model;
                 verifiedAt = clock();
                 failures = 0;
+                RememberBattery(KeyOf(candidate), identity);
                 Publish(model);
             }
+            return false;
         }
 
-        private void ScanSeveral(string candidate)
+        private bool ScanSeveral(string candidate)
         {
             var fingerprints = SplitCandidates(candidate);
             var keys = new string[fingerprints.Length];
             for (int i = 0; i < keys.Length; i++) keys[i] = KeyOf(fingerprints[i]);
-            var bridged = activeSessionReader();
-            bool inSession = bridged != null || ownerProbe();
+            var active = activeSessionReader();
+            bool inSession = active != null || ownerProbe();
             long now = clock();
             lock (gate)
             {
@@ -214,9 +245,10 @@ namespace ApexSenseBridgeTray.Services
             }
             if (inSession)
             {
-                Publish(ParseActiveModel(bridged));
+                Publish(ParseActiveModel(active));
                 RaiseControllersChanged();
-                return;
+                EnterSession(active);
+                return true;
             }
             var pending = new List<int>();
             var queued = new HashSet<string>(StringComparer.Ordinal);
@@ -227,24 +259,28 @@ namespace ApexSenseBridgeTray.Services
                 for (int i = 0; i < keys.Length; i++)
                     if (i != first && NeedsIdentity(keys[i], now) && queued.Add(keys[i])) pending.Add(i);
             }
-            var results = new List<KeyValuePair<int, string>>();
+            var results = new List<KeyValuePair<int, ControllerIdentity>>();
             foreach (int index in pending)
             {
-                if (Volatile.Read(ref disposed) != 0) return;
-                results.Add(new KeyValuePair<int, string>(index, modelReader(index)));
+                if (Volatile.Read(ref disposed) != 0) return false;
+                results.Add(new KeyValuePair<int, ControllerIdentity>(index, identityReader(index)));
             }
             if (results.Count != 0)
             {
                 string after;
                 string afterStatus = candidateReader(out after);
-                if (afterStatus != Ambiguous || after != candidate) return;
+                if (afterStatus != Ambiguous || after != candidate) return false;
             }
-            if (Volatile.Read(ref disposed) != 0) return;
+            if (Volatile.Read(ref disposed) != 0) return false;
             string model;
             long appliedAt = clock();
             lock (gate)
             {
-                foreach (var result in results) ApplyResult(keys[result.Key], result.Value, appliedAt);
+                foreach (var result in results)
+                {
+                    ApplyResult(keys[result.Key], result.Value.Model, appliedAt);
+                    RememberBattery(keys[result.Key], result.Value);
+                }
                 controllers = BuildControllers(keys);
                 int selected = EffectiveIndex(controllers);
                 model = selected < 0 ? "unavailable" : controllers[selected].Model;
@@ -257,6 +293,48 @@ namespace ApexSenseBridgeTray.Services
             }
             Publish(model);
             RaiseControllersChanged();
+            return false;
+        }
+
+        private void EnterSession(BridgeSession.SessionInfo active)
+        {
+            var reading = sessionBatteryReader(active);
+            lock (gate)
+            {
+                batteries.Clear();
+                bridged = true;
+                bridgedBattery = reading;
+            }
+        }
+
+        private void LeaveSession()
+        {
+            lock (gate)
+            {
+                bridged = false;
+                bridgedBattery = null;
+            }
+        }
+
+        private void RememberBattery(string key, ControllerIdentity identity)
+        {
+            if (identity.Model == "unavailable") return;
+            lock (gate) batteries[key] = identity.Battery;
+        }
+
+        private void RefreshBattery()
+        {
+            lock (gate)
+            {
+                var next = bridgedBattery;
+                int selected = EffectiveIndex(controllers);
+                if (!bridged && selected >= 0 && IsApexModel(controllers[selected].Model))
+                    batteries.TryGetValue(controllers[selected].Key, out next);
+                if (ControllerBattery.Same(battery, next)) return;
+                battery = next;
+            }
+            var handler = BatteryChanged;
+            if (Volatile.Read(ref disposed) == 0 && handler != null) handler();
         }
 
         private void MirrorSingle(string stateStatus, string candidate)
@@ -494,16 +572,16 @@ namespace ApexSenseBridgeTray.Services
             return fingerprints.Count == 1 ? null : Ambiguous;
         }
 
-        private static string DetectModel(int? index)
+        private static ControllerIdentity DetectIdentity(int? index)
         {
             string output;
             int exitCode;
             string arguments = index.HasValue
                 ? "identify " + index.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 : "identify";
-            if (!RunEngine(arguments, 4500, out output, out exitCode)) return "unavailable";
-            if (exitCode != 0) return "unavailable";
-            return ParseVerifiedModel(output);
+            if (!RunEngine(arguments, 4500, out output, out exitCode) || exitCode != 0)
+                return new ControllerIdentity { Model = "unavailable" };
+            return new ControllerIdentity { Model = ParseVerifiedModel(output), Battery = ControllerBattery.FromIdentity(output) };
         }
 
         internal static bool LocksOnboardProfile(string status)

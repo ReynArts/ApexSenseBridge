@@ -133,6 +133,7 @@
     <Compile Include="Services\CloudGameListService.cs" />
     <Compile Include="Services\ControllerDetectionService.cs" />
     <Compile Include="Services\AudioDeviceService.cs" />
+    <Compile Include="Services\ControllerBattery.cs" />
     <Compile Include="Services\ControllerSelection.cs" />
     <Compile Include="Services\ControllerTestService.cs" />
     <Compile Include="Services\VirtualDualSenseBridgeClient.cs" />

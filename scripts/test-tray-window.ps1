@@ -87,6 +87,22 @@ try {
         if ((& $field "BtnRetryStart").Visibility -ne [Windows.Visibility]::Collapsed) { throw "Retry stayed visible after resuming automatic starts." }
         $count++
 
+        $batteryChip = & $field "BadgeHeaderBattery"
+        $showBattery = $windowType.GetMethod("ShowHeaderBattery", $flags)
+        $batteryType = $windowType.Assembly.GetType("ApexSenseBridgeTray.Services.ControllerBattery")
+        $readBattery = $batteryType.GetMethod("FromSessionState", [Reflection.BindingFlags]"Static,NonPublic")
+        if ($batteryChip.Visibility -ne [Windows.Visibility]::Collapsed) { throw "The battery chip was visible without a level." }
+        foreach ($sample in @(@(0x250, "Loc_HeaderBattery", 80), @(0x314, "Loc_HeaderBatteryCharging", 20))) {
+            $showBattery.Invoke($window, @($readBattery.Invoke($null, @([uint32]$sample[0]))))
+            $expectedText = [ApexSenseBridgeTray.Common.LocalizationManager]::Get($sample[1]).Replace("{0}", [string]$sample[2])
+            if ($batteryChip.Visibility -ne [Windows.Visibility]::Visible -or (& $field "TxtHeaderBattery").Text -ne $expectedText) {
+                throw "The battery chip did not show '$expectedText'."
+            }
+        }
+        $showBattery.Invoke($window, @($null))
+        if ($batteryChip.Visibility -ne [Windows.Visibility]::Collapsed) { throw "The battery chip stayed visible for an unknown level." }
+        $count++
+
         (& $field "PnlDashboardActiveCover").Visibility = [Windows.Visibility]::Visible
         (& $field "TxtDashboardGameTitle").Text = "Silent Game"
         $managerType.GetField("failed", $flags).SetValue($manager, $false)

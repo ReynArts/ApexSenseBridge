@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "Подключено геймпадов или приёмников APEX: {0}. Выберите геймпад для теста с помощью значка геймпада в верхней панели главного окна и повторите попытку.",
   "Loc_ControllerPickerTitle": "Геймпады",
   "Loc_ControllerPickerHint": "Выберите геймпад для настройки",
+  "Loc_HeaderBattery": "Заряд {0} %",
+  "Loc_HeaderBatteryCharging": "Заряд {0} % · заряжается",
   "Loc_ControllerPickerNotResponding": "Не отвечает",
   "Loc_ControllerPickerLocked": "Сеанс моста запущен. Остановите его, чтобы выбрать другой геймпад.",
   "Loc_ControllerPickerSwitch": "Выберите геймпад, мост автоматически переподключится к нему.",

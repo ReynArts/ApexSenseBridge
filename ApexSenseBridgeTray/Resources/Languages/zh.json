@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "已连接 {0} 个 APEX 手柄或接收器。请在仪表盘顶部栏的手柄标签中选择要测试的手柄，然后重试。",
   "Loc_ControllerPickerTitle": "手柄",
   "Loc_ControllerPickerHint": "选择要配置的手柄",
+  "Loc_HeaderBattery": "电量 {0}%",
+  "Loc_HeaderBatteryCharging": "电量 {0}% · 正在充电",
   "Loc_ControllerPickerNotResponding": "无响应",
   "Loc_ControllerPickerLocked": "桥接会话正在运行。请先停止，再选择其他手柄。",
   "Loc_ControllerPickerSwitch": "选择手柄以自动切换正在运行的桥接。",

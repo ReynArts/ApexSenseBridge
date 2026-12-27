@@ -1159,6 +1159,7 @@ public:
         result.triggerSourceSwitches = composer_.triggerSourceSwitches();
         result.vendorMaximumGapMs = vendorGaps_.maximumGapMilliseconds();
         result.vendorStaleTriggerGaps = vendorGaps_.staleGaps();
+        result.batteryReplies = batteryReplies_;
         result.activity = activity_.stats();
         return result;
     }
@@ -1226,6 +1227,7 @@ private:
                     parsed->batteryPercent(), std::memory_order_relaxed);
                 currentChargeState_.store(
                     parsed->chargeState(), std::memory_order_relaxed);
+                ++batteryReplies_;
             } else {
                 ++vendorParseFailures_;
             }
@@ -1336,6 +1338,7 @@ private:
     std::uint64_t vendorReports_ = 0;
     std::uint64_t vendorStates_ = 0;
     std::uint64_t vendorParseFailures_ = 0;
+    std::uint64_t batteryReplies_ = 0;
     std::uint64_t vendorReadFailures_ = 0;
     bool vendorUnavailable_ = false;
     PhysicalInputSourceStats stats_{};

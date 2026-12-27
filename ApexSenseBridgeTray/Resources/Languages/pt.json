@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "{0} controles ou receptores APEX estão conectados. Escolha o controle a testar no selo do controle na barra superior do painel e tente novamente.",
   "Loc_ControllerPickerTitle": "Controles",
   "Loc_ControllerPickerHint": "Escolha qual controle configurar",
+  "Loc_HeaderBattery": "Bateria {0}%",
+  "Loc_HeaderBatteryCharging": "Bateria {0}% · carregando",
   "Loc_ControllerPickerNotResponding": "Sem resposta",
   "Loc_ControllerPickerLocked": "Uma sessão da ponte está em execução. Pare-a para escolher outro controle.",
   "Loc_ControllerPickerSwitch": "Escolha um controle para transferir automaticamente a ponte ativa.",

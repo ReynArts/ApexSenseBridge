@@ -57,6 +57,12 @@
   Playnite stops and must be started again. When several controllers were connected at the
   start, the bridge keeps waiting for the chosen one. **Not yet checked with two
   controllers.**
+- **Battery level in the top bar**
+  ([#151](https://github.com/ReynArts/ApexSenseBridge/pull/151) by flippo2kk). The Tray
+  shows the battery level of the selected APEX 5 or APEX 6 Pro, and whether it is
+  charging. During a session the running bridge provides the level, so the Tray never
+  opens the controller while a game uses it. The APEX 4 reports no level, so nothing is
+  shown for it. **Not yet checked with a controller.**
 
 ## 1.2.1
 

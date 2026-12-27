@@ -83,6 +83,8 @@ internal static class TrayLearningTests
             TestInstallerStatisticsChoice();
             TestExtendedVibrationLocalization();
             TestSessionTuningClientProtocol();
+            TestControllerBatteryReadings();
+            TestControllerBatteryDetection();
             TestAudioRoutingSettings();
             TestStickTouchpadSettings();
             TestWidgetControlService();
@@ -2667,6 +2669,154 @@ internal static class TrayLearningTests
         var project = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
         Assert(project.Contains("ExtendedVibrationWindow.xaml\"") && project.Contains("ExtendedVibrationWindow.xaml.cs\""),
             "The confirmation window is not part of the Tray project.");
+    }
+
+    private static string DescribeBattery(ControllerBattery battery)
+    {
+        return battery == null ? "none" : battery.Percent + (battery.Charging ? "+" : "");
+    }
+
+    private static void TestControllerBatteryReadings()
+    {
+        Func<string, string> identity = text => DescribeBattery(ControllerBattery.FromIdentity(text));
+        const string dongle = "Verified: Apex 6 Pro (k6)\r\nConnection: dongle (raw 1)\r\n";
+        const string wired = "Verified: Apex 5 (k5)\r\nConnection: wired (raw 1)\r\n";
+        Assert(identity(dongle + "Battery level: 8 (80%)\r\nAdaptive triggers: yes\r\n") == "80" &&
+               identity(dongle + "Battery level: 2 (20%) (charging)\r\n") == "20+" &&
+               identity(wired + "Battery level: 3 (60%)\r\n") == "60+" &&
+               identity(wired + "Battery level: 5 (100%) (charging)\r\n") == "100",
+            "The battery line of the identity check was not read.");
+        Assert(identity(dongle + "Battery level: not reported by the controller\r\n") == "none" &&
+               identity(dongle + "Battery level: 9 (140%)\r\n") == "none" &&
+               identity(dongle) == "none" && identity("") == "none" && identity(null) == "none",
+            "A controller that reports no battery level was given one.");
+        Assert(DescribeBattery(ControllerBattery.FromSessionState(0)) == "none" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x150)) == "none" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x2FF)) == "none" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x250)) == "80" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x314)) == "20+",
+            "The battery state of the engine was not decoded.");
+
+        var token = Guid.NewGuid().ToString("N");
+        var session = new BridgeSession.SessionInfo { Token = token, Phase = SessionPhase.Ready };
+        Assert(ControllerBattery.ReadSession(null) == null && ControllerBattery.ReadSession(session) == null &&
+               ControllerBattery.ReadSession(new BridgeSession.SessionInfo { Phase = SessionPhase.Ready }) == null,
+            "A session without a live channel reported a battery level.");
+        using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(
+            SessionTuningClient.MappingName(token), 128))
+        using (var view = mapping.CreateViewAccessor(0, 128))
+        {
+            view.Write(0, 0x54425341u);
+            view.Write(4, 1u);
+            Assert(ControllerBattery.ReadSession(session) == null, "An engine without battery support reported a level.");
+            view.Write(88, 0x33Cu);
+            Assert(DescribeBattery(ControllerBattery.ReadSession(session)) == "60+", "The live battery level was not read.");
+            session.Stages = BridgeSession.PhysicalLostStage;
+            Assert(ControllerBattery.ReadSession(session) == null, "A lost controller kept its battery level.");
+            session.Stages = 0;
+            session.Phase = SessionPhase.Starting;
+            Assert(ControllerBattery.ReadSession(session) == null, "A starting session reported a battery level.");
+        }
+
+        var directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "ApexSenseBridgeTray", "Resources", "Languages");
+        foreach (var file in Directory.GetFiles(directory, "*.json"))
+        {
+            var words = new System.Web.Script.Serialization.JavaScriptSerializer()
+                .Deserialize<Dictionary<string, string>>(File.ReadAllText(file, Encoding.UTF8));
+            Assert(words["Loc_HeaderBattery"].Contains("{0}") && words["Loc_HeaderBatteryCharging"].Contains("{0}") &&
+                   words["Loc_HeaderBattery"] != words["Loc_HeaderBatteryCharging"],
+                "The battery text is incomplete in " + Path.GetFileName(file) + ".");
+        }
+    }
+
+    private static void TestControllerBatteryDetection()
+    {
+        Func<int, bool, ControllerBattery> level = (percent, charging) =>
+            ControllerBattery.FromSessionState(0x200u | (charging ? 0x100u : 0u) | (uint)percent);
+        string listing = "path-a", state = null;
+        long now = 0;
+        int reads = 0, changes = 0;
+        bool owner = false;
+        BridgeSession.SessionInfo active = null;
+        ControllerBattery live = null;
+        var answers = new Dictionary<string, ControllerIdentity>
+        {
+            { "path-a", new ControllerIdentity { Model = "apex6", Battery = level(80, false) } },
+            { "path-b", new ControllerIdentity { Model = "apex5", Battery = level(40, true) } }
+        };
+        var detector = new ControllerDetectionService(
+            delegate(out string fingerprint) { fingerprint = listing; return state; },
+            index =>
+            {
+                reads++;
+                return answers[ControllerDetectionService.SplitCandidates(listing)[index ?? 0]];
+            },
+            () => active, () => owner, session => session == null ? null : live, () => now, false);
+        detector.BatteryChanged += () => changes++;
+        Action<int> scan = count => { for (int i = 0; i < count; i++) detector.Scan(null); };
+        Func<string> shown = () => DescribeBattery(detector.Battery);
+        try
+        {
+            Assert(shown() == "none", "A battery level existed before any reading.");
+            scan(10);
+            Assert(shown() == "80" && reads == 1 && changes == 1, "The level did not come from the existing identity check.");
+            answers["path-a"].Battery = level(70, true);
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            scan(1);
+            Assert(shown() == "70+" && reads == 2 && changes == 2, "The periodic identity check did not update the level.");
+
+            state = "disconnected";
+            scan(1);
+            Assert(shown() == "70+", "One missed listing hid the level.");
+            scan(ControllerDetectionService.DisconnectScans);
+            Assert(shown() == "none" && detector.Controllers.Count == 0, "A disconnected controller kept its level.");
+
+            state = null;
+            answers["path-a"].Battery = null;
+            scan(1);
+            Assert(shown() == "none", "A controller that reports no level showed one.");
+            answers["path-a"].Battery = level(70, false);
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            scan(1);
+
+            listing = "path-a\n\npath-b";
+            state = ControllerDetectionService.Ambiguous;
+            scan(1);
+            Assert(shown() == "70", "A second controller changed the level of the selected one.");
+            detector.Select("path-b");
+            Assert(shown() == "40+", "Choosing the other controller kept the previous level.");
+
+            int before = reads;
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            active = new BridgeSession.SessionInfo { Phase = SessionPhase.Ready, Controller = "Apex 5 (k5)" };
+            scan(1);
+            Assert(shown() == "none" && reads == before, "A session without a level showed a stale one or queried the controller.");
+            live = level(60, false);
+            scan(5);
+            Assert(shown() == "60" && reads == before, "The level of the running engine was not used alone.");
+            detector.Select("path-a");
+            Assert(shown() == "60", "The level of the bridged controller changed with the selection.");
+            detector.Select("path-b");
+            active = null;
+            owner = true;
+            scan(1);
+            Assert(shown() == "none" && reads == before, "A session that cannot be read showed a level or queried the controller.");
+            owner = false;
+            answers["path-b"].Battery = level(50, false);
+            scan(1);
+            Assert(shown() == "50" && reads == before + 2, "The level was not read again after the session.");
+
+            answers["path-b"].Model = "unavailable";
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            scan(ControllerDetectionService.FailureScans);
+            Assert(shown() == "none", "A controller that stopped answering kept its level.");
+
+            int raised = changes;
+            detector.Dispose();
+            detector.Select("path-a");
+            Assert(changes == raised, "A closed window still received battery changes.");
+        }
+        finally { detector.Dispose(); }
     }
 
     private static void TestSessionTuningClientProtocol()

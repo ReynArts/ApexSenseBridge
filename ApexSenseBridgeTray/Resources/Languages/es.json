@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "Hay {0} mandos o receptores APEX conectados. Elige el mando que quieres probar con la insignia del mando en la barra superior del panel y vuelve a intentarlo.",
   "Loc_ControllerPickerTitle": "Mandos",
   "Loc_ControllerPickerHint": "Elige qué mando configurar",
+  "Loc_HeaderBattery": "Batería {0} %",
+  "Loc_HeaderBatteryCharging": "Batería {0} % · cargando",
   "Loc_ControllerPickerNotResponding": "No responde",
   "Loc_ControllerPickerLocked": "Hay una sesión del puente en curso. Detenla para elegir otro mando.",
   "Loc_ControllerPickerSwitch": "Elige un mando para transferir el puente activo automáticamente.",

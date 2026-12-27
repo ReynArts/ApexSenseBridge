@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "APEX 컨트롤러 또는 수신기 {0}개가 연결되어 있습니다. 대시보드 상단 바의 컨트롤러 배지에서 테스트할 컨트롤러를 선택한 후 다시 시도하세요.",
   "Loc_ControllerPickerTitle": "컨트롤러",
   "Loc_ControllerPickerHint": "설정할 컨트롤러 선택",
+  "Loc_HeaderBattery": "배터리 {0}%",
+  "Loc_HeaderBatteryCharging": "배터리 {0}% · 충전 중",
   "Loc_ControllerPickerNotResponding": "응답 없음",
   "Loc_ControllerPickerLocked": "브리지 세션이 실행 중입니다. 다른 컨트롤러를 선택하려면 중지하세요.",
   "Loc_ControllerPickerSwitch": "컨트롤러를 선택하면 활성 브리지가 자동으로 전환됩니다.",

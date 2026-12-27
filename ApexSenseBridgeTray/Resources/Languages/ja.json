@@ -120,6 +120,8 @@
   "Loc_ControllerTestMultiple": "APEX コントローラーまたはレシーバーが {0} 台接続されています。ダッシュボード上部のコントローラーバッジでテストするコントローラーを選択してから、もう一度お試しください。",
   "Loc_ControllerPickerTitle": "コントローラー",
   "Loc_ControllerPickerHint": "設定するコントローラーを選択",
+  "Loc_HeaderBattery": "バッテリー {0}%",
+  "Loc_HeaderBatteryCharging": "バッテリー {0}% · 充電中",
   "Loc_ControllerPickerNotResponding": "応答なし",
   "Loc_ControllerPickerLocked": "ブリッジセッションが実行中です。別のコントローラーを選ぶには停止してください。",
   "Loc_ControllerPickerSwitch": "コントローラーを選択すると実行中のブリッジが自動で切り替わります。",
