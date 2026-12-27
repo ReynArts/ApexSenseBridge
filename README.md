@@ -462,7 +462,7 @@ settings.
 
 ### Audio Routing
 
-Tray preferences include an **Audio routing** card for the virtual DualSense
+The **Audio routing** page of the Tray settings covers the virtual DualSense
 audio endpoints:
 
 - **Speaker audio routing** captures the virtual DualSense speaker with Windows
@@ -487,12 +487,30 @@ audio endpoints:
   `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
   lists usable playback and recording endpoints.
 
+### Sound Haptics (APEX 6 Pro, experimental)
+
+For games that send no DualSense haptics, a small sound recognition model listens
+to the game on your PC and turns shots, explosions, impacts and hoofbeats into
+grip vibration. Nothing is recorded or sent. It is off by default.
+
+- Turn it on in the **Sound haptics** page of the Tray settings. **Strength** goes
+  from 0 to 200%.
+- **Delay** matches the vibration with what you hear. Select **Test**: a hit repeats
+  on your speakers and in the grips, and you move the slider until both land
+  together. Televisions and wireless headphones need a longer delay. Below about
+  100 ms, sounds are recognized less well, so the effects can feel slightly late with
+  a wired headset.
+- **Keep the game's own vibration** adds the sound haptics to the game's rumble.
+  Turn it off to feel the sound haptics alone.
+- The **Customize** options of a game turn the feature on or off for that game. A game
+  that sends its own DualSense haptics keeps them.
+
 ### Touchpad With a Stick (APEX 6 Pro)
 
 Hold a button and move a stick to touch the virtual DualSense touchpad anywhere,
 in any game, without a per-game profile. Press the stick to click the touchpad.
 
-- Tray settings, controller section: **Touchpad with a stick** chooses *Off*
+- Tray settings, **Controller** page: **Touchpad with a stick** chooses *Off*
   (default), *Right stick*, *Both sticks* or *One half per stick*, and **Button to
   hold** chooses FN (default), LM, RM, M1–M4 or TURBO.
 - With *Right stick*, the left stick keeps moving your character. While the button
@@ -638,6 +656,7 @@ ApexSenseBridge.exe audio-devices [--json]
 ApexSenseBridge.exe test-rt [index]
 ApexSenseBridge.exe test-trigger [index] [--side lt|rt|both] [--seconds N]
 ApexSenseBridge.exe test-rumble [index] [--left 0..255] [--right 0..255] [--seconds N]
+ApexSenseBridge.exe test-audio-haptics [index] --pid N [--delay 0..400] [--strength 0..200]
 ApexSenseBridge.exe test-gyro [index] [--stream] [--seconds N]
 ApexSenseBridge.exe test-profile-switch [index] [--target 1..4]
 ApexSenseBridge.exe restore-controller-visibility

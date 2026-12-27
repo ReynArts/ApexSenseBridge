@@ -28,6 +28,23 @@
   the bridge runs, the window also shows the touchpad contacts and clicks live, and the
   trigger, vibration, RGB and motion tests now work during a session. **Not yet checked
   with a controller.**
+- **Sound haptics for games without DualSense haptics (experimental, APEX 6 Pro)**.
+  A small sound recognition model listens to the game on your PC and turns shots,
+  explosions, impacts and hoofbeats into grip vibration. Nothing is recorded or sent. It
+  has a strength, a delay and a **Test** button that repeats a hit on the speakers and in
+  the grips, so that both can be matched by feel. The game's own vibration can be kept or
+  replaced, each game can be turned on or off separately, and a game that sends its own
+  DualSense haptics keeps them. Off by default. Sounds are recognized less well with a
+  delay below about 100 ms, so the vibration can feel slightly late with a wired headset.
+  **Not yet checked in a running game.**
+
+### Changed
+
+- **Tray settings are split into pages**: General, Controller, Sound haptics, Audio
+  routing, and Help and tests. Only one page is shown at a time, and the options of a
+  feature appear once it is on. With a gamepad, up and down pick a page, A or right
+  enters it, and B goes back.
+- **The options of a game are grouped** under its **Customize** button.
 
 ## 1.2.1
 
