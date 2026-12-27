@@ -226,6 +226,8 @@
   "Loc_SyncSuccessGamesSingular": "compatible game loaded",
   "Loc_SyncSuccessGamesPlural": "compatible games loaded",
   "Loc_SyncFailed": "Unable to download the latest list.\nPlease check your Internet connection.",
+  "Loc_ShowRecentGames": "Recent games",
+  "Loc_ShowRecentGamesHint": "Show recent additions on Home and load their covers.",
   "Loc_LearnedWindowTitle": "Learned executables",
   "Loc_LearnedWindowHint": "Validated after the game process remains stable for 30 seconds, including passive identification during a forced manual bridge. Exports never include local paths.",
   "Loc_LearnedGame": "Game",

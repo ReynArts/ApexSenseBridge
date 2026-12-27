@@ -25,8 +25,14 @@ namespace ApexSenseBridgeTray.Common
         private static readonly object MemoryCacheLock = new object();
         private static readonly BoundedLruCache<string, ImageSource> MemoryCache =
             new BoundedLruCache<string, ImageSource>(MaximumCachedCovers, StringComparer.OrdinalIgnoreCase);
-        private static readonly Dictionary<string, List<Action<ImageSource>>> PendingDownloads =
-            new Dictionary<string, List<Action<ImageSource>>>(StringComparer.OrdinalIgnoreCase);
+        private sealed class CoverRequest
+        {
+            public Action<ImageSource> OnLoaded;
+            public Func<bool> IsWanted;
+        }
+
+        private static readonly Dictionary<string, List<CoverRequest>> PendingDownloads =
+            new Dictionary<string, List<CoverRequest>>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, DateTime> FailedDownloads =
             new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 
@@ -44,7 +50,7 @@ namespace ApexSenseBridgeTray.Common
             catch { }
         }
 
-        public static ImageSource GetImage(string url, Action<ImageSource> onLoaded)
+        public static ImageSource GetImage(string url, Action<ImageSource> onLoaded, Func<bool> isWanted = null)
         {
             if (string.IsNullOrWhiteSpace(url))
             {
@@ -71,7 +77,7 @@ namespace ApexSenseBridgeTray.Common
                 return fromDisk;
             }
 
-            StartDownload(url, localPath, onLoaded);
+            StartDownload(url, localPath, new CoverRequest { OnLoaded = onLoaded, IsWanted = isWanted });
             return null;
         }
 
@@ -83,14 +89,14 @@ namespace ApexSenseBridgeTray.Common
             }
         }
 
-        private static void StartDownload(string url, string localPath, Action<ImageSource> onLoaded)
+        private static void StartDownload(string url, string localPath, CoverRequest request)
         {
             lock (MemoryCacheLock)
             {
-                List<Action<ImageSource>> waiting;
+                List<CoverRequest> waiting;
                 if (PendingDownloads.TryGetValue(url, out waiting))
                 {
-                    if (onLoaded != null) waiting.Add(onLoaded);
+                    waiting.Add(request);
                     return;
                 }
                 DateTime failedAt;
@@ -100,8 +106,7 @@ namespace ApexSenseBridgeTray.Common
                     return;
                 }
                 FailedDownloads.Remove(url);
-                waiting = new List<Action<ImageSource>>();
-                if (onLoaded != null) waiting.Add(onLoaded);
+                waiting = new List<CoverRequest> { request };
                 PendingDownloads[url] = waiting;
             }
 
@@ -133,20 +138,28 @@ namespace ApexSenseBridgeTray.Common
             Dispatcher dispatcher = Application.Current != null ? Application.Current.Dispatcher : null;
             if (dispatcher == null)
             {
-                CompleteDownload(url, null);
+                lock (MemoryCacheLock) PendingDownloads.Remove(url);
                 return;
             }
-            dispatcher.BeginInvoke(new Action(() =>
-                CompleteDownload(url, data != null ? LoadBitmapFromBytes(data) : null)));
+            dispatcher.BeginInvoke(new Action(() => CompleteDownload(url, data)));
         }
 
-        private static void CompleteDownload(string url, ImageSource image)
+        private static void CompleteDownload(string url, byte[] data)
         {
-            List<Action<ImageSource>> waiting;
+            List<CoverRequest> waiting;
             lock (MemoryCacheLock)
             {
-                PendingDownloads.TryGetValue(url, out waiting);
+                if (!PendingDownloads.TryGetValue(url, out waiting)) return;
                 PendingDownloads.Remove(url);
+            }
+
+            // A shelf can be hidden or a row scrolled away during the download.
+            // Check demand on the UI thread before allocating a decoded bitmap.
+            waiting.RemoveAll(request => request.IsWanted != null && !request.IsWanted());
+            if (waiting.Count == 0) return;
+            var image = data != null ? LoadBitmapFromBytes(data) : null;
+            lock (MemoryCacheLock)
+            {
                 if (image == null)
                 {
                     FailedDownloads[url] = DateTime.UtcNow;
@@ -154,10 +167,9 @@ namespace ApexSenseBridgeTray.Common
                 }
                 MemoryCache.Set(url, image);
             }
-            if (waiting == null) return;
-            foreach (var callback in waiting)
+            foreach (var request in waiting)
             {
-                try { callback(image); }
+                try { request.OnLoaded?.Invoke(image); }
                 catch { }
             }
         }

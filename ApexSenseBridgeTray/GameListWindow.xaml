@@ -172,9 +172,9 @@
                     <!-- ────────── TAB 0 : HOME ────────── -->
                     <Grid x:Name="PanelDashboard" Visibility="Visible" Margin="26,0,26,4">
                         <Grid.RowDefinitions>
+                            <RowDefinition x:Name="HeroRow" Height="Auto"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="*"/>
+                            <RowDefinition x:Name="ShelfRow" Height="*"/>
                         </Grid.RowDefinitions>
 
                         <!-- HERO: active game over its blurred cover art + controller -->
@@ -1003,6 +1003,21 @@
                                                 <Path DockPanel.Dock="Left" Data="M 6,16 L 6,11 C 6,7.5 8.7,5 12,5 C 15.3,5 18,7.5 18,11 L 18,16 L 20,18 L 4,18 Z M 10,21 L 14,21"
                                                       Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
                                                 <TextBlock Text="{DynamicResource Loc_Notifications}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <Border x:Name="TileSettingRecentGames" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingRecentGamesToggled" ToolTip="{DynamicResource Loc_ShowRecentGamesHint}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingRecentGames" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingRecentGames" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M2,4 H9 V20 H2 Z M14,4 H21 V20 H14 Z"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_ShowRecentGames}" Style="{StaticResource RowLabel}"/>
                                             </DockPanel>
                                         </Border>
 

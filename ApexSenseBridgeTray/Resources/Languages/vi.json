@@ -226,6 +226,8 @@
   "Loc_SyncSuccessGamesSingular": "trò chơi tương thích đã tải",
   "Loc_SyncSuccessGamesPlural": "trò chơi tương thích đã tải",
   "Loc_SyncFailed": "Không thể tải xuống danh sách mới nhất.\nVui lòng kiểm tra kết nối Internet của bạn.",
+  "Loc_ShowRecentGames": "Trò chơi gần đây",
+  "Loc_ShowRecentGamesHint": "Hiện trò chơi mới thêm trên trang chủ và tải ảnh bìa.",
   "Loc_LearnedWindowTitle": "Tệp thực thi đã ghi nhận",
   "Loc_LearnedWindowHint": "Được xác thực sau khi tiến trình trò chơi chạy ổn định trong 30 giây, bao gồm nhận diện thụ động trong cầu nối thủ công. Xuất dữ liệu không bao giờ chứa đường dẫn cục bộ.",
   "Loc_LearnedGame": "Trò chơi",

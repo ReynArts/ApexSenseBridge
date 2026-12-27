@@ -226,6 +226,8 @@
   "Loc_SyncSuccessGamesSingular": "호환 게임",
   "Loc_SyncSuccessGamesPlural": "호환 게임",
   "Loc_SyncFailed": "최신 게임 목록을 다운로드할 수 없습니다.\n인터넷 연결을 확인하세요.",
+  "Loc_ShowRecentGames": "최근 게임",
+  "Loc_ShowRecentGamesHint": "홈에 최근 추가된 게임을 표시하고 표지를 불러옵니다.",
   "Loc_LearnedWindowTitle": "학습된 실행 파일",
   "Loc_LearnedWindowHint": "게임 프로세스가 30초 이상 안정적으로 유지되면 자동으로 학습되어 검증됩니다. 내보내기 시 로컬 경로는 포함되지 않습니다.",
   "Loc_LearnedGame": "게임",
