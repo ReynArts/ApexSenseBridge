@@ -32,8 +32,9 @@
   A small sound recognition model listens to the game on your PC and turns shots,
   explosions, impacts and hoofbeats into grip vibration. Nothing is recorded or sent. It
   has a strength, a delay and a **Test** button that repeats a hit on the speakers and in
-  the grips, so that both can be matched by feel. The game's own vibration can be kept or
-  replaced, each game can be turned on or off separately, and a game that sends its own
+  the grips, so that both can be matched by feel. A game's rumble is blended with its sound: the
+  rumble gives the moment and the force, the sound gives the texture, and both arrive
+  together. The rumble can also be left out, each game can be turned on or off separately, and a game that sends its own
   DualSense haptics keeps them. Off by default. Sounds are recognized less well with a
   delay below about 100 ms, so the vibration can feel slightly late with a wired headset.
   **Not yet checked in a running game.**

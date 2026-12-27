@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/TriggerEffect.h"
+#include "dualsense/Apex6RumbleTexture.h"
 #include "dualsense/Apex6TriggerEffect.h"
 #include "dualsense/DualSenseFeedback.h"
 #include "flydigi/Apex5Device.h"
@@ -295,6 +296,7 @@ public:
     void setTriggerStrengthPercent(unsigned percent) noexcept;
     void setVibrationStrengthPercent(unsigned percent) noexcept;
     void setGripMute(bool mute) noexcept;
+    void setRumbleStyle(Apex6RumbleStyle style) noexcept;
     void setTriggerEffectsOff(bool off) noexcept;
 
     [[nodiscard]] bool failed() const noexcept;
@@ -390,6 +392,8 @@ private:
     std::optional<flydigi::apex6::TriggerFirmwareEffect> rightFirmwareTarget_;
     double leftGripPhase_ = 0.0;
     double rightGripPhase_ = 0.0;
+    Apex6RumbleStyle rumbleStyle_ = Apex6RumbleStyle::Classic;
+    Apex6RumbleTexture rumbleTexture_{};
     Clock::time_point traceStartedAt_ = Clock::now();
     std::array<Apex6TriggerTraceEntry, 64> triggerTrace_{};
     std::size_t triggerTraceCount_ = 0;

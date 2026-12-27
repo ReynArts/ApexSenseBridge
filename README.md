@@ -513,8 +513,9 @@ grip vibration. Nothing is recorded or sent. It is off by default.
   together. Televisions and wireless headphones need a longer delay. Below about
   100 ms, sounds are recognized less well, so the effects can feel slightly late with
   a wired headset.
-- **Keep the game's own vibration** adds the sound haptics to the game's rumble.
-  Turn it off to feel the sound haptics alone.
+- **Keep the game's own vibration** blends the game's rumble with its sound: the rumble
+  gives the moment and the force, the sound gives the texture. The rumble then waits for
+  the sound, about 100 ms by default. Turn it off to feel the sound haptics alone.
 - The **Customize** options of a game turn the feature on or off for that game. A game
   that sends its own DualSense haptics keeps them.
 

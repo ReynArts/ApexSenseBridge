@@ -37,6 +37,9 @@ add_library(asb_core STATIC
     src/dualsense/Apex6RecognizedHaptics.cpp
     src/dualsense/Apex6HapticArbiter.cpp
     src/dualsense/Apex6AudioHapticSession.cpp
+    src/dualsense/Apex6FusedHaptics.cpp
+    src/dualsense/Apex6HapticFusion.cpp
+    src/dualsense/Apex6RumbleTexture.cpp
     src/dualsense/RumbleBridge.cpp
     src/dualsense/LightbarBridge.cpp
     src/dualsense/ViiperProtocol.cpp
@@ -395,6 +398,29 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6HapticTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_haptic_bridge COMMAND ApexSenseBridgeApex6HapticTests)
+    add_executable(ApexSenseBridgeApex6RumbleTextureTests
+        tests/test_apex6_rumble_texture.cpp
+        src/dualsense/Apex6RumbleTexture.cpp
+    )
+    target_include_directories(ApexSenseBridgeApex6RumbleTextureTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeApex6RumbleTextureTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeApex6RumbleTextureTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME apex6_rumble_texture COMMAND ApexSenseBridgeApex6RumbleTextureTests)
+    add_executable(ApexSenseBridgeApex6HapticFusionTests
+        tests/test_apex6_haptic_fusion.cpp
+        src/dualsense/Apex6HapticFusion.cpp
+        src/dualsense/Apex6RumbleTexture.cpp
+    )
+    target_include_directories(ApexSenseBridgeApex6HapticFusionTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeApex6HapticFusionTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeApex6HapticFusionTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME apex6_haptic_fusion COMMAND ApexSenseBridgeApex6HapticFusionTests)
     add_executable(ApexSenseBridgeApex6AudioTranslatorTests
         tests/test_apex6_audio_translator.cpp
         src/dualsense/Apex6AudioTranslator.cpp
@@ -443,6 +469,10 @@ if(BUILD_TESTING)
         src/dualsense/Apex6EffectVoices.cpp
         src/dualsense/Apex6EventRecognizer.cpp
         src/dualsense/Apex6RecognizedHaptics.cpp
+        src/dualsense/Apex6FusedHaptics.cpp
+        src/dualsense/Apex6HapticFusion.cpp
+        src/dualsense/Apex6RumbleTexture.cpp
+        src/dualsense/DualSenseFeedback.cpp
         src/dualsense/Apex6HapticArbiter.cpp
         src/dualsense/Apex6AudioHapticSession.cpp
     )

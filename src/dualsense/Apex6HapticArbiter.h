@@ -24,19 +24,23 @@ public:
 
     void native(const DualSenseFeedback& feedback, Clock::time_point now = Clock::now());
     void translated(const DualSenseFeedback& feedback, Clock::time_point now = Clock::now());
-    void keepGameVibration(bool keep);
     void beginTranslation();
     void endTranslation();
+    void refresh(Clock::time_point now = Clock::now());
     [[nodiscard]] bool gameOwnsHaptics() const;
 
 private:
     [[nodiscard]] std::uint32_t nativeSequence(std::uint32_t sequence);
+    [[nodiscard]] bool replacesRumble(Clock::time_point now) const noexcept;
+    void settleRumble(Clock::time_point now);
 
     Sink sink_;
     mutable std::mutex mutex_;
     bool translating_ = false;
     bool gameOwnsHaptics_ = false;
-    bool keepGameVibration_ = true;
+    bool rumblePassed_ = true;
+    std::uint8_t rumbleLeft_ = 0;
+    std::uint8_t rumbleRight_ = 0;
     unsigned gameBlocks_ = 0;
     std::optional<Clock::time_point> holdUntil_;
     std::optional<Clock::time_point> translatedAt_;

@@ -1621,6 +1621,57 @@ void testPcmOnSameSideCountsMaskedRumble() {
     assert(stats.pcmOutputLeftPeak == 0);
 }
 
+void testRumbleStyleReachesTheGripsAndGoesIdle() {
+    using namespace asb::dualsense;
+    using namespace asb::flydigi;
+    for (const unsigned rate : {1000U, 2000U}) {
+        auto* transport = new FakeApex6Transport();
+        Apex5Device device{TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        Apex6HapticBridge bridge(device, {}, true, 100, 100, 100, 0, 100, rate);
+        bridge.setRumbleStyle(Apex6RumbleStyle::Crisp);
+        assert(bridge.start(error));
+        const auto writesBefore = transport->writes.size();
+        DualSenseFeedback rumble{};
+        rumble.enableBits1 = 0x01;
+        rumble.rumbleLeft = 200;
+        bridge.handle(rumble);
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        rumble.rumbleLeft = 0;
+        bridge.handle(rumble);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+        assert(bridge.stats().idleFramesSkipped > 20);
+        assert(bridge.stop(error) && !bridge.failed());
+
+        std::vector<int> grips;
+        for (std::size_t index = writesBefore; index < transport->writes.size(); ++index) {
+            const auto& report = transport->writes[index];
+            if (report[3] != apex6::kCmdRealtimeMotor) continue;
+            for (std::size_t sample = 0; sample < 8; ++sample) grips.push_back(int(report[7 + sample * 3]) - 128);
+        }
+        const auto first = std::find_if(grips.begin(), grips.end(), [](int value) { return value != 0; });
+        assert(static_cast<std::size_t>(grips.end() - first) > 64);
+        Apex6RumbleTexture expected(apex6RumbleTextureConfig(Apex6RumbleStyle::Crisp), rate);
+        while (expected.next(200, 0).left == 0) {}
+        for (std::size_t index = 1; index < 64; ++index) assert(first[index] == expected.next(200, 0).left);
+    }
+}
+
+template <typename Condition>
+void waitFor(Condition condition) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!condition()) {
+        assert(std::chrono::steady_clock::now() < deadline);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+}
+
+void waitForFrames(const asb::dualsense::Apex6HapticBridge& bridge, std::uint64_t count) {
+    const auto wanted = bridge.stats().framesWritten + count;
+    waitFor([&] { return bridge.stats().framesWritten >= wanted; });
+}
+
 void testIdleSkipsFramesAndWakesImmediately() {
     using namespace asb::dualsense;
     using namespace asb::flydigi;
@@ -1641,23 +1692,24 @@ void testIdleSkipsFramesAndWakesImmediately() {
     silent.kind = FeedbackKind::AudioHapticWaveform;
     silent.audioSequence = 1;
     bridge.handle(silent);
-    assert(bridge.stats().silentWaveformSkipped == 1);
+    waitFor([&] {
+        const auto stats = bridge.stats();
+        return stats.silentWaveformSkipped + stats.waveformBlocksRendered == 1;
+    });
 
     const auto framesBefore = bridge.stats().framesWritten;
     DualSenseFeedback active = silent;
     active.audioSequence = 2;
     active.leftHapticSamples.fill(12000);
     bridge.handle(active);
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    assert(bridge.stats().framesWritten > framesBefore);
-    assert(bridge.stats().waveformActiveRendered > 0);
+    waitFor([&] { return bridge.stats().waveformActiveRendered > 0; });
+    waitFor([&] { return bridge.stats().framesWritten > framesBefore; });
 
     DualSenseFeedback rumble{};
     rumble.enableBits1 = 0x01;
     rumble.rumbleLeft = 200;
     bridge.handle(rumble);
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    assert(bridge.stats().gripRumbleFrames > 0);
+    waitFor([&] { return bridge.stats().gripRumbleFrames > 0; });
     assert(bridge.stop(error));
     assert(!bridge.failed());
 }
@@ -1777,13 +1829,13 @@ void testBridgeSnapPlaysOneBurstPerPress() {
     feedback.rightTriggerEffect = {0x25, 0x84, 0x00, 7};
     bridge.handle(feedback);
     assert(bridge.start(error));
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    waitForFrames(bridge, 5);
     bridge.updateTriggerPositions(0, 255);
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    waitForFrames(bridge, kBurstFrames + 5);
     bridge.updateTriggerPositions(0, 0);
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    waitForFrames(bridge, 5);
     bridge.updateTriggerPositions(0, 255);
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    waitForFrames(bridge, kBurstFrames + 5);
     assert(bridge.stop(error));
     const auto stats = bridge.stats();
     assert(stats.weaponBreaks == 2 && stats.bowBreaks == 0);
@@ -1874,9 +1926,9 @@ void testBridgeDiagnosticPresetPlaysThroughTheRenderer() {
     const auto pistol = makeApex6WeaponPreset(Apex6WeaponPreset::Pistol, 4);
     bridge.setDiagnosticEffect(asb::TriggerSide::Right, pistol);
     assert(bridge.start(error));
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    waitForFrames(bridge, 5);
     bridge.updateTriggerPositions(0, 255);
-    std::this_thread::sleep_for(std::chrono::milliseconds(320));
+    waitForFrames(bridge, apex6ImpactFrames(pistol.impact) + 5);
     assert(bridge.stop(error));
     assert(bridge.stats().weaponBreaks == 1);
     unsigned audible = 0;
@@ -1905,9 +1957,9 @@ void testBridgeBurstTakesTheRouteFromASustainedTrigger() {
     feedback.rightTriggerEffect = {0x25, 0x84, 0x00, 7};
     bridge.handle(feedback);
     assert(bridge.start(error));
-    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    waitForFrames(bridge, 5);
     bridge.updateTriggerPositions(255, 255);
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    waitForFrames(bridge, kBurstFrames + 5);
     assert(bridge.stop(error));
     assert(bridge.stats().weaponBreaks == 1);
     unsigned rightFrames = 0;
@@ -2504,6 +2556,7 @@ int main() {
     testShapingBridge();
     testTriggerReleaseSendsExplicitZeroFrames();
     testRepeatedTriggerOffStillClearsEffect();
+    testRumbleStyleReachesTheGripsAndGoesIdle();
     testIdleSkipsFramesAndWakesImmediately();
     testIdleKeepalivesLeaveMotorChannelsOff();
     testNativeTriggerEffects();

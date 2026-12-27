@@ -8,11 +8,6 @@ namespace {
 
 constexpr auto kPollInterval = std::chrono::milliseconds(250);
 
-std::int16_t scaled(std::int16_t sample, unsigned percent) noexcept {
-    return static_cast<std::int16_t>(std::clamp(
-        static_cast<int>(sample) * static_cast<int>(percent) / 100, -32767, 32767));
-}
-
 } // namespace
 
 Apex6RecognizedHapticsConfig apex6AudioHapticConfig(const Apex6AudioHapticSettings& settings) {
@@ -53,7 +48,7 @@ void Apex6AudioHapticSession::update(const Apex6AudioHapticSettings& settings) {
     if (stopping_ || bounded == settings_) return;
     settings_ = bounded;
     strengthPercent_.store(bounded.strengthPercent, std::memory_order_relaxed);
-    arbiter_.keepGameVibration(bounded.keepGameVibration);
+    keepGameVibration_.store(bounded.keepGameVibration, std::memory_order_relaxed);
     if (model_.empty()) {
         status_.state = bounded.enabled ? Apex6AudioHapticState::ModelMissing : Apex6AudioHapticState::Off;
         return;
@@ -87,29 +82,47 @@ void Apex6AudioHapticSession::setState(Apex6AudioHapticState state, std::uint32_
 }
 
 void Apex6AudioHapticSession::rebuild(const Apex6AudioHapticSettings& settings) {
-    auto pipeline = std::make_unique<Apex6RecognizedHaptics>(apex6AudioHapticConfig(settings));
+    auto pipeline = std::make_unique<Apex6FusedHaptics>(apex6AudioHapticConfig(settings));
     std::string ignored;
     (void)pipeline->parse(model_, ignored);
     std::lock_guard lock(pipelineMutex_);
     pipeline_ = std::move(pipeline);
 }
 
-void Apex6AudioHapticSession::process(const float* interleavedStereo, std::size_t frames) {
-    std::lock_guard lock(pipelineMutex_);
-    pipeline_->process(interleavedStereo, frames,
-                       [this](const DualSenseFeedback& feedback) { emit(feedback); });
+void Apex6AudioHapticSession::native(const DualSenseFeedback& feedback) {
+    if (feedback.requestsRumbleUpdate()) {
+        const Apex6GameRumble rumble{feedback.rumbleLeft, feedback.rumbleRight};
+        std::lock_guard lock(rumbleMutex_);
+        if (rumble != latestRumble_) {
+            latestRumble_ = rumble;
+            if (rumbleQueue_.size() == kLongestRumbleQueue) rumbleQueue_.pop_front();
+            rumbleQueue_.push_back({Clock::now(), rumble});
+        }
+    }
+    arbiter_.native(feedback);
 }
 
-void Apex6AudioHapticSession::emit(const DualSenseFeedback& feedback) {
-    const auto strength = strengthPercent_.load(std::memory_order_relaxed);
-    if (strength == 100 || feedback.kind != FeedbackKind::AudioHapticWaveform) {
-        arbiter_.translated(feedback);
-        return;
+void Apex6AudioHapticSession::process(const float* interleavedStereo, std::size_t frames) {
+    std::lock_guard lock(pipelineMutex_);
+    const auto now = Clock::now();
+    {
+        std::lock_guard rumbleLock(rumbleMutex_);
+        heardRumble_.insert(heardRumble_.end(), rumbleQueue_.begin(), rumbleQueue_.end());
+        rumbleQueue_.clear();
     }
-    auto louder = feedback;
-    for (auto& sample : louder.leftHapticSamples) sample = scaled(sample, strength);
-    for (auto& sample : louder.rightHapticSamples) sample = scaled(sample, strength);
-    arbiter_.translated(louder);
+    const bool keep = keepGameVibration_.load(std::memory_order_relaxed);
+    pipeline_->setStrength(static_cast<double>(strengthPercent_.load(std::memory_order_relaxed)) / 100.0);
+    pipeline_->process(
+        interleavedStereo, frames,
+        [&](unsigned millisecondsAgo) {
+            const auto at = now - std::chrono::milliseconds(millisecondsAgo);
+            while (!heardRumble_.empty() && heardRumble_.front().at <= at) {
+                playedRumble_ = heardRumble_.front().rumble;
+                heardRumble_.pop_front();
+            }
+            return keep ? playedRumble_ : Apex6GameRumble{};
+        },
+        [this](const DualSenseFeedback& feedback) { arbiter_.translated(feedback); });
 }
 
 void Apex6AudioHapticSession::run() {
@@ -171,6 +184,7 @@ void Apex6AudioHapticSession::run() {
             else fail(error.empty() ? "the sound capture stopped" : error, process);
         }
 
+        arbiter_.refresh();
         const std::pair<unsigned, unsigned> shape{wanted.delayMs, wanted.hoovesPercent};
         if (source) {
             if (shape != built) rebuild(wanted);

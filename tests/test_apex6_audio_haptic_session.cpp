@@ -4,12 +4,14 @@
 
 #include "dualsense/Apex6AudioHapticSession.h"
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -115,7 +117,7 @@ void testGameHapticsWin() {
     assert(!arbiter.gameOwnsHaptics());
 }
 
-void testGameVibrationChoice() {
+void testRumbleMovesToTheTranslation() {
     Output output;
     Apex6HapticArbiter arbiter(output.sink());
     auto now = Clock::now();
@@ -125,19 +127,33 @@ void testGameVibrationChoice() {
     report.rumbleRight = 90;
     report.leftTriggerEffect[0] = 0x26;
     arbiter.beginTranslation();
-    arbiter.translated(waveform(1, 9000), now);
     arbiter.native(report, now);
     assert(output.last().rumbleLeft == 200);
-    arbiter.keepGameVibration(false);
+    arbiter.translated(waveform(1, 9000), now);
+    assert(output.size() == 3);
+    assert(output.received[1].requestsRumbleUpdate() && !output.received[1].hasRumble());
+    assert(!output.received[1].hasTriggerEffect() && output.received[1].enableBits1 == 0x01);
     arbiter.native(report, now);
     assert(output.last().rumbleLeft == 0 && output.last().rumbleRight == 0);
     assert(output.last().enableBits1 == 0x0D && output.last().leftTriggerEffect[0] == 0x26);
-    arbiter.native(report, now + 1s);
-    assert(output.last().rumbleLeft == 200);
+    arbiter.refresh(now + 100ms);
+    assert(output.size() == 4);
+    arbiter.refresh(now + 1s);
+    assert(output.size() == 5 && output.last().rumbleLeft == 200 && output.last().rumbleRight == 90);
     arbiter.translated(waveform(2, 9000), now + 1s);
+    assert(output.size() == 7 && !output.received[5].hasRumble());
+    arbiter.native(waveform(900, 6000), now + 1s);
+    assert(output.size() == 9 && output.received[7].rumbleLeft == 200);
+    arbiter.translated(waveform(3, 9000), now + 4s);
+    assert(output.size() == 11 && !output.received[9].hasRumble());
     arbiter.endTranslation();
-    arbiter.native(report, now + 1s);
-    assert(output.last().rumbleLeft == 200);
+    assert(output.size() == 12 && output.last().rumbleLeft == 200);
+    report.rumbleLeft = report.rumbleRight = 0;
+    arbiter.native(report, now + 4s);
+    arbiter.beginTranslation();
+    arbiter.translated(waveform(4, 9000), now + 4s);
+    arbiter.endTranslation();
+    assert(output.size() == 14);
 }
 
 std::vector<std::uint8_t> openModel() {
@@ -326,14 +342,73 @@ void testStrengthAndDelay() {
     const auto none = renderStrength(0, 104);
     const auto late = renderStrength(100, 200);
     assert(normal.size() == half.size() && normal.size() == none.size());
-    assert(late.size() + 96 == normal.size());
+    assert(late.size() == normal.size());
     bool active = false;
     for (std::size_t index = 0; index < normal.size(); ++index) {
-        assert(half[index] == normal[index] / 2 && none[index] == 0);
-        if (index < late.size()) assert(late[index] == normal[index]);
+        assert(std::abs(half[index] * 2 - normal[index]) <= 2 && none[index] == 0);
+        if (index < 104) assert(normal[index] == 0);
+        if (index + 96 < late.size()) assert(late[index + 96] == normal[index]);
         active = active || normal[index] != 0;
     }
     assert(active);
+}
+
+struct Felt {
+    std::vector<int> samples;
+    unsigned directRumble = 0;
+};
+
+Felt playRumble(bool keep, bool rumble) {
+    Output output;
+    auto audio = std::make_shared<FakeAudio>();
+    Apex6AudioHapticSession session(output.sink(), openModel(),
+                                    [audio] { return std::make_unique<FakeSource>(audio); });
+    Apex6AudioHapticSettings settings;
+    settings.enabled = true;
+    settings.processId = 8;
+    settings.keepGameVibration = keep;
+    session.update(settings);
+    assert(eventually([&] { return session.status().state == Apex6AudioHapticState::Listening; }));
+    DualSenseFeedback report{};
+    report.enableBits1 = 0x03;
+    audio->play(0.2, 0.0);
+    report.rumbleLeft = rumble ? 220 : 0;
+    session.native(report);
+    std::this_thread::sleep_for(20ms);
+    audio->play(0.12, 0.0);
+    report.rumbleLeft = 0;
+    session.native(report);
+    std::this_thread::sleep_for(20ms);
+    audio->play(0.5, 0.0);
+    session.stop();
+    Felt felt;
+    for (const auto& feedback : output.received) {
+        if (feedback.hasRumble()) ++felt.directRumble;
+        if (feedback.kind != FeedbackKind::AudioHapticWaveform) continue;
+        for (const auto sample : feedback.leftHapticSamples) felt.samples.push_back(sample);
+    }
+    return felt;
+}
+
+void testGameRumbleIsPlayedWithTheSound() {
+    const auto kept = playRumble(true, true);
+    assert(kept.directRumble == 0);
+    std::size_t first = kept.samples.size();
+    std::size_t last = 0;
+    int highest = 0;
+    for (const auto sample : kept.samples) highest = (std::max)(highest, std::abs(sample));
+    for (std::size_t index = 0; index < kept.samples.size(); ++index) {
+        if (std::abs(kept.samples[index]) * 5 < highest) continue;
+        first = (std::min)(first, index);
+        last = index;
+    }
+    assert(highest > 8000);
+    assert(first >= 190 + 104 && first < 230 + 104);
+    assert(last > first + 80 && last < first + 220);
+    for (const auto& silent : {playRumble(false, true), playRumble(true, false)}) {
+        assert(silent.directRumble == 0);
+        for (const auto sample : silent.samples) assert(sample == 0);
+    }
 }
 
 void testMissingModel() {
@@ -371,7 +446,8 @@ int main() {
     testNativePassesUnchanged();
     testTranslationReplacesSilentStream();
     testGameHapticsWin();
-    testGameVibrationChoice();
+    testRumbleMovesToTheTranslation();
+    testGameRumbleIsPlayedWithTheSound();
     testMissingModel();
     testFeltSettings();
     testStrengthAndDelay();

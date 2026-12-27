@@ -420,6 +420,7 @@ bool Apex6HapticBridge::stop(std::string& error) noexcept {
         rightPosition_ = 0;
         leftGripPhase_ = 0.0;
         rightGripPhase_ = 0.0;
+        rumbleTexture_.reset();
         leftTriggerPrevious_ = 0;
         rightTriggerPrevious_ = 0;
         leftPcmPrevious_ = 0;
@@ -759,6 +760,13 @@ void Apex6HapticBridge::setGripMute(bool mute) noexcept {
     gripMute_.store(mute, std::memory_order_relaxed);
 }
 
+void Apex6HapticBridge::setRumbleStyle(Apex6RumbleStyle style) noexcept {
+    std::lock_guard lock(stateMutex_);
+    if (rumbleStyle_ == style) return;
+    rumbleStyle_ = style;
+    rumbleTexture_ = Apex6RumbleTexture(apex6RumbleTextureConfig(style), rate2k_ ? 2000U : 1000U);
+}
+
 void Apex6HapticBridge::setTriggerEffectsOff(bool off) noexcept {
     triggerEffectsOff_.store(off, std::memory_order_relaxed);
 }
@@ -816,6 +824,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     std::uint8_t rumbleLow = 0;
     std::uint8_t rumbleHigh = 0;
     bool diagnosticGripCarrier = false;
+    bool textured = false;
+    std::array<Apex6RumbleSample, 16> texture{};
     bool waveformRecentlyReceived = false;
     std::uint8_t leftPositionSnapshot = 0;
     std::uint8_t rightPositionSnapshot = 0;
@@ -867,6 +877,10 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         rumbleLow = rumbleLow_;
         rumbleHigh = rumbleHigh_;
         diagnosticGripCarrier = diagnosticGripCarrier_;
+        textured = rumbleStyle_ != Apex6RumbleStyle::Classic && !diagnosticGripCarrier;
+        for (std::size_t index = 0; textured && index < count; ++index) {
+            texture[index] = rumbleTexture_.next(rumbleLow, rumbleHigh);
+        }
         leftPositionSnapshot = leftPosition_;
         rightPositionSnapshot = rightPosition_;
         const auto leftBurstsBefore = leftTriggerState_.burstsStarted;
@@ -938,8 +952,12 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
                               envelope.lowFrequency != 0;
     const bool rightEnvelope = !rightPcmActive && !waveformRecentlyReceived &&
                                envelope.highFrequency != 0;
-    const bool leftRumble = !leftPcmActive && !leftEnvelope && rumbleLow != 0;
-    const bool rightRumble = !rightPcmActive && !rightEnvelope && rumbleHigh != 0;
+    const bool leftRequested = rumbleLow != 0 ||
+        std::any_of(texture.begin(), texture.end(), [](const auto& sample) { return sample.left != 0; });
+    const bool rightRequested = rumbleHigh != 0 ||
+        std::any_of(texture.begin(), texture.end(), [](const auto& sample) { return sample.right != 0; });
+    const bool leftRumble = !leftPcmActive && !leftEnvelope && leftRequested;
+    const bool rightRumble = !rightPcmActive && !rightEnvelope && rightRequested;
     if (routeGrips_ && (leftEnvelope || rightEnvelope)) {
         gripEnvelopeFrames_.fetch_add(1, std::memory_order_relaxed);
     }
@@ -958,6 +976,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         } else if (leftEnvelope) {
             output[index].leftGrip = sineSample(
                 leftGripPhase_, 85.0 / rateScale, envelope.lowFrequency);
+        } else if (leftRumble && textured) {
+            output[index].leftGrip = texture[index].left;
         } else if (leftRumble) {
             output[index].leftGrip = sineSample(
                 leftGripPhase_, (diagnosticGripCarrier ? 120.0 : 65.0) / rateScale,
@@ -969,6 +989,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         } else if (rightEnvelope) {
             output[index].rightGrip = sineSample(
                 rightGripPhase_, 85.0 / rateScale, envelope.highFrequency);
+        } else if (rightRumble && textured) {
+            output[index].rightGrip = texture[index].right;
         } else if (rightRumble) {
             output[index].rightGrip = sineSample(
                 rightGripPhase_, (diagnosticGripCarrier ? 120.0 : 150.0) / rateScale,

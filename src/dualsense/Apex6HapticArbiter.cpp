@@ -42,25 +42,51 @@ std::uint32_t Apex6HapticArbiter::nativeSequence(std::uint32_t sequence) {
     return output;
 }
 
+bool Apex6HapticArbiter::replacesRumble(Clock::time_point now) const noexcept {
+    return translating_ && !gameOwnsHaptics_ && !(holdUntil_ && now < *holdUntil_) &&
+           translatedAt_ && now - *translatedAt_ < kTranslatedTimeout;
+}
+
+void Apex6HapticArbiter::settleRumble(Clock::time_point now) {
+    const bool pass = !replacesRumble(now);
+    if (pass == rumblePassed_) return;
+    rumblePassed_ = pass;
+    if (rumbleLeft_ == 0 && rumbleRight_ == 0) return;
+    DualSenseFeedback report{};
+    report.enableBits1 = 0x01;
+    if (pass) {
+        report.rumbleLeft = rumbleLeft_;
+        report.rumbleRight = rumbleRight_;
+    }
+    sink_(report);
+}
+
 void Apex6HapticArbiter::native(const DualSenseFeedback& feedback, Clock::time_point now) {
     std::lock_guard lock(mutex_);
     const bool translatorHeard = translatedAt_ && now - *translatedAt_ < kTranslatedTimeout;
     if (!isWaveform(feedback)) {
-        if (!keepGameVibration_ && translating_ && !gameOwnsHaptics_ && translatorHeard &&
-            (feedback.rumbleLeft != 0 || feedback.rumbleRight != 0)) {
-            auto still = feedback;
-            still.rumbleLeft = 0;
-            still.rumbleRight = 0;
-            sink_(still);
+        if (!feedback.requestsRumbleUpdate()) {
+            sink_(feedback);
             return;
         }
-        sink_(feedback);
+        rumbleLeft_ = feedback.rumbleLeft;
+        rumbleRight_ = feedback.rumbleRight;
+        rumblePassed_ = !replacesRumble(now);
+        if (rumblePassed_ || (rumbleLeft_ == 0 && rumbleRight_ == 0)) {
+            sink_(feedback);
+            return;
+        }
+        auto still = feedback;
+        still.rumbleLeft = 0;
+        still.rumbleRight = 0;
+        sink_(still);
         return;
     }
     if (translating_ && !gameOwnsHaptics_) {
         if (reachesPeak(feedback, kGameHapticPeak)) {
             holdUntil_ = now + kGameHapticHold;
             gameOwnsHaptics_ = ++gameBlocks_ >= kGameHapticBlocks;
+            settleRumble(now);
         }
         const bool held = holdUntil_ && now < *holdUntil_;
         if (!gameOwnsHaptics_ && !held && translatorHeard) {
@@ -82,21 +108,20 @@ void Apex6HapticArbiter::native(const DualSenseFeedback& feedback, Clock::time_p
 
 void Apex6HapticArbiter::translated(const DualSenseFeedback& feedback, Clock::time_point now) {
     std::lock_guard lock(mutex_);
-    if (!translating_ || gameOwnsHaptics_ || (holdUntil_ && now < *holdUntil_)) return;
+    if (!translating_ || gameOwnsHaptics_ || (holdUntil_ && now < *holdUntil_)) {
+        settleRumble(now);
+        return;
+    }
     if (!isWaveform(feedback)) {
         sink_(feedback);
         return;
     }
     translatedAt_ = now;
+    settleRumble(now);
     auto numbered = feedback;
     numbered.audioSequence = lastOutput_ ? *lastOutput_ + 1U : feedback.audioSequence;
     lastOutput_ = numbered.audioSequence;
     sink_(numbered);
-}
-
-void Apex6HapticArbiter::keepGameVibration(bool keep) {
-    std::lock_guard lock(mutex_);
-    keepGameVibration_ = keep;
 }
 
 void Apex6HapticArbiter::beginTranslation() {
@@ -111,6 +136,12 @@ void Apex6HapticArbiter::beginTranslation() {
 void Apex6HapticArbiter::endTranslation() {
     std::lock_guard lock(mutex_);
     translating_ = false;
+    settleRumble(Clock::now());
+}
+
+void Apex6HapticArbiter::refresh(Clock::time_point now) {
+    std::lock_guard lock(mutex_);
+    settleRumble(now);
 }
 
 bool Apex6HapticArbiter::gameOwnsHaptics() const {

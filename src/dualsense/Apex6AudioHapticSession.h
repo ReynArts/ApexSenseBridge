@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dualsense/Apex6FusedHaptics.h"
 #include "dualsense/Apex6HapticArbiter.h"
 #include "dualsense/Apex6RecognizedHaptics.h"
 
@@ -8,6 +9,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -78,15 +80,23 @@ public:
     Apex6AudioHapticSession& operator=(const Apex6AudioHapticSession&) = delete;
 
     void update(const Apex6AudioHapticSettings& settings);
-    void native(const DualSenseFeedback& feedback) { arbiter_.native(feedback); }
+    void native(const DualSenseFeedback& feedback);
     void stop() noexcept;
     [[nodiscard]] Apex6AudioHapticStatus status() const;
 
 private:
+    using Clock = std::chrono::steady_clock;
+
+    struct RumbleChange {
+        Clock::time_point at;
+        Apex6GameRumble rumble;
+    };
+
+    static constexpr std::size_t kLongestRumbleQueue = 512;
+
     void run();
     void rebuild(const Apex6AudioHapticSettings& settings);
     void process(const float* interleavedStereo, std::size_t frames);
-    void emit(const DualSenseFeedback& feedback);
     void setState(Apex6AudioHapticState state, std::uint32_t processId);
 
     Apex6HapticArbiter arbiter_;
@@ -104,9 +114,16 @@ private:
     std::thread worker_;
 
     std::mutex pipelineMutex_;
-    std::unique_ptr<Apex6RecognizedHaptics> pipeline_;
+    std::unique_ptr<Apex6FusedHaptics> pipeline_;
+    std::deque<RumbleChange> heardRumble_;
+    Apex6GameRumble playedRumble_;
+
+    std::mutex rumbleMutex_;
+    std::deque<RumbleChange> rumbleQueue_;
+    Apex6GameRumble latestRumble_;
 
     std::atomic_uint32_t strengthPercent_{100};
+    std::atomic_bool keepGameVibration_{true};
 };
 
 } // namespace asb::dualsense
