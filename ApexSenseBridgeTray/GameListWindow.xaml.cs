@@ -3964,12 +3964,9 @@ namespace ApexSenseBridgeTray
             UpdateShelfTitle();
         }
 
-        private void OnWindowDrag(object sender, MouseButtonEventArgs e)
+        private void OnMaximizeClick(object sender, RoutedEventArgs e)
         {
-            if (e.LeftButton == MouseButtonState.Pressed)
-            {
-                DragMove();
-            }
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
         }
 
         private void UpdateStatusTimer()
