@@ -29,6 +29,34 @@ namespace ApexSenseBridgeTray
         private EngineSessionManager sessionManager;
         private WidgetControlServer widgetServer;
         private ExecutableLearningService learningService;
+        private string GetRunningGameTitle()
+        {
+            try
+            {
+                var session = BridgeSession.ReadActiveSession();
+                string manualTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
+                if (session != null &&
+                    !string.IsNullOrWhiteSpace(session.Game) &&
+                    !string.Equals(session.Game.Trim(), (manualTitle ?? string.Empty).Trim(),
+                                   StringComparison.OrdinalIgnoreCase))
+                {
+                    return session.Game.Trim();
+                }
+                if (monitorService != null)
+                {
+                    IntPtr windowHandle;
+                    string runningGame;
+                    if (monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) &&
+                        !string.IsNullOrWhiteSpace(runningGame))
+                    {
+                        return runningGame.Trim();
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         private ProcessMonitorService monitorService;
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
@@ -217,6 +245,8 @@ namespace ApexSenseBridgeTray
                     }));
                 };
 
+                sessionManager.SetRunningGameTitleProvider(GetRunningGameTitle,
+                    () => LocalizationManager.Get("Loc_ManualBridgeGameTitle"));
                 sessionManager.SessionStarted += (game, profile) =>
                 {
                     Dispatcher.BeginInvoke(new Action(() =>

@@ -170,14 +170,43 @@ namespace ApexSenseBridgeTray.Models
                         vibration = Math.Min(MaxVibrationPercent(model), tuning.VibrationStrengthPercent);
                         if (model != "apex6") threshold = tuning.HapticThresholdPercent;
                     }
+                    // A per-game override with nonzero trigger/grip strength
+                    // turns that channel on even when the global rumble switch
+                    // is off. Conversely, the live tuning below mutes both
+                    // channels when neither the global switch nor the game's
+                    // tuning enables them.
+                    bool perGameEnables = tuning != null &&
+                        (tuning.TriggerStrengthPercent > 0 || tuning.VibrationStrengthPercent > 0);
+                    // A manual bridge starts under a generic session title, so
+                    // its tuning is applied live once the running game is
+                    // resolved. Still route rumble when any per-game override
+                    // exists so that enabling it for that game can work immediately;
+                    // start at zero strength until live tuning arrives.
+                    bool unknownGameRouting = tuning == null && !c.EnableRumble &&
+                        AnyGameTuningEnablesRumble();
+                    bool enableRumble = c.EnableRumble || perGameEnables || unknownGameRouting;
+                    int initialTrigger = tuning == null && unknownGameRouting ? 0 : trigger;
+                    int initialVibration = tuning == null && unknownGameRouting ? 0 : vibration;
                     result.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                         " --controller-calibration {0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}",
-                        model, trigger, vibration,
-                        threshold, c.EnableRumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
+                        model, initialTrigger, initialVibration,
+                        threshold, enableRumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
                         c.GyroStrengthPercent, c.GyroYawStrengthPercent, c.LightbarBrightnessPercent);
                 }
                 return result.ToString();
             }
+        }
+
+        private bool AnyGameTuningEnablesRumble()
+        {
+            if (GameTunings == null) return false;
+            foreach (var tuning in GameTunings.Values)
+            {
+                if (tuning != null &&
+                    (tuning.TriggerStrengthPercent > 0 || tuning.VibrationStrengthPercent > 0))
+                    return true;
+            }
+            return false;
         }
 
         internal SessionTuningChange BuildLiveTuning(string gameTitle, string model)
@@ -188,10 +217,21 @@ namespace ApexSenseBridgeTray.Models
             int trigger = tuning != null ? tuning.TriggerStrengthPercent : calibration.TriggerStrengthPercent;
             int vibration = tuning != null ? tuning.VibrationStrengthPercent : calibration.VibrationStrengthPercent;
             vibration = Math.Min(MaxVibrationPercent(model), vibration);
+            // The engine starts every session with rumble routing when either
+            // the global switch or a per-game setting asks for it. These flags
+            // make the effective enable state live: changing the global switch
+            // or a per-game override immediately mutes or unmutes the
+            // trigger-effect and grip channels without restarting the bridge.
+            bool triggerEnabled = calibration.EnableRumble ||
+                (tuning != null && tuning.TriggerStrengthPercent > 0);
+            bool gripEnabled = calibration.EnableRumble ||
+                (tuning != null && tuning.VibrationStrengthPercent > 0);
             return new SessionTuningChange
             {
                 TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(MaxTriggerPercent(model), trigger)),
-                VibrationStrengthPercent = (uint)Math.Max(0, vibration)
+                VibrationStrengthPercent = (uint)Math.Max(0, vibration),
+                TriggerEffectsOff = !triggerEnabled,
+                GripMute = !gripEnabled
             };
         }
 

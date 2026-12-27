@@ -82,6 +82,11 @@ namespace ApexSenseBridgeTray.Services
         private string controller;
         private readonly Timer healthTimer;
         private int checkingHealth;
+        private Func<string> runningGameTitleProvider;
+        private Func<string> manualGameTitleProvider;
+        private TraySettings liveTuningSettings;
+        private string lastLiveTuningGameKey;
+        private long nextRunningGameTuningPollTicks;
         private string activeProfileName;
         private int activeApexSlot;
         private readonly SessionRecoveryState recovery = new SessionRecoveryState();
@@ -129,6 +134,15 @@ namespace ApexSenseBridgeTray.Services
         public bool HasExternalSession { get { return externalSessionProbe(); } }
         public event Action StateChanged;
 
+        // Manual-bridge sessions use a generic session title. Resolve the game
+        // that actually owns the screen so per-game tuning follows it live,
+        // just like the lightbar's per-game RGB policy does.
+        internal void SetRunningGameTitleProvider(Func<string> provider, Func<string> manualTitle = null)
+        {
+            runningGameTitleProvider = provider;
+            manualGameTitleProvider = manualTitle;
+        }
+
         internal static bool IsWaitingForController(string phase, bool controllerLost)
         {
             return controllerLost && phase == "Ready";
@@ -162,7 +176,11 @@ namespace ApexSenseBridgeTray.Services
                 bool stopped;
                 lock (syncLock) stopped = ObserveHealth(out exitReason, out lostToggled);
                 if (lostToggled) StateChanged?.Invoke();
-                if (!stopped) return;
+                if (!stopped)
+                {
+                    PollRunningGameTuning();
+                    return;
+                }
                 StateChanged?.Invoke();
                 SessionStopped?.Invoke(exitReason);
             }
@@ -217,6 +235,8 @@ namespace ApexSenseBridgeTray.Services
             if (!recovery.Offer(activeGameTitle, activeProfileName, activeApexSlot, status.Interruption, status.Stages)) recovery.Clear();
             activeSession.Dispose();
             activeSession = null;
+            liveTuningSettings = null;
+            lastLiveTuningGameKey = null;
             return true;
         }
 
@@ -291,14 +311,74 @@ namespace ApexSenseBridgeTray.Services
                     var applied = client.ReadApplied();
                     if (applied == null) return false;
                     var model = applied.ControllerModel == 6 ? "apex6" : applied.ControllerModel == 4 ? "apex4" : "apex5";
-                    var change = settings.BuildLiveTuning(gameTitle, model);
-                    return change != null && client.Submit(change);
+                    string tuningGame = ResolveLiveTuningGameTitle(gameTitle);
+                    var change = settings.BuildLiveTuning(tuningGame, model);
+                    bool submitted = change != null && client.Submit(change);
+                    if (submitted)
+                    {
+                        lock (syncLock)
+                        {
+                            lastLiveTuningGameKey = tuningGame ?? string.Empty;
+                        }
+                        try
+                        {
+                            AppLog.WriteLine("tray_detection.log",
+                                "[LiveTuning] Applied: game='" + (tuningGame ?? string.Empty) +
+                                "' model=" + model + " trigger=" + change.TriggerStrengthPercent +
+                                " vibration=" + change.VibrationStrengthPercent +
+                                " gripMute=" + change.GripMute +
+                                " triggerEffectsOff=" + change.TriggerEffectsOff);
+                        }
+                        catch { }
+                    }
+                    return submitted;
                 }
             }
             catch
             {
                 return false;
             }
+        }
+
+        private string ResolveLiveTuningGameTitle(string sessionGameTitle)
+        {
+            var provider = runningGameTitleProvider;
+            if (provider != null)
+            {
+                try
+                {
+                    string running = provider();
+                    if (!string.IsNullOrWhiteSpace(running)) return running.Trim();
+                }
+                catch { }
+            }
+            return sessionGameTitle;
+        }
+
+        private void PollRunningGameTuning()
+        {
+            long now = Stopwatch.GetTimestamp();
+            if (now < Interlocked.Read(ref nextRunningGameTuningPollTicks)) return;
+            Interlocked.Exchange(ref nextRunningGameTuningPollTicks, now + Stopwatch.Frequency);
+
+            TraySettings settings;
+            string sessionTitle;
+            int processId;
+            lock (syncLock)
+            {
+                if (activeSession == null || isStopping || liveTuningSettings == null) return;
+                settings = liveTuningSettings;
+                sessionTitle = activeGameTitle;
+                processId = activeSession.ProcessId;
+            }
+            if (processId == 0) return;
+            if (settings.GameTunings == null || settings.GameTunings.Count == 0) return;
+
+            string tuningGame = ResolveLiveTuningGameTitle(sessionTitle) ?? string.Empty;
+            string lastApplied;
+            lock (syncLock) lastApplied = lastLiveTuningGameKey;
+            if (string.Equals(tuningGame, lastApplied, StringComparison.Ordinal)) return;
+            ApplyLiveTuning(settings);
         }
 
         public bool IsSessionHealthy
@@ -407,7 +487,10 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
-                var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
+                bool manual = manualGameTitleProvider != null &&
+                    string.Equals(gameTitle, manualGameTitleProvider(), StringComparison.OrdinalIgnoreCase);
+                var tuningTitle = manual ? ResolveLiveTuningGameTitle(gameTitle) : gameTitle;
+                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
                     ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
@@ -439,7 +522,10 @@ namespace ApexSenseBridgeTray.Services
                     if (!cancelled)
                     {
                         activeSession = session;
-                        activeGameTitle = gameTitle;
+                            activeGameTitle = gameTitle;
+                            liveTuningSettings = settings;
+                            lastLiveTuningGameKey = null;
+                            nextRunningGameTuningPollTicks = 0;
                         activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                         var status = session.ReadStatus();
                         controller = status.Message != null && status.Message.StartsWith("ASB_READY|") ? status.Message.Substring(10) : null;
@@ -453,6 +539,7 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
+                ApplyLiveTuning(settings);
                 try
                 {
                     if (session.ProcessId != 0)
@@ -498,6 +585,8 @@ namespace ApexSenseBridgeTray.Services
                 activeSession = null;
                 isStopping = true;
                 activeGameTitle = null;
+                liveTuningSettings = null;
+                lastLiveTuningGameKey = null;
                 activeProfile = null;
                 failed = false;
                 controllerLost = false;
