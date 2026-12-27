@@ -11,6 +11,7 @@ namespace asb::flydigi {
 namespace {
 
 constexpr std::uint8_t kApex4RearButtonMask = 0x04 | 0x08 | 0x10 | 0x20;
+constexpr std::int32_t kApex4AccelCountsPerG = 800;
 
 bool isApex4StateReport(std::span<const std::uint8_t> report) noexcept {
     return report.size() >= 32 && report[0] == kApex4InputReportId &&
@@ -68,9 +69,12 @@ void decodeMotion(std::span<const std::uint8_t> report,
     // In particular, gravity belongs on Sony Y, not Sony Z. Disabled gyro
     // mapping leaves all sensor bytes zero, which remains a neutral IMU here.
     state.accelX = scaleSigned(
-        -static_cast<std::int32_t>(signedLittleEndian(report, 11)), 25, 2);
-    state.accelY = scaleSigned(signedLittleEndian(report, 15), 25, 2);
-    state.accelZ = scaleSigned(signedLittleEndian(report, 13), 25, 2);
+        -static_cast<std::int32_t>(signedLittleEndian(report, 11)),
+        dualsense::kAccelCountsPerG, kApex4AccelCountsPerG);
+    state.accelY = scaleSigned(signedLittleEndian(report, 15),
+        dualsense::kAccelCountsPerG, kApex4AccelCountsPerG);
+    state.accelZ = scaleSigned(signedLittleEndian(report, 13),
+        dualsense::kAccelCountsPerG, kApex4AccelCountsPerG);
 }
 
 } // namespace
