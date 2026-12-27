@@ -86,6 +86,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\CloudGameListService.cs">
       <Link>Production\CloudGameListService.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\CustomGameValidator.cs">
+      <Link>Production\CustomGameValidator.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\ExecutableLearningService.cs">
       <Link>Production\ExecutableLearningService.cs</Link>
     </Compile>

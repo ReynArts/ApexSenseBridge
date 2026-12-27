@@ -1,0 +1,83 @@
+<Window x:Class="ApexSenseBridgeTray.CustomGameWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Loc_AddCustomGame}"
+        Icon="Resources/app.ico"
+        Width="620" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/ApexSenseBridgeTray;component/Themes/ConsoleTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <Style x:Key="FieldRow" TargetType="Border" BasedOn="{StaticResource SettingRow}">
+                <Setter Property="MinHeight" Value="58"/>
+                <Setter Property="Margin" Value="0,0,0,14"/>
+                <Style.Triggers>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource GamepadFocusFill}"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border Style="{StaticResource ConsoleWindowFrame}">
+        <StackPanel Margin="26,20,26,24">
+            <DockPanel Margin="0,0,0,10" Background="Transparent" MouseLeftButtonDown="OnWindowDrag">
+                <Button DockPanel.Dock="Right" Content="&#x2715;" Style="{StaticResource WindowCloseBtn}"
+                        VerticalAlignment="Top" Click="OnCancelClick"/>
+                <TextBlock x:Name="TxtHeader" Text="{DynamicResource Loc_AddCustomGame}" FontSize="20" FontWeight="SemiBold"
+                           Foreground="White" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <TextBlock Text="{DynamicResource Loc_CustomGameHint}" FontSize="12.5" TextWrapping="Wrap" LineHeight="18"
+                       Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,18"/>
+
+            <TextBlock Text="{DynamicResource Loc_CustomGameTitleLabel}" Style="{StaticResource SectionTitle}" Margin="4,0,0,7"/>
+            <Border Style="{StaticResource FieldRow}">
+                <TextBox x:Name="TxtTitle" MaxLength="100" Background="Transparent" BorderThickness="0" FontSize="13.5"
+                         Foreground="{DynamicResource TextPrimary}" CaretBrush="White" VerticalAlignment="Center"
+                         SelectionBrush="{DynamicResource PlayStationBlue}"/>
+            </Border>
+
+            <TextBlock Text="{DynamicResource Loc_CustomGameExecutableLabel}" Style="{StaticResource SectionTitle}" Margin="4,0,0,7"/>
+            <Border Style="{StaticResource FieldRow}" Padding="14,6,6,6">
+                <DockPanel>
+                    <Button x:Name="BtnBrowse" DockPanel.Dock="Right" Style="{StaticResource DialogChoiceButton}"
+                            Background="#1FFFFFFF" Margin="12,0,0,0" Click="OnBrowseClick">
+                        <TextBlock Text="{DynamicResource Loc_BrowseExecutable}"/>
+                    </Button>
+                    <TextBlock x:Name="TxtExecutable" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                </DockPanel>
+            </Border>
+
+            <TextBlock x:Name="TxtMessage" FontSize="12.5" TextWrapping="Wrap" Foreground="#FF8A8A"
+                       Margin="4,0,4,14" Visibility="Collapsed"/>
+
+            <UniformGrid Rows="1" Margin="-6,4,-6,0">
+                <Button x:Name="BtnRemove" Style="{StaticResource DialogChoiceButton}" Background="#24EF4444"
+                        Margin="6,0" Click="OnRemoveClick">
+                    <TextBlock Text="{DynamicResource Loc_BtnDeleteSingle}" Foreground="#FF8A8A"/>
+                </Button>
+                <Button x:Name="BtnCancel" Style="{StaticResource DialogChoiceButton}" Background="#1FFFFFFF"
+                        Margin="6,0" Click="OnCancelClick">
+                    <TextBlock Text="{DynamicResource Loc_Cancel}"/>
+                </Button>
+                <Button x:Name="BtnSave" Style="{StaticResource DialogChoiceButton}" Background="#CC1E6FE8" IsDefault="True"
+                        Margin="6,0" Click="OnSaveClick">
+                    <TextBlock Text="{DynamicResource Loc_CustomGameSave}"/>
+                </Button>
+            </UniformGrid>
+        </StackPanel>
+    </Border>
+</Window>

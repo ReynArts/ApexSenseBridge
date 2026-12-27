@@ -656,7 +656,7 @@ namespace ApexSenseBridgeTray.Services
 
             string configuredGame;
             if (settings != null && settings.TryGetGameForExecutable(exePath, out configuredGame) &&
-                gameListService.TryFindExactGame(configuredGame, out game))
+                gameListService.TryFindConfiguredGame(configuredGame, out game))
             {
                 matchedBy = "configured exact path '" + exePath + "'";
                 return true;
@@ -1188,7 +1188,7 @@ namespace ApexSenseBridgeTray.Services
             SupportedGame game,
             string detectionMethod)
         {
-            if (learningService == null) return;
+            if (learningService == null || game.IsCustom) return;
             var observedStartTicks = ProcessLiveness.TryGetCreationTimeUtcTicks(processId);
             learningService.BeginObservation(
                 processId,
@@ -1406,7 +1406,7 @@ namespace ApexSenseBridgeTray.Services
             return (endedAt - startedAt) * 1000.0 / Stopwatch.Frequency;
         }
 
-        private static bool IsSystemOrIgnoredProcess(string fileName)
+        internal static bool IsSystemOrIgnoredProcess(string fileName)
         {
             if (string.IsNullOrWhiteSpace(fileName)) return true;
             if (PlatformClientProcessFilter.IsExcluded(fileName)) return true;

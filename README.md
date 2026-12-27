@@ -411,6 +411,8 @@ with on-the-fly switching via the language picker.
 Each game has an optional executable selector in its details. A configured full
 path takes priority over learned paths and catalogue detection; learned executables
 are offered in that selector too. Leaving it empty preserves automatic detection.
+A game missing from the list can be added with **Add a game**: a title and its .exe file.
+The bridge starts only when that exact file runs.
 The home screen features a curated shelf of newly added games with "New" badges
 (for titles added within the last 30 days). The diagnostic panel contains the
 prepared `.exe` launch tool, which waits for bridge readiness before starting the game.

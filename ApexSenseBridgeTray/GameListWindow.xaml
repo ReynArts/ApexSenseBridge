@@ -512,7 +512,11 @@
                             </Grid.RowDefinitions>
 
                             <StackPanel Grid.Row="0" Margin="0,0,0,12">
-                                <Border CornerRadius="20" Height="40" Background="#14FFFFFF" Padding="16,0,12,0" Margin="0,0,0,10">
+                                <DockPanel Margin="0,0,0,10">
+                                <Button x:Name="BtnAddCustomGame" DockPanel.Dock="Right" Content="{DynamicResource Loc_AddCustomGame}"
+                                        ToolTip="{DynamicResource Loc_CustomGameHint}" Style="{StaticResource BtnSecondary}"
+                                        Margin="10,0,0,0" Click="OnAddCustomGameClick"/>
+                                <Border CornerRadius="20" Height="40" Background="#14FFFFFF" Padding="16,0,12,0">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto"/>
@@ -535,6 +539,7 @@
                                         </Border>
                                     </Grid>
                                 </Border>
+                                </DockPanel>
 
                                 <DockPanel>
                                     <TextBlock x:Name="TxtStats" Text="" FontSize="11.5"
@@ -542,6 +547,8 @@
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton x:Name="RadAll" Content="{DynamicResource Loc_TabAll}" Style="{StaticResource FilterTabButton}"
                                                      IsChecked="True" Checked="OnFilterTabChanged"/>
+                                        <RadioButton x:Name="RadCustom" Content="{DynamicResource Loc_TabMyGames}" Style="{StaticResource FilterTabButton}"
+                                                     Visibility="Collapsed" Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadAdaptive" Content="{DynamicResource Loc_TabTriggers}" Style="{StaticResource FilterTabButton}"
                                                      Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadHaptic" Content="{DynamicResource Loc_TabHaptics}" Style="{StaticResource FilterTabButton}"
@@ -582,6 +589,10 @@
                                                     </Border>
 
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,4,0">
+                                                        <Border Style="{StaticResource StatusTag}" Background="#331E6FE8"
+                                                                Visibility="{Binding CustomVisibility}">
+                                                            <TextBlock Text="{DynamicResource Loc_BadgeCustomGame}" FontSize="10.5" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"/>
+                                                        </Border>
                                                         <Border Style="{StaticResource StatusTag}" Background="{DynamicResource SupportGradient}"
                                                                 ToolTip="{Binding AddedTooltip}" Visibility="{Binding NewBadgeVisibility}">
                                                             <TextBlock Text="{DynamicResource Loc_BadgeNew}" FontSize="10.5" Foreground="White" FontWeight="Bold"/>
@@ -652,6 +663,9 @@
                                                 <TextBlock x:Name="TxtDetailTitle" Text="Game Title" FontSize="20" FontWeight="SemiBold"
                                                            Foreground="White" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                                 <WrapPanel>
+                                                    <Border x:Name="BadgeDetailCustom" Style="{StaticResource FeaturePill}" Background="#331E6FE8" Visibility="Collapsed">
+                                                        <TextBlock Text="{DynamicResource Loc_BadgeCustomGame}" Style="{StaticResource FeaturePillText}"/>
+                                                    </Border>
                                                     <Border x:Name="BadgeDetailAdaptive" Style="{StaticResource FeaturePill}" ToolTip="{DynamicResource Loc_CriteriaAdaptive}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <ContentControl Template="{StaticResource TriggerGlyph}" Width="18" Height="15" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -809,13 +823,17 @@
 
 
                                         <!-- Advanced: optional executable association -->
-                                        <TextBlock Text="{DynamicResource Loc_GameExecutable}" ToolTip="{DynamicResource Loc_GameExecutableHint}"
+                                        <TextBlock x:Name="TxtGameExecutableLabel" Text="{DynamicResource Loc_GameExecutable}" ToolTip="{DynamicResource Loc_GameExecutableHint}"
                                                    FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" Margin="4,0,0,6"/>
                                         <TextBlock x:Name="TxtExecutablePath" Foreground="{DynamicResource TextMuted}" FontSize="10.5"
                                                    TextWrapping="Wrap" Margin="4,0,0,8" Visibility="Collapsed"/>
                                         <Button x:Name="BtnGameExecutable" Style="{StaticResource BtnSecondary}"
                                                 HorizontalAlignment="Left" FontSize="11.5" Click="OnGameExecutableButtonClick">
                                             <TextBlock x:Name="TxtGameExecutableAction" FontSize="11.5"/>
+                                        </Button>
+                                        <Button x:Name="BtnEditCustomGame" Style="{StaticResource BtnSecondary}" Visibility="Collapsed"
+                                                MinHeight="42" Padding="14,0" HorizontalAlignment="Stretch" Click="OnEditCustomGameClick">
+                                            <TextBlock Text="{DynamicResource Loc_CustomGameEdit}" FontSize="12.5"/>
                                         </Button>
                                     </StackPanel>
                                 </ScrollViewer>

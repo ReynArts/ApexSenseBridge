@@ -21,6 +21,7 @@ namespace ApexSenseBridgeTray.Services
             new Dictionary<int, SupportedGame>();
         private readonly HashSet<int> ambiguousSteamAppIds = new HashSet<int>();
         private readonly List<SupportedGame> allGames = new List<SupportedGame>();
+        private volatile Dictionary<string, SupportedGame> customGames = new Dictionary<string, SupportedGame>();
         private static readonly Lazy<Dictionary<string, string>> EmbeddedProfiles =
             new Lazy<Dictionary<string, string>>(LoadEmbeddedProfiles);
         private sealed class EmbeddedManualFix
@@ -187,6 +188,23 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        public void SetCustomGames(IEnumerable<string> titles)
+        {
+            var next = new Dictionary<string, SupportedGame>();
+            foreach (var title in titles)
+            {
+                var normalized = Normalize(title);
+                if (normalized.Length > 0)
+                    next[normalized] = new SupportedGame { Title = title, Normalized = normalized, IsCustom = true };
+            }
+            customGames = next;
+        }
+
+        public bool TryFindConfiguredGame(string name, out SupportedGame game)
+        {
+            return TryFindExactGame(name, out game) || customGames.TryGetValue(Normalize(name), out game);
+        }
+
         public bool TryFindBySteamAppId(int steamAppId, out SupportedGame game)
         {
             game = null;
@@ -239,7 +257,8 @@ namespace ApexSenseBridgeTray.Services
         {
             lock (syncRoot)
             {
-                return allGames.ToArray();
+                return allGames.Concat(customGames.Values.Where(
+                    game => !gamesByNormalizedName.ContainsKey(game.Normalized))).ToArray();
             }
         }
 

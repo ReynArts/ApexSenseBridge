@@ -98,6 +98,11 @@ internal static class TrayLearningTests
             TestControllerSelection();
             TestBridgeControllerSwitch();
             TestGameExecutableSettings();
+            TestCustomGameSettings();
+            TestCustomGameCatalogue();
+            TestCustomGameDetection(testRoot);
+            TestCustomGameValidation(testRoot);
+            TestCustomGameLocalization();
             TestApex6Rate2kHzSetting();
             TestApex6Rate2kHzLocalization();
             TestSessionStatusDiscovery();
@@ -1565,6 +1570,214 @@ internal static class TrayLearningTests
         settings.ZoneEmulation = false;
         var disabledEmulation = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(!disabledEmulation.ZoneEmulation, "Disabled trigger emulation did not survive serialization.");
+    }
+
+    private static void TestCustomGameSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        string game;
+        Assert(settings.GetCustomGameTitles().Count == 0, "A new installation already has custom games.");
+        Assert(!settings.SaveCustomGame(null, "  ", @"C:\Fake\My Game\MyGame.exe") &&
+               !settings.SaveCustomGame(null, "!!!", @"C:\Fake\My Game\MyGame.exe") &&
+               !settings.SaveCustomGame(null, "My Game", null) &&
+               !settings.SaveCustomGame(null, "My Game", "MyGame.exe") &&
+               !settings.SaveCustomGame(null, "My Game", @"C:\Fake\My Game\MyGame.txt") &&
+               settings.GetCustomGameTitles().Count == 0 && settings.GameExecutables.Count == 0,
+            "An incomplete custom game was saved.");
+        Assert(settings.SaveCustomGame(null, " My Game ", @"C:\Fake\My Game\MyGame.exe") &&
+               settings.GetCustomGameTitles().SequenceEqual(new[] { "My Game" }) &&
+               settings.TryGetGameForExecutable(@"c:\fake\my game\MYGAME.EXE", out game) && game == "mygame",
+            "The custom game was not saved with its executable.");
+        Assert(!settings.SaveCustomGame(null, "my-game", @"C:\Fake\Other\Other.exe") &&
+               !settings.SaveCustomGame(null, "Other", @"c:\FAKE\My Game\mygame.exe") &&
+               !settings.SaveCustomGame("Unknown", "Other", @"C:\Fake\Other\Other.exe") &&
+               settings.GetCustomGameTitles().Count == 1 && settings.GameExecutables.Count == 1,
+            "A duplicate title, a duplicate executable or an unknown edit was saved.");
+
+        settings.SetGameTuning("mygame", "My Game", new GameTuning { VibrationStrengthPercent = 60 });
+        settings.SetApexProfileSlot("mygame", 3);
+        settings.SetGameExcludedAliases("mygame", "My Game", true);
+        Assert(settings.SaveCustomGame("My Game", "My Game", @"C:\Fake\My Game\Moved.exe") &&
+               settings.GetGameTuning("mygame").VibrationStrengthPercent == 60 && settings.GetApexProfileSlot("mygame") == 3 &&
+               settings.IsGameExcluded("mygame") && !settings.TryGetGameForExecutable(@"C:\Fake\My Game\MyGame.exe", out game) &&
+               settings.TryGetGameForExecutable(@"C:\Fake\My Game\Moved.exe", out game),
+            "Changing the executable lost the settings or kept the old executable.");
+        Assert(settings.SaveCustomGame("My Game", "Renamed", @"C:\Fake\My Game\Moved.exe") &&
+               settings.GetCustomGameTitles().SequenceEqual(new[] { "Renamed" }) &&
+               settings.GetGameTuning("renamed").VibrationStrengthPercent == 60 && settings.GetApexProfileSlot("renamed") == 3 &&
+               settings.IsGameExcluded("renamed") && settings.GetGameTuning("mygame") == null &&
+               settings.GetGameTuning("My Game") == null && settings.GetApexProfileSlot("mygame") == 0 &&
+               !settings.IsGameExcluded("mygame") && !settings.IsGameExcluded("My Game") &&
+               settings.GetGameExecutable("mygame").Length == 0 &&
+               settings.TryGetGameForExecutable(@"C:\Fake\My Game\Moved.exe", out game) && game == "renamed",
+            "Renaming a custom game did not carry its settings to the new title.");
+
+        settings.SetGameExecutable("alphagame", @"C:\Fake\Alpha\Alpha.exe");
+        settings.SetGameTuning("alphagame", "Alpha Game", new GameTuning { VibrationStrengthPercent = 80 });
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.GetCustomGameTitles().SequenceEqual(new[] { "Renamed" }) &&
+               restored.GetGameExecutable("renamed") == @"C:\Fake\My Game\Moved.exe" &&
+               restored.GetGameTuning("renamed").VibrationStrengthPercent == 60,
+            "The custom game did not survive serialization.");
+        Assert(!restored.RemoveCustomGame("Alpha Game") && !restored.RemoveCustomGame(null) && restored.RemoveCustomGame("RENAMED") &&
+               restored.GetCustomGameTitles().Count == 0 && restored.GetGameExecutable("renamed").Length == 0 &&
+               restored.GetGameTuning("renamed") == null && restored.GetGameTuning("Renamed") == null &&
+               restored.GetApexProfileSlot("renamed") == 0 && !restored.IsGameExcluded("renamed") && !restored.IsGameExcluded("Renamed"),
+            "Removing a custom game left its settings behind.");
+        Assert(restored.GetGameExecutable("alphagame") == @"C:\Fake\Alpha\Alpha.exe" &&
+               restored.GetGameTuning("alphagame").VibrationStrengthPercent == 80,
+            "Removing a custom game changed another game.");
+
+        var damaged = serializer.Deserialize<TraySettings>(
+            "{\"CustomGameTitles\":[null,\"\",\"  \",\"***\",\"My Game\",\"my game\",\" Second \"]," +
+            "\"GameExecutables\":{\"mygame\":\"not a path\"}}");
+        Assert(damaged.GetCustomGameTitles().SequenceEqual(new[] { "My Game", "Second" }) &&
+               !damaged.TryGetGameForExecutable(@"C:\Fake\My Game\MyGame.exe", out game) &&
+               damaged.SaveCustomGame("My Game", "My Game", @"C:\Fake\My Game\MyGame.exe") && damaged.RemoveCustomGame("Second") &&
+               damaged.CustomGameTitles.SequenceEqual(new[] { "My Game" }),
+            "Damaged custom game entries were not ignored.");
+        var missing = serializer.Deserialize<TraySettings>("{\"CustomGameTitles\":null,\"GameExecutables\":null}");
+        Assert(missing.GetCustomGameTitles().Count == 0 && !missing.RemoveCustomGame("My Game") &&
+               missing.SaveCustomGame(null, "My Game", @"C:\Fake\My Game\MyGame.exe"),
+            "Missing custom game lists were not tolerated.");
+        Assert(serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}").GetCustomGameTitles().Count == 0,
+            "Legacy settings do not load an empty custom game list.");
+        var pullRequestBuild = serializer.Deserialize<TraySettings>("{\"CustomGames\":[{\"Title\":\"My Game\"}],\"VibrationStrengthPercent\":70}");
+        Assert(pullRequestBuild.VibrationStrengthPercent == 70 && pullRequestBuild.GetCustomGameTitles().Count == 0,
+            "Settings of a test build with another custom game format were lost.");
+    }
+
+    private static void TestCustomGameCatalogue()
+    {
+        const string alpha = "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}";
+        var catalog = CreateGameList("{\"games\":[" + alpha + "]}");
+        SupportedGame game;
+        catalog.SetCustomGames(new[] { "Alpha Game Remastered", "My Game" });
+        Assert(catalog.GetAllGames().Count(g => g.IsCustom) == 2 && catalog.GetAllGames().Count == 3 &&
+               catalog.TryFindConfiguredGame("mygame", out game) && game.IsCustom && game.Title == "My Game" &&
+               catalog.TryFindConfiguredGame("alphagame", out game) && !game.IsCustom,
+            "Custom games are not listed next to the catalogue.");
+        Assert(!catalog.TryFindExactGame("My Game", out game) && !catalog.TryFindGame("My Game", out game) &&
+               !catalog.TryFindByExecutable(@"C:\Fake\My Game\My Game.exe", out game) &&
+               catalog.TryFindGame("Alpha Game", out game) && game.Title == "Alpha Game",
+            "A custom game can be matched by its title or changes a catalogue match.");
+
+        ReloadGameList(catalog, "{\"games\":[" + alpha + ",{\"title\":\"Beta\",\"normalized\":\"beta\",\"profile\":\"standard\"}]}");
+        Assert(catalog.GetAllGames().Count == 4 && catalog.TryFindConfiguredGame("My Game", out game) && game.IsCustom,
+            "A catalogue refresh lost the custom games.");
+        ReloadGameList(catalog, "{\"games\":[" + alpha + ",{\"title\":\"My Game\",\"normalized\":\"mygame\",\"profile\":\"standard\",\"hapticFeedback\":true}]}");
+        Assert(catalog.GetAllGames().Count(g => g.Normalized == "mygame") == 1 &&
+               catalog.TryFindConfiguredGame("mygame", out game) && !game.IsCustom && game.HapticFeedback,
+            "A game added to the catalogue is hidden by the custom game of the same title.");
+        catalog.SetCustomGames(new string[0]);
+        Assert(catalog.GetAllGames().Count == 2 && !catalog.TryFindConfiguredGame("Alpha Game Remastered", out game) &&
+               catalog.TryFindConfiguredGame("Alpha Game", out game),
+            "Removing the custom games changed the catalogue.");
+    }
+
+    private static void TestCustomGameDetection(string testRoot)
+    {
+        const string gamePath = @"C:\Fake\My Game\MyGame.exe";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var catalog = CreateGameList();
+        var settings = new TraySettings { TriggerOnAdaptiveTriggers = false, TriggerOnHapticFeedback = false };
+        settings.SaveCustomGame(null, "My Game", gamePath);
+        catalog.SetCustomGames(settings.GetCustomGameTitles());
+        int launchAttempts = 0;
+        var manager = new EngineSessionManager(() => { launchAttempts++; return executable; }, "Local\\ASB.CustomGameTest." + Guid.NewGuid().ToString("N"), () => false);
+        var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", BindingFlags.Instance | BindingFlags.NonPublic);
+        try
+        {
+            using (var learning = new ExecutableLearningService(Path.Combine(testRoot, "custom-learning.json"), TimeSpan.FromHours(1)))
+            using (var monitor = new ProcessMonitorService(catalog, manager, learning, settings, false))
+            {
+                uint pid = 8600;
+                Action<string> start = path => check.Invoke(monitor, new object[] { ++pid, Path.GetFileName(path), path, 0L, null, "test", false });
+                foreach (var path in new[]
+                {
+                    @"C:\Fake\My Game 2\MyGame.exe", @"D:\Fake\My Game\MyGame.exe", @"C:\Fake\My Game\MyGame2.exe",
+                    @"C:\Fake\My Game\My Game.exe", @"C:\Fake\My Game\bin\MyGame.exe", @"C:\Fake\MyGame.exe"
+                })
+                {
+                    start(path);
+                    Assert(launchAttempts == 0 && !manager.IsSessionActive, "A similar executable started the custom game: " + path);
+                }
+                settings.SetGameExcludedAliases("mygame", "My Game", true);
+                start(gamePath);
+                Assert(launchAttempts == 0 && !manager.IsSessionActive, "An excluded custom game started the bridge.");
+                settings.SetGameExcludedAliases("mygame", "My Game", false);
+                start(gamePath.ToUpperInvariant());
+                Assert(launchAttempts == 1 && manager.IsSessionActive && manager.ActiveGameTitle == "My Game",
+                    "The exact executable did not start the custom game.");
+                Assert(learning.PendingCount == 0 && learning.Count == 0, "The executable of a custom game was learned.");
+                manager.StopSession("Test stop");
+            }
+        }
+        finally { manager.Dispose(); }
+    }
+
+    private static void TestCustomGameValidation(string testRoot)
+    {
+        var folder = Path.Combine(testRoot, "custom-games");
+        Directory.CreateDirectory(folder);
+        Func<string, string> create = name =>
+        {
+            var path = Path.Combine(folder, name);
+            File.WriteAllBytes(path, new byte[0]);
+            return path;
+        };
+        var first = create("First.exe");
+        var second = create("Second.exe");
+        var known = create("KnownAlpha.exe");
+        var launcher = create("steam.exe");
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"steamAppId\":10,\"steamAppIdVerified\":true,\"executables\":[\"KnownAlpha.exe\"]}]}");
+        var settings = new TraySettings();
+        settings.SaveCustomGame(null, "My Game", first);
+        catalog.SetCustomGames(settings.GetCustomGameTitles());
+        Func<string, string, string, string> find = (previous, title, path) =>
+            CustomGameValidator.FindError(previous, title, path, settings, catalog, null);
+
+        Assert(find(null, " ", second) == "Loc_CustomGameTitleRequired", "An empty title was accepted.");
+        Assert(find(null, "alpha game", second) == "Loc_CustomGameDuplicateName" && find(null, "MY GAME", second) == "Loc_CustomGameDuplicateName" &&
+               find("My Game", "Alpha Game", first) == "Loc_CustomGameDuplicateName",
+            "A title already in the list was accepted.");
+        Assert(find(null, "Other", null) == "Loc_CustomGameExecutableRequired" &&
+               find(null, "Other", Path.Combine(folder, "Absent.exe")) == "Loc_CustomGameExecutableRequired",
+            "A missing executable was accepted.");
+        Assert(find(null, "Other", first.ToUpperInvariant()) == "Loc_CustomGameDuplicateExecutable" &&
+               find(null, "Other", known) == "Loc_CustomGameDuplicateExecutable",
+            "The executable of another game was accepted.");
+        Assert(find(null, "Other", launcher) == "Loc_CustomGameExecutableRefused", "A launcher was accepted as a game.");
+        Assert(find(null, "Other", second) == null && find("My Game", "My Game", second) == null && find("My Game", "Renamed", first) == null,
+            "A valid custom game was refused.");
+        File.Delete(first);
+        Assert(find("My Game", "Renamed", first) == null, "A custom game on a disconnected drive cannot be renamed.");
+    }
+
+    private static void TestCustomGameLocalization()
+    {
+        var keys = new[]
+        {
+            "Loc_AddCustomGame", "Loc_CustomGameEdit", "Loc_CustomGameHint", "Loc_CustomGameTitleLabel",
+            "Loc_CustomGameExecutableLabel", "Loc_CustomGameNoExecutable", "Loc_CustomGameSave", "Loc_CustomGameDeleteConfirm",
+            "Loc_CustomGameTitleRequired", "Loc_CustomGameExecutableRequired", "Loc_CustomGameExecutableRefused",
+            "Loc_CustomGameDuplicateName", "Loc_CustomGameDuplicateExecutable", "Loc_BadgeCustomGame", "Loc_TabMyGames"
+        };
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        Func<string, Dictionary<string, object>> read = language => serializer.Deserialize<Dictionary<string, object>>(
+            File.ReadAllText(FindRepositoryFile(@"ApexSenseBridgeTray\Resources\Languages\" + language + ".json"), Encoding.UTF8));
+        var english = read("en");
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = read(language);
+            foreach (var key in keys)
+            {
+                object value;
+                Assert(entries.TryGetValue(key, out value) && !string.IsNullOrWhiteSpace(value as string), language + " has no " + key + ".");
+                Assert(language == "en" || (string)value != (string)english[key], language + " reuses the English text of " + key + ".");
+            }
+        }
     }
 
     private static void TestApex6Rate2kHzSetting()

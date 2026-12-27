@@ -46,6 +46,7 @@ namespace ApexSenseBridgeTray
         private readonly GamepadNavigationService gamepadNav;
         private int currentTabIndex = 0;
         private int selectedGameIndex = -1;
+        private bool addGameFocused;
         private GameItemViewModel detailCoverViewModel;
         private bool coverRefreshPending;
         private bool initialControllerStatus = true;
@@ -328,7 +329,11 @@ namespace ApexSenseBridgeTray
         private void InitTabNavigation()
         {
             if (currentTabIndex == 0) SetDashboardNav(dashboardNavRow, dashboardNavRow == 0 ? dashboardJumpCol : dashboardShelfIndex);
-            else if (currentTabIndex == 1) { if (selectedGameIndex < 0 && filteredGames.Count > 0) SelectGame(0); }
+            else if (currentTabIndex == 1)
+            {
+                if (filteredGames.Count == 0) SetAddGameFocus(true);
+                else if (selectedGameIndex < 0) SelectGame(0);
+            }
             else if (currentTabIndex == 2)
             {
                 if (filteredLearned.Count > 0) SetLearnedNav(learnedNavIndex >= 0 ? learnedNavIndex : 0);
@@ -709,8 +714,19 @@ namespace ApexSenseBridgeTray
             }
         }
 
+        private void SetAddGameFocus(bool focused)
+        {
+            if (addGameFocused == focused) return;
+            addGameFocused = focused;
+            if (focused) ApplyHighlight(BtnAddCustomGame);
+            else ClearElementHighlight(BtnAddCustomGame);
+            var game = SelectedGame;
+            if (game != null) game.IsSelected = !focused;
+        }
+
         private void ClearAllNavHighlights()
         {
+            SetAddGameFocus(false);
             ClearDashboardNavHighlights();
             ClearSettingsNavHighlights();
             ClearLearnedToolbarHighlights();
@@ -746,7 +762,8 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    SelectGame(selectedGameIndex - 1);
+                    if (selectedGameIndex <= 0) SetAddGameFocus(true);
+                    else SelectGame(selectedGameIndex - 1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -777,7 +794,7 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    SelectGame(selectedGameIndex + 1);
+                    SelectGame(addGameFocused ? selectedGameIndex : selectedGameIndex + 1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -819,7 +836,7 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    CycleSelectedApexProfile(-1);
+                    if (!addGameFocused) CycleSelectedApexProfile(-1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -858,7 +875,7 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    CycleSelectedApexProfile(1);
+                    if (!addGameFocused) CycleSelectedApexProfile(1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -922,7 +939,7 @@ namespace ApexSenseBridgeTray
                     case GamepadButtonAction.ActionX:
                         if (currentTabIndex == 1)
                         {
-                            ToggleCurrentGameExclusion();
+                            if (!addGameFocused) ToggleCurrentGameExclusion();
                         }
                         else if (currentTabIndex == 2)
                         {
@@ -1029,10 +1046,11 @@ namespace ApexSenseBridgeTray
 
         private void CycleGameFilter()
         {
-            var filters = new[] { RadAll, RadAdaptive, RadHaptic, RadExcluded };
-            int current = Array.FindIndex(filters, f => f != null && f.IsChecked == true);
+            var filters = new[] { RadAll, RadCustom, RadAdaptive, RadHaptic, RadExcluded }
+                .Where(f => f != null && f.Visibility == Visibility.Visible).ToArray();
+            int current = Array.FindIndex(filters, f => f.IsChecked == true);
             var next = filters[(current + 1) % filters.Length];
-            if (next != null) next.IsChecked = true;
+            next.IsChecked = true;
         }
 
         private void ActivateCurrentItem()
@@ -1060,7 +1078,11 @@ namespace ApexSenseBridgeTray
             else if (currentTabIndex == 1)
             {
                 var game = SelectedGame;
-                if (game != null && GameActivationPolicy.CanToggleManualFix(game.Game, game.IsExcluded))
+                if (addGameFocused || (game != null && game.IsCustom))
+                {
+                    OpenCustomGameDialog(addGameFocused ? null : game);
+                }
+                else if (game != null && GameActivationPolicy.CanToggleManualFix(game.Game, game.IsExcluded))
                 {
                     ToggleSelectedManualFix();
                 }
@@ -1759,7 +1781,7 @@ namespace ApexSenseBridgeTray
             SupportedGame launchGame = null;
             string gameKey;
             if (settings.TryGetGameForExecutable(picker.FileName, out gameKey))
-                gameListService.TryFindExactGame(gameKey, out launchGame);
+                gameListService.TryFindConfiguredGame(gameKey, out launchGame);
             if (launchGame == null && learningService != null)
                 learningService.TryResolve(picker.FileName, gameListService, out launchGame);
             var title = launchGame != null ? launchGame.Title : System.IO.Path.GetFileNameWithoutExtension(picker.FileName);
@@ -1907,6 +1929,9 @@ namespace ApexSenseBridgeTray
                 allGameViewModels.Add(vm);
             }
 
+            bool hasCustomGames = allGameViewModels.Any(g => g.IsCustom);
+            RadCustom.Visibility = hasCustomGames ? Visibility.Visible : Visibility.Collapsed;
+            if (!hasCustomGames && RadCustom.IsChecked == true) RadAll.IsChecked = true;
             ApplyFilter();
             UpdateTabTitles();
 
@@ -2006,11 +2031,13 @@ namespace ApexSenseBridgeTray
             bool filterAdaptive = RadAdaptive?.IsChecked == true;
             bool filterHaptic = RadHaptic?.IsChecked == true;
             bool filterExcluded = RadExcluded?.IsChecked == true;
+            bool filterCustom = RadCustom?.IsChecked == true;
 
             var matching = allGameViewModels.Where(g =>
             {
                 if (filterExcluded && !g.IsExcluded) return false;
-                if (!filterExcluded && g.IsExcluded && RadAll?.IsChecked != true) return false;
+                if (!filterExcluded && !filterCustom && g.IsExcluded && RadAll?.IsChecked != true) return false;
+                if (filterCustom && !g.IsCustom) return false;
                 if (filterAdaptive && !g.AdaptiveTriggers) return false;
                 if (filterHaptic && !g.HapticFeedback) return false;
 
@@ -2042,6 +2069,7 @@ namespace ApexSenseBridgeTray
             {
                 selectedGameIndex = -1;
                 UpdateDetailPane();
+                if (isGamepadMode && currentTabIndex == 1) SetAddGameFocus(true);
             }
             ScheduleCoverRefresh();
         }
@@ -2056,6 +2084,7 @@ namespace ApexSenseBridgeTray
             }
 
             int clamped = Math.Max(0, Math.Min(filteredGames.Count - 1, newIndex));
+            SetAddGameFocus(false);
 
             if (selectedGameIndex >= 0 && selectedGameIndex < filteredGames.Count)
             {
@@ -2116,6 +2145,7 @@ namespace ApexSenseBridgeTray
             game.EnsureCoverLoaded();
             UpdateDetailCover(game);
 
+            BadgeDetailCustom.Visibility = game.CustomVisibility;
             if (BadgeDetailAdaptive != null) BadgeDetailAdaptive.Visibility = game.AdaptiveVisibility;
             if (BadgeDetailHaptic != null) BadgeDetailHaptic.Visibility = game.HapticVisibility;
             if (BadgeDetailTouchpad != null) BadgeDetailTouchpad.Visibility = game.RemappingVisibility;
@@ -2262,6 +2292,11 @@ namespace ApexSenseBridgeTray
         private void UpdateExecutableChoices()
         {
             if (BtnGameExecutable == null || SelectedGame == null || settings == null) return;
+            bool custom = SelectedGame.IsCustom;
+            TxtGameExecutableLabel.SetResourceReference(TextBlock.TextProperty,
+                custom ? "Loc_CustomGameExecutableLabel" : "Loc_GameExecutable");
+            BtnGameExecutable.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+            BtnEditCustomGame.Visibility = SelectedGame.CustomVisibility;
             var configured = settings.GetGameExecutable(SelectedGame.Normalized);
             bool hasExecutable = !string.IsNullOrWhiteSpace(configured);
             TxtExecutablePath.Visibility = hasExecutable ? Visibility.Visible : Visibility.Collapsed;
@@ -2280,10 +2315,69 @@ namespace ApexSenseBridgeTray
                 var picker = new OpenFileDialog { Filter = "Programs (*.exe)|*.exe", CheckFileExists = true, Multiselect = false };
                 if (picker.ShowDialog(this) != true) return;
                 path = picker.FileName;
+                if (settings.IsExecutableUsedByOther(path, SelectedGame.Normalized))
+                {
+                    MessageBox.Show(this, LocalizationManager.Get("Loc_CustomGameDuplicateExecutable"),
+                        "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
             }
             settings.SetGameExecutable(SelectedGame.Normalized, path);
             settings.Save();
             UpdateExecutableChoices();
+            monitorService?.ForceCheck();
+        }
+
+        private void OnAddCustomGameClick(object sender, RoutedEventArgs e)
+        {
+            OpenCustomGameDialog(null);
+        }
+
+        private void OnEditCustomGameClick(object sender, RoutedEventArgs e)
+        {
+            if (SelectedGame != null && SelectedGame.IsCustom) OpenCustomGameDialog(SelectedGame);
+        }
+
+        private void OpenCustomGameDialog(GameItemViewModel game)
+        {
+            if (settings == null || gameListService == null) return;
+            string previousTitle = game?.Title;
+            var dialog = new CustomGameWindow(previousTitle, settings.GetGameExecutable(game?.Normalized),
+                (title, path) => CustomGameValidator.FindError(
+                    previousTitle, title, path, settings, gameListService, learningService)) { Owner = this };
+            gamepadNav?.Stop();
+            try
+            {
+                if (dialog.ShowDialog() != true) return;
+            }
+            finally
+            {
+                gamepadNav?.Start();
+            }
+
+            ApplyCustomGame(previousTitle, dialog.RemoveRequested ? null : dialog.GameTitle, dialog.ExecutablePath);
+        }
+
+        private void ApplyCustomGame(string previousTitle, string title, string executable)
+        {
+            bool changed = title == null
+                ? settings.RemoveCustomGame(previousTitle)
+                : settings.SaveCustomGame(previousTitle, title, executable);
+            if (!changed) return;
+            settings.Save();
+            gameListService.SetCustomGames(settings.GetCustomGameTitles());
+
+            int previousIndex = selectedGameIndex;
+            LoadGames();
+            if (title == null) SelectGame(previousIndex);
+            else
+            {
+                var key = CloudGameListService.Normalize(title);
+                var saved = allGameViewModels.FirstOrDefault(g => g.Normalized == key);
+                int index = filteredGames.IndexOf(saved);
+                if (index >= 0) SelectGame(index);
+                else OpenGameInCertifiedList(saved);
+            }
             monitorService?.ForceCheck();
         }
 
@@ -4264,6 +4358,7 @@ namespace ApexSenseBridgeTray
         public bool AdaptiveTriggers => Game != null && Game.AdaptiveTriggers;
         public bool HapticFeedback => Game != null && Game.HapticFeedback;
         public bool RequiresManualFix => Game != null && Game.RequiresManualFix;
+        public bool IsCustom => Game != null && Game.IsCustom;
         public bool HasReadyFeature => Game != null &&
             ((Game.AdaptiveTriggers && !Game.AdaptiveTriggersManualFix) ||
              (Game.HapticFeedback && !Game.HapticFeedbackManualFix));
@@ -4369,6 +4464,7 @@ namespace ApexSenseBridgeTray
         }
 
         public Visibility AdaptiveVisibility => AdaptiveTriggers ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility CustomVisibility => IsCustom ? Visibility.Visible : Visibility.Collapsed;
         public Visibility HapticVisibility => HapticFeedback ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ManualFixVisibility => RequiresManualFix ? Visibility.Visible : Visibility.Collapsed;
         public Visibility RemappingVisibility => HasCustomRemapping ? Visibility.Visible : Visibility.Collapsed;

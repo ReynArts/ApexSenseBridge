@@ -1,4 +1,5 @@
 using ApexSenseBridge.Common;
+using ApexSenseBridgeTray.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -99,6 +100,7 @@ namespace ApexSenseBridgeTray.Models
         public List<string> ManualFixAllowedGames { get; set; }
         public Dictionary<string, int> ApexProfileSlots { get; set; }
         public Dictionary<string, GameTuning> GameTunings { get; set; }
+        public List<string> CustomGameTitles { get; set; }
         // Legacy scalar preferences remain for migration, not as an active
         // cross-model calibration. Never persist the last connected model.
         public Dictionary<string, ControllerCalibration> ControllerCalibrations { get; set; }
@@ -231,6 +233,7 @@ namespace ApexSenseBridgeTray.Models
             ManualFixAllowedGames = new List<string>();
             ApexProfileSlots = new Dictionary<string, int>();
             GameTunings = new Dictionary<string, GameTuning>();
+            CustomGameTitles = new List<string>();
         }
 
         public GameTuning GetGameTuning(string normalizedOrTitle)
@@ -526,7 +529,96 @@ namespace ApexSenseBridgeTray.Models
             return game != null;
         }
 
-        private static string NormalizeExecutable(string path)
+        internal bool IsExecutableUsedByOther(string executable, string game)
+        {
+            var path = NormalizeExecutable(executable);
+            var current = GameExecutables;
+            return path != null && current != null && current.Any(item =>
+                !string.Equals(item.Key, game, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(path, NormalizeExecutable(item.Value), StringComparison.OrdinalIgnoreCase));
+        }
+
+        public List<string> GetCustomGameTitles()
+        {
+            lock (this)
+            {
+                var titles = new List<string>();
+                var keys = new HashSet<string>();
+                foreach (var item in CustomGameTitles ?? new List<string>())
+                {
+                    var title = (item ?? string.Empty).Trim();
+                    var key = CloudGameListService.Normalize(title);
+                    if (key.Length > 0 && keys.Add(key)) titles.Add(title);
+                }
+                return titles;
+            }
+        }
+
+        public bool SaveCustomGame(string previousTitle, string title, string executable)
+        {
+            title = (title ?? string.Empty).Trim();
+            var key = CloudGameListService.Normalize(title);
+            var path = NormalizeExecutable(executable);
+            if (key.Length == 0 || path == null) return false;
+            lock (this)
+            {
+                var titles = GetCustomGameTitles();
+                int index = FindCustomGame(titles, previousTitle);
+                int existing = FindCustomGame(titles, title);
+                if (index < 0 && !string.IsNullOrWhiteSpace(previousTitle)) return false;
+                if (existing >= 0 && existing != index) return false;
+                var previous = index >= 0 ? titles[index] : title;
+                var previousKey = CloudGameListService.Normalize(previous);
+                if (IsExecutableUsedByOther(path, previousKey)) return false;
+
+                if (index < 0) titles.Add(title);
+                else if (!string.Equals(previous, title, StringComparison.Ordinal))
+                {
+                    var tuning = GetGameTuning(previousKey);
+                    int slot = GetApexProfileSlot(previousKey);
+                    bool excluded = IsGameExcluded(previousKey);
+                    ClearGameSettings(previousKey, previous);
+                    titles[index] = title;
+                    SetGameTuning(key, title, tuning);
+                    SetApexProfileSlot(key, slot);
+                    SetGameExcludedAliases(key, title, excluded);
+                }
+                CustomGameTitles = titles;
+                SetGameExecutable(key, path);
+                return true;
+            }
+        }
+
+        public bool RemoveCustomGame(string title)
+        {
+            lock (this)
+            {
+                var titles = GetCustomGameTitles();
+                int index = FindCustomGame(titles, title);
+                if (index < 0) return false;
+                ClearGameSettings(CloudGameListService.Normalize(titles[index]), titles[index]);
+                titles.RemoveAt(index);
+                CustomGameTitles = titles;
+                return true;
+            }
+        }
+
+        private static int FindCustomGame(List<string> titles, string title)
+        {
+            var key = CloudGameListService.Normalize(title);
+            return titles.FindIndex(item => CloudGameListService.Normalize(item) == key);
+        }
+
+        private void ClearGameSettings(string normalized, string title)
+        {
+            SetGameExecutable(normalized, null);
+            SetGameTuning(normalized, title, null);
+            SetApexProfileSlot(normalized, 0);
+            SetGameExcludedAliases(normalized, title, false);
+            SetManualFixAllowed(normalized, false);
+        }
+
+        internal static string NormalizeExecutable(string path)
         {
             try
             {

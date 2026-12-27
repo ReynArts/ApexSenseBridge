@@ -63,6 +63,14 @@
   charging. During a session the running bridge provides the level, so the Tray never
   opens the controller while a game uses it. The APEX 4 reports no level, so nothing is
   shown for it. **Not yet checked with a controller.**
+- **Add a game missing from the list**
+  ([#142](https://github.com/ReynArts/ApexSenseBridge/pull/142) by flippo2kk). **Add a
+  game** in the Games tab asks for a title and the game's .exe file. The bridge starts
+  only when that exact file runs, never for another program with a similar name. Added
+  games have the same settings as the others, can be edited or deleted, and survive the
+  updates of the online list. **Not yet checked with a real game.**
+- **Held gamepad buttons.** A button still held when a Tray dialog opens or closes no
+  longer triggers an action in the next window.
 
 ## 1.2.1
 

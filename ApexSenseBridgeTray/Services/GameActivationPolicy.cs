@@ -18,6 +18,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 return false;
             }
+            if (game.IsCustom) return true;
 
             bool fixApplied = settings.IsManualFixAllowed(game.Normalized);
             return (settings.TriggerOnAdaptiveTriggers && game.AdaptiveTriggers &&
