@@ -1173,6 +1173,9 @@ int commandBridgeTriggers(int argc, char** argv) {
               << (physicalIsolation.active()
                       ? "The original APEX game interface is hidden for this bridge session only.\n"
                       : "")
+              << (physicalIsolation.sharesActiveHidHide()
+                      ? "HidHide was already active: its lists are kept and restored at the end.\n"
+                      : "")
               << (sessionControl ? "Bridge session IPC is ready.\n" : "")
               << (rumbleBridge
                       ? "Audio-haptics activation threshold: " +

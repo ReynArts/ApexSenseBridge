@@ -1764,6 +1764,7 @@ bool recoverPendingImpl(detail::ApexRecoveryMode mode,
 struct TemporaryPhysicalControllerIsolation::Impl {
     bool active = false;
     bool recovered = false;
+    bool sharedHidHide = false;
     bool profileRecoveryArmed = false;
 };
 
@@ -1839,9 +1840,9 @@ bool TemporaryPhysicalControllerIsolation::activate(
                  "device list", error)) {
         return false;
     }
-    if (snapshot.originalActive || snapshot.originalInverse) {
-        error = "HidHide already has a user-managed active or inverse configuration. "
-                "ApexSenseBridge will not overwrite it.";
+    if (snapshot.originalInverse) {
+        error = "HidHide is in inverse mode, set by you or another application. "
+                "Turn inverse mode off in HidHide, then start the bridge again.";
         return false;
     }
 
@@ -1950,6 +1951,7 @@ bool TemporaryPhysicalControllerIsolation::activate(
     }
 
     impl_->active = true;
+    impl_->sharedHidHide = snapshot.originalActive;
     impl_->profileRecoveryArmed = originalApexProfile.has_value();
     return true;
 }
@@ -2090,6 +2092,10 @@ bool TemporaryPhysicalControllerIsolation::active() const noexcept {
 
 bool TemporaryPhysicalControllerIsolation::recoveredStaleIsolation() const noexcept {
     return impl_ && impl_->recovered;
+}
+
+bool TemporaryPhysicalControllerIsolation::sharesActiveHidHide() const noexcept {
+    return impl_ && impl_->active && impl_->sharedHidHide;
 }
 
 bool TemporaryPhysicalControllerIsolation::recoverPending(

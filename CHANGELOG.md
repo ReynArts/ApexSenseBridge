@@ -85,6 +85,12 @@
   a bridge that is already running. A crashed session no longer leaves a background
   process waiting forever, and an old marker can no longer block the next start because
   another program received the same process number.
+- **The bridge starts when HidHide is already active**
+  ([#139](https://github.com/ReynArts/ApexSenseBridge/pull/139), problem found by
+  flippo2kk). It used to refuse as soon as you or another application had turned HidHide
+  on. It now adds the controller to the existing lists, and puts everything back as it was
+  at the end. HidHide's inverse mode is still refused, with a message that says what to
+  do. **Not yet checked with another application using HidHide.**
 
 ## 1.2.1
 

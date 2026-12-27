@@ -30,6 +30,7 @@ bool TemporaryPhysicalControllerIsolation::refreshTargets(
 bool TemporaryPhysicalControllerIsolation::restore(std::string&, bool) noexcept { return true; }
 bool TemporaryPhysicalControllerIsolation::active() const noexcept { return false; }
 bool TemporaryPhysicalControllerIsolation::recoveredStaleIsolation() const noexcept { return false; }
+bool TemporaryPhysicalControllerIsolation::sharesActiveHidHide() const noexcept { return false; }
 
 bool TemporaryPhysicalControllerIsolation::recoverPending(
     ControllerRecoveryReport& report, std::string&) noexcept {
