@@ -28,6 +28,13 @@
   the bridge runs, the window also shows the touchpad contacts and clicks live, and the
   trigger, vibration, RGB and motion tests now work during a session. **Not yet checked
   with a controller.**
+- **Change controller while the bridge runs**
+  ([#149](https://github.com/ReynArts/ApexSenseBridge/pull/149) by flippo2kk). With
+  several APEX controllers connected, the controller picker now moves the running bridge to
+  the chosen one: the session stops, then restarts with the same game and profile. The
+  virtual DualSense disappears for a few seconds, so some games may need a moment. If the
+  new controller does not answer, the Tray says so. A bridge started by Playnite must
+  still be stopped first. **Not yet checked with two controllers.**
 
 ## 1.2.1
 

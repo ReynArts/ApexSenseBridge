@@ -73,6 +73,9 @@ namespace ApexSenseBridgeTray.Services
         private string activeProfile;
         private bool isStarting;
         private bool isStopping;
+        private bool switchingController;
+        private bool controllerSwitchCancelled;
+        private string activeControllerKey;
         private bool stopAfterStart;
         private string lastReason;
         private bool failed;
@@ -90,7 +93,8 @@ namespace ApexSenseBridgeTray.Services
         private readonly Func<bool> externalSessionProbe;
         private readonly string sessionDiscoveryName;
         public SessionRecoveryState Recovery { get { lock (syncLock) return recovery.Snapshot(); } }
-        public bool AutomaticActivationBlocked { get { lock (syncLock) return recovery.BlocksAutomaticActivation; } }
+        public bool AutomaticActivationBlocked { get { lock (syncLock) return switchingController || recovery.BlocksAutomaticActivation; } }
+        public string ActiveControllerKey { get { lock (syncLock) return activeControllerKey; } }
         public void UpdateRecoveryController(bool available) { lock (syncLock) recovery.ControllerDetected(available); }
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
 
@@ -264,7 +268,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 lock (syncLock)
                 {
-                    return isStarting || isStopping;
+                    return isStarting || isStopping || switchingController;
                 }
             }
         }
@@ -341,6 +345,37 @@ namespace ApexSenseBridgeTray.Services
         public event Action<string> LogMessage;
         public event Action SteamAlreadyRunning;
 
+        internal const string ControllerSwitchReason = "Switching bridge controller";
+
+        public bool SwitchController(string key, TraySettings settings, out string error)
+        {
+            string game, profile;
+            int slot, exitCodeForSwitch;
+            lock (syncLock)
+            {
+                if (string.IsNullOrEmpty(key) || activeSession == null ||
+                    isStarting || isStopping || switchingController)
+                { error = "Loc_RecoveryBusy"; return false; }
+                switchingController = true;
+                controllerSwitchCancelled = false;
+                game = activeGameTitle;
+                profile = activeProfileName;
+                slot = activeApexSlot;
+            }
+            try
+            {
+                StopSession(ControllerSwitchReason);
+                if (StateName == "Failed")
+                { error = LastReason; return false; }
+                return StartSessionCore(game, profile, settings, slot, false, null, out error, out exitCodeForSwitch, key);
+            }
+            finally
+            {
+                lock (syncLock) switchingController = false;
+                StateChanged?.Invoke();
+            }
+        }
+
         public bool StartSession(string gameTitle, string profileName, TraySettings settings, out string error)
         {
             return StartSession(gameTitle, profileName, settings, 0, out error);
@@ -368,7 +403,7 @@ namespace ApexSenseBridgeTray.Services
 
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
                                  int apexProfileSlot, bool resuming, Func<int, string, bool> isAlreadyAnnounced,
-                                 out string error, out int exitCode)
+                                 out string error, out int exitCode, string switchKey = null)
         {
             error = null;
             exitCode = 0;
@@ -376,7 +411,9 @@ namespace ApexSenseBridgeTray.Services
 
             lock (syncLock)
             {
-                if (activeSession != null || isStarting || isStopping)
+                if (switchKey != null && controllerSwitchCancelled)
+                { error = "Loc_ErrStartCancelled"; return false; }
+                if (activeSession != null || isStarting || isStopping || (switchingController && switchKey == null))
                 {
                     error = "Une session est déjà active ou en cours d'initialisation.";
                     return false;
@@ -417,7 +454,9 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
-                    ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
+                    (switchKey != null
+                        ? ControllerSelection.ExplicitDeviceArgument(switchKey)
+                        : ControllerSelection.DevicePathArgument(settings != null ? settings.SelectedControllerKey : null));
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
@@ -452,7 +491,8 @@ namespace ApexSenseBridgeTray.Services
                         activeGameTitle = gameTitle;
                         activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                         var status = session.ReadStatus();
-                        controller = status.Message != null && status.Message.StartsWith("ASB_READY|") ? status.Message.Substring(10) : null;
+                        controller = BridgeSession.ReadyController(status.Message);
+                        activeControllerKey = BridgeSession.ReadyControllerKey(status.Message);
                     }
                 }
                 if (cancelled)
@@ -500,6 +540,8 @@ namespace ApexSenseBridgeTray.Services
             BridgeSession sessionToStop = null;
             lock (syncLock)
             {
+                if (switchingController && reason != ControllerSwitchReason)
+                    controllerSwitchCancelled = true;
                 recovery.Clear();
                 unexpectedExit = false;
                 if (isStarting && activeSession == null) stopAfterStart = true;
@@ -508,10 +550,11 @@ namespace ApexSenseBridgeTray.Services
                 activeSession = null;
                 isStopping = true;
                 activeGameTitle = null;
+                activeControllerKey = null;
                 activeProfile = null;
                 failed = false;
                 controllerLost = false;
-                lastReason = reason;
+                lastReason = reason == ControllerSwitchReason ? null : reason;
             }
 
             RaiseLogMessage(string.Format("Stopping session: {0}", reason));

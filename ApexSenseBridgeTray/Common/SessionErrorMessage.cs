@@ -43,6 +43,8 @@ namespace ApexSenseBridgeTray.Common
                 string detail = text.Substring(identityPrefix.Length).Trim();
                 if (detail.StartsWith("No APEX 4/5/6 vendor HID interface found", StringComparison.Ordinal))
                     return LocalizationManager.Get("Loc_ErrNoApexHid");
+                if (detail == "Selected APEX controller is no longer connected.")
+                    return LocalizationManager.Get("Loc_ControllerPickerDisconnected");
                 if (detail.StartsWith("Several APEX controllers are connected", StringComparison.Ordinal))
                 {
                     int count;

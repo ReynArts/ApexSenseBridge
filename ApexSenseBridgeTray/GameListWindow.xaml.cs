@@ -1257,6 +1257,7 @@ namespace ApexSenseBridgeTray
         #region Dashboard View
 
         private string lastControllerStatus = "disconnected";
+        private bool controllerSwitchPending;
 
         private void UpdateControllerStatus(string status)
         {
@@ -1433,19 +1434,70 @@ namespace ApexSenseBridgeTray
             OpenControllerPicker();
         }
 
-        private void OpenControllerPicker()
+        private bool CanSwitchBridgeController()
         {
-            if (controllerDetection == null || settings == null) return;
+            if (controllerSwitchPending) return false;
+            if (sessionManager != null && sessionManager.IsSessionActive) return !sessionManager.IsBusy;
+            return !BridgeInUse();
+        }
+
+        private async void OpenControllerPicker()
+        {
+            if (controllerDetection == null || settings == null || controllerSwitchPending) return;
             var list = controllerDetection.Controllers;
             if (list.Count < 2) return;
-            var current = controllerDetection.SelectedController;
-            string currentKey = current != null ? current.Key : null;
-            var picker = new ControllerPickerWindow(list, currentKey, !BridgeInUse()) { Owner = this };
-            if (picker.ShowDialog() != true || picker.SelectedKey == null) return;
-            if (string.Equals(picker.SelectedKey, currentKey, StringComparison.Ordinal)) return;
+            string bridgedKey = BridgedControllerKey();
+            var selected = controllerDetection.SelectedController;
+            string currentKey = bridgedKey ?? (selected != null ? selected.Key : null);
+            var picker = new ControllerPickerWindow(list, currentKey, CanSwitchBridgeController(), bridgedKey != null) { Owner = this };
+            if (picker.ShowDialog() != true || string.IsNullOrEmpty(picker.SelectedKey)) return;
+            if (string.Equals(picker.SelectedKey, currentKey, StringComparison.Ordinal) || !CanSwitchBridgeController()) return;
+
+            bool running = sessionManager != null && sessionManager.IsSessionActive;
             settings.SelectedControllerKey = picker.SelectedKey;
             settings.Save();
             controllerDetection.Select(picker.SelectedKey);
+            if (running) await SwitchBridgeControllerAsync(picker.SelectedKey);
+        }
+
+        private string BridgedControllerKey()
+        {
+            if (sessionManager != null && sessionManager.IsSessionActive) return sessionManager.ActiveControllerKey;
+            var external = BridgeSession.ReadActiveSession();
+            return external != null ? external.ControllerKey : null;
+        }
+
+        private async Task SwitchBridgeControllerAsync(string key)
+        {
+            controllerSwitchPending = true;
+            string error = null;
+            bool switched = false;
+            try
+            {
+                switched = await Task.Run(() => sessionManager.SwitchController(key, settings, out error));
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine("tray_crash.log", "[ControllerSwitch] " + ex);
+                error = ex.Message;
+            }
+            finally { controllerSwitchPending = false; }
+            if (windowClosed) return;
+            if (!switched)
+            {
+                if (settings.ForcedProfile != "none" && !sessionManager.IsSessionActive)
+                {
+                    settings.ForcedProfile = "none";
+                    settings.Save();
+                    monitorService?.ForceCheck();
+                }
+                if (error != "Loc_ErrStartCancelled")
+                    MessageBox.Show(this, SessionErrorMessage.Localize(error) ?? LocalizationManager.Get("Loc_ErrBridgeStartFailed"),
+                        "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            UpdateControllerStatus(lastControllerStatus);
+            UpdateDashboardStatus();
+            UpdateSettingsView();
         }
 
         private void UpdateDashboardStatus()
@@ -1745,9 +1797,9 @@ namespace ApexSenseBridgeTray
 
             if (enable)
             {
-                if (sessionManager != null && sessionManager.AutomaticActivationBlocked)
+                if (sessionManager != null && !controllerSwitchPending && sessionManager.AutomaticActivationBlocked)
                     sessionManager.StopSession("Fresh manual activation requested");
-                if (sessionManager != null && sessionManager.IsSessionActive)
+                if (sessionManager != null && (sessionManager.IsSessionActive || controllerSwitchPending))
                 {
                     MessageBox.Show(this, LocalizationManager.Get("Loc_PreparedLaunchBusy"),
                         "ApexSenseBridge", MessageBoxButton.OK,
@@ -1771,7 +1823,7 @@ namespace ApexSenseBridgeTray
             {
                 settings.ForcedProfile = "none";
                 settings.Save();
-                if (sessionManager != null && sessionManager.IsSessionActive)
+                if (sessionManager != null && (sessionManager.IsSessionActive || controllerSwitchPending))
                     sessionManager.StopSession("Manual bridge disabled");
                 monitorService?.ForceCheck();
             }

@@ -18,6 +18,8 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne "STA") {
     throw "Run this WPF regression test with Windows PowerShell -STA."
 }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+[Threading.SynchronizationContext]::SetSynchronizationContext(
+    (New-Object Windows.Threading.DispatcherSynchronizationContext([Windows.Threading.Dispatcher]::CurrentDispatcher)))
 $trayResourceAssembly = [Reflection.Assembly]::LoadFrom($TrayAssembly)
 [System.Windows.Application]::ResourceAssembly = $trayResourceAssembly
 $app = New-Object ApexSenseBridgeTray.App

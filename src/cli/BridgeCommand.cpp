@@ -152,10 +152,13 @@ int commandBridgeTriggers(int argc, char** argv) {
         asb::cli::DeviceOpenRetryPolicy{},
         [&](asb::cli::DeviceOpenFailure& failure) {
             error.clear();
-            device = options.deviceIndex
-                ? openSelectedIndex(options.deviceIndex, stopRequested, error, failure)
-                : asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
-                                                       candidateSelection);
+            if (options.devicePath)
+                device = asb::cli::openSelectedPath(*options.devicePath, stopRequested, error, failure);
+            else if (options.deviceIndex)
+                device = openSelectedIndex(options.deviceIndex, stopRequested, error, failure);
+            else
+                device = asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
+                                                              candidateSelection);
             return device.has_value();
         },
         stopRequested);
@@ -1049,7 +1052,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     if (sessionControl) {
         const bool readyPublished = sessionControl->publish(asb::platform::SessionPhase::Ready, 0,
-                                     "ASB_READY|" + device->identity()->describe(), error);
+                                     "ASB_READY|" + device->identity()->describe() + "|" + narrowAscii(device->info().path), error);
         if (readyPublished) sessionControl->markProgress(asb::platform::SessionProgress::RuntimeReady);
         if (!readyPublished ||
             !sessionControl->signalReady(error)) {

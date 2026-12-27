@@ -93,6 +93,7 @@ internal static class TrayLearningTests
             TestControllerCalibrationDetection();
             TestMultipleControllerDetection();
             TestControllerSelection();
+            TestBridgeControllerSwitch();
             TestGameExecutableSettings();
             TestApex6Rate2kHzSetting();
             TestApex6Rate2kHzLocalization();
@@ -1997,17 +1998,22 @@ internal static class TrayLearningTests
         Func<string, string, ControllerDetectionService.CandidateReader> reader = (listing, status) =>
             delegate(out string fingerprint) { fingerprint = listing; return status; };
         var ambiguous = ControllerDetectionService.Ambiguous;
+        Assert(ControllerSelection.DevicePathArgument(keys[0], reader(both, ambiguous)) == " --device-path \"" + pathA + "\"" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader(both, ambiguous)) == " --device-path \"" + pathB + "\"" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader(swapped, ambiguous)) == " --device-path \"" + pathB + "\"",
+            "The chosen controller was not passed by its HID path.");
         Assert(ControllerSelection.DeviceIndexArgument(keys[0], reader(both, ambiguous)) == " 0" &&
                ControllerSelection.DeviceIndexArgument(keys[1], reader(both, ambiguous)) == " 1" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader(swapped, ambiguous)) == " 0",
+               ControllerSelection.DeviceIndexArgument(keys[1], reader(swapped, ambiguous)) == " 0" &&
+               ControllerSelection.DeviceIndexArgument("missing", reader(both, ambiguous)) == "",
             "The chosen controller did not map to its current list position.");
-        Assert(ControllerSelection.DeviceIndexArgument(null, reader(both, ambiguous)) == "" &&
-               ControllerSelection.DeviceIndexArgument("", reader(both, ambiguous)) == "" &&
-               ControllerSelection.DeviceIndexArgument("missing", reader(both, ambiguous)) == "" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader(single, null)) == "" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader("", "disconnected")) == "" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader("", "unavailable")) == "",
-            "A missing, empty or single-controller selection produced a device index.");
+        Assert(ControllerSelection.DevicePathArgument(null, reader(both, ambiguous)) == "" &&
+               ControllerSelection.DevicePathArgument("", reader(both, ambiguous)) == "" &&
+               ControllerSelection.DevicePathArgument("missing", reader(both, ambiguous)) == "" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader(single, null)) == "" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader("", "disconnected")) == "" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader("", "unavailable")) == "",
+            "A missing, empty or single-controller selection produced a device path.");
 
         string listingNow = single, state = null, published = null;
         int reads = 0, changes = 0;
@@ -2103,6 +2109,63 @@ internal static class TrayLearningTests
             Assert(published == "disconnected" && detector.Controllers.Count == 0, "Unplugging every controller was not reported.");
         }
         finally { detector.Dispose(); }
+    }
+
+    private static void TestBridgeControllerSwitch()
+    {
+        Assert(BridgeSession.ReadyController("ASB_READY|Apex 6 Pro|path") == "Apex 6 Pro" &&
+               BridgeSession.ReadyControllerKey("ASB_READY|Apex 6 Pro|path") == "path" &&
+               BridgeSession.ReadyController("ASB_READY|Apex 6 Pro") == "Apex 6 Pro" &&
+               BridgeSession.ReadyControllerKey("ASB_READY|Apex 6 Pro") == null &&
+               BridgeSession.ReadyController("Bridge cleanup in progress.") == null &&
+               BridgeSession.ReadyControllerKey(null) == null,
+            "The ready message was not split into the controller and its path.");
+
+        const string target = @"\\?\hid#vid_37d7&pid_2401&mi_02#8&bbbb&0&0002#{4d1e55b2}";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var discovery = "Local\\ASB.SwitchTest." + Guid.NewGuid().ToString("N");
+        var manager = new EngineSessionManager(() => executable, discovery, () => false);
+        var settings = new TraySettings();
+        string error;
+        try
+        {
+            Assert(!manager.SwitchController(target, settings, out error) && !manager.IsBusy,
+                "A controller switch started without a running bridge.");
+            Assert(manager.StartSession("Alpha", "standard", settings, 2, out error), "The first bridge did not start: " + error);
+            Assert(manager.ActiveControllerKey == null, "A bridge without a path reported one.");
+
+            bool blockedWhileStopped = false;
+            manager.SessionStopped += reason => blockedWhileStopped = manager.AutomaticActivationBlocked && manager.IsBusy &&
+                manager.LastReason == null;
+            Assert(manager.SwitchController(target, settings, out error), "The bridge did not move to the other controller: " + error);
+            Assert(blockedWhileStopped, "Automatic starts were possible during the switch, or it was shown as a failure.");
+            Assert(manager.IsSessionActive && !manager.IsBusy && !manager.AutomaticActivationBlocked &&
+                   manager.ActiveControllerKey == target && manager.ActiveController == "APEX test USB" &&
+                   manager.ActiveGameTitle == "Alpha" && manager.ActiveProfile == "standard / APEX 2",
+                "The switch lost the game, its profile or the chosen controller.");
+
+            Action<string> stopDuringSwitch = reason =>
+            {
+                if (reason == EngineSessionManager.ControllerSwitchReason) manager.StopSession("Game closed during the switch");
+            };
+            manager.SessionStopped += stopDuringSwitch;
+            Assert(!manager.SwitchController(target, settings, out error) && error == "Loc_ErrStartCancelled" &&
+                   !manager.IsSessionActive && !manager.IsBusy && !manager.AutomaticActivationBlocked,
+                "A bridge restarted although it was stopped during the switch.");
+            manager.SessionStopped -= stopDuringSwitch;
+
+            Assert(manager.StartSession("Alpha", "standard", settings, out error), "The bridge could not start after a cancelled switch: " + error);
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", "3|APEX identity check failed: Selected APEX controller is no longer connected.");
+            Assert(!manager.SwitchController(target, settings, out error) && !manager.IsSessionActive &&
+                   manager.StateName == "Failed" && !manager.AutomaticActivationBlocked,
+                "A failed switch was reported as a success or blocked the next start.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            manager.StopSession("Switch test finished");
+            manager.Dispose();
+        }
     }
 
     private static void TestControllerCalibrationDetection()
@@ -2246,7 +2309,9 @@ internal static class TrayLearningTests
                 Thread.Sleep(150);
             }
             progress.Write(8, fail ? 7u : 15u);
-            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage : "ASB_READY|APEX test USB");
+            int pathIndex = Array.IndexOf(args, "--device-path");
+            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage :
+                "ASB_READY|APEX test USB" + (pathIndex >= 0 ? "|" + args[pathIndex + 1] : ""));
             view.Write(0, 0x53425341u);
             view.Write(4, (ushort)1);
             view.Write(6, (ushort)(fail ? 5 : 2));

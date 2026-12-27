@@ -33,6 +33,7 @@ struct ControllerCalibration {
 
 struct BridgeCommandOptions {
     std::optional<std::size_t> deviceIndex;
+    std::optional<std::string> devicePath;
     std::optional<std::chrono::seconds> duration;
     std::chrono::seconds reattachWindow = kDefaultReattachWindow;
     std::filesystem::path viiperExecutable;
