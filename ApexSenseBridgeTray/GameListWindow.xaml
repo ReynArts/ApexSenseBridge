@@ -1143,20 +1143,48 @@
                                             </DockPanel>
                                         </Border>
 
-                                        <Border x:Name="TileStickTouchpadMode" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
-                                                MouseLeftButtonDown="OnStickTouchpadModeClick" ToolTip="{DynamicResource Loc_StickTouchpadHint}">
+                                    <StackPanel x:Name="PnlTouchpadStickSettings">
+                                        <Border x:Name="TileSettingTouchpadStick" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingTouchpadStickModeClick" ToolTip="{DynamicResource Loc_TouchpadStickTooltip}">
                                             <DockPanel>
-                                                <TextBlock x:Name="TxtStickTouchpadMode" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
-                                                <TextBlock Text="{DynamicResource Loc_StickTouchpad}" Style="{StaticResource RowLabel}"/>
+                                                <TextBlock x:Name="TxtSettingTouchpadStickMode" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"
+                                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                <Path DockPanel.Dock="Left" Data="M 4,5 H 20 V 19 H 4 Z M 8,5 V 19 M 16,5 V 19"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_TouchpadStick}" Style="{StaticResource RowLabel}"/>
                                             </DockPanel>
                                         </Border>
-                                        <Border x:Name="TileStickTouchpadButton" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
-                                                MouseLeftButtonDown="OnStickTouchpadButtonClick" ToolTip="{DynamicResource Loc_StickTouchpadHint}">
+                                        <Border x:Name="TileSettingTouchpadActivation" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingTouchpadActivationClick" ToolTip="{DynamicResource Loc_TouchpadStickActivationHint}">
                                             <DockPanel>
-                                                <TextBlock x:Name="TxtStickTouchpadButton" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
-                                                <TextBlock Text="{DynamicResource Loc_StickTouchpadButton}" Style="{StaticResource RowLabel}"/>
+                                                <TextBlock x:Name="TxtSettingTouchpadActivation" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"
+                                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                <Path DockPanel.Dock="Left" Data="M 4,8 H 20 M 4,16 H 20 M 8,5 V 11 M 16,13 V 19"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_TouchpadStickActivation}" Style="{StaticResource RowLabel}"/>
                                             </DockPanel>
                                         </Border>
+                                        <TextBlock Text="{DynamicResource Loc_TouchpadStickButtons}" Style="{StaticResource RowLabel}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                   Margin="4,2,4,5"/>
+                                        <WrapPanel x:Name="PnlTouchpadStickButtons" Margin="4,0,4,6">
+                                            <ToggleButton x:Name="TglTouchpadLM" Content="LM" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadRM" Content="RM" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM1" Content="M1" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM2" Content="M2" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM3" Content="M3" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadM4" Content="M4" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadFN" Content="FN" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                            <ToggleButton x:Name="TglTouchpadTURBO" Content="TURBO" Style="{StaticResource TouchpadButtonChip}" ToolTip="{DynamicResource Loc_TouchpadStickButtonsHint}"
+                                                          Checked="OnTouchpadStickButtonChanged" Unchecked="OnTouchpadStickButtonChanged"/>
+                                        </WrapPanel>
+                                    </StackPanel>
 
                                         <StackPanel x:Name="PnlControllerEffects" Visibility="Collapsed">
                                             <Border x:Name="RowTriggerStrength" Style="{StaticResource SettingRow}">

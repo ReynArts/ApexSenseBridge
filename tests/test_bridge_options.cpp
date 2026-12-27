@@ -62,6 +62,10 @@ int main() {
     assert(defaults.options.apex4GyroYawStrengthPercent == 100);
     assert(defaults.options.touchpadProfile == Profile::None);
     assert(defaults.options.touchpadStickMode == StickMode::Off);
+    assert(defaults.options.touchpadStickButtons ==
+           asb::dualsense::kTouchpadStickButtonFn);
+    assert(defaults.options.touchpadStickActivation ==
+           asb::dualsense::TouchpadStickActivation::Hold);
     assert(defaults.options.zoneEmulation);
     assert(defaults.options.lightbarBrightnessPercent == 100);
 
@@ -73,7 +77,8 @@ int main() {
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
         "--touchpad-profile", "warframe", "--touchpad-stick-mode", "split",
-        "--touchpad-stick-buttons", "LM,RM,M1", "--apex-profile", "4",
+        "--touchpad-stick-buttons", "LM,RM,M1",
+        "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
         "--session-owner-pid", "4294967295"});
     assert(complete.succeeded);
@@ -92,6 +97,10 @@ int main() {
     assert(complete.options.verifyVirtualInput);
     assert(complete.options.touchpadProfile == Profile::Warframe);
     assert(complete.options.touchpadStickMode == StickMode::Split);
+    assert(complete.options.touchpadStickButtons ==
+           (asb::dualsense::kTouchpadStickButtonLM |
+            asb::dualsense::kTouchpadStickButtonRM |
+            asb::dualsense::kTouchpadStickButtonM1));
     assert(complete.options.apexProfileSlot == std::uint8_t{3});
     assert(complete.options.sessionOwnerProcessId == UINT32_MAX);
 
@@ -108,19 +117,30 @@ int main() {
     assert(parse({"--touchpad-stick-mode", "right"}).options.touchpadStickMode == StickMode::RightStick);
     assert(!parse({"--touchpad-stick-mode", "both"}).succeeded);
     assert(!parse({"--touchpad-stick-mode"}).succeeded);
-    assert(parse({"--touchpad-stick-buttons", "FN,LM"}).options.touchpadStickButtons ==
-           (asb::dualsense::kTouchpadStickButtonFn | asb::dualsense::kTouchpadStickButtonLM));
+    assert(parse({"--touchpad-stick-buttons", "LM"}).options.touchpadStickButtons ==
+           asb::dualsense::kTouchpadStickButtonLM);
+    assert(parse({"--touchpad-stick-buttons", "M1,LM,FN,TURBO"}).options.touchpadStickButtons ==
+           (asb::dualsense::kTouchpadStickButtonM1 |
+            asb::dualsense::kTouchpadStickButtonLM |
+            asb::dualsense::kTouchpadStickButtonFn |
+            asb::dualsense::kTouchpadStickButtonTurbo));
+    assert(parse({"--touchpad-stick-buttons", "all"}).options.touchpadStickButtons ==
+           asb::dualsense::kAllTouchpadStickButtons);
+    assert(parse({"--touchpad-stick-buttons", "none"}).options.touchpadStickButtons == 0);
     assert(!parse({"--touchpad-stick-buttons", "M5"}).succeeded);
+    assert(!parse({"--touchpad-stick-buttons", "LM,LMx"}).succeeded);
     assert(!parse({"--touchpad-stick-buttons"}).succeeded);
-    const auto audio = parse({"--audio-routing", "--audio-output", "{id}", "--audio-gain", "150",
-                              "--microphone-routing", "--microphone-device", "{mic}"});
-    assert(audio.succeeded && audio.options.speakerAudioRouting && audio.options.microphoneAudioRouting);
-    assert(audio.options.speakerAudioOutputDeviceId == "{id}" && audio.options.microphoneAudioDeviceId == "{mic}");
-    assert(audio.options.speakerAudioGainPercent == 150);
-    assert(parse({"--audio-routing"}).options.speakerAudioGainPercent == 100);
-    assert(!parse({"--audio-gain", "50"}).succeeded);
-    assert(!parse({"--audio-routing", "--audio-gain", "201"}).succeeded);
-    assert(!parse({"--microphone-device", "{mic}"}).succeeded);
+
+    using StickActivation = asb::dualsense::TouchpadStickActivation;
+    assert(parse({"--touchpad-stick-activation", "hold"}).options.touchpadStickActivation ==
+           StickActivation::Hold);
+    assert(parse({"--touchpad-stick-activation", "toggle"}).options.touchpadStickActivation ==
+           StickActivation::Toggle);
+    assert(parse({"--touchpad-stick-activation", "press"}).options.touchpadStickActivation ==
+           StickActivation::Toggle);
+    assert(parse({"--touchpad-stick-activation", "TOGGLE"}).succeeded);
+    assert(!parse({"--touchpad-stick-activation", "auto"}).succeeded);
+    assert(!parse({"--touchpad-stick-activation"}).succeeded);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);

@@ -453,6 +453,7 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
+                ApplyLiveTuning(settings);
                 try
                 {
                     if (session.ProcessId != 0)
@@ -599,9 +600,10 @@ namespace ApexSenseBridgeTray.Services
                 microphoneAudioRouting: settings != null && settings.MicrophoneAudioRoutingEnabled,
                 microphoneAudioDeviceId: settings != null ? settings.MicrophoneAudioDeviceId : null,
                 stickTouchpadMode: settings != null
-                    ? TraySettings.NormalizeChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes) : null,
+                    ? TraySettings.NormalizeTouchpadStickMode(settings.TouchpadStickMode) : null,
                 stickTouchpadButton: settings != null
-                    ? TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons) : null);
+                    ? TraySettings.NormalizeTouchpadStickButtons(settings.TouchpadStickButtons) : null);
+            if (settings != null) arguments += " --touchpad-stick-activation " + TraySettings.NormalizeTouchpadStickActivation(settings.TouchpadStickActivation);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             return arguments + (settings != null

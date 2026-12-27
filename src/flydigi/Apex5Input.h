@@ -18,6 +18,12 @@ decodeApex5InputReport(std::span<const std::uint8_t> report,
                        std::uint8_t batteryPercent = 100,
                        std::uint8_t chargeState = 0) noexcept;
 
+// Decodes the APEX 5 expansion buttons from the same operator report:
+// byte 14 carries M1-M4/LM/RM and byte 15 carries FN/TURBO/Guide. The bit
+// layout matches the APEX 6 operator report (verified on APEX 5 hardware).
+[[nodiscard]] std::optional<std::uint16_t> decodeApex5TouchpadStickButtons(
+    std::span<const std::uint8_t> report) noexcept;
+
 // Replaces the raw controls from the vendor stream with the controller's
 // mapped game-controller HID state. Space Station stores its profile onboard,
 // so this HID collection is the source of truth for standard controls. The

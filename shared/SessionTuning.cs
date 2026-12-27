@@ -13,6 +13,10 @@ namespace ApexSenseBridge.Common
         public bool? TriggerEffectsOff { get; set; }
         public uint? TouchpadProfile { get; set; }
         public uint? ApexProfileSlot { get; set; }
+        public uint? TouchpadStickMode { get; set; }
+        public uint? TouchpadStickButtons { get; set; }
+        // true = press/toggle activation, false/null = hold modifier button(s).
+        public bool? TouchpadStickToggle { get; set; }
     }
 
     internal sealed class SessionTuningState
@@ -24,6 +28,8 @@ namespace ApexSenseBridge.Common
         public bool TriggerEffectsOff { get; set; }
         public uint TouchpadProfile { get; set; }
         public uint? ApexProfileSlot { get; set; }
+        public uint TouchpadStickMode { get; set; }
+        public uint TouchpadStickButtons { get; set; }
         public uint SampleRateHz { get; set; }
         public uint ControllerModel { get; set; }
     }
@@ -106,6 +112,15 @@ namespace ApexSenseBridge.Common
                     view.Write(RequestOffset + 16, FlagValue(change.TriggerEffectsOff));
                     view.Write(RequestOffset + 20, change.TouchpadProfile ?? Keep);
                     view.Write(RequestOffset + 24, change.ApexProfileSlot ?? Keep);
+                    uint touchpadStickConfig = Keep;
+                    if (change.TouchpadStickMode.HasValue && change.TouchpadStickButtons.HasValue)
+                    {
+                        touchpadStickConfig = 0x80000000u |
+                            ((change.TouchpadStickMode.Value & 0xFFu) << 16) |
+                            (change.TouchpadStickButtons.Value & 0xFFu) |
+                            (change.TouchpadStickToggle == true ? 0x100u : 0u);
+                    }
+                    view.Write(RequestOffset + 28, touchpadStickConfig);
                     Thread.MemoryBarrier();
                     view.Write(RequestOffset, odd + 1u);
                     return true;
@@ -133,6 +148,8 @@ namespace ApexSenseBridge.Common
                     SampleRateHz = view.ReadUInt32(AppliedOffset + 32),
                     ControllerModel = view.ReadUInt32(AppliedOffset + 36)
                 };
+                state.TouchpadStickMode = view.ReadUInt32(AppliedOffset + 40);
+                state.TouchpadStickButtons = view.ReadUInt32(AppliedOffset + 44);
                 var slot = view.ReadUInt32(AppliedOffset + 28);
                 state.ApexProfileSlot = slot == NoSlot ? (uint?)null : slot;
                 Thread.MemoryBarrier();

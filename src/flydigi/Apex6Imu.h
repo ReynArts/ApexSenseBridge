@@ -24,6 +24,10 @@ inline constexpr std::size_t kOperatorGyroOffset = 17;
 inline constexpr std::size_t kOperatorAccelOffset = 23;
 inline constexpr std::size_t kOperatorMinimumFrame = 29;
 
+// Raw button bits in the Apex 6 0xEF operator report. The standard buttons
+// are also present in the mapped HID collection; these raw bytes are the only
+// source for the six expansion buttons, FN (quick profile switch) and the
+// TURBO key. Bits observed on Apex 6 Pro firmware 9.0.8.6.
 inline constexpr std::uint8_t kOperatorExtraM1 = 0x04;
 inline constexpr std::uint8_t kOperatorExtraM2 = 0x08;
 inline constexpr std::uint8_t kOperatorExtraM3 = 0x10;
@@ -33,6 +37,21 @@ inline constexpr std::uint8_t kOperatorExtraRM = 0x80;
 inline constexpr std::uint8_t kOperatorSystemFn = 0x01;
 inline constexpr std::uint8_t kOperatorSystemTurbo = 0x02;
 inline constexpr std::uint8_t kOperatorSystemGuide = 0x08;
+inline constexpr std::uint8_t kOperatorTouchpadStickExtraMask =
+    static_cast<std::uint8_t>(kOperatorExtraM1 | kOperatorExtraM2 |
+                              kOperatorExtraM3 | kOperatorExtraM4 |
+                              kOperatorExtraLM | kOperatorExtraRM);
+inline constexpr std::uint8_t kOperatorTouchpadStickSystemMask =
+    static_cast<std::uint8_t>(kOperatorSystemFn | kOperatorSystemTurbo);
+
+// Holding any of LM/RM, M1-M4, FN (quick profile switch) or TURBO activates
+// the virtual touchpad while the left/right stick is deflected.
+[[nodiscard]] constexpr bool operatorTouchpadStickModifierHeld(
+    std::uint8_t extraButtons, std::uint8_t systemButtons) noexcept {
+    return (extraButtons & kOperatorTouchpadStickExtraMask) != 0 ||
+           (systemButtons & kOperatorTouchpadStickSystemMask) != 0;
+}
+
 struct RawMotion {
     std::array<std::int16_t, 3> gyro{};
     std::array<std::int16_t, 3> accel{};
@@ -63,6 +82,7 @@ struct MotionSample {
 };
 
 struct MotionCalibration {
+    // APEX 6 Pro sensor words: pitch, roll, yaw. DualSense expects pitch, yaw, roll.
     std::array<std::uint8_t, 3> gyroSource{0, 2, 1};
     std::array<std::int8_t, 3> gyroSign{1, 1, -1};
     std::array<std::uint8_t, 3> accelSource{0, 2, 1};

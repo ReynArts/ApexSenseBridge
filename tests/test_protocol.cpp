@@ -6,6 +6,7 @@
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Input.h"
 #include "flydigi/Apex5Protocol.h"
+#include "dualsense/TouchpadStickMapper.h"
 #include "platform/RearButtonBindings.h"
 
 #include <array>
@@ -320,6 +321,46 @@ int main() {
     assert(decodedApex5->accelZ == 10000);
     assert(decodedApex5->batteryPercent == 100);
     assert(decodedApex5->chargeState == 0);
+
+    // APEX 5 exposes the same expansion-button bytes as APEX 6: byte 14 is
+    // M1-M4/LM/RM and byte 15 carries FN/TURBO (plus Guide, which must not
+    // arm the touchpad). The raw bytes below were observed on APEX 5 hardware.
+    auto apex5StickReport = apex5Input;
+    apex5StickReport[14] = 0x04; // M1
+    apex5StickReport[15] = 0;
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonM1);
+    apex5StickReport[14] = 0x08; // M2
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonM2);
+    apex5StickReport[14] = 0x10; // M3
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonM3);
+    apex5StickReport[14] = 0x20; // M4
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonM4);
+    apex5StickReport[14] = 0x40; // LM
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonLM);
+    apex5StickReport[14] = 0x80; // RM
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonRM);
+    apex5StickReport[14] = 0;
+    apex5StickReport[15] = 0x01; // FN
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonFn);
+    apex5StickReport[15] = 0x02; // TURBO
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           dualsense::kTouchpadStickButtonTurbo);
+    apex5StickReport[15] = 0x08; // Guide is not a touchpad modifier.
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) == 0);
+    apex5StickReport[15] = 0;
+    apex5StickReport[14] = 0x40;
+    apex5StickReport[15] = 0x02;
+    assert(decodeApex5TouchpadStickButtons(apex5StickReport) ==
+           (dualsense::kTouchpadStickButtonLM | dualsense::kTouchpadStickButtonTurbo));
+    apex5StickReport[3] = 0x01;
+    assert(!decodeApex5TouchpadStickButtons(apex5StickReport));
 
     const auto apex5Pose = [&apex5Input](std::array<std::int16_t, 3> gyro,
                                          std::array<std::int16_t, 3> accel) {

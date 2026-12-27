@@ -316,15 +316,29 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
             options.touchpadStickMode = *mode;
         } else if (value == "--touchpad-stick-buttons") {
-            const auto buttons = ++i < argc
-                ? asb::dualsense::parseTouchpadStickButtons(argv[i])
-                : std::nullopt;
+            if (++i >= argc) {
+                error = "--touchpad-stick-buttons requires a comma-separated list: M1,M2,M3,M4,LM,RM,FN,TURBO, all or none.";
+                return false;
+            }
+            const auto buttons =
+                asb::dualsense::parseTouchpadStickButtons(argv[i]);
             if (!buttons) {
-                error = "--touchpad-stick-buttons requires a comma-separated list of "
-                        "M1, M2, M3, M4, LM, RM, FN and TURBO, or all or none.";
+                error = "Unknown --touchpad-stick-buttons. Use a comma-separated list: M1,M2,M3,M4,LM,RM,FN,TURBO, all or none.";
                 return false;
             }
             options.touchpadStickButtons = *buttons;
+        } else if (value == "--touchpad-stick-activation") {
+            if (++i >= argc) {
+                error = "--touchpad-stick-activation requires hold or toggle.";
+                return false;
+            }
+            const auto activation =
+                asb::dualsense::parseTouchpadStickActivation(argv[i]);
+            if (!activation) {
+                error = "Unknown --touchpad-stick-activation. Expected hold or toggle.";
+                return false;
+            }
+            options.touchpadStickActivation = *activation;
         } else if (value == "--view-hold-swipe-up") {
             options.touchpadProfile =
                 asb::dualsense::TouchpadGestureProfile::LegacyViewHoldSwipeUp;
@@ -475,6 +489,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--verify-virtual-input] [--touchpad-profile NAME] "
            "[--touchpad-stick-mode off|right|center|split] "
            "[--touchpad-stick-buttons LIST|all|none] "
+           "[--touchpad-stick-activation hold|toggle] "
            "[--view-hold-swipe-up] [--apex-profile 1..4] "
            "[--rear-map M1=ACTION,M2=ACTION,...] "
            "[--session-token 32HEX] [--session-owner-pid PID]";

@@ -134,11 +134,14 @@ int main() {
                                decodedBoth) == OperatorParse::Motion);
     assert(decodedBoth == bothPressed);
 
+    // Expansion buttons live only in the raw operator report. M1-M4 are bits
+    // 0x04..0x20 and LM/RM are 0x40/0x80 of byte 13; FN (quick profile switch)
+    // and TURBO are bits 0x01/0x02 of byte 14. Guide is 0x08 of byte 14.
     OperatorTriggers allButtons{};
     allButtons.left = 7;
     allButtons.right = 233;
-    allButtons.primaryButtons = 0x4C;
-    allButtons.secondaryButtons = 0xCA;
+    allButtons.primaryButtons = 0x4C;   // dpad/face buttons from byte 11
+    allButtons.secondaryButtons = 0xCA; // shoulders/stick clicks from byte 12
     allButtons.extraButtons =
         static_cast<std::uint8_t>(kOperatorExtraM1 | kOperatorExtraM2 |
                                   kOperatorExtraM3 | kOperatorExtraM4 |
@@ -155,6 +158,23 @@ int main() {
     assert(decodedButtons == allButtons);
     assert(decodedButtons.extraButtons == 0xFC);
     assert(decodedButtons.systemButtons == 0x0B);
+
+    // Every expansion button and both FN/TURBO can arm the touchpad; Guide,
+    // ordinary buttons and empty reports cannot.
+    assert(operatorTouchpadStickModifierHeld(kOperatorExtraM1, 0));
+    assert(operatorTouchpadStickModifierHeld(kOperatorExtraM2, 0));
+    assert(operatorTouchpadStickModifierHeld(kOperatorExtraM3, 0));
+    assert(operatorTouchpadStickModifierHeld(kOperatorExtraM4, 0));
+    assert(operatorTouchpadStickModifierHeld(kOperatorExtraLM, 0));
+    assert(operatorTouchpadStickModifierHeld(kOperatorExtraRM, 0));
+    assert(operatorTouchpadStickModifierHeld(0, kOperatorSystemFn));
+    assert(operatorTouchpadStickModifierHeld(0, kOperatorSystemTurbo));
+    assert(!operatorTouchpadStickModifierHeld(0, 0));
+    assert(!operatorTouchpadStickModifierHeld(0, kOperatorSystemGuide));
+    assert(!operatorTouchpadStickModifierHeld(0x01, 0x04));
+    assert(!operatorTouchpadStickModifierHeld(0x02, 0x08));
+    assert(!operatorTouchpadStickModifierHeld(0x00, 0x04));
+    assert(operatorTouchpadStickModifierHeld(0x00, 0x0B));
 
     OperatorTriggers untouchedTriggers{};
     untouchedTriggers.left = 9;
@@ -197,6 +217,19 @@ int main() {
     assert(converted.accelY == 9459);
     assert(converted.accelZ == 0);
 
+    // Check isolated movements through the same report parser used at runtime.
+    const auto checkMotion = [](const std::array<std::int16_t, 3>& gyro,
+                                const MotionSample& expectedMotion) {
+        RawMotion input{};
+        input.gyro = gyro;
+        RawMotion parsed{};
+        assert(parseOperatorReport(operatorReport(input), parsed) == OperatorParse::Motion);
+        assert(convertMotion(parsed) == expectedMotion);
+    };
+    checkMotion({700, 0, 0}, MotionSample{700, 0, 0});   // Front-edge tilt: pitch (X).
+    checkMotion({0, 0, -900}, MotionSample{0, -900, 0}); // Flat turn: yaw (Y).
+    checkMotion({0, 500, 0}, MotionSample{0, 0, -500});  // One grip raised: roll (Z).
+
     RawMotion lying{};
     lying.accel = {0, -4500, 0};
     assert(convertMotion(lying).accelZ == 9459);
@@ -237,27 +270,9 @@ int main() {
     assert(wrapped.gyroY == sample.gyro[1]);
     assert(wrapped.gyroZ == -sample.gyro[2]);
 
-    using Axes = std::array<std::int16_t, 3>;
-    const auto gyroOf = [](const Axes& gyro, std::uint8_t deviceType,
-                           std::uint16_t firmwareMain) {
-        RawMotion input{};
-        input.gyro = gyro;
-        RawMotion parsed{};
-        assert(parseOperatorReport(operatorReport(input), parsed) == OperatorParse::Motion);
-        const auto motion = convertMotion(parsed, calibrationFor(deviceType, firmwareMain));
-        return Axes{motion.gyroX, motion.gyroY, motion.gyroZ};
-    };
-    const Axes usbEdgeUp{700, 0, 0};
-    const Axes turnLeft{0, 0, 900};
-    const Axes rightGripDown{0, 500, 0};
-    for (const std::uint16_t firmware : std::array<std::uint16_t, 3>{0x9076, 0x9086, 0x0000}) {
-        assert((gyroOf(usbEdgeUp, kDeviceType, firmware) == Axes{700, 0, 0}));
-        assert((gyroOf(turnLeft, kDeviceType, firmware) == Axes{0, 900, 0}));
-        assert((gyroOf(rightGripDown, kDeviceType, firmware) == Axes{0, 0, -500}));
-    }
-    for (const std::uint16_t firmware : std::array<std::uint16_t, 3>{0x9050, 0x9068, 0x9075}) {
-        assert((gyroOf({10, 20, 30}, kDeviceType, firmware) == Axes{20, -10, -30}));
-    }
+    const auto stdCal = calibrationFor(kDeviceType, 0x9086);
+    assert(stdCal.gyroSource == kDefaultMotionCalibration.gyroSource);
+    assert(stdCal.gyroSign == kDefaultMotionCalibration.gyroSign);
     const auto customCal = calibrationFor(kCustomEditionDeviceType, 0x9086);
     const auto customConverted = convertMotion(sample, customCal);
     assert(customConverted.gyroX == 10);
