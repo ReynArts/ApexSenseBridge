@@ -316,9 +316,9 @@ int main() {
     assert(decodedApex5->gyroX == -1234);
     assert(decodedApex5->gyroY == -32768);
     assert(decodedApex5->gyroZ == -2345);
-    assert(decodedApex5->accelX == 10000);
+    assert(decodedApex5->accelX == 8192);
     assert(decodedApex5->accelY == 32767);
-    assert(decodedApex5->accelZ == 10000);
+    assert(decodedApex5->accelZ == 8192);
     assert(decodedApex5->batteryPercent == 100);
     assert(decodedApex5->chargeState == 0);
 
@@ -378,12 +378,12 @@ int main() {
         return *decoded;
     };
     const auto lyingFlat = apex5Pose({0, 0, 0}, {0, 0, 4096});
-    assert(lyingFlat.accelX == 0 && lyingFlat.accelY == 10000 && lyingFlat.accelZ == 0);
+    assert(lyingFlat.accelX == 0 && lyingFlat.accelY == 8192 && lyingFlat.accelZ == 0);
     const auto frontEdgeRaised = apex5Pose({0, 0, 0}, {0, 2048, 3547});
-    assert(frontEdgeRaised.accelX == 0 && frontEdgeRaised.accelY == 8659 &&
-           frontEdgeRaised.accelZ == -5000);
+    assert(frontEdgeRaised.accelX == 0 && frontEdgeRaised.accelY == 7094 &&
+           frontEdgeRaised.accelZ == -4096);
     const auto rightGripDown = apex5Pose({0, 0, 0}, {-4096, 0, 0});
-    assert(rightGripDown.accelX == -10000 && rightGripDown.accelY == 0 &&
+    assert(rightGripDown.accelX == -8192 && rightGripDown.accelY == 0 &&
            rightGripDown.accelZ == 0);
     const auto pitchMotion = apex5Pose({700, 0, 0}, {0, 0, 4096});
     assert(pitchMotion.gyroX == 700 && pitchMotion.gyroY == 0 && pitchMotion.gyroZ == 0);
@@ -656,9 +656,9 @@ int main() {
     assert(decoded->gyroX == 4500);
     assert(decoded->gyroY == -500);
     assert(decoded->gyroZ == 720);
-    assert(decoded->accelX == -1250);
-    assert(decoded->accelY == 10000);
-    assert(decoded->accelZ == -2500);
+    assert(decoded->accelX == -1024);
+    assert(decoded->accelY == 8192);
+    assert(decoded->accelZ == -2048);
     assert(decoded->batteryPercent == 100);
     assert(decoded->chargeState == 0);
     const auto decodedApex4Custom = decodeApex4InputReport(apex4Input, 40, 4);
@@ -674,17 +674,17 @@ int main() {
     };
     constexpr std::array<MotionFixture, 6> motionFixtures{{
         {"04FE6600000000000000000000000021037F007F007F7F000000000054000000",
-         {0, 0, 0, 0, 10012, 0}},
+         {0, 0, 0, 0, 8202, 0}},
         {"04FE66000050FB0000000025004A002F037E017F007F7F000000960054070000",
-         {1350, 5, -16, -462, 10187, 925}},
+         {1350, 5, -16, -378, 8345, 757}},
         {"04FE6600505FFF000000000000DDFF35037F617F017F7F00000016005478FF00",
-         {198, 1765, 326, 0, 10262, -437}},
+         {198, 1765, 326, 0, 8407, -358}},
         {"04FE660000000000000000000002001E037F007F007F7F000000000000000000",
-         {0, 0, 0, 0, 9975, 25}},
+         {0, 0, 0, 0, 8171, 20}},
         {"04FE66800140060000000002009DFEEE027FFE7FFF7F7F00000037FF00F6FF00",
-         {-1809, -10, 24, -25, 9375, -4437}},
+         {-1809, -10, 24, -20, 7680, -3635}},
         {"04FE66807FAF01000000005900DCFF2B037F027F017F7F000000CCFF0099FF00",
-         {-468, 1290, 247, -1112, 10137, -450}},
+         {-468, 1290, 247, -911, 8304, -368}},
     }};
     const auto hexDigit = [](char digit) {
         return digit <= '9' ? digit - '0' : digit - 'A' + 10;

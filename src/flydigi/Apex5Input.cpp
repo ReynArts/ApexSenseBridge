@@ -21,13 +21,9 @@ std::int16_t signedLittleEndian(std::span<const std::uint8_t> report,
 }
 
 std::int16_t scaleAccelerometer(std::int16_t value) noexcept {
-    // The APEX 5 reports approximately 4096 raw units per g. The virtual
-    // DualSense calibration advertises 10000 raw units per g, so preserve
-    // physical acceleration by applying the exact 10000/4096 ratio.
-    constexpr std::int32_t kNumerator = 625;
-    constexpr std::int32_t kDenominator = 256;
-    const auto scaled = static_cast<std::int32_t>(value) * kNumerator /
-                        kDenominator;
+    constexpr std::int32_t kApex5CountsPerG = 4096;
+    const auto scaled = static_cast<std::int32_t>(value) *
+                        dualsense::kAccelCountsPerG / kApex5CountsPerG;
     return static_cast<std::int16_t>((std::clamp)(
         scaled,
         static_cast<std::int32_t>((std::numeric_limits<std::int16_t>::min)()),

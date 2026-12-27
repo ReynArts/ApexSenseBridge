@@ -166,7 +166,7 @@ Enabling **Force continuous activation** before launching the game (Issue B) kee
 
 ### Issue G: The Controller Was Switched Off or Unplugged During a Game
 
-**What should happen (APEX 4, APEX 5 and, since 1.2.0, APEX 6 Pro; the APEX 6 Pro has not been checked on a real controller yet):** the Tray shows **Waiting for controller**, the game keeps its virtual DualSense (it receives a neutral input and does not see a disconnection), and when you switch the controller back on the bridge reattaches by itself within a few seconds. You do not need to restart the game or the bridge. The bridge waits 10 minutes by default.
+**What should happen (APEX 4, APEX 5 and, since 1.2.0, APEX 6 Pro):** the Tray shows **Waiting for controller**, the game keeps its virtual DualSense (it receives a neutral input and does not see a disconnection), and when you switch the controller back on the bridge reattaches by itself within a few seconds. You do not need to restart the game or the bridge. The bridge waits 10 minutes by default.
 
 **If it did not come back:**
 1. Switch the controller on with the same connection as before (the same receiver or the same cable). Another APEX connected at the same time cannot take over the session: with several controllers only the one the bridge was using is accepted.

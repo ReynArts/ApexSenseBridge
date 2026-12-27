@@ -107,7 +107,7 @@ namespace ApexSenseBridgeTray.Services
             StateChanged?.Invoke();
             bool success = false;
             int exitCode;
-            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode); return success; }
+            try { success = StartSessionCore(game, profile, settings, slot, true, null, out error, out exitCode); return success; }
             finally { lock (syncLock) { if (recovery.Resuming) recovery.Complete(success); } StateChanged?.Invoke(); }
         }
 
@@ -210,7 +210,7 @@ namespace ApexSenseBridgeTray.Services
             failed = status.Phase != SessionPhase.Stopped;
             lastReason = status.Message;
             if (string.IsNullOrWhiteSpace(lastReason) || status.Phase == SessionPhase.Ready || status.Phase == SessionPhase.Stopping)
-                lastReason = "Le moteur s'est arrêté de façon inattendue.";
+                lastReason = "Loc_ErrEngineUnexpectedExit";
             exitReason = lastReason;
             unexpectedExit = true;
             unexpectedExitCode = status.ExitCode;
@@ -337,6 +337,7 @@ namespace ApexSenseBridgeTray.Services
         public event Action<string, string> SessionStarted;
         public event Action<string> SessionStopped;
         public event Action<string> SessionError;
+        public event Action<string> SessionErrorNotification;
         public event Action<string> LogMessage;
         public event Action SteamAlreadyRunning;
 
@@ -355,11 +356,19 @@ namespace ApexSenseBridgeTray.Services
         public bool StartSession(string gameTitle, string profileName, TraySettings settings,
                                  int apexProfileSlot, out string error, out int exitCode)
         {
-            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode);
+            return StartSession(gameTitle, profileName, settings, apexProfileSlot, null, out error, out exitCode);
+        }
+
+        internal bool StartSession(string gameTitle, string profileName, TraySettings settings,
+                                 int apexProfileSlot, Func<int, string, bool> isAlreadyAnnounced,
+                                 out string error, out int exitCode)
+        {
+            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, isAlreadyAnnounced, out error, out exitCode);
         }
 
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, bool resuming, out string error, out int exitCode)
+                                 int apexProfileSlot, bool resuming, Func<int, string, bool> isAlreadyAnnounced,
+                                 out string error, out int exitCode)
         {
             error = null;
             exitCode = 0;
@@ -393,8 +402,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 if (externalSessionProbe())
                 {
-                    error = "Une session ApexSenseBridge gérée par Playnite ou une autre application est déjà active.";
-                    RaiseLogMessage(error + " Le Tray laisse cette session intacte.");
+                    error = "Loc_ErrExternalSessionActive";
+                    RaiseLogMessage(error);
                     RaiseSessionError(error);
                     return false;
                 }
@@ -402,7 +411,7 @@ namespace ApexSenseBridgeTray.Services
                 var enginePath = engineLocator();
                 if (string.IsNullOrWhiteSpace(enginePath))
                 {
-                    error = "ApexSenseBridge.exe est introuvable. Veuillez installer ou réparer ApexSenseBridge.";
+                    error = "Loc_ErrEngineMissing";
                     RaiseSessionError(error);
                     return false;
                 }
@@ -428,7 +437,8 @@ namespace ApexSenseBridgeTray.Services
                 if (session == null)
                 {
                     exitCode = engineExitCode;
-                    RaiseSessionError(error ?? "Échec du démarrage du bridge.");
+                    RaiseSessionError(error ?? "Loc_ErrBridgeStartFailed",
+                        isAlreadyAnnounced == null || !isAlreadyAnnounced(exitCode, error));
                     return false;
                 }
 
@@ -449,7 +459,7 @@ namespace ApexSenseBridgeTray.Services
                 {
                     session.StopAndEnsureExit(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5));
                     session.Dispose();
-                    error = "Initialisation annulée.";
+                    error = "Loc_ErrStartCancelled";
                     return false;
                 }
 
@@ -519,7 +529,7 @@ namespace ApexSenseBridgeTray.Services
                     if (!clean || final.Phase == SessionPhase.Failed)
                     {
                         failed = true;
-                        lastReason = !clean ? "L'arrêt du moteur n'a pas été confirmé." : final.Message;
+                        lastReason = !clean ? "Loc_ErrStopNotConfirmed" : final.Message;
                     }
                 }
                 sessionToStop.Dispose();
@@ -533,7 +543,7 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private void RaiseSessionError(string err)
+        private void RaiseSessionError(string err, bool notify = true)
         {
             lock (syncLock) { lastReason = err; failed = true; }
             StateChanged?.Invoke();
@@ -542,6 +552,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 errHandler(err);
             }
+            var notificationHandler = SessionErrorNotification;
+            if (notify && notificationHandler != null) notificationHandler(err);
         }
 
         internal static bool IsExternalSessionActive()
