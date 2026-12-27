@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
@@ -47,6 +48,36 @@ namespace ApexSenseBridgeTray.Services
         public string Device { get; set; }
         public string Error { get; set; }
         public long Frames { get; set; }
+    }
+
+    internal sealed class AudioTestTarget
+    {
+        public bool BridgeActive { get; private set; }
+        public bool Routed { get; private set; }
+        public string DeviceId { get; private set; }
+        public int GainPercent { get; private set; }
+
+        internal static AudioTestTarget Resolve(bool microphone, bool bridgeActive,
+            BridgeSession.SessionInfo session, string settingsDeviceId)
+        {
+            var route = bridgeActive && session != null ? session.AudioRoute : null;
+            bool routed = route != null && (microphone ? route.Microphone : route.Speaker);
+            return new AudioTestTarget
+            {
+                BridgeActive = bridgeActive,
+                Routed = routed,
+                DeviceId = (!routed ? settingsDeviceId
+                    : microphone ? route.MicrophoneDeviceId : route.SpeakerDeviceId) ?? string.Empty,
+                GainPercent = routed && !microphone ? route.SpeakerGainPercent : 100,
+            };
+        }
+
+        internal static AudioTestTarget Current(bool microphone, string settingsDeviceId)
+        {
+            bool bridgeActive = ControllerTestService.IsBridgeSessionActive();
+            return Resolve(microphone, bridgeActive,
+                bridgeActive ? BridgeSession.ReadActiveSession() : null, settingsDeviceId);
+        }
     }
 
     internal static class AudioTestProtocol
@@ -181,18 +212,21 @@ namespace ApexSenseBridgeTray.Services
         }
     }
 
-    /// <summary>
-    /// Runs the engine's audio diagnostics while the bridge may be active. The
-    /// engine plays a tone into the virtual DualSense speaker or captures the
-    /// virtual DualSense microphone, so both tests exercise the complete audio
-    /// routing path without taking ownership of the gamepad. When routing is
-    /// disabled, the same commands can test the real endpoint directly.
-    /// </summary>
     public sealed class ControllerAudioTestService : IDisposable
     {
         private readonly object processLock = new object();
         private Process activeProcess;
         private volatile bool cancelled;
+        private readonly Func<string> engineLocator;
+        private readonly int graceMilliseconds;
+
+        public ControllerAudioTestService() : this(() => InstallLocator.ResolveEngine(), 6000) { }
+
+        internal ControllerAudioTestService(Func<string> engineLocator, int graceMilliseconds)
+        {
+            this.engineLocator = engineLocator;
+            this.graceMilliseconds = graceMilliseconds;
+        }
 
         public async Task<AudioTestOutcome> PlayToneAsync(bool virtualDualSense,
             string deviceId, int seconds)
@@ -200,7 +234,7 @@ namespace ApexSenseBridgeTray.Services
             string args = AudioTestProtocol.BuildArguments(false, virtualDualSense, deviceId, seconds);
             var outcome = new AudioTestOutcome();
             string stderr = null;
-            int exitCode = await RunAsync(args, seconds * 1000 + 6000, line =>
+            int exitCode = await RunAsync(args, seconds * 1000 + graceMilliseconds, line =>
             {
                 if (line.Kind == AudioTestLineKind.ToneResult)
                 {
@@ -230,7 +264,7 @@ namespace ApexSenseBridgeTray.Services
             string args = AudioTestProtocol.BuildArguments(true, virtualDualSense, deviceId, seconds);
             var outcome = new AudioTestOutcome();
             string stderr = null;
-            int exitCode = await RunAsync(args, seconds * 1000 + 7000, line =>
+            int exitCode = await RunAsync(args, seconds * 1000 + graceMilliseconds, line =>
             {
                 if (line.Kind == AudioTestLineKind.Level && onLevel != null)
                 {
@@ -268,7 +302,7 @@ namespace ApexSenseBridgeTray.Services
             Action<AudioTestLine> onLine, Action<string> onStderr)
         {
             cancelled = false;
-            var engine = InstallLocator.ResolveEngine();
+            var engine = engineLocator();
             if (string.IsNullOrWhiteSpace(engine) || !File.Exists(engine))
             {
                 throw new FileNotFoundException("ApexSenseBridge.exe was not found.", engine);
@@ -291,22 +325,24 @@ namespace ApexSenseBridgeTray.Services
             try
             {
                 process.Start();
-                Task<string> stderrTask = process.StandardError.ReadToEndAsync();
-                var allOutput = new StringBuilder();
-                string line;
-                while ((line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false)) != null)
+                int timedOut = 0;
+                using (new Timer(ignored =>
                 {
-                    allOutput.AppendLine(line);
-                    var parsed = AudioTestProtocol.ParseLine(line);
-                    if (parsed != null) onLine(parsed);
-                }
-                string stderr = await stderrTask.ConfigureAwait(false);
-                onStderr(stderr);
-                if (!process.WaitForExit(timeoutMilliseconds))
-                {
+                    Interlocked.Exchange(ref timedOut, 1);
                     try { process.Kill(); } catch { }
-                    return -1;
+                }, null, timeoutMilliseconds, Timeout.Infinite))
+                {
+                    Task<string> stderrTask = process.StandardError.ReadToEndAsync();
+                    string line;
+                    while ((line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false)) != null)
+                    {
+                        var parsed = AudioTestProtocol.ParseLine(line);
+                        if (parsed != null) onLine(parsed);
+                    }
+                    onStderr(await stderrTask.ConfigureAwait(false));
+                    process.WaitForExit();
                 }
+                if (Interlocked.CompareExchange(ref timedOut, 0, 0) != 0) return -1;
                 if (cancelled) return -2;
                 return process.ExitCode;
             }

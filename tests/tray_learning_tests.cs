@@ -21,6 +21,12 @@ internal static class TrayLearningTests
     {
         if (args.Length == 1 && args[0] == "--gyro-hardware") return TestGyroHardwareLifecycle();
         if (args.Length > 0 && (args[0] == "--fake-session" || args.Contains("--session-token"))) return RunFakeSession(args);
+        if (args.Length > 0 && args[0].StartsWith("audio-test-", StringComparison.Ordinal))
+        {
+            Thread.Sleep(args[0] == "audio-test-tone" ? 60000 : 0);
+            Console.WriteLine("{\"type\": \"summary\", \"ok\": true, \"device\": \"Mic\", \"frames\": 10, \"peak\": 0.5, \"rms\": 0.1}");
+            return 0;
+        }
         if (args.Length == 1 && args[0] == "--show")
         {
             using (var shown = EventWaitHandle.OpenExisting(Environment.GetEnvironmentVariable("ASB_TEST_SHOW_EVENT"))) shown.Set();
@@ -41,6 +47,8 @@ internal static class TrayLearningTests
             TestGyroStreamParsing();
             TestVirtualDualSenseBridgeProtocol();
             TestAudioTestProtocol();
+            TestAudioTestTarget();
+            TestAudioTestTimeout();
             TestControllerTestRefusedDuringBridgeSession();
             TestColocatedEngineTakesPriority();
             TestStableLearningResolutionExportAndDeletion(testRoot);
@@ -437,9 +445,9 @@ internal static class TrayLearningTests
         report[4] = 0x40;
         report[5] = 200;
         report[6] = 20;
-        report[8] = 0x33; // down-right d-pad, Square + Cross
-        report[9] = 0xB3; // L1, R1, Create, Options, R3
-        report[10] = 0x03; // PS, touchpad
+        report[8] = 0x33;
+        report[9] = 0xB3;
+        report[10] = 0x03;
         WriteInt16(report, 16, -300);
         WriteInt16(report, 18, 150);
         WriteInt16(report, 20, -25);
@@ -582,6 +590,54 @@ internal static class TrayLearningTests
         Assert(AudioTestProtocol.QuoteArgument("SimpleId") == "SimpleId" &&
                AudioTestProtocol.QuoteArgument("Mic \"Pro\"") == "\"Mic \\\"Pro\\\"\"",
             "engine audio-test argument quoting is incorrect");
+    }
+
+    private static void TestAudioTestTarget()
+    {
+        var arguments = BridgeArguments.Build("none", false, 12, false, 0,
+            speakerAudioRouting: true, speakerAudioOutputDeviceId: "{speaker}", speakerAudioGainPercent: 150,
+            microphoneAudioRouting: true, microphoneAudioDeviceId: "{mic}");
+        var session = new BridgeSession.SessionInfo { AudioRoute = BridgeSession.AudioRoute.FromArguments(arguments) };
+        var speaker = AudioTestTarget.Resolve(false, true, session, "{other}");
+        Assert(speaker.Routed && speaker.DeviceId == "{speaker}" && speaker.GainPercent == 150,
+            "the speaker test must use the route of the running session");
+        var microphone = AudioTestTarget.Resolve(true, true, session, "{other}");
+        Assert(microphone.Routed && microphone.DeviceId == "{mic}",
+            "the microphone test must use the route of the running session");
+
+        var plain = new BridgeSession.SessionInfo
+        {
+            AudioRoute = BridgeSession.AudioRoute.FromArguments(BridgeArguments.Build("none", false, 12, false, 0))
+        };
+        foreach (var info in new[] { plain, new BridgeSession.SessionInfo(), null })
+        {
+            foreach (var isMicrophone in new[] { false, true })
+            {
+                var target = AudioTestTarget.Resolve(isMicrophone, true, info, "{other}");
+                Assert(target.BridgeActive && !target.Routed && target.DeviceId == "{other}",
+                    "routing that the running session did not start with must not be reported as active");
+            }
+        }
+        var stopped = AudioTestTarget.Resolve(false, false, session, null);
+        Assert(!stopped.BridgeActive && !stopped.Routed && stopped.DeviceId == string.Empty,
+            "without a bridge the test must stay direct");
+    }
+
+    private static void TestAudioTestTimeout()
+    {
+        var executable = Assembly.GetExecutingAssembly().Location;
+        using (var service = new ControllerAudioTestService(() => executable, 1000))
+        {
+            var watch = Stopwatch.StartNew();
+            var hung = service.PlayToneAsync(false, null, 1).GetAwaiter().GetResult();
+            Assert(!hung.Success && watch.Elapsed < TimeSpan.FromSeconds(20),
+                "a hung audio test must be stopped by its timeout");
+        }
+        using (var service = new ControllerAudioTestService(() => executable, 10000))
+        {
+            var finished = service.TestMicrophoneAsync(false, null, 1, null).GetAwaiter().GetResult();
+            Assert(finished.Success && finished.Device == "Mic", "a finished audio test must be reported: " + finished.Error);
+        }
     }
 
     private static void TestLatencyStatisticsAndTelemetry()
@@ -2803,12 +2859,15 @@ internal static class TrayLearningTests
         var executable = Assembly.GetExecutingAssembly().Location;
         var discovery = "Local\\ASB.SessionTest." + Guid.NewGuid().ToString("N");
         var stages = new HashSet<uint>();
-        using (var session = BridgeSession.TryStart(executable, "--fake-session", TimeSpan.FromSeconds(3), null, null, out error, "Alpha", "standard / APEX 2", discovery, status => stages.Add(status.Stages)))
+        using (var session = BridgeSession.TryStart(executable, "--fake-session --audio-routing --audio-output {speaker} --audio-gain 80", TimeSpan.FromSeconds(3), null, null, out error, "Alpha", "standard / APEX 2", discovery, status => stages.Add(status.Stages)))
         {
             Assert(session != null, "Fake IPC session failed: " + error);
             var info = BridgeSession.ReadActiveSession(discovery);
             Assert(info != null && info.Game == "Alpha" && info.Controller == "APEX test USB", "Active session discovery lost game/controller.");
             Assert(info.Phase == SessionPhase.Ready && info.Profile == "standard / APEX 2", "Active session phase/profile was wrong.");
+            Assert(info.AudioRoute != null && info.AudioRoute.Speaker && !info.AudioRoute.Microphone &&
+                   info.AudioRoute.SpeakerDeviceId == "{speaker}" && info.AudioRoute.SpeakerGainPercent == 80,
+                "Active session discovery lost the audio route.");
             Assert(info.Stages == 15 && info.Interruption == 0, "External progress was not read from the token-scoped mapping.");
             Assert(stages.Contains(1) && stages.Contains(3) && stages.Contains(7) && stages.Contains(15), "Startup verification stages were lost.");
             Assert(session.StopAndWait(TimeSpan.FromSeconds(3)), "Graceful fake session shutdown failed.");

@@ -19,6 +19,15 @@
   continuous activation**. Games are still detected during the wait, and turning
   continuous activation on or off by hand ends it. Off by default. **Not yet checked with
   a controller.**
+- **Speaker, microphone and touchpad tests in Controller Diagnostics**
+  ([#134](https://github.com/ReynArts/ApexSenseBridge/pull/134) by flippo2kk, requested in
+  [#158](https://github.com/ReynArts/ApexSenseBridge/issues/158)). A new **Audio** tab
+  plays a test tone (left, right, then both) and shows the microphone level. When the
+  running session was started with audio routing, both tests go through the virtual
+  DualSense; otherwise they use the Windows device directly, and the tab says so. While
+  the bridge runs, the window also shows the touchpad contacts and clicks live, and the
+  trigger, vibration, RGB and motion tests now work during a session. **Not yet checked
+  with a controller.**
 
 ## 1.2.1
 

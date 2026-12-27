@@ -170,7 +170,7 @@
                                            RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.92"/>
 
                                     <Image x:Name="OverlayTouchpad" Source="Resources/dualsense/focus_touchpad.png" Width="896" Height="512"
-                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed">
+                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.85">
                                         <Image.Effect>
                                             <DropShadowEffect x:Name="GlowLightbar" BlurRadius="25" ShadowDepth="0" Color="#1E6FE8" Opacity="0.95"/>
                                         </Image.Effect>
@@ -225,12 +225,11 @@
                                         <Image.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#1E6FE8" Opacity="1"/></Image.Effect>
                                     </Image>
 
-                                    <!-- Live touchpad contacts driven by the APEX 6 extra-button + stick mapping. -->
                                     <Canvas x:Name="TouchpadLiveCanvas" Width="896" Height="512" IsHitTestVisible="False">
-                                        <Ellipse x:Name="TouchLive1" Width="22" Height="22" Fill="#FFB45A" Stroke="#0B1226" StrokeThickness="2" Visibility="Collapsed">
+                                        <Ellipse x:Name="TouchLive1" Width="22" Height="22" Fill="#FFB45A" Visibility="Collapsed">
                                             <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FFB45A" Opacity="1"/></Ellipse.Effect>
                                         </Ellipse>
-                                        <Ellipse x:Name="TouchLive2" Width="22" Height="22" Fill="#55D6FF" Stroke="#0B1226" StrokeThickness="2" Visibility="Collapsed">
+                                        <Ellipse x:Name="TouchLive2" Width="22" Height="22" Fill="#55D6FF" Visibility="Collapsed">
                                             <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#55D6FF" Opacity="1"/></Ellipse.Effect>
                                         </Ellipse>
                                     </Canvas>
@@ -283,8 +282,7 @@
                                 </Grid>
                             </Viewbox>
 
-                            <Border Grid.Row="2" Background="#0D162A" BorderBrush="#22304A" BorderThickness="1"
-                                    CornerRadius="10" Padding="10,6" Margin="6,2,6,2">
+                            <Border Grid.Row="2" Background="{DynamicResource SurfaceSubtle}" CornerRadius="10" Padding="10,6" Margin="6,2,6,2">
                                 <TextBlock x:Name="TxtTouchpadLive" Text="{DynamicResource Loc_TouchpadLiveIdle}"
                                            FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
                             </Border>
@@ -682,7 +680,6 @@
                                 </StackPanel>
                             </ScrollViewer>
 
-                            <!-- 7. Audio output and microphone -->
                             <ScrollViewer x:Name="PanelAudio" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="{DynamicResource Loc_AudioTestIntro}" FontSize="11.5"
@@ -718,7 +715,7 @@
                                                 <ProgressBar x:Name="ProgAudioMicLevel" Style="{StaticResource ConsoleProgressBar}"
                                                              Foreground="#38BDF8" Minimum="0" Maximum="100" Value="0"
                                                              VerticalAlignment="Center"/>
-                                                <TextBlock x:Name="TxtAudioMicPeak" Grid.Column="1" Text="— дБ"
+                                                <TextBlock x:Name="TxtAudioMicPeak" Grid.Column="1" Text="—"
                                                            Style="{StaticResource MetricValue}" Margin="12,0,0,0"
                                                            VerticalAlignment="Center"/>
                                             </Grid>

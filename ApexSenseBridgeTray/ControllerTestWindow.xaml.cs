@@ -246,9 +246,6 @@ namespace ApexSenseBridgeTray
         private const double PadRadius = 37.0;     // dot travel inside the precise pad
         private string lastTouchpadText = string.Empty;
 
-        // Touch points from the virtual DualSense are drawn over the touchpad
-        // of the 896x512 controller artwork. The pad is slightly trapezoidal in
-        // that drawing; these bounds keep the dots inside its rounded outline.
         private static Point TouchpadPoint(ushort x, ushort y)
         {
             double tx = Math.Max(0.0, Math.Min(1.0, x / 1920.0));
@@ -271,13 +268,7 @@ namespace ApexSenseBridgeTray
         private void UpdateTouchpadVisual(DualSenseVisualState state)
         {
             if (TouchLive1 == null || TouchLive2 == null || TxtTouchpadLive == null) return;
-            // Idle: the touchpad artwork stays plain. Pressing the stick (while a
-            // modifier is held) lights up the touchpad artwork itself — no frame.
-            if (OverlayTouchpad != null)
-            {
-                OverlayTouchpad.Visibility = state.TouchpadClick
-                    ? Visibility.Visible : Visibility.Collapsed;
-            }
+            OverlayTouchpad.Opacity = state.TouchpadClick ? 1.0 : 0.85;
             PositionTouchDot(TouchLive1, state.Touch1Active, state.Touch1X, state.Touch1Y);
             PositionTouchDot(TouchLive2, state.Touch2Active, state.Touch2X, state.Touch2Y);
             string text;
@@ -794,16 +785,17 @@ namespace ApexSenseBridgeTray
         private void UpdateAudioTargetLabels()
         {
             if (TxtAudioOutputStatus == null || TxtAudioMicStatus == null) return;
-            bool bridge = ControllerTestService.IsBridgeSessionActive();
+            var output = AudioTestTarget.Current(false, settings.SpeakerAudioOutputDeviceId);
+            var microphone = AudioTestTarget.Current(true, settings.MicrophoneAudioDeviceId);
             var playback = audioDeviceSnapshot != null ? audioDeviceSnapshot.Playback : null;
             var recording = audioDeviceSnapshot != null ? audioDeviceSnapshot.Recording : null;
             bool devicesKnown = audioDeviceSnapshot != null && string.IsNullOrEmpty(audioDeviceSnapshot.Error);
-            string outputName = ResolveAudioDeviceName(playback, settings.SpeakerAudioOutputDeviceId);
-            string microphoneName = ResolveAudioDeviceName(recording, settings.MicrophoneAudioDeviceId);
-            if (devicesKnown && !string.IsNullOrWhiteSpace(settings.SpeakerAudioOutputDeviceId) &&
+            string outputName = ResolveAudioDeviceName(playback, output.DeviceId);
+            string microphoneName = ResolveAudioDeviceName(recording, microphone.DeviceId);
+            if (devicesKnown && !string.IsNullOrWhiteSpace(output.DeviceId) &&
                 string.IsNullOrWhiteSpace(outputName))
                 outputName = LocalizationManager.Get("Loc_AudioTestDeviceUnavailable");
-            if (devicesKnown && !string.IsNullOrWhiteSpace(settings.MicrophoneAudioDeviceId) &&
+            if (devicesKnown && !string.IsNullOrWhiteSpace(microphone.DeviceId) &&
                 string.IsNullOrWhiteSpace(microphoneName))
                 microphoneName = LocalizationManager.Get("Loc_AudioTestDeviceUnavailable");
             if (string.IsNullOrWhiteSpace(outputName))
@@ -811,13 +803,13 @@ namespace ApexSenseBridgeTray
             if (string.IsNullOrWhiteSpace(microphoneName))
                 microphoneName = LocalizationManager.Get("Loc_AudioTestDefaultDevice");
 
-            if (bridge && settings.SpeakerAudioRoutingEnabled)
+            if (output.Routed)
             {
                 TxtAudioOutputStatus.Text = string.Format(
                     LocalizationManager.Get("Loc_AudioTestOutputViaBridge"),
-                    outputName, settings.SpeakerAudioGainPercent);
+                    outputName, output.GainPercent);
             }
-            else if (bridge)
+            else if (output.BridgeActive)
             {
                 TxtAudioOutputStatus.Text = string.Format(
                     LocalizationManager.Get("Loc_AudioTestOutputDirectBridgeOff"), outputName);
@@ -828,12 +820,12 @@ namespace ApexSenseBridgeTray
                     LocalizationManager.Get("Loc_AudioTestOutputDirect"), outputName);
             }
 
-            if (bridge && settings.MicrophoneAudioRoutingEnabled)
+            if (microphone.Routed)
             {
                 TxtAudioMicStatus.Text = string.Format(
                     LocalizationManager.Get("Loc_AudioTestMicViaBridge"), microphoneName);
             }
-            else if (bridge)
+            else if (microphone.BridgeActive)
             {
                 TxtAudioMicStatus.Text = string.Format(
                     LocalizationManager.Get("Loc_AudioTestMicDirectBridgeOff"), microphoneName);
@@ -900,17 +892,17 @@ namespace ApexSenseBridgeTray
             TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestOutputRunning");
             try
             {
-                bool bridge = ControllerTestService.IsBridgeSessionActive();
-                bool routed = bridge && settings.SpeakerAudioRoutingEnabled;
-                string deviceId = routed ? null : (settings.SpeakerAudioOutputDeviceId ?? string.Empty);
+                var target = AudioTestTarget.Current(false, settings.SpeakerAudioOutputDeviceId);
+                bool routed = target.Routed;
+                string deviceId = routed ? null : target.DeviceId;
                 AudioTestOutcome outcome = await audioTestService.PlayToneAsync(routed, deviceId, 2);
                 if (outcome.Success)
                 {
                     bool selectedMissing = routed && audioDeviceSnapshot != null &&
                         string.IsNullOrEmpty(audioDeviceSnapshot.Error) &&
-                        !string.IsNullOrWhiteSpace(settings.SpeakerAudioOutputDeviceId) &&
+                        !string.IsNullOrWhiteSpace(target.DeviceId) &&
                         ResolveAudioDeviceName(audioDeviceSnapshot.Playback,
-                            settings.SpeakerAudioOutputDeviceId) == null;
+                            target.DeviceId) == null;
                     if (selectedMissing)
                         TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestOutputSuccessBridgeDeviceMissing");
                     else if (routed)
@@ -945,12 +937,12 @@ namespace ApexSenseBridgeTray
             SetAudioButtonsEnabled(false);
             TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestMicRunning");
             if (ProgAudioMicLevel != null) ProgAudioMicLevel.Value = 0;
-            if (TxtAudioMicPeak != null) TxtAudioMicPeak.Text = "— дБ";
+            if (TxtAudioMicPeak != null) TxtAudioMicPeak.Text = "—";
             try
             {
-                bool bridge = ControllerTestService.IsBridgeSessionActive();
-                bool routed = bridge && settings.MicrophoneAudioRoutingEnabled;
-                string deviceId = routed ? null : (settings.MicrophoneAudioDeviceId ?? string.Empty);
+                var target = AudioTestTarget.Current(true, settings.MicrophoneAudioDeviceId);
+                bool routed = target.Routed;
+                string deviceId = routed ? null : target.DeviceId;
                 AudioTestOutcome outcome = await audioTestService.TestMicrophoneAsync(
                     routed, deviceId, 4, level =>
                     {
@@ -965,9 +957,9 @@ namespace ApexSenseBridgeTray
                     double rmsDb = AudioLevelToDb(outcome.Rms);
                     bool selectedMissing = routed && audioDeviceSnapshot != null &&
                         string.IsNullOrEmpty(audioDeviceSnapshot.Error) &&
-                        !string.IsNullOrWhiteSpace(settings.MicrophoneAudioDeviceId) &&
+                        !string.IsNullOrWhiteSpace(target.DeviceId) &&
                         ResolveAudioDeviceName(audioDeviceSnapshot.Recording,
-                            settings.MicrophoneAudioDeviceId) == null;
+                            target.DeviceId) == null;
                     if (selectedMissing)
                         TxtTestFeedback.Text = LocalizationManager.Get("Loc_AudioTestMicMissing");
                     else

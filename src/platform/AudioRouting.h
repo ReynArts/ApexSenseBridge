@@ -28,19 +28,9 @@ struct AudioRoutingDevice {
     std::vector<AudioRoutingDevice>& devices,
     std::string& error);
 
-// ---------------------------------------------------------------------------
-// Gamepad diagnostics audio tests
-// ---------------------------------------------------------------------------
 
 enum class AudioTestDeviceMode {
-    // The selected Windows endpoint (or the Windows default when deviceId is
-    // empty). This is a direct test of speakers / microphone and works without
-    // an active bridge.
     Direct,
-    // The virtual DualSense speaker / microphone exposed by an active bridge.
-    // A speaker tone exercises the complete virtual speaker -> routing ->
-    // playback path, and microphone capture exercises physical microphone ->
-    // routing -> virtual microphone.
     VirtualDualSense,
 };
 
@@ -88,8 +78,6 @@ struct AudioTestMicrophoneResult {
     AudioTestMicrophoneResult& result,
     std::string& error);
 
-// Small, allocation-free meter shared by the microphone diagnostic and its
-// unit tests. Samples are normalised to [-1, 1].
 struct AudioTestMeter {
     void observe(float sample) noexcept {
         const float magnitude = sample < 0.0f ? -sample : sample;
@@ -113,10 +101,6 @@ struct AudioTestToneFrame {
     float right = 0.0f;
 };
 
-// Pure generator for the stereo diagnostic chime. Time is the exact audio
-// stream position in milliseconds, so consecutive WASAPI buffers stay phase
-// continuous. Notes: C5 left, E5 right, then G5 on both channels, with a
-// 300 ms gap per 1.5 s cycle and a smooth fade over the final 120 ms.
 [[nodiscard]] inline AudioTestToneFrame audioTestToneFrame(
     double timeMilliseconds, double totalMilliseconds) noexcept {
     AudioTestToneFrame output;
@@ -128,7 +112,7 @@ struct AudioTestToneFrame {
     double start = 0.0;
     double end = 0.0;
     double frequency = 0.0;
-    int channel = 0; // 1 left, 2 right, 3 both
+    int channel = 0;
     if (cycle < 350.0) {
         start = 0.0;
         end = 350.0;

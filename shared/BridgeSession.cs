@@ -38,6 +38,41 @@ namespace ApexSenseBridge.Common
         private const string DiscoveryName = "Local\\ApexSenseBridge.ActiveSession.Info.v1";
         private string discoveryName = DiscoveryName;
         private MemoryMappedFile discoveryMapping;
+        private AudioRoute audioRoute;
+
+        internal sealed class AudioRoute
+        {
+            public bool Speaker { get; set; }
+            public string SpeakerDeviceId { get; set; }
+            public int SpeakerGainPercent { get; set; }
+            public bool Microphone { get; set; }
+            public string MicrophoneDeviceId { get; set; }
+
+            internal static AudioRoute FromArguments(string arguments)
+            {
+                var route = new AudioRoute
+                {
+                    SpeakerDeviceId = string.Empty,
+                    SpeakerGainPercent = 100,
+                    MicrophoneDeviceId = string.Empty
+                };
+                var parts = (arguments ?? string.Empty).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int index = 0; index < parts.Length; index++)
+                {
+                    var value = index + 1 < parts.Length ? parts[index + 1] : string.Empty;
+                    int gain;
+                    switch (parts[index])
+                    {
+                        case "--audio-routing": route.Speaker = true; break;
+                        case "--audio-output": route.SpeakerDeviceId = value; break;
+                        case "--audio-gain": if (int.TryParse(value, out gain)) route.SpeakerGainPercent = gain; break;
+                        case "--microphone-routing": route.Microphone = true; break;
+                        case "--microphone-device": route.MicrophoneDeviceId = value; break;
+                    }
+                }
+                return route;
+            }
+        }
 
         internal sealed class SessionInfo
         {
@@ -53,6 +88,7 @@ namespace ApexSenseBridge.Common
             public string Message { get; set; }
             public uint Stages { get; set; }
             public uint Interruption { get; set; }
+            public AudioRoute AudioRoute { get; set; }
 
             [ScriptIgnore]
             public bool ControllerLost { get { return (Stages & PhysicalLostStage) != 0; } }
@@ -152,7 +188,8 @@ namespace ApexSenseBridge.Common
                     EngineStartedUtcTicks = process.StartTime.ToUniversalTime().Ticks,
                     Owner = processName.IndexOf("Playnite", StringComparison.OrdinalIgnoreCase) >= 0 ? "Playnite" :
                         processName.Equals("ApexSenseBridgeTray", StringComparison.OrdinalIgnoreCase) ? "Tray" : processName,
-                    Game = game ?? string.Empty, Profile = profile ?? string.Empty, Controller = controller };
+                    Game = game ?? string.Empty, Profile = profile ?? string.Empty, Controller = controller,
+                    AudioRoute = audioRoute };
                 var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(info));
                 if (bytes.Length > 4092) return;
                 if (discoveryMapping == null) discoveryMapping = MemoryMappedFile.CreateOrOpen(discoveryName, 4096, MemoryMappedFileAccess.ReadWrite);
@@ -272,6 +309,7 @@ namespace ApexSenseBridge.Common
 
                 var session = new BridgeSession(logInfo, logError, ready, stop, mapping, view, progressMapping, progressView, process);
                 session.discoveryName = discoveryName;
+                session.audioRoute = AudioRoute.FromArguments(bridgeArguments);
                 ready = null;
                 stop = null;
                 mapping = null;

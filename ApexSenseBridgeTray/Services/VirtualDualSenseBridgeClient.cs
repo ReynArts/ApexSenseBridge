@@ -9,10 +9,6 @@ using Microsoft.Win32.SafeHandles;
 
 namespace ApexSenseBridgeTray.Services
 {
-    /// <summary>
-    /// Snapshot decoded from a USB DualSense input report (0x01) emitted by the
-    /// virtual controller while the bridge session owns the physical gamepad.
-    /// </summary>
     internal struct VirtualDualSenseSnapshot
     {
         public long TimestampTicks;
@@ -40,13 +36,6 @@ namespace ApexSenseBridgeTray.Services
         public ushort Touch2Y;
     }
 
-    /// <summary>
-    /// Pure protocol helpers for the virtual DualSense HID device. The bridge
-    /// exposes this controller to games; the gamepad test sends ordinary
-    /// DualSense output reports to it and reads ordinary input reports from it,
-    /// so every bridge-mode test travels through the same translation path as
-    /// real game feedback.
-    /// </summary>
     internal static class VirtualDualSenseProtocol
     {
         internal const int InputReportLength = 64;
@@ -101,9 +90,6 @@ namespace ApexSenseBridgeTray.Services
             snapshot.AccelX = ReadInt16(report, 22);
             snapshot.AccelY = ReadInt16(report, 24);
             snapshot.AccelZ = ReadInt16(report, 26);
-            // DualSense USB report 0x01: bytes 33..36 and 37..40 are the two
-            // touch points. Contact bit 7 means "inactive"; X is 12 bits at
-            // 34..36 and Y is 12 bits at 35..37 (low nibble at the end of 35).
             snapshot.Touch1Active = (report[33] & 0x80) == 0;
             snapshot.Touch1X = (ushort)(report[34] | ((report[35] & 0x0F) << 8));
             snapshot.Touch1Y = (ushort)(((report[35] >> 4) & 0x0F) | (report[36] << 4));
@@ -121,9 +107,6 @@ namespace ApexSenseBridgeTray.Services
             state.RightTrigger = snapshot.RightTrigger;
             state.L2Btn = snapshot.LeftTrigger > 30 || (snapshot.Buttons2 & ShoulderL2) != 0;
             state.R2Btn = snapshot.RightTrigger > 30 || (snapshot.Buttons2 & ShoulderR2) != 0;
-            // Scale 0..255 around 128 to the signed XInput range. Clamp before
-            // casting: a full up value (raw 0 → +32768) used to wrap to -32768
-            // in a short, making the stick dot jump to the opposite direction.
             state.ThumbLX = ScaleThumbAxis(snapshot.LeftX - 128);
             state.ThumbLY = ScaleThumbAxis(128 - snapshot.LeftY);
             state.ThumbRX = ScaleThumbAxis(snapshot.RightX - 128);
@@ -181,8 +164,6 @@ namespace ApexSenseBridgeTray.Services
             state.AccelY = snapshot.AccelY;
             state.AccelZ = snapshot.AccelZ;
 
-            // Same normalisation as the engine's test-gyro command and the
-            // shared motionTilt helper (angles are scale-invariant).
             double ax = snapshot.AccelX / 10000.0;
             double ay = snapshot.AccelY / 10000.0;
             double az = snapshot.AccelZ / 10000.0;
@@ -256,10 +237,6 @@ namespace ApexSenseBridgeTray.Services
             return report;
         }
 
-        /// <summary>
-        /// Safe baseline used by "reset all effects": release both triggers, stop
-        /// rumble and restore the standard PlayStation blue lightbar.
-        /// </summary>
         internal static byte[] BuildResetFeedback()
         {
             var report = BuildTriggerOffFeedback("both");
@@ -348,9 +325,6 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        // Mirrors makeApex6TestTriggerEffect() for the four base modes. These
-        // are ordinary DualSense trigger-effect packets; the running bridge
-        // translates them exactly as it translates a game's feedback.
         private static byte[] BuildTestTriggerEffect(string mode, int level)
         {
             int clampedLevel = Math.Max(1, Math.Min(4, level));
@@ -459,12 +433,6 @@ namespace ApexSenseBridgeTray.Services
         }
     }
 
-    /// <summary>
-    /// Finds the virtual DualSense HID gamepad created by the active bridge and
-    /// keeps a small read thread alive. Output reports go through a separate
-    /// write handle so feedback tests work while the reader is blocked waiting
-    /// for the next input report.
-    /// </summary>
     internal sealed class VirtualDualSenseBridgeClient : IDisposable
     {
         private const uint GenericRead = 0x80000000;
@@ -526,10 +494,6 @@ namespace ApexSenseBridgeTray.Services
             readThread.Start();
         }
 
-        /// <summary>
-        /// Waits briefly for the background reader to connect. UI actions call
-        /// this only when PollInputState has not already obtained a snapshot.
-        /// </summary>
         public bool WaitForInput(int timeoutMilliseconds)
         {
             var watch = Stopwatch.StartNew();
@@ -748,10 +712,6 @@ namespace ApexSenseBridgeTray.Services
                     IntPtr buffer = Marshal.AllocHGlobal(required);
                     try
                     {
-                        // SetupAPI.h packs this structure to 1 byte on 32-bit
-                        // Windows: DWORD cbSize + WCHAR DevicePath[1] = 6.
-                        // The Tray is a 32-bit process, so using the usual
-                        // x86-ANSI value (5) makes the API reject the buffer.
                         Marshal.WriteInt32(buffer, IntPtr.Size == 8 ? 8 : 6);
                         if (!SetupDiGetDeviceInterfaceDetailWithInfo(set, ref interfaceData, buffer, required,
                                 out required, ref devInfo))
@@ -766,9 +726,6 @@ namespace ApexSenseBridgeTray.Services
                         {
                             continue;
                         }
-                        // Prefer a DualSense that sits behind the USBIP filter
-                        // (the bridge's virtual controller). A real DualSense
-                        // must not be captured as the test target.
                         if (!IsUsbipAttached(set, ref devInfo)) continue;
                         if (!IsGamepadInterface(candidate, out inputLength, out outputLength)) continue;
                         path = candidate;

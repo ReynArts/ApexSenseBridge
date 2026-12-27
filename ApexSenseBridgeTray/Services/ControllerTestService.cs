@@ -56,8 +56,6 @@ namespace ApexSenseBridgeTray.Services
         public bool Options;       // Start
         public bool TouchpadClick; // Guide / Touchpad click
         public bool PsButton;      // PS / Guide
-        // Virtual DualSense touchpad contacts (0..1920 x 0..943). These make
-        // the stick-driven touchpad behavior visible in the diagnostic window.
         public bool Touch1Active;
         public ushort Touch1X;
         public ushort Touch1Y;
@@ -207,12 +205,6 @@ namespace ApexSenseBridgeTray.Services
                 else
                 {
                     long now = Stopwatch.GetTimestamp();
-                    // A synchronous HID read can stay pending forever when the
-                    // bridge removes its virtual USB device. Replace a reader
-                    // that has produced nothing for 1.2 s; the fresh client
-                    // opens the recreated device. Retiring the old client on a
-                    // background task keeps the UI thread and window dragging
-                    // responsive even if closing its old read blocks.
                     bool stale = bridgeClient != null &&
                                  now - bridgeClientStartedTicks >= Stopwatch.Frequency * 3 / 2 &&
                                  !bridgeClient.HasFreshInput(1200);
@@ -269,9 +261,6 @@ namespace ApexSenseBridgeTray.Services
                 {
                     return VirtualDualSenseProtocol.ToVisualState(snapshot);
                 }
-                // Never block the UI thread waiting for the HID reader: the
-                // background thread reconnects and the next 33 ms poll picks
-                // the fresh snapshot. Blocking here made window dragging lag.
             }
             XINPUT_STATE state = new XINPUT_STATE();
 
@@ -344,9 +333,6 @@ namespace ApexSenseBridgeTray.Services
             var watch = Stopwatch.StartNew();
             try
             {
-                // Games normally repeat a trigger report while the effect is
-                // active. Repeating it also keeps the virtual controller's
-                // trigger state fresh for the bridge translator.
                 while (watch.ElapsedMilliseconds < duration)
                 {
                     if (!bridge.Send(effect))
@@ -440,8 +426,6 @@ namespace ApexSenseBridgeTray.Services
                 {
                     Thread.Sleep(50);
                 }
-                // A game normally owns the lightbar again after a test; leave
-                // the controller on the same standard blue as the Reset button.
                 return bridge.Send(VirtualDualSenseProtocol.BuildRgbFeedback(0, 55, 145));
             }
             finally

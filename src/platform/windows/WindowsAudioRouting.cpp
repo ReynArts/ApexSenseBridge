@@ -1091,9 +1091,6 @@ bool findAudioTestEndpoint(IMMDeviceEnumerator* enumerator, EDataFlow flow,
             return true;
         }
         if (!requestedId.empty()) return false;
-        // Windows can promote the virtual DualSense microphone to the default
-        // recording endpoint while a bridge runs. A direct test must never
-        // open that endpoint, so fall back to the first real active endpoint.
         error.clear();
         ComPtr<IMMDeviceCollection> collection;
         HRESULT result = enumerator->EnumAudioEndpoints(
@@ -1298,8 +1295,6 @@ bool playAudioTestTone(const AudioTestToneOptions& options,
         if (framesWritten >= totalFrames) break;
         (void)WaitForSingleObject(renderEvent.value, 20);
     }
-    // Let the shared-mode engine consume the last queued buffer before
-    // stopping the client; otherwise the tail of the chime is cut off.
     for (int drain = 0; drain < 20 && clean; ++drain) {
         UINT32 padding = 0;
         if (FAILED(client->GetCurrentPadding(&padding)) || padding == 0) break;
