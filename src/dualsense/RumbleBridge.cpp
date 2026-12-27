@@ -25,6 +25,10 @@ void RumbleBridge::handle(const DualSenseFeedback& feedback) {
     if (failed_.load(std::memory_order_relaxed)) {
         return;
     }
+    if (feedback.kind == FeedbackKind::AudioHapticWaveform ||
+        feedback.kind == FeedbackKind::AudioHapticWaveform2k) {
+        return;
+    }
 
     const auto now = Clock::now();
     std::lock_guard lock(stateMutex_);
