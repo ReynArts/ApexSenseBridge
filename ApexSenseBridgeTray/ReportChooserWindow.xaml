@@ -28,8 +28,7 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Border x:Name="Card" CornerRadius="18" Background="#14FFFFFF"
-                                    BorderBrush="Transparent" BorderThickness="2" Padding="16,0,18,0">
+                            <Border x:Name="Card" CornerRadius="18" Background="#14FFFFFF" Padding="18,0,20,0">
                                 <DockPanel LastChildFill="True">
                                     <Path DockPanel.Dock="Right" Data="{StaticResource GeoChevronRight}"
                                           Style="{StaticResource ChevronPath}" Width="6" Height="10" StrokeThickness="2"/>
@@ -47,7 +46,6 @@
                                     <Setter TargetName="Card" Property="Background" Value="#26FFFFFF"/>
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Card" Property="BorderBrush" Value="White"/>
                                     <Setter TargetName="Card" Property="Background" Value="{DynamicResource GamepadFocusFill}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>

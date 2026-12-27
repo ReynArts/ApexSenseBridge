@@ -29,7 +29,7 @@ public:
     static constexpr std::uint8_t kIndependentReleaseFloor = 4;
     static constexpr auto kDeadConfirmation = std::chrono::milliseconds(120);
     static constexpr auto kVendorFreshness = std::chrono::milliseconds(100);
-    static constexpr auto kParkedVendorHold = std::chrono::milliseconds(250);
+    static constexpr auto kParkedVendorHold = flydigi::apex6::kVendorTriggerLifetime;
     static constexpr auto kParkedLinger = std::chrono::milliseconds(80);
 
     explicit Apex6InputFusion(
@@ -82,6 +82,7 @@ private:
     bool independent_ = false;
     std::optional<Clock::time_point> releasedSince_;
     Clock::time_point parkedLingerUntil_{};
+    flydigi::apex6::ParkedTrigger lingeringPark_ = flydigi::apex6::ParkedTrigger::None;
     PhysicalTriggerSourceStats stats_{};
 };
 
