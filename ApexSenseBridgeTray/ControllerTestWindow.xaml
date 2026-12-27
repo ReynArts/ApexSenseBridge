@@ -56,10 +56,12 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="circle" Background="{TemplateBinding Background}"
-                                    CornerRadius="18" BorderThickness="2" BorderBrush="#40FFFFFF"/>
+                                    CornerRadius="18" RenderTransformOrigin="0.5,0.5"/>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="circle" Property="BorderBrush" Value="White"/>
+                                    <Setter TargetName="circle" Property="RenderTransform">
+                                        <Setter.Value><ScaleTransform ScaleX="1.1" ScaleY="1.1"/></Setter.Value>
+                                    </Setter>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -481,7 +483,7 @@
                                                 <Slider x:Name="SliderB" Style="{StaticResource EffectSlider}" Foreground="#448AFF" Minimum="0" Maximum="255" Value="145" ValueChanged="OnRgbSliderChanged" Margin="0,2,0,0"/>
                                             </StackPanel>
                                             <Border x:Name="BoxColorPreview" Grid.Column="1" Width="76" Margin="18,4,0,4" CornerRadius="16"
-                                                    Background="#003791" BorderBrush="#33FFFFFF" BorderThickness="1"/>
+                                                    Background="#003791"/>
                                         </Grid>
                                     </Border>
 
@@ -531,7 +533,7 @@
 
                                             <!-- Artificial horizon -->
                                             <Border Width="112" Height="112" CornerRadius="56" ClipToBounds="True"
-                                                    BorderBrush="#40FFFFFF" BorderThickness="2" Background="#0B1226">
+                                                    Background="#0B1226">
                                                 <Grid Width="108" Height="108">
                                                     <Grid.Clip>
                                                         <EllipseGeometry Center="54,54" RadiusX="54" RadiusY="54"/>

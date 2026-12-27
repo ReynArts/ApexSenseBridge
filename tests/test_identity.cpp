@@ -352,9 +352,11 @@ int main() {
         assert(battery.firmwareVersion() == 0x0180);
     }
 
-    for (const auto scenario : {0, 1, 2}) {
+    for (const auto scenario : {0, 1, 2, 3}) {
         const bool newFirmware = scenario != 1;
         const bool enabled = scenario != 2;
+        const bool vendorLive = scenario != 3;
+        apex6::vendorTriggerSampleState().store(0);
         FakeTransport* parkTransport = nullptr;
         auto parkDevice = makeDevice(
             parkTransport, apex6::kDeviceType, false, false, 0, true);
@@ -363,7 +365,7 @@ int main() {
         error.clear();
         assert(parkDevice.verifyIdentity(error));
         parkDevice.setApex6ParkingEnabled(enabled);
-        const bool parks = newFirmware && enabled;
+        const bool parks = newFirmware && enabled && vendorLive;
         const auto& parkWrites = parkTransport->writes;
         const auto isPark = [&parkWrites](std::size_t index, std::uint8_t target) {
             const auto& report = parkWrites[index];
@@ -383,6 +385,7 @@ int main() {
         const auto parked = [&parkDevice] { return parkDevice.apex6ParkedTrigger(); };
         const auto frame = [&](apex6::TriggerRoute route, bool trigger) {
             std::string frameError;
+            if (vendorLive) apex6::noteVendorTriggerSample(std::chrono::steady_clock::now());
             assert(parkDevice.writeApex6Haptics(silent, route, trigger, true, frameError));
         };
 
@@ -445,6 +448,24 @@ int main() {
 
         frame(apex6::TriggerRoute::Right, true);
         assert(parked() == (parks ? apex6::ParkedTrigger::Left : apex6::ParkedTrigger::None));
+        if (parks) {
+            apex6::noteVendorTriggerSample(std::chrono::steady_clock::now() -
+                                           std::chrono::milliseconds(300));
+            const auto lost = parkWrites.size();
+            std::string lostError;
+            assert(parkDevice.writeApex6Haptics(silent, apex6::TriggerRoute::Right, true, true,
+                                                lostError));
+            assert(parkWrites.size() == lost + 2);
+            assert(isRelease(lost, 0x00) && isFrame(lost + 1));
+            assert(parked() == apex6::ParkedTrigger::None);
+            assert(parkDevice.writeApex6Haptics(silent, apex6::TriggerRoute::Right, true, true,
+                                                lostError));
+            assert(parkWrites.size() == lost + 3 && isFrame(lost + 2));
+
+            frame(apex6::TriggerRoute::Right, true);
+            assert(parkWrites.size() == lost + 5 && isPark(lost + 3, 0x00));
+            assert(parked() == apex6::ParkedTrigger::Left);
+        }
         assert(parkDevice.disableApex6Haptics(error));
         assert(parked() == apex6::ParkedTrigger::None);
         assert(apex6::parkedTrigger() == apex6::ParkedTrigger::None);

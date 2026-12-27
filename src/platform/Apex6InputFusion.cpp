@@ -83,13 +83,11 @@ void Apex6InputFusion::applyParkedTriggers(
     const std::optional<Apex6VendorTriggers>& vendorTriggers,
     Clock::time_point now,
     dualsense::DualSenseInputState& state) noexcept {
-    if (!vendorTriggers) return;
-    if (now - vendorTriggers->at <= kParkedVendorHold) {
+    if (vendorTriggers && now - vendorTriggers->at <= kParkedVendorHold) {
         mergeIndependentTriggers(vendorTriggers->left, vendorTriggers->right, state);
         ++stats_.parkedReports;
         return;
     }
-    if (parked == flydigi::apex6::ParkedTrigger::None) return;
     mergeIndependentTriggers(
         parked == flydigi::apex6::ParkedTrigger::Left ? std::uint8_t{0} : state.l2,
         parked == flydigi::apex6::ParkedTrigger::Right ? std::uint8_t{0} : state.r2,
@@ -123,6 +121,7 @@ std::optional<dualsense::DualSenseInputState> Apex6InputFusion::observe(
         stats_.mappedMaxR2 = (std::max)(stats_.mappedMaxR2, mappedState->r2);
     }
     if (vendorTriggers) {
+        flydigi::apex6::noteVendorTriggerSample(vendorTriggers->at);
         stats_.vendorMaxL2 = (std::max)(stats_.vendorMaxL2, vendorTriggers->left);
         stats_.vendorMaxR2 = (std::max)(stats_.vendorMaxR2, vendorTriggers->right);
     }
@@ -137,9 +136,12 @@ std::optional<dualsense::DualSenseInputState> Apex6InputFusion::observe(
         mergeIndependentTriggers(xinputState.l2, xinputState.r2, fused);
     }
     const auto parked = flydigi::apex6::parkedTrigger();
-    if (parked != flydigi::apex6::ParkedTrigger::None) parkedLingerUntil_ = now + kParkedLinger;
-    if (parked != flydigi::apex6::ParkedTrigger::None || now < parkedLingerUntil_) {
-        applyParkedTriggers(parked, vendorTriggers, now, fused);
+    if (parked != flydigi::apex6::ParkedTrigger::None) {
+        lingeringPark_ = parked;
+        parkedLingerUntil_ = now + kParkedLinger;
+    }
+    if (now < parkedLingerUntil_) {
+        applyParkedTriggers(lingeringPark_, vendorTriggers, now, fused);
     }
     if (motion) {
         fused.gyroX = motion->gyroX;
