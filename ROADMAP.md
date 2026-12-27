@@ -2,6 +2,11 @@
 
 Next steps and ideas. No dates and no commitment: items under "To explore" are experiments and may be dropped.
 
+## Done in 1.2.1
+
+- APEX 6 Pro corrections reported in issue #131: gyroscope direction of the `0x99` editions on recent firmware, no false trigger pull without the motion stream, and a one-trigger test in the diagnostic center.
+- Sound sent to the virtual DualSense runs at normal speed on the APEX 4 and APEX 5 (probable cause of #102), and speaker routing keeps looking for the virtual speaker (based on PR #150 by flippo2kk). Not yet checked on hardware.
+
 ## Done in 1.2.0
 
 - APEX 6 Pro editions reporting DeviceType `0x99` are accepted (issues #124, #125, #126, patch by Cormor in PR #113).

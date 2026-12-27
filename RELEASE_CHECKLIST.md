@@ -4,10 +4,10 @@ Use this checklist for every public installer release. Driver lifecycle tests
 must run in disposable Windows virtual machines with a snapshot and a recovery
 input path; do not test USB filter removal on a development workstation.
 
-## Self-signed release (until the SignPath production certificate is imported: 1.1.0 and 1.2.0)
+## Self-signed release (until the SignPath production certificate is imported: 1.1.0 and 1.2.x)
 
 - Run the "Release ApexSenseBridge" workflow manually from `dev` with the tag
-  (for example `v1.2.0`). Manual runs always use the self-signed
+  (for example `v1.2.1`). Manual runs always use the self-signed
   `test-signing` policy. Run it once with "publish" unchecked, then again with
   "publish" checked to create the release.
 - The workflow creates the tag itself; a tag created that way does not start the
@@ -15,8 +15,9 @@ input path; do not test USB filter removal on a development workstation.
   certificate is imported: that run uses `release-signing` and fails without it.
 - An installed 1.1.0 or older refuses every self-signed release: its update button
   shows an identity error and opens the release page. Do not publish
-  `ApexSenseBridge-Update.zip` with 1.2.0 (the workflow leaves it out): 1.1.0 would
-  close and ask for administrator rights before refusing it.
+  `ApexSenseBridge-Update.zip` with any 1.2.x (the workflow leaves it out): 1.1.0 would
+  close and ask for administrator rights before refusing it. 1.2.0 and later then
+  update with `ApexSenseBridge-Setup.exe`.
 - From 1.2.0 on, an update is accepted when it is trusted by Windows or signed with
   the project's SignPath test certificate, pinned by its SHA-256 fingerprint in
   `shared/ReleaseSecurity.cs` and `scripts/update-app.ps1` (valid until
@@ -95,6 +96,21 @@ input path; do not test USB filter removal on a development workstation.
   show the statistics switch off, delete their installation ID and query GitHub
   directly. Switching it back on in the Tray survives the next start.
 - Uninstall removes the `StatisticsOptOut` value with the rest of the key.
+
+## Hardware checks for 1.2.1
+
+- APEX 6 Pro, firmware 9.0.7.6 or later: in the diagnostic center, a vibration on RT is
+  felt on RT only, then the same on LT, and both triggers read 0 to 255 afterwards.
+- APEX 6 Pro, in a game: a one-trigger effect still stays on its trigger, and
+  `input_trigger_parked_reports` in `tray_bridge.log` is above 0.
+- A `0x99` with firmware 9.0.8.6 (issue #131): turning left aims left.
+- APEX 4 or APEX 5, virtual DualSense as the Windows output device: a video and a game
+  cutscene run at normal speed (issue #102), with speaker routing off, then on.
+- APEX 4 or APEX 5, a game with DualSense haptics: compare the grip vibration with 1.2.0.
+- Speaker routing: stop and restart the session quickly several times; the sound comes
+  back each time on the chosen device.
+- Update an installed 1.2.0 to 1.2.1 with the Tray's update button: first update that
+  uses the pinned test certificate.
 
 ## Hardware checks for 1.2.0
 

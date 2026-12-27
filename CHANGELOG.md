@@ -1,5 +1,78 @@
 # Changelog
 
+## 1.2.1
+
+### Highlights
+
+1.2.1 is a small corrective release. It fixes three **APEX 6 Pro** problems that
+funyhao0930 measured on the published 1.2.0
+([#131](https://github.com/ReynArts/ApexSenseBridge/issues/131)), the speed of the
+virtual DualSense's sound on the **APEX 4 and APEX 5**, and speaker routing that could
+stay silent for a whole session. The last two are based on work by flippo2kk
+([#150](https://github.com/ReynArts/ApexSenseBridge/pull/150)).
+It also retries the start of the APEX 6 Pro motion stream, and corrects the
+accelerometer scale on **all models**.
+
+### Fixes
+
+- **APEX 6 Pro `0x99` editions: turning left no longer aims right.** In 1.2.0 the
+  left / right gyroscope axis of these editions was reversed (measured on a `0x99`
+  with firmware 9.0.8.6; up / down was correct). From firmware 9.0.7.6 on, `0x99`
+  now uses the same axes as the other APEX 6 Pro. Older firmware keeps the 1.2.0
+  direction, which was measured by Cormor on another `0x99` whose firmware is not
+  known. Checked with unit tests; **the corrected
+  direction is not yet confirmed on a `0x99` controller**.
+- **APEX 6 Pro: a trigger no longer reads as fully pulled when the controller's
+  motion stream is missing.** On firmware 9.0.7.6 and later, the bridge holds the
+  other trigger still in the firmware while a one-trigger effect plays, and reads
+  its real position from the motion stream. If that stream never started, or
+  stopped, the game could see the held trigger at 100 %. The bridge now holds a
+  trigger only while that stream is live, and lets it go if the stream stops. In
+  that case the effect can be felt on both triggers again, but no false pull reaches
+  the game. Checked with unit tests.
+- **APEX 6 Pro: the trigger test of the diagnostic center plays on one trigger.**
+  The test did not use the method above, so on firmware 9.0.7.6 and later a
+  one-trigger vibration was felt on both triggers, although games were already
+  correct. `test-trigger --sweep` does not read the controller and still behaves
+  as before. **Not yet felt on a controller.**
+- **APEX 6 Pro: one lost reply at start no longer leaves the session without gyro.**
+  The bridge asked the controller only once for its motion stream. If that reply was
+  lost, the session went on without gyroscope or accelerometer until it ended or the
+  controller reconnected (seen for two hours by funyhao0930 on a build based on
+  1.1.0). The bridge now tries up to three times, except when another application
+  owns the controller. Checked with a simulated controller; **not yet tried on a real
+  one**.
+- **All models: the accelerometer has the right scale.** The virtual DualSense
+  announces 8192 units per g, but the bridge sent 10,000, so a game that uses this
+  calibration read gravity as 1.22 g. It now reads 1 g. The gyroscope is unchanged.
+  `test-gyro` and the diagnostic center use the new scale. Checked with unit tests,
+  including recorded APEX 4 reports; **the effect in a game is not measured**.
+- **APEX 4 and APEX 5: the virtual DualSense now takes sound at normal speed.** Each
+  audio packet was completed after a fixed 2 ms, whatever its duration, so Windows
+  and the game could play the sound sent to the DualSense several times too fast. The
+  APEX 6 Pro was already corrected in 1.0.0-beta.5; the same timing now applies to
+  every session, with or without speaker routing. This is the probable cause of the
+  sped-up cutscenes when the DualSense is the Windows output device
+  ([#102](https://github.com/ReynArts/ApexSenseBridge/issues/102)). Vibration made
+  from game audio follows the same timing, so it can feel different from 1.2.0.
+  **Not yet checked with an APEX 4 or APEX 5, or in a game.**
+- **Speaker routing no longer gives up when Windows is slow to publish the virtual
+  speaker**, or reuses the previous one after a quick restart. The bridge keeps
+  looking for it during the session, and checks that the speaker is on the virtual
+  USB bus, so a real DualSense with the same name is never picked. The delay of the
+  sound is unchanged (about 30 ms of buffer). **Not yet checked in a session.**
+
+### Issues and pull requests in this release
+
+**Issues**
+
+- [#131](https://github.com/ReynArts/ApexSenseBridge/issues/131): reversed left / right gyroscope on `0x99`, false full trigger pull, trigger test felt on both triggers, missing motion stream at start
+- [#102](https://github.com/ReynArts/ApexSenseBridge/issues/102): cutscenes too fast when the DualSense is the output device (probable cause fixed, to be confirmed)
+
+**Pull requests**
+
+- [#150](https://github.com/ReynArts/ApexSenseBridge/pull/150) by flippo2kk: sound speed and virtual speaker discovery, integrated in part
+
 ## 1.2.0
 
 ### Highlights

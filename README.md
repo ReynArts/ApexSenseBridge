@@ -1,4 +1,4 @@
-# ApexSenseBridge 1.2.0
+# ApexSenseBridge 1.2.1
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -7,6 +7,11 @@ Flydigi **APEX 4, APEX 5 and APEX 6 Pro** controllers through a virtual DualSens
 APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptics
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
+
+**1.2.1 fixes the APEX 6 Pro**: reversed left / right gyro aiming on the `0x99`
+editions with recent firmware, a rare false full trigger pull, and the trigger test
+of the diagnostic center. It also corrects the speed of the virtual DualSense's sound
+on the APEX 4 and APEX 5. See [What's new in 1.2.1](#whats-new-in-121).
 
 **1.2.0 accepts the new APEX 6 Pro editions** (DeviceType `0x99`, such as the
 Zenless Zone Zero edition), **lets the APEX 6 Pro grips and triggers go up to 200 %** behind a
@@ -38,7 +43,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge 1.2.0](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[Download ApexSenseBridge 1.2.1](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -54,6 +59,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.1](#whats-new-in-121)
 - [What's new in 1.2.0](#whats-new-in-120)
 - [What's new in 1.1.0](#whats-new-in-110)
 - [2 kHz haptics (APEX 6 Pro)](#2-khz-haptics-on-the-apex-6-pro)
@@ -72,6 +78,22 @@ content instead of being folded down. See
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in 1.2.1
+
+A corrective release. The APEX 6 Pro fixes come from funyhao0930's measurements on 1.2.0
+([#131](https://github.com/ReynArts/ApexSenseBridge/issues/131)); the two sound fixes are based on work
+by flippo2kk ([#150](https://github.com/ReynArts/ApexSenseBridge/pull/150)).
+
+- **Gyro aiming on the `0x99` editions:** left and right are no longer reversed on firmware 9.0.7.6 and later. **Not yet confirmed on a `0x99` controller.**
+- **No more false full trigger pull** when the controller's motion stream does not start or stops during a one-trigger vibration.
+- **The trigger test of the diagnostic center** plays on the chosen trigger only, as games already did. **Not yet felt on a controller.**
+- **No more session without gyro on the APEX 6 Pro** because of one lost reply at start: the bridge tries up to three times. **Not yet tried on a real controller.**
+- **Accelerometer scale corrected on all models:** a game could read gravity as 1.22 g instead of 1 g. The gyroscope is unchanged. **Effect in a game not measured.**
+- **APEX 4 and APEX 5: DualSense sound at normal speed.** The virtual DualSense could take sound several times too fast, the probable cause of sped-up cutscenes when it is the Windows output device ([#102](https://github.com/ReynArts/ApexSenseBridge/issues/102)). Vibration made from game audio can feel different from 1.2.0. **Not yet checked with these controllers.**
+- **Speaker routing keeps looking for the virtual speaker** instead of staying silent for the whole session when Windows publishes it late or reuses it. **Not yet checked in a session.**
 
 ---
 
@@ -230,7 +252,7 @@ See the [changelog](CHANGELOG.md) for the development history and the
 | **Flydigi APEX 5** | 2.4 GHz Dongle / Wired USB | ✅ Fully Verified in Hardware & Gameplay | Full FORCEADAPT Trigger Resistance with per-zone & rhythmic emulation, Audio Haptics, 0–200% Grip Rumble Gain, Onboard Profiles 1–4 switching, survives a controller power cycle |
 | **Flydigi APEX 4** | 2.4 GHz Dongle / Wired USB (DInput) | ✅ Fully Verified in Hardware & Gameplay | Direct 16-bit Native Gyroscope with 25–400% sensitivity & yaw correction, FORCEADAPT Resistance, 0–200% Grip Rumble Gain, 32-byte/64-byte interface auto-detection, rear buttons M1–M4 with `--rear-map` (1.2.0, not yet checked) |
 
-Since 1.2.0 the APEX 6 Pro also keeps its virtual DualSense through a controller power cycle; that has not been checked on a real controller yet.
+Since 1.2.0 the APEX 6 Pro also keeps its virtual DualSense through a controller power cycle (checked twice on an APEX 6 Pro with firmware 9.0.8.6).
 
 ---
 
