@@ -68,6 +68,8 @@
   "Loc_Hide": "숨기기",
   "Loc_Cancel": "취소",
   "Loc_Warning": "경고",
+  "Loc_TrayRestartFailed": "ApexSenseBridge을 다시 시작할 수 없습니다.",
+  "Loc_TrayRestart": "다시 시작",
   "Loc_TrayStatusStandby": "ApexSenseBridge: 대기 중",
   "Loc_TrayStatusActive": "ApexSenseBridge: {0}",
   "Loc_TrayTooltipStandby": "ApexSenseBridge · 대기 중",

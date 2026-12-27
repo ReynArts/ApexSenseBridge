@@ -68,6 +68,8 @@
   "Loc_Hide": "Скрыть",
   "Loc_Cancel": "Отмена",
   "Loc_Warning": "Предупреждение",
+  "Loc_TrayRestartFailed": "Не удалось перезапустить ApexSenseBridge:",
+  "Loc_TrayRestart": "Перезапустить",
   "Loc_TrayStatusStandby": "ApexSenseBridge: Ожидание",
   "Loc_TrayStatusActive": "ApexSenseBridge: {0}",
   "Loc_TrayTooltipStandby": "ApexSenseBridge · Ожидание",
