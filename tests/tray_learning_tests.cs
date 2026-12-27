@@ -3527,6 +3527,8 @@ internal static class TrayLearningTests
         Assert(EngineSessionManager.IsolationFailureKey(filterMissing) == "Loc_HidHideFilterMissing" &&
                !EngineSessionManager.TryParseHidHideBusy(filterMissing, out executables),
             "A missing HidHide class filter was not given its own message.");
+        Assert(EngineSessionManager.IsolationFailureKey("Temporary APEX isolation failed: HidHide is in inverse mode, set by you or another application. " +
+            "Turn inverse mode off in HidHide, then start the bridge again.") == "Loc_HidHideInverse", "HidHide's inverse mode was not explained.");
         Assert(EngineSessionManager.IsolationFailureKey(spaceStation) == "Loc_SpaceStationProxyUnverified" &&
                !EngineSessionManager.TryParseHidHideBusy(spaceStation, out executables),
             "An unverified Space Station virtual gamepad was presented as a HidHide failure.");

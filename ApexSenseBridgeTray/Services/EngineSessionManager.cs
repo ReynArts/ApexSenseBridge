@@ -13,6 +13,7 @@ namespace ApexSenseBridgeTray.Services
     {
         private const string HidHideBusyMarker = "HidHide is busy: ";
         private const string HidHideFilterMissingMarker = "HidHide filter missing: ";
+        private const string HidHideInverseMarker = "HidHide is in inverse mode, ";
         private const string SpaceStationProxyUnverifiedMarker = "Space Station virtual gamepad unverified: ";
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
@@ -37,6 +38,7 @@ namespace ApexSenseBridgeTray.Services
         {
             if (string.IsNullOrEmpty(reason)) return null;
             if (reason.IndexOf(HidHideFilterMissingMarker, StringComparison.Ordinal) >= 0) return "Loc_HidHideFilterMissing";
+            if (reason.IndexOf(HidHideInverseMarker, StringComparison.Ordinal) >= 0) return "Loc_HidHideInverse";
             if (reason.IndexOf(SpaceStationProxyUnverifiedMarker, StringComparison.Ordinal) >= 0) return "Loc_SpaceStationProxyUnverified";
             return null;
         }
