@@ -2,6 +2,7 @@
 #include "cli/BridgeOptions.h"
 #include "cli/BridgeRuntimeSupport.h"
 #include "cli/BridgeTelemetry.h"
+#include "cli/CapturedGameAudio.h"
 #include "cli/CommandSupport.h"
 #include "core/ApexMotionDiagnosticGuard.h"
 #include "core/ApexProfileRestoreGuard.h"
@@ -16,6 +17,7 @@
 #include "dualsense/VirtualDualSenseStartup.h"
 #include "dualsense/AdaptiveTriggerBridge.h"
 #include "dualsense/AdaptiveTriggerTranslation.h"
+#include "dualsense/Apex6AudioHapticSession.h"
 #include "dualsense/Apex6HapticBridge.h"
 #include "dualsense/RumbleBridge.h"
 #include "dualsense/LightbarBridge.h"
@@ -538,9 +540,40 @@ int commandBridgeTriggers(int argc, char** argv) {
         };
     };
     feedbackRouter.attach(makeFeedbackSink());
+    std::unique_ptr<asb::dualsense::Apex6AudioHapticSession> audioHaptics;
+    if (apex6Pro && options.routeRumble) {
+        std::filesystem::path modelPath;
+        auto model = readAudioHapticModel(options.audioHapticsModel, modelPath);
+        if (options.audioHaptics || !options.audioHapticsModel.empty()) {
+            std::cout << "audio_haptics_model="
+                      << (model.empty() ? std::string("none") : modelPath.filename().string()) << '\n';
+        }
+        audioHaptics = std::make_unique<asb::dualsense::Apex6AudioHapticSession>(
+            [&feedbackRouter](const asb::dualsense::DualSenseFeedback& feedback) {
+                feedbackRouter.route(feedback);
+            },
+            std::move(model),
+            [] { return std::make_unique<CapturedGameAudio>(); },
+            [](const std::string& message) {
+                std::cout << ("[audio-haptics] " + message + "\n") << std::flush;
+            });
+    }
+    const auto updateAudioHaptics = [&]() {
+        if (!audioHaptics) return;
+        asb::dualsense::Apex6AudioHapticSettings settings;
+        settings.enabled = options.audioHaptics;
+        settings.processId = options.audioHapticsProcessId;
+        settings.strengthPercent = options.audioHapticsStrengthPercent;
+        settings.delayMs = options.audioHapticsDelayMs;
+        settings.hoovesPercent = options.audioHapticsHoovesPercent;
+        settings.keepGameVibration = options.audioHapticsKeepGameVibration;
+        audioHaptics->update(settings);
+    };
     asb::dualsense::VirtualDualSense::FeedbackHandler feedbackHandler =
-        [&feedbackRouter](const asb::dualsense::DualSenseFeedback& feedback) {
-            feedbackRouter.route(feedback);
+        [&feedbackRouter, translation = audioHaptics.get()](
+            const asb::dualsense::DualSenseFeedback& feedback) {
+            if (translation) translation->native(feedback);
+            else feedbackRouter.route(feedback);
         };
     std::future<bool> audioProtectionFuture;
     bool audioProtectionOk = true;
@@ -1604,9 +1637,18 @@ int commandBridgeTriggers(int argc, char** argv) {
                device->takeAsyncWriteError(asyncWriteError);
     };
 
+    std::uint32_t lastTuningSequence = 0;
+    asb::dualsense::Apex6AudioHapticStatus publishedAudioHaptics;
     const auto publishTuning = [&](std::uint32_t requestSequence) {
         if (!sessionTuning) return;
+        lastTuningSequence = requestSequence;
         asb::platform::SessionTuningApplied applied;
+        if (audioHaptics) {
+            publishedAudioHaptics = audioHaptics->status();
+            applied.audioHapticState = static_cast<std::uint32_t>(publishedAudioHaptics.state) |
+                asb::platform::kSessionTuningAudioSupported;
+            applied.audioHapticProcessId = publishedAudioHaptics.processId;
+        }
         applied.requestSequence = requestSequence;
         applied.triggerStrengthPercent = options.triggerStrengthPercent;
         applied.vibrationStrengthPercent = options.vibrationStrengthPercent;
@@ -1620,7 +1662,8 @@ int commandBridgeTriggers(int argc, char** argv) {
         applied.controllerModel = apex6Pro ? 6U : apex4 ? 4U : 5U;
         sessionTuning->publishApplied(applied);
     };
-    const auto applyTuning = [&](const asb::platform::SessionTuningRequest& request) {
+    const auto applyTuning = [&](const asb::platform::SessionTuningRequest& request,
+                                 const asb::platform::SessionTuningAudio& audio) {
         asb::platform::SessionTuningLimits limits;
         limits.maxTriggerPercent = apex6Pro ? 200U : 100U;
         limits.maxVibrationPercent = 200U;
@@ -1650,8 +1693,19 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
             if (rumbleBridge) rumbleBridge->setStrengthPercent(effectiveVibrationStrength());
         }
+        const auto audioChange = asb::platform::interpretSessionTuningAudio(audio, limits);
+        if (audioChange.enabled) options.audioHaptics = *audioChange.enabled;
+        if (audioChange.processId) options.audioHapticsProcessId = *audioChange.processId;
+        if (audioChange.strengthPercent) options.audioHapticsStrengthPercent = *audioChange.strengthPercent;
+        if (audioChange.delayMs) options.audioHapticsDelayMs = *audioChange.delayMs;
+        if (audioChange.hoovesPercent) options.audioHapticsHoovesPercent = *audioChange.hoovesPercent;
+        if (audioChange.keepGameVibration) {
+            options.audioHapticsKeepGameVibration = *audioChange.keepGameVibration;
+        }
+        if (audioChange.any()) updateAudioHaptics();
         publishTuning(request.sequence);
     };
+    updateAudioHaptics();
     publishTuning(0);
 
     while (!g_stopRequested.load(std::memory_order_relaxed) &&
@@ -1659,7 +1713,11 @@ int commandBridgeTriggers(int argc, char** argv) {
            (!sessionControl || !sessionControl->stopRequested())) {
         if (sessionTuning) {
             asb::platform::SessionTuningRequest tuningRequest;
-            if (sessionTuning->poll(tuningRequest)) applyTuning(tuningRequest);
+            asb::platform::SessionTuningAudio tuningAudio;
+            if (sessionTuning->poll(tuningRequest, tuningAudio)) applyTuning(tuningRequest, tuningAudio);
+            else if (audioHaptics && audioHaptics->status() != publishedAudioHaptics) {
+                publishTuning(lastTuningSequence);
+            }
         }
         if (feedbackFailureSeen()) {
             if (reattachSupported &&
@@ -1975,6 +2033,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << "Warning: virtual input neutralization during cleanup failed: "
                   << neutralizationError << '\n';
     }
+    if (audioHaptics) audioHaptics->stop();
     std::optional<asb::platform::AudioRoutingStats> audioRoutingStats;
     if (audioRouter) {
         audioRouter->stop();

@@ -9,12 +9,14 @@
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace asb::cli {
 
@@ -68,6 +70,17 @@ struct ProcessUsageSnapshot {
     asb::dualsense::DualSenseInputState& latest,
     std::chrono::milliseconds maximumWait,
     std::string& error);
+struct AudioHapticTestValues {
+    unsigned delayMs = 104;
+    unsigned strengthPercent = 100;
+};
+
+[[nodiscard]] std::optional<AudioHapticTestValues> parseAudioHapticTestValues(
+    std::string_view line) noexcept;
+
+[[nodiscard]] std::vector<std::uint8_t> readAudioHapticModel(
+    const std::filesystem::path& requested, std::filesystem::path& found);
+
 void accumulatePhysicalInputStats(asb::platform::PhysicalInputSourceStats& total,
                                   const asb::platform::PhysicalInputSourceStats& added) noexcept;
 

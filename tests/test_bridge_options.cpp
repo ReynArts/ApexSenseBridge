@@ -121,6 +121,18 @@ int main() {
     assert(!parse({"--audio-gain", "50"}).succeeded);
     assert(!parse({"--audio-routing", "--audio-gain", "201"}).succeeded);
     assert(!parse({"--microphone-device", "{mic}"}).succeeded);
+    assert(!parse({}).options.audioHaptics && parse({}).options.audioHapticsDelayMs == 104);
+    const auto sound = parse({"--audio-haptics", "--audio-haptics-pid", "4294967294", "--audio-haptics-strength", "150",
+                              "--audio-haptics-delay", "200", "--audio-haptics-hooves", "0", "--audio-haptics-replace-vibration",
+                              "--audio-haptics-model", "model.asbe"});
+    assert(sound.succeeded && sound.options.audioHaptics && sound.options.audioHapticsProcessId == 4294967294U);
+    assert(sound.options.audioHapticsStrengthPercent == 150 && sound.options.audioHapticsDelayMs == 200 &&
+           sound.options.audioHapticsHoovesPercent == 0 && !sound.options.audioHapticsKeepGameVibration && sound.options.audioHapticsModel == "model.asbe");
+    assert(!parse({"--audio-haptics-pid", "0"}).succeeded);
+    assert(!parse({"--audio-haptics-delay", "401"}).succeeded);
+    assert(!parse({"--audio-haptics-strength", "201"}).succeeded);
+    assert(!parse({"--audio-haptics-hooves", "101"}).succeeded);
+    assert(!parse({"--audio-haptics-model"}).succeeded);
 
     assert(parse({"--virtual-backend", "integrated"}).options.virtualBackend ==
            Backend::Integrated);

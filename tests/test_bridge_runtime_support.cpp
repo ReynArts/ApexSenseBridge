@@ -270,5 +270,12 @@ int main() {
     }
     assert(StartupClock::now() - stopStartedAt < 5s);
     assert(idleWarnings.str().empty() && !idle.stallReported());
+
+    const auto live = asb::cli::parseAudioHapticTestValues("200 150\r");
+    assert(live && live->delayMs == 200 && live->strengthPercent == 150);
+    assert(asb::cli::parseAudioHapticTestValues("\xEF\xBB\xBF" "104 100"));
+    for (const auto refused : {"", "200", "401 100", "104 201", "104 100 1", "a 100", "-1 100", "104  100"}) {
+        assert(!asb::cli::parseAudioHapticTestValues(refused));
+    }
     return 0;
 }

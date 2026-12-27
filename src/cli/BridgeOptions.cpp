@@ -213,6 +213,41 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.speakerAudioGainExplicit = true;
+        } else if (value == "--audio-haptics") {
+            options.audioHaptics = true;
+        } else if (value == "--audio-haptics-replace-vibration") {
+            options.audioHapticsKeepGameVibration = false;
+        } else if (value == "--audio-haptics-pid") {
+            unsigned processId = 0;
+            if (++i >= argc || !parseBoundedPercent(argv[i], 1, 0xFFFFFFFEU, processId)) {
+                error = "--audio-haptics-pid requires a non-zero Windows process ID.";
+                return false;
+            }
+            options.audioHapticsProcessId = processId;
+        } else if (value == "--audio-haptics-strength") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 200, options.audioHapticsStrengthPercent)) {
+                error = "--audio-haptics-strength requires an integer percentage from 0 to 200.";
+                return false;
+            }
+        } else if (value == "--audio-haptics-delay") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 400, options.audioHapticsDelayMs)) {
+                error = "--audio-haptics-delay requires a number of milliseconds from 0 to 400.";
+                return false;
+            }
+        } else if (value == "--audio-haptics-hooves") {
+            if (++i >= argc ||
+                !parseBoundedPercent(argv[i], 0, 100, options.audioHapticsHoovesPercent)) {
+                error = "--audio-haptics-hooves requires an integer percentage from 0 to 100.";
+                return false;
+            }
+        } else if (value == "--audio-haptics-model") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--audio-haptics-model requires a file.";
+                return false;
+            }
+            options.audioHapticsModel = argv[i];
         } else if (value == "--microphone-routing") {
             options.microphoneAudioRouting = true;
         } else if (value == "--microphone-device") {
@@ -472,6 +507,9 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--apex4-gyro-yaw-strength 25..400] "
            "[--audio-routing] [--audio-output WINDOWS_ENDPOINT_ID] [--audio-gain 0..200] "
            "[--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID] "
+           "[--audio-haptics] [--audio-haptics-pid GAME_PID] [--audio-haptics-strength 0..200] "
+           "[--audio-haptics-delay 0..400] [--audio-haptics-hooves 0..100] "
+           "[--audio-haptics-replace-vibration] [--audio-haptics-model FILE] "
            "[--verify-virtual-input] [--touchpad-profile NAME] "
            "[--touchpad-stick-mode off|right|center|split] "
            "[--touchpad-stick-buttons LIST|all|none] "

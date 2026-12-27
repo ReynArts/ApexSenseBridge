@@ -12,6 +12,8 @@ inline constexpr std::uint32_t kSessionTuningMagic = 0x54425341;
 inline constexpr std::uint32_t kSessionTuningVersion = 1;
 inline constexpr std::uint32_t kSessionTuningKeep = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kSessionTuningNoSlot = 0xFFU;
+inline constexpr std::uint32_t kSessionTuningNoProcess = 0U;
+inline constexpr std::uint32_t kSessionTuningAudioSupported = 0x100U;
 
 struct SessionTuningRequest {
     std::uint32_t sequence = 0;
@@ -25,6 +27,17 @@ struct SessionTuningRequest {
 };
 static_assert(sizeof(SessionTuningRequest) == 32);
 
+struct SessionTuningAudio {
+    std::uint32_t enabled = kSessionTuningKeep;
+    std::uint32_t processId = kSessionTuningKeep;
+    std::uint32_t strengthPercent = kSessionTuningKeep;
+    std::uint32_t delayMs = kSessionTuningKeep;
+    std::uint32_t hoovesPercent = kSessionTuningKeep;
+    std::uint32_t keepGameVibration = kSessionTuningKeep;
+    std::uint32_t reserved[4] = {};
+};
+static_assert(sizeof(SessionTuningAudio) == 40);
+
 struct SessionTuningApplied {
     std::uint32_t sequence = 0;
     std::uint32_t requestSequence = 0;
@@ -36,7 +49,8 @@ struct SessionTuningApplied {
     std::uint32_t apexProfileSlot = kSessionTuningNoSlot;
     std::uint32_t sampleRateHz = 0;
     std::uint32_t controllerModel = 0;
-    std::uint32_t reserved[2] = {};
+    std::uint32_t audioHapticState = 0;
+    std::uint32_t audioHapticProcessId = 0;
 };
 static_assert(sizeof(SessionTuningApplied) == 48);
 
@@ -45,7 +59,7 @@ struct SessionTuningBlock {
     std::uint32_t version = kSessionTuningVersion;
     SessionTuningRequest request{};
     SessionTuningApplied applied{};
-    std::uint32_t reserved[10] = {};
+    SessionTuningAudio audio{};
 };
 static_assert(sizeof(SessionTuningBlock) == 128);
 
@@ -56,6 +70,9 @@ struct SessionTuningLimits {
     std::uint32_t maxVibrationPercent = 100;
     std::uint32_t maxTouchpadProfile = 0;
     std::uint32_t maxApexSlot = 3;
+    std::uint32_t maxAudioStrengthPercent = 200;
+    std::uint32_t maxAudioDelayMs = 400;
+    std::uint32_t maxAudioHoovesPercent = 100;
 };
 
 struct SessionTuningChange {
@@ -72,17 +89,35 @@ struct SessionTuningChange {
     }
 };
 
+struct SessionTuningAudioChange {
+    std::optional<bool> enabled;
+    std::optional<std::uint32_t> processId;
+    std::optional<std::uint32_t> strengthPercent;
+    std::optional<std::uint32_t> delayMs;
+    std::optional<std::uint32_t> hoovesPercent;
+    std::optional<bool> keepGameVibration;
+
+    [[nodiscard]] bool any() const noexcept {
+        return enabled || processId || strengthPercent || delayMs || hoovesPercent || keepGameVibration;
+    }
+};
+
 [[nodiscard]] std::string sessionTuningMappingName(std::string_view token);
 
 [[nodiscard]] SessionTuningChange interpretSessionTuningRequest(
     const SessionTuningRequest& request,
     const SessionTuningLimits& limits) noexcept;
 
+[[nodiscard]] SessionTuningAudioChange interpretSessionTuningAudio(
+    const SessionTuningAudio& audio,
+    const SessionTuningLimits& limits) noexcept;
+
 class SessionTuning {
 public:
     virtual ~SessionTuning() = default;
 
-    [[nodiscard]] virtual bool poll(SessionTuningRequest& request) noexcept = 0;
+    [[nodiscard]] virtual bool poll(SessionTuningRequest& request,
+                                    SessionTuningAudio& audio) noexcept = 0;
     virtual void publishApplied(const SessionTuningApplied& applied) noexcept = 0;
 };
 

@@ -30,7 +30,8 @@ public:
         if (mapping_) CloseHandle(mapping_);
     }
 
-    [[nodiscard]] bool poll(SessionTuningRequest& request) noexcept override {
+    [[nodiscard]] bool poll(SessionTuningRequest& request,
+                            SessionTuningAudio& audio) noexcept override {
         std::atomic_ref<std::uint32_t> sequence(block_->request.sequence);
         const auto before = sequence.load(std::memory_order_acquire);
         if (before == lastSequence_ || (before & 1U) != 0U) return false;
@@ -43,12 +44,20 @@ public:
         copy.triggerEffectsOff = loadField(source.triggerEffectsOff);
         copy.touchpadProfile = loadField(source.touchpadProfile);
         copy.apexProfileSlot = loadField(source.apexProfileSlot);
+        SessionTuningAudio audioCopy{};
+        audioCopy.enabled = loadField(block_->audio.enabled);
+        audioCopy.processId = loadField(block_->audio.processId);
+        audioCopy.strengthPercent = loadField(block_->audio.strengthPercent);
+        audioCopy.delayMs = loadField(block_->audio.delayMs);
+        audioCopy.hoovesPercent = loadField(block_->audio.hoovesPercent);
+        audioCopy.keepGameVibration = loadField(block_->audio.keepGameVibration);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (sequence.load(std::memory_order_relaxed) != before) return false;
 
         copy.sequence = before;
         lastSequence_ = before;
         request = copy;
+        audio = audioCopy;
         return true;
     }
 
@@ -67,6 +76,8 @@ public:
         storeField(target.apexProfileSlot, applied.apexProfileSlot);
         storeField(target.sampleRateHz, applied.sampleRateHz);
         storeField(target.controllerModel, applied.controllerModel);
+        storeField(target.audioHapticState, applied.audioHapticState);
+        storeField(target.audioHapticProcessId, applied.audioHapticProcessId);
         sequence.store(odd + 1U, std::memory_order_release);
     }
 

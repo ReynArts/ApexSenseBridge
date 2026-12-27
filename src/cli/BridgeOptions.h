@@ -72,6 +72,13 @@ struct BridgeCommandOptions {
     bool microphoneAudioRouting = false;
     std::string microphoneAudioDeviceId;
     bool microphoneAudioDeviceExplicit = false;
+    bool audioHaptics = false;
+    std::uint32_t audioHapticsProcessId = 0;
+    unsigned audioHapticsStrengthPercent = 100;
+    unsigned audioHapticsDelayMs = 104;
+    unsigned audioHapticsHoovesPercent = 80;
+    bool audioHapticsKeepGameVibration = true;
+    std::filesystem::path audioHapticsModel;
     std::optional<unsigned int> xinputIndex;
     std::optional<std::string> sessionToken;
     std::optional<std::uint32_t> sessionOwnerProcessId;

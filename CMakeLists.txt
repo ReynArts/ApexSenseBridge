@@ -30,6 +30,12 @@ add_library(asb_core STATIC
     src/dualsense/AdaptiveTriggerBridge.cpp
     src/dualsense/Apex6TriggerEffect.cpp
     src/dualsense/Apex6HapticBridge.cpp
+    src/dualsense/Apex6AudioTranslator.cpp
+    src/dualsense/Apex6AudioHapticPipeline.cpp
+    src/dualsense/Apex6EventRecognizer.cpp
+    src/dualsense/Apex6RecognizedHaptics.cpp
+    src/dualsense/Apex6HapticArbiter.cpp
+    src/dualsense/Apex6AudioHapticSession.cpp
     src/dualsense/RumbleBridge.cpp
     src/dualsense/LightbarBridge.cpp
     src/dualsense/ViiperProtocol.cpp
@@ -70,8 +76,9 @@ if(WIN32)
         src/platform/windows/WindowsRunningProcesses.cpp
         src/platform/windows/WindowsSessionControl.cpp
         src/platform/windows/WindowsSessionTuning.cpp
+        src/platform/windows/WindowsProcessAudioCapture.cpp
     )
-    target_link_libraries(asb_core PRIVATE setupapi hid cfgmgr32 ws2_32 xinput ole32)
+    target_link_libraries(asb_core PRIVATE setupapi hid cfgmgr32 ws2_32 xinput ole32 avrt mmdevapi)
 else()
     target_sources(asb_core PRIVATE
         src/platform/UnsupportedHidTransport.cpp
@@ -84,6 +91,7 @@ else()
         src/platform/UnsupportedRunningProcesses.cpp
         src/platform/UnsupportedSessionControl.cpp
         src/platform/UnsupportedSessionTuning.cpp
+        src/platform/UnsupportedProcessAudioCapture.cpp
     )
 endif()
 
@@ -101,10 +109,17 @@ add_executable(ApexSenseBridge
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
     src/cli/VirtualDualSenseCommand.cpp
+    src/cli/AudioHapticTestCommand.cpp
     src/cli/BridgeCommand.cpp
     ${ASB_RC_FILE}
 )
 target_link_libraries(ApexSenseBridge PRIVATE asb_core)
+add_custom_command(TARGET ApexSenseBridge POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ApexSenseBridge>/Data"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/haptic-sound-model.asbe"
+        "$<TARGET_FILE_DIR:ApexSenseBridge>/Data/haptic-sound-model.asbe"
+    VERBATIM)
 if(WIN32)
     target_link_libraries(ApexSenseBridge PRIVATE psapi)
     target_compile_definitions(ApexSenseBridge PRIVATE
@@ -419,6 +434,23 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME apex6_event_recognizer COMMAND ApexSenseBridgeApex6EventRecognizerTests)
 
+    add_executable(ApexSenseBridgeApex6AudioHapticSessionTests
+        tests/test_apex6_audio_haptic_session.cpp
+        src/dualsense/Apex6AudioHapticPipeline.cpp
+        src/dualsense/Apex6AudioTranslator.cpp
+        src/dualsense/Apex6EventRecognizer.cpp
+        src/dualsense/Apex6RecognizedHaptics.cpp
+        src/dualsense/Apex6HapticArbiter.cpp
+        src/dualsense/Apex6AudioHapticSession.cpp
+    )
+    target_include_directories(ApexSenseBridgeApex6AudioHapticSessionTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeApex6AudioHapticSessionTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeApex6AudioHapticSessionTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME apex6_audio_haptic_session COMMAND ApexSenseBridgeApex6AudioHapticSessionTests)
+
     if(WIN32)
         add_executable(ApexSenseBridgeHapticPlay EXCLUDE_FROM_ALL tools/haptic-play/main.cpp)
         target_include_directories(ApexSenseBridgeHapticPlay PRIVATE src)
@@ -429,14 +461,7 @@ if(BUILD_TESTING)
     endif()
     if(WIN32)
         set(ASB_VOICE_GATE_DIR "" CACHE PATH "Directory holding voice_gate.h for the haptic tools (optional)")
-        add_executable(ApexSenseBridgeHapticLive EXCLUDE_FROM_ALL
-            tools/haptic-live/main.cpp
-            src/dualsense/Apex6AudioHapticPipeline.cpp
-            src/dualsense/Apex6AudioTranslator.cpp
-            src/dualsense/Apex6EventRecognizer.cpp
-            src/dualsense/Apex6RecognizedHaptics.cpp
-            src/platform/windows/WindowsProcessAudioCapture.cpp
-        )
+        add_executable(ApexSenseBridgeHapticLive EXCLUDE_FROM_ALL tools/haptic-live/main.cpp)
         target_include_directories(ApexSenseBridgeHapticLive PRIVATE src)
         target_link_libraries(ApexSenseBridgeHapticLive PRIVATE asb_core avrt mmdevapi ole32 winmm)
         if(ASB_VOICE_GATE_DIR)

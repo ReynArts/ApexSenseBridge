@@ -102,6 +102,7 @@ void printUsage() {
         << "                               APEX 6 Pro weapon presets (--mode, --start 0..255 sets the trigger position):\n"
         << "                               machinegun rifle smg lmg pistol shotgun sniperrifle sword blade dagger axe club\n"
         << "  test-rumble [index] [--left 0..255] [--right 0..255] [--seconds N]\n"
+        << "  test-audio-haptics [index] --pid N [--delay 0..400] [--strength 0..200]\n"
         << "                               Grip-motor vibration test\n"
         << "  test-profile-switch [index] [--target 1..4]\n"
         << "                               Temporarily switch an Apex 5 or Apex 6 Pro profile, then restore it\n"
@@ -260,6 +261,9 @@ int run(int argc, char** argv) {
     }
     if (command == "test-rumble") {
         return commandTestRumble(argc, argv);
+    }
+    if (command == "test-audio-haptics") {
+        return commandTestAudioHaptics(argc, argv);
     }
     if (command == "test-profile-switch") {
         return commandTestProfileSwitch(argc, argv);

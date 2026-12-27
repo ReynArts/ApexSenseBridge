@@ -81,6 +81,28 @@ void testInterpretation() {
     assert(!interpretSessionTuningRequest(wide, limits).triggerStrengthPercent);
 }
 
+void testAudioInterpretation() {
+    const SessionTuningLimits limits;
+    assert(!interpretSessionTuningAudio({}, limits).any());
+    SessionTuningAudio audio;
+    audio.enabled = 0;
+    audio.processId = kSessionTuningNoProcess;
+    audio.strengthPercent = 200;
+    audio.delayMs = 400;
+    audio.hoovesPercent = 100;
+    audio.keepGameVibration = 0;
+    const auto accepted = interpretSessionTuningAudio(audio, limits);
+    assert(accepted.enabled == false && accepted.processId == 0U && accepted.keepGameVibration == false);
+    assert(accepted.strengthPercent == 200U && accepted.delayMs == 400U && accepted.hoovesPercent == 100U);
+    audio.enabled = 2;
+    audio.processId = kSessionTuningKeep;
+    audio.strengthPercent = 201;
+    audio.delayMs = 401;
+    audio.hoovesPercent = 101;
+    audio.keepGameVibration = 2;
+    assert(!interpretSessionTuningAudio(audio, limits).any());
+}
+
 void testNaming() {
     constexpr std::string_view token = "0123456789abcdef0123456789abcdef";
     assert(sessionTuningMappingName(token) ==
@@ -108,33 +130,47 @@ void testRoundTrip() {
     assert(block->version == kSessionTuningVersion);
 
     SessionTuningRequest polled;
-    assert(!tuning->poll(polled));
+    SessionTuningAudio polledAudio;
+    assert(!tuning->poll(polled, polledAudio));
 
     SessionTuningRequest first;
     first.vibrationStrengthPercent = 55;
     first.gripMute = 1;
     writeRequest(block, first);
-    assert(tuning->poll(polled));
+    assert(tuning->poll(polled, polledAudio));
     assert(polled.sequence == 2U);
     assert(polled.vibrationStrengthPercent == 55U);
     assert(polled.gripMute == 1U);
     assert(polled.triggerStrengthPercent == kSessionTuningKeep);
-    assert(!tuning->poll(polled));
+    assert(!tuning->poll(polled, polledAudio));
 
     std::atomic_ref<std::uint32_t>(block->request.sequence).store(3U);
-    assert(!tuning->poll(polled));
+    assert(!tuning->poll(polled, polledAudio));
     std::atomic_ref<std::uint32_t>(block->request.sequence).store(4U);
-    assert(tuning->poll(polled));
+    assert(tuning->poll(polled, polledAudio));
     assert(polled.sequence == 4U);
 
     SessionTuningRequest second;
     second.triggerStrengthPercent = 10;
     writeRequest(block, second);
-    assert(tuning->poll(polled));
+    assert(tuning->poll(polled, polledAudio));
     assert(polled.sequence == 6U);
     assert(polled.triggerStrengthPercent == 10U);
+    assert(!interpretSessionTuningAudio(polledAudio, {}).any());
+
+    block->audio.enabled = 1;
+    block->audio.processId = 4321;
+    block->audio.delayMs = 200;
+    writeRequest(block, second);
+    assert(tuning->poll(polled, polledAudio));
+    assert(polled.sequence == 8U);
+    const auto audioChange = interpretSessionTuningAudio(polledAudio, {});
+    assert(audioChange.enabled == true && audioChange.processId == 4321U && audioChange.delayMs == 200U);
+    assert(!audioChange.strengthPercent && !audioChange.hoovesPercent);
 
     SessionTuningApplied applied;
+    applied.audioHapticState = 2U | kSessionTuningAudioSupported;
+    applied.audioHapticProcessId = 4321;
     applied.requestSequence = polled.sequence;
     applied.triggerStrengthPercent = 10;
     applied.vibrationStrengthPercent = 55;
@@ -146,7 +182,9 @@ void testRoundTrip() {
     tuning->publishApplied(applied);
     const auto firstSequence = block->applied.sequence;
     assert((firstSequence & 1U) == 0U);
-    assert(block->applied.requestSequence == 6U);
+    assert(block->applied.requestSequence == 8U);
+    assert(block->applied.audioHapticState == 0x102U);
+    assert(block->applied.audioHapticProcessId == 4321U);
     assert(block->applied.triggerStrengthPercent == 10U);
     assert(block->applied.vibrationStrengthPercent == 55U);
     assert(block->applied.gripMute == 1U);
@@ -171,6 +209,7 @@ void testRoundTrip() {
 int main() {
     testNaming();
     testInterpretation();
+    testAudioInterpretation();
     testRoundTrip();
     return 0;
 }

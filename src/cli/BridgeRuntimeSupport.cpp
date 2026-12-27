@@ -1,7 +1,11 @@
 #include "cli/BridgeRuntimeSupport.h"
 
 #include <algorithm>
+#include <charconv>
+#include <fstream>
+#include <iterator>
 #include <sstream>
+#include <system_error>
 #include <thread>
 
 #ifdef _WIN32
@@ -54,6 +58,60 @@ bool validateIndependentTriggerStream(
             seenDuring(before.vendorReports, after.vendorReports) + ", LT/RT states " +
             seenDuring(before.vendorStates, after.vendorStates) + ".";
     return false;
+}
+
+std::optional<AudioHapticTestValues> parseAudioHapticTestValues(std::string_view line) noexcept {
+    if (line.starts_with("\xEF\xBB\xBF")) line.remove_prefix(3);
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.remove_suffix(1);
+    const auto separator = line.find(' ');
+    if (separator == std::string_view::npos) return std::nullopt;
+    AudioHapticTestValues values;
+    const auto read = [](std::string_view text, unsigned maximum, unsigned& value) {
+        const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+        return result.ec == std::errc{} && result.ptr == text.data() + text.size() && value <= maximum;
+    };
+    if (!read(line.substr(0, separator), 400, values.delayMs) ||
+        !read(line.substr(separator + 1), 200, values.strengthPercent)) {
+        return std::nullopt;
+    }
+    return values;
+}
+
+std::vector<std::uint8_t> readAudioHapticModel(
+    const std::filesystem::path& requested, std::filesystem::path& found) {
+    constexpr std::uintmax_t kLargestModel = 8U * 1024U * 1024U;
+    std::vector<std::filesystem::path> candidates;
+    if (!requested.empty()) {
+        candidates.push_back(requested);
+    } else {
+#ifdef _WIN32
+        constexpr auto kModelName = L"haptic-sound-model.asbe";
+        std::vector<wchar_t> text(32768);
+        const auto local = GetEnvironmentVariableW(
+            L"LOCALAPPDATA", text.data(), static_cast<DWORD>(text.size()));
+        if (local != 0 && local < text.size()) {
+            candidates.push_back(std::filesystem::path(std::wstring(text.data(), local)) /
+                                 L"ApexSenseBridge" / kModelName);
+        }
+        const auto module = GetModuleFileNameW(nullptr, text.data(), static_cast<DWORD>(text.size()));
+        if (module != 0 && module < text.size()) {
+            candidates.push_back(std::filesystem::path(std::wstring(text.data(), module)).parent_path() /
+                                 L"Data" / kModelName);
+        }
+#endif
+    }
+    for (const auto& candidate : candidates) {
+        std::error_code failure;
+        const auto size = std::filesystem::file_size(candidate, failure);
+        if (failure || size == 0 || size > kLargestModel) continue;
+        std::ifstream stream(candidate, std::ios::binary);
+        std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(stream)),
+                                        std::istreambuf_iterator<char>());
+        if (bytes.size() != size) continue;
+        found = candidate;
+        return bytes;
+    }
+    return {};
 }
 
 void accumulatePhysicalInputStats(asb::platform::PhysicalInputSourceStats& total,

@@ -36,4 +36,17 @@ SessionTuningChange interpretSessionTuningRequest(
     return change;
 }
 
+SessionTuningAudioChange interpretSessionTuningAudio(
+    const SessionTuningAudio& audio,
+    const SessionTuningLimits& limits) noexcept {
+    SessionTuningAudioChange change;
+    change.enabled = flagValue(audio.enabled);
+    change.processId = boundedValue(audio.processId, kSessionTuningKeep - 1U);
+    change.strengthPercent = boundedValue(audio.strengthPercent, limits.maxAudioStrengthPercent);
+    change.delayMs = boundedValue(audio.delayMs, limits.maxAudioDelayMs);
+    change.hoovesPercent = boundedValue(audio.hoovesPercent, limits.maxAudioHoovesPercent);
+    change.keepGameVibration = flagValue(audio.keepGameVibration);
+    return change;
+}
+
 } // namespace asb::platform
