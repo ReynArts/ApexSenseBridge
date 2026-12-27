@@ -97,6 +97,7 @@ namespace ApexSenseBridgeTray
 
                 gameListService = new CloudGameListService();
                 gameListService.Initialize();
+                gameListService.SetCustomGames(settings.GetCustomGames());
 
                 StartupDiagnostics.Mark("session-manager");
                 sessionManager = new EngineSessionManager();

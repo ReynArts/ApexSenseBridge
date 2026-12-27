@@ -21,6 +21,13 @@ namespace ApexSenseBridgeTray.Services
             new Dictionary<int, SupportedGame>();
         private readonly HashSet<int> ambiguousSteamAppIds = new HashSet<int>();
         private readonly List<SupportedGame> allGames = new List<SupportedGame>();
+        // Certified catalogue as loaded from the embedded data or the cloud/cache.
+        // The merged lookup below is rebuilt from this plus the custom-game overlay
+        // whenever either one changes, so custom entries survive catalogue reloads.
+        private readonly Dictionary<string, SupportedGame> certifiedGamesByNormalizedName =
+            new Dictionary<string, SupportedGame>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<SupportedGame> certifiedGames = new List<SupportedGame>();
+        private List<CustomGame> customGameOverlay = new List<CustomGame>();
         private static readonly Lazy<Dictionary<string, string>> EmbeddedProfiles =
             new Lazy<Dictionary<string, string>>(LoadEmbeddedProfiles);
         private sealed class EmbeddedManualFix
@@ -173,6 +180,140 @@ namespace ApexSenseBridgeTray.Services
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Replaces the user-defined game overlay. Custom entries behave like
+        /// certified games for exact lookup, fuzzy lookup and the game list, but
+        /// are never indexed by bare executable name and never win over a
+        /// certified game with the same normalized identity.
+        /// </summary>
+        public void SetCustomGames(IEnumerable<CustomGame> customGames)
+        {
+            bool changed;
+            lock (syncRoot)
+            {
+                var next = new List<CustomGame>();
+                var seenNormalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var seenExecutables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (customGames != null)
+                {
+                    foreach (var source in customGames)
+                    {
+                        var custom = SanitizeCustomGame(source);
+                        if (custom == null) continue;
+                        if (!seenNormalized.Add(custom.Normalized)) continue;
+                        var executableKey = NormalizeCustomExecutableKey(custom.Executable);
+                        if (executableKey.Length > 0 && !seenExecutables.Add(executableKey)) continue;
+                        next.Add(custom);
+                    }
+                }
+
+                changed = !CustomOverlayEqualsLocked(customGameOverlay, next);
+                if (changed)
+                {
+                    customGameOverlay = next;
+                    RebuildMergedLookupLocked();
+                }
+            }
+
+            if (changed)
+            {
+                var handler = GamesUpdated;
+                if (handler != null) handler();
+            }
+        }
+
+        private static CustomGame SanitizeCustomGame(CustomGame source)
+        {
+            if (source == null) return null;
+            var title = (source.Title ?? string.Empty).Trim();
+            var providedNormalized = (source.Normalized ?? string.Empty).Trim();
+            var executable = (source.Executable ?? string.Empty).Trim();
+            if (title.Length == 0 || providedNormalized.Length == 0 || executable.Length == 0) return null;
+            var normalized = Normalize(title);
+            if (normalized.Length == 0) return null;
+            return new CustomGame
+            {
+                Title = title,
+                Normalized = normalized,
+                Executable = executable,
+                CreatedUtc = (source.CreatedUtc ?? string.Empty).Trim()
+            };
+        }
+
+        private static string NormalizeCustomExecutableKey(string executable)
+        {
+            if (string.IsNullOrWhiteSpace(executable)) return string.Empty;
+            try
+            {
+                return Path.GetFullPath(executable.Trim());
+            }
+            catch
+            {
+                return executable.Trim();
+            }
+        }
+
+        private bool CustomOverlayEqualsLocked(List<CustomGame> left, List<CustomGame> right)
+        {
+            var leftByNormalized = new Dictionary<string, CustomGame>(StringComparer.OrdinalIgnoreCase);
+            if (left != null)
+            {
+                foreach (var custom in left)
+                {
+                    if (custom == null) continue;
+                    leftByNormalized[custom.Normalized] = custom;
+                }
+            }
+
+            int rightCount = 0;
+            if (right != null)
+            {
+                foreach (var custom in right)
+                {
+                    if (custom == null) continue;
+                    rightCount++;
+                    CustomGame existing;
+                    if (!leftByNormalized.TryGetValue(custom.Normalized, out existing)) return false;
+                    if (!string.Equals(existing.Title, custom.Title, StringComparison.Ordinal) ||
+                        !string.Equals(existing.Executable, custom.Executable, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(existing.CreatedUtc ?? string.Empty,
+                            custom.CreatedUtc ?? string.Empty, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return leftByNormalized.Count == rightCount;
+        }
+
+        private void RebuildMergedLookupLocked()
+        {
+            gamesByNormalizedName.Clear();
+            foreach (var entry in certifiedGamesByNormalizedName)
+                gamesByNormalizedName.Add(entry.Key, entry.Value);
+
+            allGames.Clear();
+            allGames.AddRange(certifiedGames);
+            foreach (var custom in customGameOverlay)
+            {
+                if (custom == null) continue;
+                if (certifiedGamesByNormalizedName.ContainsKey(custom.Normalized)) continue;
+                if (gamesByNormalizedName.ContainsKey(custom.Normalized)) continue;
+                var game = custom.ToSupportedGame();
+                if (game == null || string.IsNullOrWhiteSpace(game.Normalized)) continue;
+                gamesByNormalizedName[game.Normalized] = game;
+                allGames.Add(game);
+            }
+
+            allGames.Sort((left, right) =>
+            {
+                int byTitle = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
+                return byTitle != 0
+                    ? byTitle
+                    : string.Compare(left.Normalized, right.Normalized, StringComparison.OrdinalIgnoreCase);
+            });
         }
 
         public bool TryFindExactGame(string candidateName, out SupportedGame game)
@@ -350,9 +491,12 @@ namespace ApexSenseBridgeTray.Services
 
                 lock (syncRoot)
                 {
-                    gamesByNormalizedName.Clear();
+                    certifiedGamesByNormalizedName.Clear();
                     foreach (var entry in parsedByNormalizedName)
-                        gamesByNormalizedName.Add(entry.Key, entry.Value);
+                        certifiedGamesByNormalizedName.Add(entry.Key, entry.Value);
+
+                    certifiedGames.Clear();
+                    certifiedGames.AddRange(parsedGames);
 
                     gamesBySteamAppId.Clear();
                     foreach (var entry in parsedBySteamAppId)
@@ -362,11 +506,12 @@ namespace ApexSenseBridgeTray.Services
                     foreach (var appId in parsedAmbiguousSteamAppIds)
                         ambiguousSteamAppIds.Add(appId);
 
-                    allGames.Clear();
-                    allGames.AddRange(parsedGames);
-
                     // Publish only after every entry and collision has been validated.
                     gamesByExecutableName = parsedByExecutableName;
+
+                    // Re-apply the custom-game overlay on top of the freshly loaded
+                    // certified catalogue.
+                    RebuildMergedLookupLocked();
                 }
                 return true;
             }

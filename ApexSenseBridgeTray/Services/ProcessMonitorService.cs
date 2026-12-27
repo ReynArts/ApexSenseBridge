@@ -569,6 +569,14 @@ namespace ApexSenseBridgeTray.Services
             matchedBy = null;
             if (gameListService == null) return false;
 
+            CustomGame customGame;
+            if (settings != null && settings.TryGetCustomGameForExecutable(exePath, out customGame) &&
+                gameListService.TryFindExactGame(customGame.Normalized, out game))
+            {
+                matchedBy = "custom game exact path '" + exePath + "'";
+                return true;
+            }
+
             string configuredGame;
             if (settings != null && settings.TryGetGameForExecutable(exePath, out configuredGame) &&
                 gameListService.TryFindExactGame(configuredGame, out game))

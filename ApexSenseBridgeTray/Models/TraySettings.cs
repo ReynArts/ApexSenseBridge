@@ -1,4 +1,5 @@
 using ApexSenseBridge.Common;
+using ApexSenseBridgeTray.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -96,6 +97,9 @@ namespace ApexSenseBridgeTray.Models
         public List<string> ManualFixAllowedGames { get; set; }
         public Dictionary<string, int> ApexProfileSlots { get; set; }
         public Dictionary<string, GameTuning> GameTunings { get; set; }
+        // User-defined game entries. They are persisted with the settings and
+        // overlaid onto the certified game list at startup.
+        public List<CustomGame> CustomGames { get; set; }
         // Legacy scalar preferences remain for migration, not as an active
         // cross-model calibration. Never persist the last connected model.
         public Dictionary<string, ControllerCalibration> ControllerCalibrations { get; set; }
@@ -226,6 +230,7 @@ namespace ApexSenseBridgeTray.Models
             ManualFixAllowedGames = new List<string>();
             ApexProfileSlots = new Dictionary<string, int>();
             GameTunings = new Dictionary<string, GameTuning>();
+            CustomGames = new List<CustomGame>();
         }
 
         public GameTuning GetGameTuning(string normalizedOrTitle)
@@ -521,6 +526,179 @@ namespace ApexSenseBridgeTray.Models
             return game != null;
         }
 
+        public IReadOnlyList<CustomGame> GetCustomGames()
+        {
+            lock (this)
+            {
+                var result = new List<CustomGame>();
+                if (CustomGames != null)
+                {
+                    foreach (var game in CustomGames)
+                    {
+                        if (game != null) result.Add(game.Clone());
+                    }
+                }
+                result.Sort((left, right) =>
+                {
+                    int byTitle = string.Compare(left.Title, right.Title, StringComparison.OrdinalIgnoreCase);
+                    return byTitle != 0
+                        ? byTitle
+                        : string.Compare(left.Normalized, right.Normalized, StringComparison.OrdinalIgnoreCase);
+                });
+                return result;
+            }
+        }
+
+        public bool TryGetCustomGameForExecutable(string executablePath, out CustomGame game)
+        {
+            game = null;
+            var path = NormalizeExecutable(executablePath);
+            if (path == null) return false;
+            lock (this)
+            {
+                if (CustomGames == null) return false;
+                foreach (var candidate in CustomGames)
+                {
+                    if (candidate == null) continue;
+                    var candidatePath = NormalizeExecutable(candidate.Executable);
+                    if (candidatePath == null ||
+                        !string.Equals(path, candidatePath, StringComparison.OrdinalIgnoreCase)) continue;
+                    game = candidate.Clone();
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public bool AddCustomGame(CustomGame game)
+        {
+            if (game == null) return false;
+            var title = (game.Title ?? string.Empty).Trim();
+            var providedNormalized = (game.Normalized ?? string.Empty).Trim();
+            var executable = NormalizeExecutable(game.Executable);
+            if (title.Length == 0 || providedNormalized.Length == 0 || executable == null) return false;
+            var normalized = CloudGameListService.Normalize(title);
+            if (normalized.Length == 0) return false;
+
+            lock (this)
+            {
+                if (CustomGames == null) CustomGames = new List<CustomGame>();
+                foreach (var existing in CustomGames)
+                {
+                    if (existing == null) continue;
+                    if (string.Equals(existing.Normalized, normalized, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(CloudGameListService.Normalize(existing.Title), normalized, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                    var existingPath = NormalizeExecutable(existing.Executable);
+                    if (existingPath != null &&
+                        string.Equals(existingPath, executable, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                }
+
+                var createdUtc = (game.CreatedUtc ?? string.Empty).Trim();
+                if (createdUtc.Length == 0)
+                {
+                    createdUtc = DateTime.UtcNow.ToString(
+                        "o", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                CustomGames.Add(new CustomGame
+                {
+                    Title = title,
+                    Normalized = normalized,
+                    Executable = executable,
+                    CreatedUtc = createdUtc,
+                    LearnedBindingSeeded = game.LearnedBindingSeeded
+                });
+                return true;
+            }
+        }
+
+        // Marks that the learned-executable entry for this custom game was
+        // seeded, so a binding the user later deletes is not recreated on every
+        // dashboard open. Returns true only when the flag actually changed.
+        public bool MarkCustomGameLearnedBindingSeeded(string normalized)
+        {
+            if (string.IsNullOrWhiteSpace(normalized)) return false;
+            var requested = normalized.Trim();
+            lock (this)
+            {
+                if (CustomGames == null) return false;
+                foreach (var game in CustomGames)
+                {
+                    if (game == null) continue;
+                    if (!string.Equals(game.Normalized, requested, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(CloudGameListService.Normalize(game.Title), requested, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    if (game.LearnedBindingSeeded) return false;
+                    game.LearnedBindingSeeded = true;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public bool RemoveCustomGame(string normalized)
+        {
+            if (string.IsNullOrWhiteSpace(normalized)) return false;
+            var requested = normalized.Trim();
+            lock (this)
+            {
+                if (CustomGames == null) return false;
+                var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { requested };
+                AddCleanupKey(keys, CloudGameListService.Normalize(requested));
+                bool removed = false;
+                for (int i = CustomGames.Count - 1; i >= 0; i--)
+                {
+                    var game = CustomGames[i];
+                    if (game == null) continue;
+                    if (!string.Equals(game.Normalized, requested, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(CloudGameListService.Normalize(game.Title), requested, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(game.Title, requested, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    AddCleanupKey(keys, game.Normalized);
+                    AddCleanupKey(keys, CloudGameListService.Normalize(game.Normalized));
+                    AddCleanupKey(keys, game.Title);
+                    AddCleanupKey(keys, CloudGameListService.Normalize(game.Title));
+                    CustomGames.RemoveAt(i);
+                    removed = true;
+                }
+                if (!removed) return false;
+
+                if (GameTunings != null) RemoveDictionaryKeys(GameTunings, keys);
+                if (ApexProfileSlots != null) RemoveDictionaryKeys(ApexProfileSlots, keys);
+                if (ExcludedGames != null)
+                    ExcludedGames.RemoveAll(item => item != null && keys.Contains(item.Trim()));
+                if (ManualFixAllowedGames != null)
+                    ManualFixAllowedGames.RemoveAll(item => item != null && keys.Contains(item.Trim()));
+                if (GameExecutables != null) RemoveDictionaryKeys(GameExecutables, keys);
+                return true;
+            }
+        }
+
+        private static void AddCleanupKey(HashSet<string> keys, string value)
+        {
+            if (!string.IsNullOrWhiteSpace(value)) keys.Add(value.Trim());
+        }
+
+        private static void RemoveDictionaryKeys<TValue>(
+            Dictionary<string, TValue> values, HashSet<string> keys)
+        {
+            var stale = new List<string>();
+            foreach (var key in values.Keys)
+            {
+                if (keys.Contains(key)) stale.Add(key);
+            }
+            foreach (var key in stale) values.Remove(key);
+        }
+
         private static string NormalizeExecutable(string path)
         {
             try
@@ -530,6 +708,36 @@ namespace ApexSenseBridgeTray.Models
                 return Path.GetFullPath(path.Trim());
             }
             catch { return null; }
+        }
+
+        // Drops malformed persisted entries and restores the canonical normalized
+        // identity of custom games. Older settings files may lack CreatedUtc or
+        // contain stray whitespace around user-edited values.
+        internal static List<CustomGame> NormalizeCustomGames(IEnumerable<CustomGame> customGames)
+        {
+            var result = new List<CustomGame>();
+            if (customGames == null) return result;
+            var seenNormalized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenExecutables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var source in customGames)
+            {
+                if (source == null) continue;
+                var title = (source.Title ?? string.Empty).Trim();
+                var executable = NormalizeExecutable(source.Executable);
+                var normalized = CloudGameListService.Normalize(title);
+                if (title.Length == 0 || executable == null || normalized.Length == 0) continue;
+                if (!seenNormalized.Add(normalized)) continue;
+                if (!seenExecutables.Add(executable)) continue;
+                result.Add(new CustomGame
+                {
+                    Title = title,
+                    Normalized = normalized,
+                    Executable = executable,
+                    CreatedUtc = (source.CreatedUtc ?? string.Empty).Trim(),
+                    LearnedBindingSeeded = source.LearnedBindingSeeded
+                });
+            }
+            return result;
         }
 
         private static string SettingsFilePath
@@ -570,6 +778,8 @@ namespace ApexSenseBridgeTray.Models
                             settings.ApexProfileSlots = new Dictionary<string, int>();
                         }
                         if (settings.GameTunings == null) settings.GameTunings = new Dictionary<string, GameTuning>();
+                        if (settings.CustomGames == null) settings.CustomGames = new List<CustomGame>();
+                        settings.CustomGames = NormalizeCustomGames(settings.CustomGames);
                         return settings;
                     }
                 }
