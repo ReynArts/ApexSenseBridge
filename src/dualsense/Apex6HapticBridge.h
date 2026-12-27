@@ -14,11 +14,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace asb::dualsense {
 
@@ -174,6 +176,7 @@ struct Apex6HapticBridgeStats {
     std::uint64_t rumbleLeftPeak = 0;
     std::uint64_t rumbleRightPeak = 0;
     std::uint64_t rumbleIgnoredReports = 0;
+    std::uint64_t mirroredRumbleUpdates = 0;
     std::uint8_t lastIgnoredRumbleEnableBits = 0;
     std::uint64_t audioEnvelopeReports = 0;
     std::uint64_t audioEnvelopeActive = 0;
@@ -286,9 +289,14 @@ public:
     bool start(std::string& error);
     bool stop(std::string& error) noexcept;
     void handle(const DualSenseFeedback& feedback);
+    // Rumble mirrored from the other bridge-dual controller when this virtual
+    // DualSense receives no rumble of its own.
+    void setMirroredRumble(std::uint8_t left, std::uint8_t right) noexcept;
     void updateTriggerPositions(std::uint8_t left, std::uint8_t right) noexcept;
     void setDiagnosticTrigger(const ForceTriggerCommand& command) noexcept;
     void setDiagnosticEffect(TriggerSide side, const Apex6TriggerEffect& effect) noexcept;
+    void setDiagnosticEffectMix(TriggerSide side,
+                                std::vector<Apex6TriggerEffect> effects) noexcept;
     void setDiagnosticGrips(std::uint8_t left, std::uint8_t right) noexcept;
     void setDualPolicy(Apex6DualPolicy policy) noexcept;
     [[nodiscard]] Apex6DualPolicy dualPolicy() const noexcept;
@@ -296,6 +304,11 @@ public:
     void setVibrationStrengthPercent(unsigned percent) noexcept;
     void setGripMute(bool mute) noexcept;
     void setTriggerEffectsOff(bool off) noexcept;
+    using TriggerObserver = std::function<void(const Apex6TriggerTraceEntry&)>;
+    using TriggerPositionObserver = std::function<void(std::uint8_t left, std::uint8_t right)>;
+    void setTriggerObserver(TriggerObserver observer);
+    void setTriggerPositionObserver(TriggerPositionObserver observer);
+    void setTriggerCustomProfiles(std::vector<Apex6TriggerCustomProfile> profiles);
 
     [[nodiscard]] bool failed() const noexcept;
     [[nodiscard]] std::string error() const;
@@ -350,6 +363,9 @@ private:
     std::array<bool, 2> feedbackSeen_{};
     std::array<Clock::time_point, 2> feedbackSeenAt_{};
     std::array<Clock::time_point, 2> pendingClearAt_{};
+    TriggerObserver triggerObserver_;
+    TriggerPositionObserver triggerPositionObserver_;
+    std::vector<Apex6TriggerCustomProfile> customTriggerProfiles_;
     mutable std::mutex stateMutex_;
     std::condition_variable stopSignal_;
     std::thread worker_;
@@ -370,6 +386,10 @@ private:
     Apex6TriggerEffect rightTrigger_{};
     Apex6TriggerRenderState leftTriggerState_{};
     Apex6TriggerRenderState rightTriggerState_{};
+    std::vector<Apex6TriggerEffect> leftMixEffects_;
+    std::vector<Apex6TriggerEffect> rightMixEffects_;
+    std::vector<Apex6TriggerRenderState> leftMixStates_;
+    std::vector<Apex6TriggerRenderState> rightMixStates_;
     std::uint8_t leftPosition_ = 0;
     std::uint8_t rightPosition_ = 0;
     Apex6DualPolicy dualPolicy_ = kApex6DefaultDualPolicy;
@@ -428,6 +448,7 @@ private:
     std::atomic_uint64_t rumbleLeftPeak_{0};
     std::atomic_uint64_t rumbleRightPeak_{0};
     std::atomic_uint64_t rumbleIgnoredReports_{0};
+    std::atomic_uint64_t mirroredRumbleUpdates_{0};
     std::atomic_uint8_t lastIgnoredRumbleEnableBits_{0};
     std::atomic_uint64_t audioEnvelopeReports_{0};
     std::atomic_uint64_t audioEnvelopeActive_{0};

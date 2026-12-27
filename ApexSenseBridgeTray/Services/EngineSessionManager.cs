@@ -55,14 +55,15 @@ namespace ApexSenseBridgeTray.Services
 
         public bool RetryLastStart(TraySettings settings, out string error)
         {
-            string game, profile;
+            string game, profile, triggerProcess;
             int slot;
             lock (syncLock)
             {
                 game = activeGameTitle; profile = activeProfileName; slot = activeApexSlot;
+                triggerProcess = activeTriggerProcess;
             }
             if (game == null || profile == null) { error = "Loc_RecoveryBusy"; return false; }
-            return StartSession(game, profile, settings, slot, out error);
+            return StartSession(game, profile, settings, slot, out error, out _, triggerProcess);
         }
 
         private const string EngineSessionMutexName =
@@ -70,6 +71,7 @@ namespace ApexSenseBridgeTray.Services
         private readonly object syncLock = new object();
         private BridgeSession activeSession;
         private string activeGameTitle;
+        private string activeTriggerProcess;
         private string activeProfile;
         private bool isStarting;
         private bool isStopping;
@@ -96,18 +98,19 @@ namespace ApexSenseBridgeTray.Services
 
         public bool ResumeSession(TraySettings settings, out string error)
         {
-            string game, profile;
+            string game, profile, triggerProcess;
             int slot;
             lock (syncLock)
             {
                 if (activeSession != null || isStarting || isStopping || !recovery.Begin())
                 { error = "Loc_RecoveryBusy"; return false; }
                 game = recovery.Game; profile = recovery.Profile; slot = recovery.ApexSlot;
+                triggerProcess = activeTriggerProcess;
             }
             StateChanged?.Invoke();
             bool success = false;
             int exitCode;
-            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode); return success; }
+            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode, triggerProcess); return success; }
             finally { lock (syncLock) { if (recovery.Resuming) recovery.Complete(success); } StateChanged?.Invoke(); }
         }
 
@@ -353,13 +356,13 @@ namespace ApexSenseBridgeTray.Services
         }
 
         public bool StartSession(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, out string error, out int exitCode)
+                                 int apexProfileSlot, out string error, out int exitCode, string triggerProcess = null)
         {
-            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode);
+            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode, triggerProcess);
         }
 
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, bool resuming, out string error, out int exitCode)
+                                 int apexProfileSlot, bool resuming, out string error, out int exitCode, string triggerProcess)
         {
             error = null;
             exitCode = 0;
@@ -378,6 +381,7 @@ namespace ApexSenseBridgeTray.Services
                 isStarting = true;
                 stopAfterStart = false;
                 activeGameTitle = gameTitle;
+                activeTriggerProcess = triggerProcess;
                 activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                 lastReason = null;
                 failed = false;
@@ -408,6 +412,9 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
+                    TriggerGameArgument(settings, triggerProcess) +
+                    " --trigger-log \"" + TriggerStudioPaths.EventLogPath + "\"" +
+                    " --trigger-profiles \"" + TriggerStudioPaths.ProfilesPath + "\"" +
                     ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
@@ -584,6 +591,16 @@ namespace ApexSenseBridgeTray.Services
             {
                 logHandler(msg);
             }
+        }
+
+        private static string TriggerGameArgument(TraySettings settings, string detectedProcess)
+        {
+            // Automatic sessions know the actual executable. Manual sessions
+            // use the process selected in the editor.
+            var game = string.IsNullOrWhiteSpace(detectedProcess)
+                ? settings?.TriggerStudioGameProcess : detectedProcess;
+            return string.IsNullOrWhiteSpace(game) ? string.Empty
+                : " --trigger-game \"" + game.Replace("\"", "") + "\"";
         }
 
         private static string BuildArguments(string profileName, TraySettings settings,

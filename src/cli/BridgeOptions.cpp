@@ -292,6 +292,18 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--verify-virtual-input") {
             options.verifyVirtualInput = true;
+        } else if (value == "--trigger-log" || value == "--trigger-profiles" ||
+                   value == "--trigger-game") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = std::string(value) + " requires a file path.";
+                return false;
+            }
+            if (value == "--trigger-game") {
+                options.triggerGame = argv[i];
+            } else {
+                (value == "--trigger-log" ? options.triggerLogPath
+                                          : options.triggerProfilesPath) = argv[i];
+            }
         } else if (value == "--touchpad-profile") {
             if (++i >= argc) {
                 error = "--touchpad-profile requires one of: none, spider-man-2, miles-morales, ghost-of-tsushima, warframe, death-stranding-2, alan-wake-2.";

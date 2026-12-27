@@ -35,6 +35,7 @@ constexpr double kZoneStrengthMaximum = 8.0;
 constexpr double kMachineLevelMaximum = 7.0 * kApex6TriggerMachineDrivePerLevel;
 constexpr double kLegacyForceFull = kApex6TriggerBurstFullForce;
 constexpr double kPi = 3.14159265358979323846;
+constexpr int kGripCarrierPeak = 112;
 
 haptics::HapticConfig apex6HapticConfig(haptics::HapticConfig config) noexcept {
     // The shared user threshold protects APEX 4/5 eccentric grip motors.
@@ -83,12 +84,12 @@ private:
 
 std::int8_t sineSample(double& phase, double frequency,
                        std::uint8_t amplitude) noexcept {
-    const auto strength = static_cast<double>(amplitude) / 255.0 * 112.0;
+    const auto strength = static_cast<double>(amplitude) / 255.0 * kGripCarrierPeak;
     const auto value = static_cast<std::int32_t>(
         std::lround(std::sin(phase * 2.0 * kPi) * strength));
     phase += frequency / 1000.0;
     phase -= std::floor(phase);
-    return static_cast<std::int8_t>(std::clamp<std::int32_t>(value, -112, 112));
+    return static_cast<std::int8_t>(std::clamp<std::int32_t>(value, -kGripCarrierPeak, kGripCarrierPeak));
 }
 
 template <typename Sample, std::size_t Count>
@@ -358,7 +359,7 @@ Apex6HapticBridge::Apex6HapticBridge(flydigi::Apex5Device& device,
                                      unsigned gripDuckPercent, unsigned triggerCeilingPercent,
                                      unsigned sampleRateHz)
     : device_(device), hapticProcessor_(apex6HapticConfig(config)), routeGrips_(routeGrips),
-      triggerStrengthPercent_((std::min)(triggerStrengthPercent, kApex6MaxTriggerPercent)),
+      triggerStrengthPercent_((std::min)(triggerStrengthPercent, 200U)),
       vibrationStrengthPercent_((std::min)(vibrationStrengthPercent, kApex6MaxVibrationPercent)),
       pcmGainPercent_(std::clamp(pcmGainPercent, 100U, 200U)),
       gripDuckPercent_((std::min)(gripDuckPercent, 100U)),
@@ -624,6 +625,9 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
     auto next = decoded.value_or(Apex6TriggerEffect{});
     const auto triggerNow = Clock::now();
     const std::size_t feedbackIndex = left ? 0 : 1;
+    if (decoded && next.type != Apex6TriggerType::Off) {
+        (void)applyApex6TriggerCustomProfiles(side, bytes, next, customTriggerProfiles_);
+    }
     if (decoded && next.type == Apex6TriggerType::Feedback) {
         feedbackSeen_[feedbackIndex] = true;
         feedbackSeenAt_[feedbackIndex] = triggerNow;
@@ -660,6 +664,7 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
         triggerTraceNext_ = (triggerTraceNext_ + 1) % triggerTrace_.size();
         if (triggerTraceCount_ < triggerTrace_.size()) ++triggerTraceCount_;
         else ++triggerTraceOverwritten_;
+        if (triggerObserver_) triggerObserver_(entry);
     }
     lastRequest = entry;
     auto& target = left ? leftTrigger_ : rightTrigger_;
@@ -689,14 +694,23 @@ void Apex6HapticBridge::handleTrigger(TriggerSide side, const DualSenseFeedback&
 
 void Apex6HapticBridge::updateTriggerPositions(
     std::uint8_t left, std::uint8_t right) noexcept {
-    std::lock_guard lock(stateMutex_);
-    leftPosition_ = left;
-    rightPosition_ = right;
+    TriggerPositionObserver observer;
+    {
+        std::lock_guard lock(stateMutex_);
+        leftPosition_ = left;
+        rightPosition_ = right;
+        observer = triggerPositionObserver_;
+    }
+    if (observer) observer(left, right);
 }
 
 void Apex6HapticBridge::setDiagnosticTrigger(
     const ForceTriggerCommand& command) noexcept {
     std::lock_guard lock(stateMutex_);
+    leftMixEffects_.clear();
+    leftMixStates_.clear();
+    rightMixEffects_.clear();
+    rightMixStates_.clear();
     Apex6TriggerEffect effect{};
     if (command.mode != TriggerMode::Normal) {
         effect.type = Apex6TriggerType::Legacy;
@@ -716,6 +730,10 @@ void Apex6HapticBridge::setDiagnosticTrigger(
 void Apex6HapticBridge::setDiagnosticEffect(
     TriggerSide side, const Apex6TriggerEffect& effect) noexcept {
     std::lock_guard lock(stateMutex_);
+    auto& mixEffects = side == TriggerSide::Left ? leftMixEffects_ : rightMixEffects_;
+    auto& mixStates = side == TriggerSide::Left ? leftMixStates_ : rightMixStates_;
+    mixEffects.clear();
+    mixStates.clear();
     auto& target = side == TriggerSide::Left ? leftTrigger_ : rightTrigger_;
     auto& state = side == TriggerSide::Left ? leftTriggerState_ : rightTriggerState_;
     if (target != effect) {
@@ -726,12 +744,36 @@ void Apex6HapticBridge::setDiagnosticEffect(
     }
 }
 
+void Apex6HapticBridge::setDiagnosticEffectMix(
+    TriggerSide side, std::vector<Apex6TriggerEffect> effects) noexcept {
+    std::lock_guard lock(stateMutex_);
+    auto& mixEffects = side == TriggerSide::Left ? leftMixEffects_ : rightMixEffects_;
+    auto& mixStates = side == TriggerSide::Left ? leftMixStates_ : rightMixStates_;
+    mixEffects = std::move(effects);
+    mixStates.assign(mixEffects.size(), Apex6TriggerRenderState{});
+    wakeLocked();
+}
+
 void Apex6HapticBridge::setDiagnosticGrips(
     std::uint8_t left, std::uint8_t right) noexcept {
     std::lock_guard lock(stateMutex_);
     rumbleLow_ = left;
     rumbleHigh_ = right;
     diagnosticGripCarrier_ = true;
+    wakeLocked();
+}
+
+void Apex6HapticBridge::setMirroredRumble(
+    std::uint8_t left, std::uint8_t right) noexcept {
+    if (!routeGrips_) return;
+    std::lock_guard lock(stateMutex_);
+    if (rumbleLow_ == left && rumbleHigh_ == right) return;
+    rumbleLow_ = left;
+    rumbleHigh_ = right;
+    if (left != 0 || right != 0) {
+        mirroredRumbleUpdates_.fetch_add(1, std::memory_order_relaxed);
+    }
+    diagnosticGripCarrier_ = false;
     wakeLocked();
 }
 
@@ -746,8 +788,7 @@ Apex6DualPolicy Apex6HapticBridge::dualPolicy() const noexcept {
 }
 
 void Apex6HapticBridge::setTriggerStrengthPercent(unsigned percent) noexcept {
-    triggerStrengthPercent_.store((std::min)(percent, kApex6MaxTriggerPercent),
-                                  std::memory_order_relaxed);
+    triggerStrengthPercent_.store((std::min)(percent, 200U), std::memory_order_relaxed);
 }
 
 void Apex6HapticBridge::setVibrationStrengthPercent(unsigned percent) noexcept {
@@ -761,6 +802,19 @@ void Apex6HapticBridge::setGripMute(bool mute) noexcept {
 
 void Apex6HapticBridge::setTriggerEffectsOff(bool off) noexcept {
     triggerEffectsOff_.store(off, std::memory_order_relaxed);
+}
+
+void Apex6HapticBridge::setTriggerObserver(TriggerObserver observer) {
+    triggerObserver_ = std::move(observer);
+}
+
+void Apex6HapticBridge::setTriggerPositionObserver(TriggerPositionObserver observer) {
+    triggerPositionObserver_ = std::move(observer);
+}
+
+void Apex6HapticBridge::setTriggerCustomProfiles(
+    std::vector<Apex6TriggerCustomProfile> profiles) {
+    customTriggerProfiles_ = std::move(profiles);
 }
 
 void Apex6HapticBridge::noteTriggerChangeLocked(TriggerSide side) noexcept {
@@ -788,6 +842,7 @@ bool Apex6HapticBridge::tryEnterIdle(Clock::time_point now) noexcept {
                               now - lastAudioEnvelopeAt_ < kAudioEnvelopeTimeout;
     const bool quiet = leftTrigger_.type == Apex6TriggerType::Off &&
                        rightTrigger_.type == Apex6TriggerType::Off &&
+                       leftMixEffects_.empty() && rightMixEffects_.empty() &&
                        rumbleLow_ == 0 && rumbleHigh_ == 0 && !envelopeLive &&
                        std::all_of(waveformQueue_.begin(), waveformQueue_.end(),
                                    [](const WaveformBlock& block) {
@@ -804,6 +859,9 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     flydigi::apex6::TriggerRoute& route,
     bool& triggerEnabled,
     Clock::time_point now) noexcept {
+    const unsigned triggerStrength = triggerEffectsOff_.load(std::memory_order_relaxed)
+        ? 0U : triggerStrengthPercent_.load(std::memory_order_relaxed);
+    const int peakLimit = apex6TriggerPeakLimit(triggerStrength);
     const std::size_t count = blockSize_;
     const double rateScale = static_cast<double>(count) / 8.0;
     WideBlock output{};
@@ -821,6 +879,10 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     std::uint8_t rightPositionSnapshot = 0;
     bool leftBurstFrame = false;
     bool rightBurstFrame = false;
+    bool leftMixBurstFrame = false;
+    bool rightMixBurstFrame = false;
+    unsigned mixWeaponBursts = 0;
+    unsigned mixBowBursts = 0;
     Apex6DualInput dualInput{};
     {
         std::lock_guard lock(stateMutex_);
@@ -872,15 +934,73 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         const auto leftBurstsBefore = leftTriggerState_.burstsStarted;
         const auto rightBurstsBefore = rightTriggerState_.burstsStarted;
         renderedLeftTrigger = renderApex6TriggerEffect(
-            leftTrigger_, leftPosition_, leftTriggerState_, triggerSampleOffset_);
+            leftTrigger_, leftPosition_, leftTriggerState_, triggerSampleOffset_, peakLimit);
         renderedRightTrigger = renderApex6TriggerEffect(
-            rightTrigger_, rightPosition_, rightTriggerState_, triggerSampleOffset_);
+            rightTrigger_, rightPosition_, rightTriggerState_, triggerSampleOffset_, peakLimit);
+        if (!leftMixEffects_.empty())
+        {
+            std::array<double, 8> sum{};
+            for (std::size_t index = 0; index < leftMixEffects_.size(); ++index) {
+                const auto before = leftMixStates_[index].burstsStarted;
+                const auto rendered = renderApex6TriggerEffect(
+                    leftMixEffects_[index], leftPositionSnapshot,
+                    leftMixStates_[index], triggerSampleOffset_, peakLimit);
+                for (std::size_t sample = 0; sample < rendered.size(); ++sample) {
+                    sum[sample] += static_cast<double>(rendered[sample]);
+                }
+                leftMixBurstFrame = leftMixBurstFrame ||
+                    leftMixStates_[index].burstInFrame ||
+                    leftMixStates_[index].burstLength != 0;
+                if (leftMixStates_[index].burstsStarted > before) {
+                    if (leftMixEffects_[index].type == Apex6TriggerType::Bow) ++mixBowBursts;
+                    else ++mixWeaponBursts;
+                }
+            }
+            const double scale = 1.0 / std::sqrt(static_cast<double>(leftMixEffects_.size()));
+            for (std::size_t sample = 0; sample < renderedLeftTrigger.size(); ++sample) {
+                const auto value = static_cast<int>(std::lround(sum[sample] * scale));
+                renderedLeftTrigger[sample] = static_cast<std::int8_t>(
+                    (std::clamp)(value, -127, 127));
+            }
+        }
+        if (!rightMixEffects_.empty())
+        {
+            std::array<double, 8> sum{};
+            for (std::size_t index = 0; index < rightMixEffects_.size(); ++index) {
+                const auto before = rightMixStates_[index].burstsStarted;
+                const auto rendered = renderApex6TriggerEffect(
+                    rightMixEffects_[index], rightPositionSnapshot,
+                    rightMixStates_[index], triggerSampleOffset_, peakLimit);
+                for (std::size_t sample = 0; sample < rendered.size(); ++sample) {
+                    sum[sample] += static_cast<double>(rendered[sample]);
+                }
+                rightMixBurstFrame = rightMixBurstFrame ||
+                    rightMixStates_[index].burstInFrame ||
+                    rightMixStates_[index].burstLength != 0;
+                if (rightMixStates_[index].burstsStarted > before) {
+                    if (rightMixEffects_[index].type == Apex6TriggerType::Bow) ++mixBowBursts;
+                    else ++mixWeaponBursts;
+                }
+            }
+            const double scale = 1.0 / std::sqrt(static_cast<double>(rightMixEffects_.size()));
+            for (std::size_t sample = 0; sample < renderedRightTrigger.size(); ++sample) {
+                const auto value = static_cast<int>(std::lround(sum[sample] * scale));
+                renderedRightTrigger[sample] = static_cast<std::int8_t>(
+                    (std::clamp)(value, -127, 127));
+            }
+        }
         triggerSampleOffset_ += renderedLeftTrigger.size();
-        leftBurstFrame = leftTriggerState_.burstInFrame || leftTriggerState_.burstLength != 0;
-        rightBurstFrame = rightTriggerState_.burstInFrame || rightTriggerState_.burstLength != 0;
-        const bool triggerEffectsOff = triggerEffectsOff_.load(std::memory_order_relaxed);
-        dualInput.leftEffectOn = !triggerEffectsOff && leftTrigger_.type != Apex6TriggerType::Off;
-        dualInput.rightEffectOn = !triggerEffectsOff && rightTrigger_.type != Apex6TriggerType::Off;
+        leftBurstFrame = leftMixEffects_.empty()
+            ? (leftTriggerState_.burstInFrame || leftTriggerState_.burstLength != 0)
+            : leftMixBurstFrame;
+        rightBurstFrame = rightMixEffects_.empty()
+            ? (rightTriggerState_.burstInFrame || rightTriggerState_.burstLength != 0)
+            : rightMixBurstFrame;
+        const bool triggerEffectsOff = triggerStrength == 0;
+        dualInput.leftEffectOn = !triggerEffectsOff &&
+            (leftTrigger_.type != Apex6TriggerType::Off || !leftMixEffects_.empty());
+        dualInput.rightEffectOn = !triggerEffectsOff &&
+            (rightTrigger_.type != Apex6TriggerType::Off || !rightMixEffects_.empty());
         dualInput.leftNewEffect = std::exchange(leftEffectSeen_, leftEffectGeneration_) !=
                                   leftEffectGeneration_;
         dualInput.rightNewEffect = std::exchange(rightEffectSeen_, rightEffectGeneration_) !=
@@ -893,8 +1013,19 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
                 leftFirmwareTarget_.reset();
                 rightFirmwareTarget_.reset();
             } else {
-                leftFirmwareTarget_ = leftFirmwareMapping_;
-                rightFirmwareTarget_ = rightFirmwareMapping_;
+                // On-device effects bypass the streamed samples entirely.
+                const auto capped = [triggerStrength, peakLimit](auto mapping) {
+                    if (mapping) {
+                        const double full = mapping->type == flydigi::apex6::kTriggerFirmwareLoop
+                            ? kApex6FirmwareLoopStrengthScale : kApex6FirmwareOneShotStrengthScale;
+                        const int limit = static_cast<int>(std::lround(full * peakLimit / kApex6TriggerMaximumDrive));
+                        const int level = boostApex6Magnitude(mapping->strength, triggerStrength, static_cast<int>(full));
+                        mapping->strength = static_cast<std::uint8_t>((std::min)(level, limit));
+                    }
+                    return mapping;
+                };
+                leftFirmwareTarget_ = capped(leftFirmwareMapping_);
+                rightFirmwareTarget_ = capped(rightFirmwareMapping_);
             }
         }
         if (leftTriggerState_.burstsStarted > leftBurstsBefore) {
@@ -905,6 +1036,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
             (rightTrigger_.type == Apex6TriggerType::Bow ? bowBreaks_ : weaponBreaks_)
                 .fetch_add(1, std::memory_order_relaxed);
         }
+        if (mixWeaponBursts != 0) weaponBreaks_.fetch_add(mixWeaponBursts, std::memory_order_relaxed);
+        if (mixBowBursts != 0) bowBreaks_.fetch_add(mixBowBursts, std::memory_order_relaxed);
     }
 
     expandBlock(renderedLeftTrigger, leftTriggerPrevious_, count, leftTrigger);
@@ -953,8 +1086,7 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         ? 0U : vibrationStrengthPercent_.load(std::memory_order_relaxed);
     for (std::size_t index = 0; routeGrips_ && index < count; ++index) {
         if (leftPcmActive) {
-            output[index].leftGrip = scaleApex6GripPcm(
-                leftPcm[index], vibrationStrength, pcmGainPercent_);
+            output[index].leftGrip = scaleApex6GripPcm(leftPcm[index], vibrationStrength, pcmGainPercent_);
         } else if (leftEnvelope) {
             output[index].leftGrip = sineSample(
                 leftGripPhase_, 85.0 / rateScale, envelope.lowFrequency);
@@ -964,8 +1096,7 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
                 rumbleLow);
         }
         if (rightPcmActive) {
-            output[index].rightGrip = scaleApex6GripPcm(
-                rightPcm[index], vibrationStrength, pcmGainPercent_);
+            output[index].rightGrip = scaleApex6GripPcm(rightPcm[index], vibrationStrength, pcmGainPercent_);
         } else if (rightEnvelope) {
             output[index].rightGrip = sineSample(
                 rightGripPhase_, 85.0 / rateScale, envelope.highFrequency);
@@ -976,8 +1107,6 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         }
     }
 
-    const unsigned triggerStrength = triggerEffectsOff_.load(std::memory_order_relaxed)
-        ? 0U : triggerStrengthPercent_.load(std::memory_order_relaxed);
     unsigned leftPcmOutputPeak = 0;
     unsigned rightPcmOutputPeak = 0;
     const auto gripDuckGain = apex6GripDuckGainPermille(
@@ -986,10 +1115,12 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
     std::uint64_t triggerLimited = 0;
     for (std::size_t index = 0; index < count; ++index) {
         if (!leftPcmActive) {
-            output[index].leftGrip = scaleApex6GripStrength(output[index].leftGrip, vibrationStrength);
+            output[index].leftGrip = scaleApex6GripStrength(
+                output[index].leftGrip, vibrationStrength);
         }
         if (!rightPcmActive) {
-            output[index].rightGrip = scaleApex6GripStrength(output[index].rightGrip, vibrationStrength);
+            output[index].rightGrip = scaleApex6GripStrength(
+                output[index].rightGrip, vibrationStrength);
         }
         if (gripDuckGain != kApex6GripNoDuckPermille) {
             const auto duckedLeft = applyApex6GripDuck(output[index].leftGrip, gripDuckGain);
@@ -1007,14 +1138,16 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
             rightPcmOutputPeak = (std::max)(rightPcmOutputPeak,
                 static_cast<unsigned>(std::abs(int(output[index].rightGrip))));
         }
-        const auto scaledLeftTrigger = scaleApex6TriggerDrive(
-            leftTrigger[index], triggerStrength, kApex6TriggerNativeMaximumDrive);
-        const auto scaledRightTrigger = scaleApex6TriggerDrive(
-            rightTrigger[index], triggerStrength, kApex6TriggerNativeMaximumDrive);
-        leftTrigger[index] = limitApex6TriggerSample(scaledLeftTrigger, triggerCeilingPercent_);
-        rightTrigger[index] = limitApex6TriggerSample(scaledRightTrigger, triggerCeilingPercent_);
-        if (leftTrigger[index] != scaledLeftTrigger) ++triggerLimited;
-        if (rightTrigger[index] != scaledRightTrigger) ++triggerLimited;
+        const auto capSample = [&](std::int8_t sample) {
+            const int magnitude = boostApex6Magnitude(std::abs(int(sample)), triggerStrength, kApex6TriggerMaximumDrive);
+            const auto boosted = static_cast<std::int8_t>(sample < 0 ? -magnitude : magnitude);
+            const auto limited = static_cast<std::int8_t>(
+                std::clamp(int(limitApex6TriggerSample(boosted, triggerCeilingPercent_)), -peakLimit, peakLimit));
+            if (limited != boosted) ++triggerLimited;
+            return limited;
+        };
+        leftTrigger[index] = capSample(leftTrigger[index]);
+        rightTrigger[index] = capSample(rightTrigger[index]);
     }
     if (gripDucked) gripDuckedBlocks_.fetch_add(1, std::memory_order_relaxed);
     if (triggerLimited != 0) triggerLimitedSamples_.fetch_add(triggerLimited, std::memory_order_relaxed);
@@ -1062,7 +1195,7 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
         std::uint64_t clipped = 0;
         for (std::size_t index = 0; index < count; ++index) {
             const int sum = static_cast<int>(leftTrigger[index]) + static_cast<int>(rightTrigger[index]);
-            const int limited = std::clamp(sum, -kApex6DualMixPeak, kApex6DualMixPeak);
+            const int limited = std::clamp(sum, -peakLimit, peakLimit);
             if (limited != sum) ++clipped;
             output[index].trigger = static_cast<std::int8_t>(limited);
         }
@@ -1153,8 +1286,9 @@ void Apex6HapticBridge::run() noexcept {
                     const auto& written = firmwareWritten[sideIndex(candidate)];
                     if (!target) continue;
                     if (!written || (*written != *target &&
-                                     period - firmwareWrittenAt[sideIndex(candidate)] >=
-                                         kApex6DualFirmwareRefreshBlocks)) {
+                                     (target->strength < written->strength ||
+                                      period - firmwareWrittenAt[sideIndex(candidate)] >=
+                                          kApex6DualFirmwareRefreshBlocks))) {
                         action = Action::Program;
                         side = candidate;
                         refresh = written.has_value();
@@ -1380,6 +1514,7 @@ Apex6HapticBridgeStats Apex6HapticBridge::stats() const noexcept {
     result.rumbleLeftPeak = rumbleLeftPeak_.load(std::memory_order_relaxed);
     result.rumbleRightPeak = rumbleRightPeak_.load(std::memory_order_relaxed);
     result.rumbleIgnoredReports = rumbleIgnoredReports_.load(std::memory_order_relaxed);
+    result.mirroredRumbleUpdates = mirroredRumbleUpdates_.load(std::memory_order_relaxed);
     result.lastIgnoredRumbleEnableBits =
         lastIgnoredRumbleEnableBits_.load(std::memory_order_relaxed);
     result.audioEnvelopeReports = audioEnvelopeReports_.load(std::memory_order_relaxed);

@@ -885,6 +885,45 @@ void testBridgeSingleSideAndIdenticalPathsAreUnchanged() {
     }
 }
 
+void testMasterTriggerLimit() {
+    using namespace asb::dualsense;
+    for (const unsigned strength : {50U, 150U, 200U})
+    for (auto policy : {Apex6DualPolicy::Mix, Apex6DualPolicy::Firmware}) {
+        const int peak = apex6TriggerPeakLimit(strength);
+        const int firmwarePeak = (150 * peak + 63) / 127;
+        auto* transport = new TimedApex6Transport(WriteProfile{});
+        Apex5Device device{TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        Apex6HapticBridge bridge(device, {}, false);
+        bridge.setDualPolicy(policy);
+        bridge.setTriggerStrengthPercent(strength);
+        bridge.updateTriggerPositions(255, 255);
+        DualSenseFeedback feedback{};
+        feedback.enableBits1 = 0x0C;
+        feedback.leftTriggerEffect = kFeedbackFull;
+        feedback.rightTriggerEffect = kVibration90;
+        bridge.handle(feedback);
+        transport->arm();
+        assert(bridge.start(error));
+        std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        const auto replay = replayFirmware(transport->records());
+        if (policy == Apex6DualPolicy::Mix) {
+            assert(!replay.mixedSamples.empty());
+            assert(*std::max_element(replay.mixedSamples.begin(), replay.mixedSamples.end()) == peak);
+            assert(*std::min_element(replay.mixedSamples.begin(), replay.mixedSamples.end()) >= -peak);
+        } else {
+            assert(replay.program[0].strength == firmwarePeak);
+            assert(replay.program[1].strength == firmwarePeak);
+            bridge.setTriggerStrengthPercent(0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            const auto muted = replayFirmware(transport->records());
+            assert(muted.mode[0] != SideMode::Firmware && muted.mode[1] != SideMode::Firmware);
+        }
+        assert(bridge.stop(error));
+    }
+}
+
 void testBridgeMixSumsBothEffectsOnTargetBoth() {
     using namespace asb::dualsense;
     for (const unsigned rate : {1000U, 2000U}) {
@@ -913,9 +952,9 @@ void testBridgeMixSumsBothEffectsOnTargetBoth() {
         assert(replay.misroutedFrames == 0 && replay.singleFrames == 0 && replay.bothFrames > 30);
         assert(replay.routeWrites == 2 && replay.firmwareWrites == 0);
         const auto peak = *std::max_element(replay.mixedSamples.begin(), replay.mixedSamples.end());
-        assert(peak == kApex6DualMixPeak);
+        assert(peak == 96);
         assert(std::all_of(replay.mixedSamples.begin(), replay.mixedSamples.end(),
-                           [](std::int8_t sample) { return sample >= -kApex6DualMixPeak; }));
+                           [](std::int8_t sample) { return sample >= -96; }));
     }
 }
 
@@ -1018,8 +1057,8 @@ void testBridgeFirmwareBackendEntersAndRestores() {
         assert(stats.weaponBreaks == 1);
         auto replay = replayFirmware(transport->records());
         assert(replay.mode[0] == SideMode::Firmware && replay.mode[1] == SideMode::Firmware);
-        assert(replay.program[0] == (Firmware{0x00, 150, 60, 0}));
-        assert(replay.program[1] == (Firmware{0x01, 255, 0, 180}));
+        assert(replay.program[0] == (Firmware{0x00, 113, 60, 0}));
+        assert(replay.program[1] == (Firmware{0x01, 193, 0, 180}));
         assert(replay.contentWhileFirmware == 0 && replay.misroutedFrames == 0);
         assert(replay.firmwareWrites == 2 && replay.persistentWrites == 0);
         feedback.leftTriggerEffect = kVibration120;
@@ -1172,6 +1211,7 @@ int main(int argc, char** argv) {
         }
     }
     testBridgeSingleSideAndIdenticalPathsAreUnchanged();
+    testMasterTriggerLimit();
     testBridgeMixSumsBothEffectsOnTargetBoth();
     testBridgeMixWeaponShotsDoNotBounceTarget();
     testBridgePriorityBurstPreemptsWithoutClipping();

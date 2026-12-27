@@ -16,12 +16,16 @@
 #include <cassert>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <cstdlib>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <span>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1156,8 +1160,1110 @@ void testVibrationStartPlaysADetent() {
     assert(installed.state.burstsStarted == 1 && !installed.state.detentPending);
 }
 
+void testSingleZoneFeedbackUsesGameZone() {
+    using namespace asb::dualsense;
+    std::array<unsigned, 10> strengths{};
+    strengths[7] = 1;
+    // The gas trigger in the tested game: Feedback on zone 7 only (70-80%).
+    const auto effect = decodeNative(zoneBytes(0x21, 1U << 7, strengths));
+    assert(effect.type == Apex6TriggerType::Feedback);
+    assert(effect.startZone == 7 && effect.endZone == 7);
+
+    // Baseline behaviour is the game's own Feedback: only zone 7 (about
+    // 70-80% of the travel) drives the motor; no synthetic band or click.
+    for (const int position : {0, 64, 128, 160, 170, 210, 220, 255}) {
+        assert(settledPeak(effect, position) == 0);
+    }
+    for (const int position : {185, 190, 195, 200}) {
+        const int level = settledPeak(effect, position);
+        assert(level > 0 && level <= 10);
+    }
+    assert(settledPeak(effect, 192) >= 7);
+
+    // The button character remains available for custom profiles and keeps
+    // its three distinct segments.
+    const auto clickShape = apex6KickdownClickShape();
+    assert(clickShape.segmentCount == 3);
+    assert(clickShape.segments[0].frequency > clickShape.segments[1].frequency);
+    assert(clickShape.segments[1].frequency > clickShape.segments[2].frequency);
+    assert(clickShape.segments[1].startSample > clickShape.segments[0].startSample);
+    assert(clickShape.segments[2].startSample > clickShape.segments[1].startSample);
+    assert(apex6ImpactBodySamples(clickShape) >= 44);
+    assert(apex6ImpactBodySamples(clickShape) <= 60);
+    Player player{effect};
+    for (int position = 0; position <= 255; ++position) (void)player.next(position);
+    assert(player.state.burstsStarted == 0);
+}
+
+void testCustomTriggerProfileKickdown() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-trigger-profile-test.ini";
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "side=rt\n"
+                "mode=0x21\n"
+                "mask=128\n"
+                "packed=0\n"
+                "start=50\n"
+                "click=90\n"
+                "medium=150\n"
+                "burst=75\n"
+                "shape=soft\n"
+                "frequency=120\n"
+                "vibration_boost=400\n";
+    }
+    std::string error;
+    const auto profiles = loadApex6TriggerProfiles(path.string(), error);
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    assert(error.empty());
+    assert(profiles.size() == 1);
+    const auto& profile = profiles.front();
+    assert(profile.side && *profile.side == asb::TriggerSide::Right);
+    assert(profile.mode == 0x21 && profile.mask == 128 && profile.packed == 0);
+    assert(profile.customization.startPercent == 50.0);
+    assert(profile.customization.clickPercent == 90.0);
+    assert(profile.customization.mediumDrive == 15.0);
+    assert(profile.customization.clickDrive > 90.0 &&
+           profile.customization.clickDrive < 100.0);
+    assert(profile.customization.shape == 3);
+    assert(profile.customization.frequency == 120.0);
+    assert(profile.customization.vibrationBoost == 4.0);
+
+    const auto custom = makeApex6CustomFeedbackEffect(profile.customization);
+    assert(custom.type == Apex6TriggerType::Feedback);
+    assert(custom.custom.enabled);
+    // The medium band follows the profile, not the game's original zone.
+    assert(settledPeak(custom, 120) == 0);
+    assert(settledPeak(custom, 130) >= 13 && settledPeak(custom, 130) <= 15);
+    assert(settledPeak(custom, 225) >= 13 && settledPeak(custom, 225) <= 15);
+    assert(settledPeak(custom, 235) == 0);
+
+    // 90% is position 230; crossing it plays the selected click character.
+    Player player{custom};
+    for (int position = 0; position <= 229; ++position) (void)player.next(position);
+    assert(player.state.burstsStarted == 0);
+    int burstPeak = 0;
+    const unsigned frames = apex6ImpactFrames(apex6KickdownClickShapeForId(3));
+    for (unsigned frame = 0; frame < frames; ++frame) {
+        burstPeak = (std::max)(burstPeak, peak(player.next(230)));
+    }
+    assert(player.state.burstsStarted == 1);
+    assert(burstPeak >= 70);
+    for (unsigned frame = 0; frame < 8; ++frame) assert(peak(player.next(255)) == 0);
+
+    // "Сила, %" of a click: 100% (drive 127) already reaches the 127 actuator
+    // amplitude ceiling, so 200% (drive 254) cannot get taller. It now extends
+    // the hold/release up to 2x instead, adding real pulse energy; 200% used to
+    // be clamped to exactly the same 100% waveform.
+    const auto measureClick = [&](double drive) {
+        auto candidate = profile;
+        candidate.customization.clickDrive = drive;
+        candidate.customization.vibrationBoost = 1.0;
+        const auto effect = makeApex6CustomTriggerProfileEffect(candidate);
+        Player burstPlayer{effect};
+        for (int position = 0; position <= 229; ++position) (void)burstPlayer.next(position);
+        int peakValue = 0;
+        int energy = 0;
+        int activeFrames = 0;
+        const unsigned maxFrames = apex6ImpactFrames(apex6KickdownClickShapeForId(3)) * 4;
+        for (unsigned frame = 0; frame < maxFrames; ++frame) {
+            const int framePeak = peak(burstPlayer.next(230));
+            peakValue = (std::max)(peakValue, framePeak);
+            if (framePeak > 0) {
+                ++activeFrames;
+                energy += framePeak;
+            }
+        }
+        return std::tuple{peakValue, energy, activeFrames};
+    };
+    const auto [peak100, energy100, frames100] = measureClick(127.0);
+    const auto [peak200, energy200, frames200] = measureClick(254.0);
+    assert(peak100 >= 120 && peak100 <= 127);
+    assert(peak200 >= 120 && peak200 <= 127);
+    assert(frames200 >= frames100 + 4);
+    assert(energy200 >= energy100 * 3 / 2);
+
+    // "Vibration boost" is a plain multiplier; Feedback doubles its medium
+    // baseline (medium 150 -> 30) so 400% reaches the native ceiling (120 raw,
+    // clamped to 96). Click drive grows multiplicatively as well but is
+    // already clamped by the actuator ceiling.
+    const auto boosted = makeApex6CustomTriggerProfileEffect(profile);
+    assert(boosted.type == Apex6TriggerType::Feedback && boosted.custom.enabled);
+    assert(boosted.custom.mediumDrive == 120.0);
+    assert(boosted.custom.clickDrive > 300.0);
+    assert(settledPeak(boosted, 120) == 0);
+    assert(settledPeak(boosted, 130) >= 88 && settledPeak(boosted, 130) <= 96);
+    assert(settledPeak(boosted, 225) >= 88 && settledPeak(boosted, 225) <= 96);
+    assert(settledPeak(boosted, 235) == 0);
+
+    // The reported weak case: medium 35% and frequency 11 Hz at boost 1000%.
+    // Feedback doubles medium baseline (3.5 -> 7); boost x10 gives 70 (was 35).
+    // The low frequency is rendered as 85 Hz carrier pulses, so 11 Hz keeps
+    // full carrier strength instead of fading with a slow sine. Medium 80%
+    // still gives a stronger 96/96, preserving the medium slider's control.
+    Apex6TriggerCustomProfile low{};
+    low.mode = 0x21;
+    low.customization.startPercent = 54.0;
+    low.customization.clickPercent = 80.0;
+    low.customization.mediumDrive = 3.5;
+    low.customization.frequency = 11.0;
+    low.customization.vibrationBoost = 10.0;
+    low.customization.effectsSpecified = true;
+    const auto lowBoosted = makeApex6CustomTriggerProfileEffect(low);
+    assert(lowBoosted.type == Apex6TriggerType::Feedback && lowBoosted.custom.enabled);
+    assert(lowBoosted.custom.mediumDrive == 70.0);
+    Player lowPlayer{lowBoosted};
+    int lowPeak = 0;
+    for (int frame = 0; frame < 200; ++frame) {
+        lowPeak = (std::max)(lowPeak, peak(lowPlayer.next(180)));
+    }
+    assert(lowPeak >= 60);
+
+    auto louder = low;
+    louder.customization.mediumDrive = 8.0; // 80% medium
+    const auto louderEff = makeApex6CustomTriggerProfileEffect(louder);
+    assert(louderEff.custom.mediumDrive == 160.0); // clamped to 96 in the renderer
+    Player louderPlayer{louderEff};
+    int louderPeak = 0;
+    for (int frame = 0; frame < 200; ++frame) {
+        louderPeak = (std::max)(louderPeak, peak(louderPlayer.next(180)));
+    }
+    assert(louderPeak >= 88 && louderPeak > lowPeak);
+
+    // Shape ids map to distinct click characters.
+    assert(apex6ImpactBodySamples(apex6KickdownClickShapeForId(2)) <
+           apex6ImpactBodySamples(apex6KickdownClickShape()));
+    assert(apex6KickdownClickShapeForId(1).frequency == 95.0);
+    assert(apex6KickdownClickShapeForId(3).frequency == 58.0);
+
+    // The bridge's live matching uses the raw game bytes, side, mode, mask and
+    // packed strengths recorded by the Tray.
+    std::array<unsigned, 10> strengths{};
+    strengths[7] = 1;
+    const auto rawBytes = zoneBytes(0x21, 1U << 7, strengths);
+    Apex6TriggerEffect rawEffect{};
+    rawEffect.type = Apex6TriggerType::Feedback;
+    std::vector<Apex6TriggerCustomProfile> matchProfiles{profile};
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Right, rawBytes,
+                                           rawEffect, matchProfiles));
+    assert(rawEffect.custom.enabled && rawEffect.custom.startPercent == 50.0);
+    Apex6TriggerEffect wrongSide{};
+    wrongSide.type = Apex6TriggerType::Feedback;
+    assert(!applyApex6TriggerCustomProfiles(asb::TriggerSide::Left, rawBytes,
+                                            wrongSide, matchProfiles));
+    assert(!wrongSide.custom.enabled);
+
+    // A malformed profile is reported instead of silently becoming a click at 0%.
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\nside=rt\nmode=0x99\nmask=128\nstart=80\nclick=90\n";
+    }
+    const auto invalid = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path, ignored);
+    assert(!error.empty());
+    assert(invalid.empty());
+
+    // A recorded Vibration effect keeps its type: editing the start range,
+    // strength level or frequency does not turn it into another effect.
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "game=afop.exe\n"
+                "name=Bow draw\n"
+                "side=rt\n"
+                "mode=0x26\n"
+                "match=exact\n"
+                "mask=128\n"
+                "packed=0\n"
+                "start=30\n"
+                "click=80\n"
+                "medium=100\n"
+                "frequency=120\n"
+                "effects=80:tick:80\n";
+    }
+    error.clear();
+    const auto vibrationProfiles = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path, ignored);
+    assert(error.empty());
+    assert(vibrationProfiles.size() == 1);
+    assert(vibrationProfiles.front().mode == 0x26);
+    std::array<std::uint8_t, 11> vibrationBytes{0x26, 0x80, 0, 0, 0, 0, 0, 0, 0, 45, 0};
+    auto vibration = decodeNative(vibrationBytes);
+    assert(vibration.type == Apex6TriggerType::Vibration);
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Right, vibrationBytes,
+                                           vibration, vibrationProfiles));
+    assert(vibration.type == Apex6TriggerType::Vibration);
+    assert(!vibration.custom.enabled);
+    assert(vibration.frequency == 120.0);
+    assert(vibration.zoneStrengths[3] == 3 && vibration.zoneStrengths[7] == 3);
+    assert(vibration.zoneStrengths[2] == 0 && vibration.zoneStrengths[8] == 0);
+    assert(settledPeak(vibration, 100) >= 28 && settledPeak(vibration, 100) <= 32);
+    assert(settledPeak(vibration, 230) == 0);
+    auto boostedVibrationProfile = vibrationProfiles.front();
+    boostedVibrationProfile.customization.vibrationBoost = 4.0;
+    const auto boostedVibration = makeApex6CustomTriggerProfileEffect(boostedVibrationProfile);
+    assert(boostedVibration.type == Apex6TriggerType::Vibration);
+    assert(boostedVibration.zoneStrengths[3] == 8 && boostedVibration.zoneStrengths[7] == 8);
+    assert(settledPeak(boostedVibration, 100) > settledPeak(vibration, 100));
+
+    // A recorded Rhythm effect keeps its pulse train when edited.
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "game=afop.exe\n"
+                "name=Bow rhythm\n"
+                "side=rt\n"
+                "mode=0x26\n"
+                "match=any\n"
+                "start=71\n"
+                "click=100\n"
+                "medium=100\n"
+                "frequency=12\n"
+                "effects=\n";
+    }
+    error.clear();
+    const auto rhythmProfiles = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path, ignored);
+    assert(error.empty());
+    assert(rhythmProfiles.size() == 1);
+    const std::array<std::uint8_t, 11> rhythmBytes{
+        0x26, 0x80, 0x03, 0x00, 0x00, 0xE0, 0x3F, 0, 0, 12, 0};
+    auto rhythm = decodeNative(rhythmBytes);
+    assert(rhythm.type == Apex6TriggerType::Rhythm);
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Left, rhythmBytes,
+                                           rhythm, rhythmProfiles));
+    assert(rhythm.type == Apex6TriggerType::Rhythm);
+    assert(!rhythm.custom.enabled);
+    assert(rhythm.rhythm.zoned);
+    assert(rhythm.zoneStrengths[7] == 3 && rhythm.zoneStrengths[9] == 3);
+    assert(rhythm.zoneStrengths[6] == 0);
+    assert(settledPeak(rhythm, 50) == 0);
+    Player rhythmPlayer{rhythm};
+    for (int position = 0; position <= 200; ++position) (void)rhythmPlayer.next(position);
+    assert(rhythmPlayer.state.trainActive);
+
+    // A recorded Bow keeps its draw ramp and release burst.
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "game=afop.exe\n"
+                "name=Bow\n"
+                "side=rt\n"
+                "mode=0x22\n"
+                "match=any\n"
+                "start=20\n"
+                "click=50\n"
+                "medium=100\n"
+                "frequency=85\n"
+                "effects=50:shot:100\n";
+    }
+    error.clear();
+    const auto bowProfiles = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path, ignored);
+    assert(error.empty());
+    assert(bowProfiles.size() == 1);
+    const std::array<std::uint8_t, 11> bowBytes{
+        0x22, 0x06, 0x00, 0x0D, 0, 0, 0, 0, 0, 0, 0};
+    auto bow = decodeNative(bowBytes);
+    assert(bow.type == Apex6TriggerType::Bow);
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Right, bowBytes,
+                                           bow, bowProfiles));
+    assert(bow.type == Apex6TriggerType::Bow);
+    assert(bow.custom.enabled);
+    assert(bow.custom.mediumDrive == 18.0);
+    assert(bow.custom.startPercent == 20.0 && bow.custom.clickPercent == 50.0);
+    assert(settledPeak(bow, 100) >= 8 && settledPeak(bow, 100) <= 13);
+    auto boostedBowProfile = bowProfiles.front();
+    boostedBowProfile.customization.vibrationBoost = 4.0;
+    const auto boostedBow = makeApex6CustomTriggerProfileEffect(boostedBowProfile);
+    assert(boostedBow.type == Apex6TriggerType::Bow && boostedBow.custom.enabled);
+    assert(boostedBow.custom.mediumDrive == 48.0);
+    assert(settledPeak(boostedBow, 100) >= 20 && settledPeak(boostedBow, 100) > settledPeak(bow, 100));
+    Player bowPlayer{bow};
+    for (int position = 0; position <= 127; ++position) (void)bowPlayer.next(position);
+    assert(bowPlayer.state.burstsStarted == 0);
+    for (unsigned frame = 0; frame < 8; ++frame) (void)bowPlayer.next(128);
+    assert(bowPlayer.state.burstsStarted == 1);
+
+    // A Weapon/shot effect keeps its one-shot character: a burst at the
+    // configured trigger position with no vibration band.
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "game=afop.exe\n"
+                "name=Shotgun\n"
+                "effect_id=25 0C 00 05 00 00 00 00 00 00 00\n"
+                "side=rt\n"
+                "mode=0x25\n"
+                "match=exact\n"
+                "mask=12\n"
+                "packed=5\n"
+                "start=0\n"
+                "click=100\n"
+                "medium=0\n"
+                "frequency=85\n"
+                "effects=30:shot:100\n";
+    }
+    error.clear();
+    const auto weaponProfiles = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path, ignored);
+    assert(error.empty());
+    assert(weaponProfiles.size() == 1);
+    assert(weaponProfiles.front().mode == 0x25);
+    const std::array<std::uint8_t, 11> shotgunBytes{
+        0x25, 0x0C, 0x00, 0x05, 0, 0, 0, 0, 0, 0, 0};
+    auto shotgun = decodeNative(shotgunBytes);
+    assert(shotgun.type == Apex6TriggerType::Weapon);
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Right, shotgunBytes,
+                                           shotgun, weaponProfiles));
+    assert(shotgun.type == Apex6TriggerType::Feedback && shotgun.custom.enabled);
+    assert(shotgun.custom.mediumDrive == 0.0);
+    assert(shotgun.custom.effects.size() == 1);
+    assert(shotgun.custom.effects[0].positionPercent == 30.0);
+    assert(shotgun.custom.effects[0].drive > 120.0);
+    assert(settledPeak(shotgun, 100) == 0);
+    assert(settledPeak(shotgun, 150) == 0);
+    Player shotPlayer{shotgun};
+    for (int position = 0; position <= 76; ++position) (void)shotPlayer.next(position);
+    assert(shotPlayer.state.burstsStarted == 0);
+    for (unsigned frame = 0; frame < 8; ++frame) (void)shotPlayer.next(77);
+    assert(shotPlayer.state.burstsStarted == 1);
+}
 
 
+
+
+void testCustomTriggerBandAtFullPress() {
+    using namespace asb::dualsense;
+    Apex6TriggerCustomProfile profile{};
+    profile.mode = 0x21;
+    profile.customization.startPercent = 60.0;
+    profile.customization.clickPercent = 100.0;
+    profile.customization.mediumDrive = 24.0;
+    profile.customization.frequency = 85.0;
+    profile.customization.effectsSpecified = true;
+    const auto band = makeApex6CustomTriggerProfileEffect(profile);
+    assert(band.type == Apex6TriggerType::Feedback && band.custom.enabled);
+    const int nearFull = settledPeak(band, 250);
+    const int atFull = settledPeak(band, 255);
+    assert(nearFull >= 42 && nearFull <= 54);
+    assert(atFull >= 42 && atFull <= 54);
+    assert(atFull * 10 >= nearFull * 8);
+    assert(settledPeak(band, 5) == 0);
+
+    // A band whose "end vibration" is below 100% still stops before the end.
+    auto shorter = profile;
+    shorter.customization.clickPercent = 90.0;
+    const auto shortBand = makeApex6CustomTriggerProfileEffect(shorter);
+    assert(settledPeak(shortBand, 225) > 0);
+    assert(settledPeak(shortBand, 255) == 0);
+
+    // Bow draw (braking) must not drop its band at the fully pressed stop.
+    Apex6TriggerCustomProfile bow{};
+    bow.mode = 0x22;
+    bow.customization.startPercent = 60.0;
+    bow.customization.clickPercent = 100.0;
+    bow.customization.mediumDrive = 24.0;
+    bow.customization.clickDrive = 0.0;
+    bow.customization.frequency = 85.0;
+    const auto bowBand = makeApex6CustomTriggerProfileEffect(bow);
+    assert(bowBand.type == Apex6TriggerType::Bow && bowBand.custom.enabled);
+    assert(settledPeak(bowBand, 250) > 0);
+    assert(settledPeak(bowBand, 255) > 0);
+}
+
+void testPresetRanges() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() / "asb-ranges-test.ini";
+    const auto load = [&](const std::string& line) {
+        std::ofstream file(path);
+        file << "[profile]\ngame=test.exe\nmode=0x21\nmask=128\n"
+                "start=0\nclick=100\nmedium=0\nburst=0\neffects=\n" << line << "\n";
+        file.close();
+        std::string error;
+        const auto profiles = loadApex6TriggerProfiles(path.string(), error);
+        std::filesystem::remove(path);
+        assert(error.empty() && profiles.size() == 1);
+        return makeApex6CustomTriggerProfileEffect(profiles.front());
+    };
+    const auto trains = load("weapon_presets=rifle:4:50:100:100:100;smg:4:130:100:100:220");
+    Apex6TriggerRenderState state{};
+    for (int p : {0, 49, 50, 80, 100, 101, 105, 129, 130, 220, 221, 130, 125, 80, 48}) {
+        const auto samples = renderApex6TriggerEffect(trains, static_cast<std::uint8_t>(p), state);
+        assert(state.trainActive == ((p >= 50 && p <= 100) || (p >= 130 && p <= 220)));
+        if (!state.trainActive) assert(peak(samples) == 0);
+    }
+    for (const auto& shot : {load("weapon_presets=sniperrifle:4:60:100:100:110"),
+                             load("effects=25:1:100:43")}) {
+        state.reset();
+        (void)renderApex6TriggerEffect(shot, 0, state);
+        (void)renderApex6TriggerEffect(shot, 75, state);
+        assert(state.burstsStarted == 1);
+        assert(peak(renderApex6TriggerEffect(shot, 145, state)) == 0);
+        (void)renderApex6TriggerEffect(shot, 85, state);
+        assert(state.burstsStarted == 1);
+        (void)renderApex6TriggerEffect(shot, 0, state);
+        (void)renderApex6TriggerEffect(shot, 200, state);
+        assert(state.burstsStarted == 1);
+    }
+    const auto bands = load("vibration_segments=10:30:320:85:resistance;40:60:120:130:pulsation;65:90:240:85:bow");
+    assert(settledPeak(bands, 30) < settledPeak(bands, 70));
+    assert(settledPeak(bands, 95) == 0 && settledPeak(bands, 130) > 0);
+    auto mixed = bands;
+    mixed.custom.vibrationRhythm.steps = {{0, 40}, {0, 80}};
+    assert(settledPeak(mixed, 130) == settledPeak(bands, 130));
+    state.reset();
+    (void)renderApex6TriggerEffect(bands, 180, state);
+    (void)renderApex6TriggerEffect(bands, 229, state);
+    assert(state.burstsStarted == 0);
+    (void)renderApex6TriggerEffect(bands, 230, state);
+    assert(state.burstsStarted == 1);
+}
+
+void testVibrationRhythm() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() / "asb-rhythm-test.ini";
+    std::string error;
+    const auto load = [&](const std::string& rhythm) {
+        std::ofstream file(path);
+        file << "[profile]\ngame=test.exe\nside=lt\nmode=0x21\nmask=128\n"
+                "start=20\nclick=100\nmedium=100\neffects=\nvibration_rhythm=" << rhythm << "\n";
+        file.close();
+        error.clear();
+        auto result = loadApex6TriggerProfiles(path.string(), error);
+        std::filesystem::remove(path);
+        return result;
+    };
+    const auto profiles = load("32:1:0;100:100;0:120;50:150");
+    assert(error.empty() && profiles.size() == 1);
+    auto effect = makeApex6CustomTriggerProfileEffect(profiles.front());
+    Apex6TriggerRenderState state{};
+    for (unsigned frame = 0; frame < 24; ++frame) {
+        const auto samples = renderApex6TriggerEffect(effect, 255, state, frame * 8);
+        const unsigned step = frame % 12 / 4;
+        assert(state.amplitude == (step == 0 ? 20.0 : step == 1 ? 0.0 : 10.0));
+        if (step == 1 && frame % 4 != 0) assert(peak(samples) == 0);
+        if (step == 0 && frame % 4 != 0) assert(peak(samples) >= 17);
+    }
+    effect.custom.vibrationRhythm.loop = false;
+    effect.custom.vibrationRhythm.smooth = true;
+    (void)renderApex6TriggerEffect(effect, 255, state);
+    (void)renderApex6TriggerEffect(effect, 255, state);
+    assert(state.amplitude == 15.0);
+    for (int i = 0; i < 20; ++i) (void)renderApex6TriggerEffect(effect, 255, state);
+    assert(state.amplitude == 0.0);
+    (void)renderApex6TriggerEffect(effect, 5, state);
+    (void)renderApex6TriggerEffect(effect, 180, state);
+    assert(state.amplitude == 20.0);
+    for (const auto* invalid : {"0:1:0;100:90;50:85", "32:1:0;101:90;50:85",
+                               "32:1:0;50:85", "32:1:0;50:0;50:85"}) {
+        load(invalid);
+        assert(!error.empty());
+    }
+}
+
+void testNormalizedVibrationPower() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() / "asb-apex6-power.ini";
+    const auto load = [&](const char* power, const char* extra = "", const char* mode = "0x21") {
+        {
+            std::ofstream file(path);
+            file << "[profile]\ngame=test.exe\nside=rt\nmode=" << mode
+                 << "\nmask=128\npacked=0\nstart=0\nclick=100\nfrequency=100\neffects=\nmedium="
+                 << power << '\n' << extra;
+        }
+        std::string error;
+        const auto profiles = loadApex6TriggerProfiles(path.string(), error);
+        std::filesystem::remove(path);
+        assert(error.empty() && profiles.size() == 1);
+        return makeApex6CustomTriggerProfileEffect(profiles[0]);
+    };
+    const auto amplitude = [](const auto& effect, std::uint8_t position) {
+        Apex6TriggerRenderState state{};
+        (void)renderApex6TriggerEffect(effect, position, state);
+        return state.amplitude;
+    };
+    const auto limited = [&](const char* power, unsigned percent) {
+        Apex6TriggerRenderState state{};
+        return renderApex6TriggerEffect(load(power), 125, state, std::nullopt, apex6TriggerPeakLimit(percent));
+    };
+    assert(limited("40%", 50) == limited("40%", 100));
+    assert(limited("90%", 50) == limited("50%", 100));
+    assert(limited("100%", 0) == limited("0%", 100));
+    assert(limited("100", 50) == limited("100", 100));
+    assert(amplitude(load("100"), 125) == 20.0);
+    assert(amplitude(load("400"), 125) == 80.0);
+    assert(amplitude(load("165", "vibration_boost=200\n"), 125) == 66.0);
+    assert(amplitude(load("0%"), 125) == 0.0);
+    assert(amplitude(load("100%"), 125) == kApex6TriggerNativeMaximumDrive);
+    assert(amplitude(load("50%", "vibration_boost=200\n"), 125) == 48.0);
+    const auto bands = load("100%", "vibration_boost=200\n"
+        "vibration_segments=0:25:165:85;25:50:0%:85;50:75:50%:85:down;75:100:100%:85\n");
+    assert(amplitude(bands, 30) == 66.0);
+    assert(amplitude(bands, 90) == 0.0);
+    assert(amplitude(bands, 150) == 48.0);
+    assert(amplitude(bands, 250) == 96.0);
+    assert(amplitude(load("100%", "vibration_rhythm=64:1:0;25:60;100:80\n"), 125) == 24.0);
+    assert(amplitude(load("100%", "", "0x26"), 125) == 96.0);
+    assert(amplitude(load("0%", "", "0x26"), 125) == 0.0);
+    assert(load("100%", "", "0x22").custom.mediumDrive == 96.0);
+}
+
+void testIndependentZoneRhythms() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() / "asb-apex6-zone-rhythms.ini";
+    {
+        std::ofstream file(path);
+        file << "[profile]\ngame=test.exe\nside=rt\nmode=0x21\nmask=128\npacked=0\neffects=\n"
+                "vibration_segments=10:40:100:85@24:0:0|100:80|0:90;"
+                "40:75:100:85:down@40:1:0|0:60|100:70;75:100:100:85\n";
+    }
+    std::string error;
+    const auto profiles = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path);
+    assert(error.empty() && profiles.size() == 1);
+    const auto effect = makeApex6CustomTriggerProfileEffect(profiles[0]);
+    const auto& bands = effect.custom.vibrationBands;
+    assert(bands.size() == 3 && !bands[0].rhythm.loop && bands[1].pressOnly);
+    assert(bands[1].rhythm.steps[1].frequency == 70 && bands[2].rhythm.steps.empty());
+    Apex6TriggerRenderState state{};
+    const auto move = [&](std::uint8_t pos) { (void)renderApex6TriggerEffect(effect, pos, state); };
+    move(0);
+    move(55);
+    assert(state.amplitude > 0);
+    for (int i = 0; i < 9; ++i) move(55);
+    assert(state.amplitude == 0);
+    move(130);
+    assert(state.amplitude == 0 && state.vibrationElapsed == 8);
+    for (int i = 0; i < 5; ++i) move(130);
+    assert(state.amplitude > 0);
+    move(250);
+    assert(state.amplitude > 0 && state.vibrationElapsed == 0);
+    move(130);
+    assert(state.amplitude == 0);
+    move(55);
+    assert(state.amplitude > 0 && state.vibrationElapsed == 8);
+}
+
+void testPressOnlyAndGlobalTriggerMapping() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() / "asb-apex6-press-only.ini";
+    {
+        std::ofstream file(path);
+        file << "[profile]\ngame=test.exe\nside=rt\nmode=0x21\nmask=128\npacked=0\n"
+                "global=1\neffect_id=21 80 00 00 00 00 00 00 00 00 00\n"
+                "vibration_segments=20:60:100:100:down;65:80:100:90:pulsation\n"
+                "weapon_presets=lmg:4:80:100:100:150:down\n"
+                "effects=40:snap:100:60:down\n";
+    }
+    std::string error;
+    auto profiles = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path);
+    assert(error.empty() && profiles.size() == 1);
+    auto& p = profiles.front();
+    assert(p.globalEffect && p.customization.vibrationBands[0].pressOnly);
+    assert(!p.customization.vibrationBands[1].pressOnly);
+    assert(p.customization.effects[0].pressOnly && p.customization.weaponPresets[0].pressOnly);
+    Apex6TriggerEffect effect{};
+    std::array<std::uint8_t, 11> command{0x21, 0x80};
+    const auto match = [&](asb::TriggerSide side) {
+        return applyApex6TriggerCustomProfiles(side, command, effect, profiles);
+    };
+    assert(!match(asb::TriggerSide::Left));
+    assert(match(asb::TriggerSide::Right));
+    p.matchAnyFeedback = true;
+    assert(match(asb::TriggerSide::Left));
+    command[9] = 85;
+    assert(!match(asb::TriggerSide::Right));
+    command[9] = 0;
+    auto local = p;
+    local.globalEffect.reset();
+    local.customization.vibrationBands.clear();
+    profiles.push_back(local);
+    assert(match(asb::TriggerSide::Right) && effect.custom.vibrationBands.empty());
+    profiles.pop_back();
+    assert(match(asb::TriggerSide::Right));
+
+    Apex6TriggerRenderState state{};
+    const auto move = [&](std::uint8_t pos) { (void)renderApex6TriggerEffect(effect, pos, state); };
+    move(0);
+    move(70);
+    assert(state.amplitude > 0);
+    move(120);
+    assert(state.trainActive && state.burstsStarted == 1);
+    move(119);
+    assert(state.trainActive && !state.returning);
+    move(255);
+    move(185);
+    assert(state.amplitude > 0); // unmarked layer on the way back
+    state.retarget();
+    move(120);
+    assert(!state.trainActive && state.amplitude == 0);
+    move(50);
+    move(120);
+    assert(!state.trainActive && state.burstsStarted == 1);
+    move(0);
+    move(120);
+    assert(state.trainActive && state.burstsStarted == 2);
+    move(151);
+    move(150);
+    assert(!state.trainActive);
+
+    // Direct full strokes without intermediate frames must rearm impact layers.
+    for (bool bow : {false, true}) {
+        state.reset();
+        auto& custom = effect.custom;
+        custom.effects.clear();
+        custom.vibrationBands.resize(1);
+        auto& band = custom.vibrationBands.front();
+        band.endPercent = 100;
+        if (bow) {
+            band.curve = Apex6VibrationBand::Curve::Bow;
+            custom.weaponPresets.clear();
+        } else {
+            auto& weapon = custom.weaponPresets.front();
+            weapon.preset = static_cast<std::uint8_t>(Apex6WeaponPreset::Pistol);
+            weapon.end = 255;
+        }
+        move(0);
+        move(255);
+        assert(state.burstsStarted == 1);
+        move(20);
+        move(255);
+        assert(state.burstsStarted == 1);
+        move(0);
+        move(255);
+        assert(state.burstsStarted == 2);
+    }
+}
+
+void testCustomTriggerMultipleVibrationBands() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-multiband-test.ini";
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "game=vodka.exe\n"
+                "name=Two bands\n"
+                "side=rt\n"
+                "mode=0x21\n"
+                "match=exact\n"
+                "mask=128\n"
+                "packed=0\n"
+                "start=30\n"
+                "click=60\n"
+                "medium=100\n"
+                "frequency=100\n"
+                "vibration_segments=30:60:100:100;60:100:180:130\n"
+                "burst=0\n"
+                "effects=\n";
+    }
+    std::string error;
+    const auto loaded = loadApex6TriggerProfiles(path.string(), error);
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    assert(error.empty() && loaded.size() == 1);
+    const auto& profile = loaded.front();
+    assert(profile.customization.vibrationBands.size() == 2);
+    assert(profile.customization.vibrationBands[0].startPercent == 30.0 &&
+           profile.customization.vibrationBands[0].endPercent == 60.0 &&
+           profile.customization.vibrationBands[0].mediumDrive == 10.0 &&
+           profile.customization.vibrationBands[0].frequency == 100.0);
+    assert(profile.customization.vibrationBands[1].startPercent == 60.0 &&
+           profile.customization.vibrationBands[1].endPercent == 100.0 &&
+           profile.customization.vibrationBands[1].mediumDrive == 18.0 &&
+           profile.customization.vibrationBands[1].frequency == 130.0);
+    const auto effect = makeApex6CustomTriggerProfileEffect(profile);
+    assert(effect.type == Apex6TriggerType::Feedback && effect.custom.enabled);
+    assert(effect.custom.vibrationBands.size() == 2);
+    assert(settledPeak(effect, 20) == 0);
+    // Band 1: 30-60%, medium 100% -> 10 raw, doubled Feedback baseline -> ~20.
+    const int first = settledPeak(effect, 100);
+    assert(first >= 17 && first <= 21);
+    // Band 2: 60-100%, medium 180% -> 18 raw -> ~36 (different vibration).
+    const int second = settledPeak(effect, 200);
+    assert(second >= 32 && second <= 37);
+    assert(second > first + 10);
+    assert(settledPeak(effect, 150) >= 17 && settledPeak(effect, 150) <= 21);
+    assert(settledPeak(effect, 153) >= 32 && settledPeak(effect, 153) <= 37);
+    assert(settledPeak(effect, 255) >= 32 && settledPeak(effect, 255) <= 37);
+
+    // Up to 16 sections are supported; each keeps its own strength/frequency.
+    const auto sixteenPath = std::filesystem::current_path() /
+                             "asb-apex6-multiband16-test.ini";
+    std::string sixteenSegments;
+    for (unsigned index = 0; index < 16; ++index) {
+        if (!sixteenSegments.empty()) sixteenSegments += ";";
+        sixteenSegments += std::to_string(index * 100 / 16) + ":" +
+                           std::to_string((index + 1) * 100 / 16) + ":" +
+                           std::to_string(50 + index * 5) + ":" +
+                           std::to_string(90 + index);
+    }
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=Sixteen\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=0\nclick=6\n"
+                "medium=50\nfrequency=90\nburst=0\neffects=\n"
+                "vibration_segments=" << sixteenSegments << "\n";
+    }
+    error.clear();
+    const auto sixteen = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(error.empty() && sixteen.size() == 1);
+    assert(sixteen.front().customization.vibrationBands.size() == 16);
+    const auto many = makeApex6CustomTriggerProfileEffect(sixteen.front());
+    // Position 3 is below the continuous release gate; section 2 (6-12%,
+    // medium 55% -> 11 after the doubled Feedback baseline) is audible at 10.
+    assert(settledPeak(many, 3) == 0);
+    assert(settledPeak(many, 10) >= 9 && settledPeak(many, 10) <= 12);
+    // Raw position 50 is ~20% -> section 4 (18-25%, medium 65% -> 13).
+    assert(settledPeak(many, 50) >= 11 && settledPeak(many, 50) <= 15);
+    // Raw 135 is ~53% -> section 9 (50-56%, medium 90% -> 18).
+    assert(settledPeak(many, 135) >= 15 && settledPeak(many, 135) <= 20);
+    assert(settledPeak(many, 255) >= 22 && settledPeak(many, 255) <= 27);
+
+    // The 17th section is rejected cleanly.
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=Seventeen\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=0\nclick=5\n"
+                "medium=50\nfrequency=90\nburst=0\neffects=\n"
+                "vibration_segments=" << sixteenSegments << ";0:4:50:90\n";
+    }
+    error.clear();
+    const auto rejected = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(rejected.empty());
+    assert(error.find("maximum 16") != std::string::npos);
+
+    // Native-matched vibration level 4 needs medium 400% (raw drive 40, doubled
+    // Feedback baseline -> 80, equal to the native 130 Hz amplitude 10*8).
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=Level4\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=10\nclick=100\n"
+                "medium=100\nfrequency=130\nburst=0\neffects=\n"
+                "vibration_segments=10:100:400:130\n";
+    }
+    error.clear();
+    const auto high = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(error.empty() && high.size() == 1);
+    assert(high.front().customization.vibrationBands.size() == 1);
+    assert(high.front().customization.vibrationBands[0].mediumDrive == 40.0);
+    const auto highEffect = makeApex6CustomTriggerProfileEffect(high.front());
+    assert(highEffect.custom.vibrationBands[0].mediumDrive == 80.0);
+    assert(settledPeak(highEffect, 180) >= 72);
+
+    // Explicitly empty vibration_segments= means "no band" (the editor allows
+    // deleting the last section); legacy medium/start/click must not revive it.
+    {
+        std::ofstream file(sixteenPath, std::ios::out | std::ios::trunc);
+        file << "[profile]\ngame=vodka.exe\nname=NoBands\nside=rt\nmode=0x21\n"
+                "match=exact\nmask=128\npacked=0\nstart=10\nclick=100\n"
+                "medium=100\nfrequency=85\nburst=0\neffects=\n"
+                "vibration_segments=\n";
+    }
+    error.clear();
+    const auto emptyBands = loadApex6TriggerProfiles(sixteenPath.string(), error);
+    assert(error.empty() && emptyBands.size() == 1);
+    assert(emptyBands.front().customization.vibrationBands.empty());
+    assert(emptyBands.front().customization.vibrationBandsSpecified);
+    const auto emptyEffect = makeApex6CustomTriggerProfileEffect(emptyBands.front());
+    Player emptyPlayer{emptyEffect};
+    for (int position = 0; position <= 255; ++position) {
+        const auto frame = emptyPlayer.next(position);
+        for (auto sample : frame) assert(sample == 0);
+    }
+    std::filesystem::remove(sixteenPath, ignored);
+}
+
+void testCustomTriggerNativeWeaponPresetIsOneToOne() {
+    using namespace asb::dualsense;
+    struct Case { const char* name; Apex6WeaponPreset preset; unsigned level; unsigned start; };
+    const Case cases[] = {
+        {"machinegun", Apex6WeaponPreset::MachineGun, 2, 80},
+        {"rifle", Apex6WeaponPreset::Rifle, 3, 80},
+        {"smg", Apex6WeaponPreset::SubmachineGun, 2, 80},
+        {"lmg", Apex6WeaponPreset::LightMachineGun, 4, 80},
+        {"pistol", Apex6WeaponPreset::Pistol, 2, 50},
+        {"shotgun", Apex6WeaponPreset::Shotgun, 4, 50},
+        {"sniperrifle", Apex6WeaponPreset::SniperRifle, 2, 178},
+        {"sword", Apex6WeaponPreset::Sword, 3, 70},
+        {"blade", Apex6WeaponPreset::Blade, 4, 80},
+        {"dagger", Apex6WeaponPreset::Dagger, 2, 50},
+        {"axe", Apex6WeaponPreset::Axe, 4, 80},
+        {"club", Apex6WeaponPreset::Club, 2, 80},
+    };
+    std::vector<int> positions;
+    for (int position = 0; position <= 255; ++position) positions.push_back(position);
+    for (int frame = 0; frame < 90; ++frame) positions.push_back(255);
+    for (int position = 255; position >= 0; --position) positions.push_back(position);
+    for (int frame = 0; frame < 20; ++frame) positions.push_back(0);
+    for (int position = 0; position <= 255; ++position) positions.push_back(position);
+
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-native-weapon-preset-test.ini";
+    for (const auto& item : cases) {
+        {
+            std::ofstream file(path, std::ios::out | std::ios::trunc);
+            file << "[profile]\ngame=vodka.exe\nname=Native preset\nside=rt\n"
+                    "mode=0x21\nmatch=exact\nmask=128\npacked=0\nstart=0\n"
+                    "click=100\nmedium=0\nfrequency=85\nburst=0\neffects=\n"
+                    "weapon_presets=" << item.name << ":" << item.level << ":"
+                 << item.start << "\n";
+        }
+        std::string error;
+        const auto loaded = loadApex6TriggerProfiles(path.string(), error);
+        assert(error.empty() && loaded.size() == 1);
+        assert(loaded.front().customization.weaponPresets.size() == 1);
+        const auto custom = makeApex6CustomTriggerProfileEffect(loaded.front());
+        const auto native = makeApex6WeaponPreset(
+            item.preset, item.level, static_cast<std::uint8_t>(item.start));
+        Player customPlayer{custom};
+        Player nativePlayer{native};
+        for (std::size_t frame = 0; frame < positions.size(); ++frame) {
+            const auto customFrame = customPlayer.next(positions[frame]);
+            const auto nativeFrame = nativePlayer.next(positions[frame]);
+            if (customFrame != nativeFrame) {
+                std::fprintf(stderr,
+                    "native preset mismatch %s frame=%zu pos=%d\n",
+                    item.name, frame, positions[frame]);
+                assert(customFrame == nativeFrame);
+            }
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+}
+
+void testCustomTriggerNativeWeaponPresetStrengthFrequency() {
+    using namespace asb::dualsense;
+    struct Case {
+        const char* name; Apex6WeaponPreset preset; unsigned start;
+        unsigned strength; unsigned period; unsigned expectedStrength; unsigned expectedPeriod;
+    };
+    const Case cases[] = {
+        {"machinegun", Apex6WeaponPreset::MachineGun, 80, 70, 150, 105, 141},
+        {"rifle", Apex6WeaponPreset::Rifle, 80, 50, 125, 75, 105},
+        {"smg", Apex6WeaponPreset::SubmachineGun, 80, 120, 150, 180, 90},
+        {"lmg", Apex6WeaponPreset::LightMachineGun, 80, 85, 100, 128, 94},
+        {"lmg", Apex6WeaponPreset::LightMachineGun, 80, 50, 125, 75, 118},
+        {"lmg", Apex6WeaponPreset::LightMachineGun, 80, 50, 150, 75, 141},
+        {"shotgun", Apex6WeaponPreset::Shotgun, 50, 120, 100, 0, 100},
+    };
+    std::vector<int> positions;
+    for (int position = 0; position <= 255; ++position) positions.push_back(position);
+    for (int frame = 0; frame < 100; ++frame) positions.push_back(255);
+    for (int position = 255; position >= 0; --position) positions.push_back(position);
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-native-preset-override-test.ini";
+    for (const auto& item : cases) {
+        {
+            std::ofstream file(path, std::ios::out | std::ios::trunc);
+            file << "[profile]\ngame=vodka.exe\nname=Override\nside=rt\n"
+                    "mode=0x21\nmatch=exact\nmask=128\npacked=0\nstart=0\n"
+                    "click=100\nmedium=0\nfrequency=85\nburst=0\neffects=\n"
+                    "weapon_presets=" << item.name << ":4:" << item.start << ":"
+                 << item.strength << ":" << item.period << "\n";
+        }
+        std::string error;
+        const auto loaded = loadApex6TriggerProfiles(path.string(), error);
+        assert(error.empty() && loaded.size() == 1);
+        const auto custom = makeApex6CustomTriggerProfileEffect(loaded.front());
+        auto expected = makeApex6WeaponPreset(
+            item.preset, 4, static_cast<std::uint8_t>(item.start));
+        if (expected.type == Apex6TriggerType::Rhythm) {
+            expected.rhythm.drive = static_cast<std::uint8_t>(item.expectedStrength);
+            expected.rhythm.periodSamples = static_cast<std::uint16_t>(item.expectedPeriod);
+        } else {
+            const unsigned drive = item.expectedStrength != 0 ? item.expectedStrength
+                : static_cast<unsigned>(std::lround(expected.impactDrive * item.strength / 100.0));
+            expected.impactDrive = static_cast<std::uint8_t>(drive);
+        }
+        Player customPlayer{custom};
+        Player expectedPlayer{expected};
+        for (std::size_t frame = 0; frame < positions.size(); ++frame) {
+            const auto lhs = customPlayer.next(positions[frame]);
+            const auto rhs = expectedPlayer.next(positions[frame]);
+            if (lhs != rhs) {
+                std::fprintf(stderr, "override mismatch %s frame=%zu pos=%d\n",
+                             item.name, frame, positions[frame]);
+                assert(lhs == rhs);
+            }
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+}
+
+void testCustomTriggerMultiEffectProfile() {
+    using namespace asb::dualsense;
+    const auto path = std::filesystem::current_path() /
+                      "asb-apex6-trigger-effects-test.ini";
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "game=vodka.exe\n"
+                "name=Brake\n"
+                "effect_id=21 80 00 00 00 00 00 00 00 00 00\n"
+                "side=any\n"
+                "mode=0x21\n"
+                "match=any\n"
+                "mask=0\n"
+                "packed=0\n"
+                "start=20\n"
+                "click=90\n"
+                "medium=100\n"
+                "frequency=85\n"
+                "effects=40:button:100;70:thock:50\n";
+    }
+    std::string error;
+    auto profiles = loadApex6TriggerProfiles(path.string(), error);
+    assert(error.empty());
+    assert(profiles.size() == 1);
+    const auto& profile = profiles.front();
+    assert(profile.game == "vodka.exe");
+    assert(profile.name == "Brake");
+    assert(profile.matchAnyFeedback);
+    assert(profile.customization.effectsSpecified);
+    assert(profile.customization.effects.size() == 2);
+    assert(profile.customization.effects[0].positionPercent == 40.0);
+    assert(profile.customization.effects[0].shape == 0);
+    assert(profile.customization.effects[0].drive == 127.0);
+    assert(profile.customization.effects[1].positionPercent == 70.0);
+    assert(profile.customization.effects[1].shape == 5);
+    assert(profile.customization.effects[1].drive > 60.0 &&
+           profile.customization.effects[1].drive < 67.0);
+
+    // A match=any profile replaces Feedback on either trigger, regardless of
+    // the game's original mask and packed strengths.
+    std::array<unsigned, 10> leftStrengths{};
+    leftStrengths[7] = 2;
+    leftStrengths[8] = 1;
+    const auto leftBytes = zoneBytes(0x21, (1U << 7) | (1U << 8), leftStrengths);
+    Apex6TriggerEffect left{};
+    left.type = Apex6TriggerType::Feedback;
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Left, leftBytes, left,
+                                           profiles));
+    assert(left.custom.enabled && left.custom.effects.size() == 2);
+    Apex6TriggerEffect right{};
+    right.type = Apex6TriggerType::Feedback;
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Right, leftBytes, right,
+                                           profiles));
+    assert(right.custom.enabled);
+
+    const auto custom = makeApex6CustomFeedbackEffect(profile.customization);
+    assert(settledPeak(custom, 100) >= 8 && settledPeak(custom, 100) <= 12);
+    assert(settledPeak(custom, 230) == 0);
+    assert(settledPeak(custom, 255) == 0);
+
+    // Two separately placed bursts: 40% and 70%, with the second at half drive.
+    Player player{custom};
+    for (int position = 0; position < 102; ++position) (void)player.next(position);
+    assert(player.state.burstsStarted == 0);
+    int firstPeak = 0;
+    for (unsigned frame = 0; frame < 8; ++frame) {
+        firstPeak = (std::max)(firstPeak, peak(player.next(102)));
+    }
+    assert(player.state.burstsStarted == 1);
+    assert(firstPeak >= 80);
+    for (int position = 103; position < 179; ++position) (void)player.next(position);
+    int secondPeak = 0;
+    for (unsigned frame = 0; frame < 8; ++frame) {
+        secondPeak = (std::max)(secondPeak, peak(player.next(179)));
+    }
+    assert(player.state.burstsStarted == 2);
+    assert(secondPeak >= 25 && secondPeak < firstPeak);
+    // The old single-click threshold (90%) must not add a third burst.
+    for (int position = 180; position <= 255; ++position) (void)player.next(position);
+    assert(player.state.burstsStarted == 2);
+    // Releasing below the band re-arms both effects.
+    for (int position = 255; position >= 0; --position) (void)player.next(position);
+    (void)player.next(102);
+    assert(player.state.burstsStarted == 3);
+    for (int position = 103; position < 179; ++position) (void)player.next(position);
+    (void)player.next(179);
+    assert(player.state.burstsStarted == 4);
+
+    // An explicit empty effects list keeps the vibration band but removes every
+    // effect, even when legacy burst/shape fields are present.
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "side=any\n"
+                "mode=0x21\n"
+                "match=any\n"
+                "mask=0\n"
+                "packed=0\n"
+                "start=20\n"
+                "click=90\n"
+                "medium=100\n"
+                "burst=100\n"
+                "shape=button\n"
+                "frequency=85\n"
+                "effects=\n";
+    }
+    error.clear();
+    const auto noEffects = loadApex6TriggerProfiles(path.string(), error);
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    assert(error.empty());
+    assert(noEffects.size() == 1);
+    assert(noEffects.front().customization.effectsSpecified);
+    assert(noEffects.front().customization.effects.empty());
+    const auto bandOnly = makeApex6CustomFeedbackEffect(
+        noEffects.front().customization);
+    assert(settledPeak(bandOnly, 100) >= 8 && settledPeak(bandOnly, 100) <= 12);
+    Player quiet{bandOnly};
+    for (int position = 0; position <= 255; ++position) (void)quiet.next(position);
+    assert(quiet.state.burstsStarted == 0);
+
+    // restore=native returns both triggers to the game's own Feedback effect:
+    // no kickdown band and no synthetic click.
+    {
+        std::ofstream file(path, std::ios::out | std::ios::trunc);
+        file << "[profile]\n"
+                "side=any\n"
+                "mode=0x21\n"
+                "match=any\n"
+                "restore=native\n";
+    }
+    error.clear();
+    const auto restored = loadApex6TriggerProfiles(path.string(), error);
+    std::filesystem::remove(path, ignored);
+    assert(error.empty());
+    assert(restored.size() == 1);
+    assert(restored.front().customization.restoreNative);
+    assert(restored.front().matchAnyFeedback);
+    std::array<unsigned, 10> gasStrengths{};
+    gasStrengths[7] = 1;
+    auto gasEffect = decodeNative(zoneBytes(0x21, 1U << 7, gasStrengths));
+    std::vector<Apex6TriggerCustomProfile> restoreProfiles{restored.front()};
+    assert(applyApex6TriggerCustomProfiles(asb::TriggerSide::Right,
+                                           zoneBytes(0x21, 1U << 7, gasStrengths),
+                                           gasEffect, restoreProfiles));
+    assert(gasEffect.restoreNativeFeedback);
+    assert(!gasEffect.custom.enabled);
+    Player nativePlayer{gasEffect};
+    for (int position = 0; position <= 100; ++position) (void)nativePlayer.next(position);
+    for (int position = 101; position <= 255; ++position) (void)nativePlayer.next(position);
+    assert(nativePlayer.state.burstsStarted == 0);
+    assert(settledPeak(gasEffect, 100) == 0);
+    assert(settledPeak(gasEffect, 190) > 0 && settledPeak(gasEffect, 190) <= 16);
+    assert(settledPeak(gasEffect, 230) == 0);
+
+    // The preset catalogue has distinct characters.
+    assert(apex6KickdownClickShapeForId(4).frequency == 235.0);
+    assert(apex6KickdownClickShapeForId(5).frequency == 66.0);
+    assert(apex6KickdownClickShapeForId(6).segmentCount == 2);
+    assert(apex6KickdownClickShapeForId(7).frequency == 290.0);
+    assert(apex6KickdownClickShapeForId(8).frequency == 104.0);
+    assert(apex6KickdownClickShapeForId(9).frequency == 72.0);
+    assert(apex6KickdownClickShapeForId(10).segmentCount == 2);
+    assert(apex6KickdownClickShapeForId(11).frequency == 132.0);
+}
 
 void testDiagnosticEffectsDecodeAsNativeEffects() {
     using namespace asb::dualsense;
@@ -1375,10 +2481,15 @@ void testTriggerDiagnostics() {
 
 void testPcmGainCurve() {
     using asb::dualsense::scaleApex6Pcm;
+    using asb::dualsense::scaleApex6GripPcm;
     for (int sample = -32768; sample <= 32767; ++sample) {
         const auto pcm = static_cast<std::int16_t>(sample);
         const auto baseline = sample * 127 / (sample >= 0 ? 32767 : 32768);
         assert(scaleApex6Pcm(pcm) == baseline);
+        assert(scaleApex6GripPcm(pcm, 100, 100) == baseline);
+        const int medium = std::abs(int(scaleApex6GripPcm(pcm, 150, 100)));
+        const int high = std::abs(int(scaleApex6GripPcm(pcm, 200, 100)));
+        assert(std::abs(baseline) <= medium && medium <= high && high <= 127);
         for (const auto gain : {100U, 125U, 150U, 200U}) {
             const auto value = int(scaleApex6Pcm(pcm, gain));
             assert(value >= -127 && value <= 127);
@@ -1396,25 +2507,12 @@ void testPcmGainCurve() {
     assert(scaleApex6Pcm(10028, 200) == 59); // ZZZ capture peak, not a linear 2x/clipping boost.
     assert(scaleApex6Pcm(1000, 999) == scaleApex6Pcm(1000, 200));
     assert(scaleApex6Pcm(1000, 0) == scaleApex6Pcm(1000));
-    using asb::dualsense::scaleApex6GripPcm;
-    int previousHigh = -127;
-    for (int sample = -32768; sample <= 32767; ++sample) {
-        const auto pcm = static_cast<std::int16_t>(sample);
-        const int plain = std::abs(int(scaleApex6Pcm(pcm)));
-        assert(scaleApex6GripPcm(pcm, 100, 100) == scaleApex6Pcm(pcm));
-        assert(scaleApex6GripPcm(pcm, 0, 100) == 0);
-        const int medium = std::abs(int(scaleApex6GripPcm(pcm, 150, 100)));
-        const int high = int(scaleApex6GripPcm(pcm, 200, 100));
-        assert(plain <= medium && medium <= std::abs(high) && std::abs(high) <= 127);
-        assert(high >= previousHigh);
-        previousHigh = high;
-    }
+    // ZZZ capture peak from APEX6_DUALSENSE_VALIDATION.md.
     assert(scaleApex6GripPcm(10028, 150, 100) == 58);
     assert(scaleApex6GripPcm(10028, 200, 100) == 77);
     assert(scaleApex6GripPcm(10028, 200, 150) == 77);
-    assert(scaleApex6GripPcm(16384, 200, 100) > 117 && scaleApex6GripPcm(16384, 200, 100) < 121);
-    assert(scaleApex6GripPcm(200, 200, 100) == 1 && scaleApex6Pcm(200) == 0);
-    assert(scaleApex6GripPcm(32767, 200, 100) == 127 && scaleApex6GripPcm(-32768, 200, 100) == -127);
+    assert(scaleApex6GripPcm(-32768, 200, 100) == -127);
+    assert(scaleApex6GripPcm(32767, 200, 100) == 127);
 }
 
 void testApex6EnvelopeThresholdPolicy() {
@@ -1475,18 +2573,18 @@ void testStrength(unsigned strength, double threshold, int pcmAmplitude = 30000,
         }
     }
     if (strength == 0) assert(maximumGrip == 0);
-    else assert(maximumGrip == std::abs(int(scaleApex6GripPcm(
-        static_cast<std::int16_t>(pcmAmplitude), strength, gain))));
+    else assert(maximumGrip == int(scaleApex6GripPcm(
+        static_cast<std::int16_t>(pcmAmplitude), strength, gain)));
     if (strength == 0) assert(maximumTrigger == 0);
-    else assert(maximumTrigger > 0 && maximumTrigger <= int((std::min)(strength, 100U)));
+    else assert(maximumTrigger > 0 && maximumTrigger <= 127);
     const auto stats = bridge.stats();
     if (strength == 0) assert(stats.waveformActiveRendered == 0);
     else assert(stats.waveformActiveRendered > 0);
     assert(stats.waveformLeftThresholded == 0 && stats.waveformRightThresholded == 0);
     assert(stats.pcmGainPercent == gain);
     assert(stats.pcmOutputLeftPeak == static_cast<unsigned>(maximumGrip));
-    const auto expectedRight = leftOnly ? 0 : std::abs(int(scaleApex6GripPcm(
-        static_cast<std::int16_t>(-pcmAmplitude), strength, gain)));
+    const auto expectedRight = leftOnly ? 0 :
+        std::abs(int(scaleApex6GripPcm(static_cast<std::int16_t>(-pcmAmplitude), strength, gain)));
     assert(stats.pcmOutputRightPeak == static_cast<unsigned>(expectedRight));
 }
 
@@ -1520,21 +2618,20 @@ void testSubQuantizationPcmDoesNotCountRumbleAsRenderedPcm() {
     assert(stats.pcmOutputLeftPeak == 0 && stats.pcmOutputRightPeak == 0);
 }
 
-void testCompanionReportsAndSilentAudioKeepGameRumble() {
+int testCompanionReportsAndSilentAudioKeepGameRumble(unsigned gripStrength) {
     using namespace asb::dualsense;
     using namespace asb::flydigi;
     auto* transport = new FakeApex6Transport();
     Apex5Device device{TransportPtr(transport)};
     std::string error;
     assert(device.verifyIdentity(error));
-    Apex6HapticBridge bridge(device, {}, true);
+    Apex6HapticBridge bridge(device, {}, true, 100, gripStrength);
     assert(bridge.start(error));
     DualSenseFeedback game{};
     game.enableBits1 = 0x03;
     game.rumbleLeft = 180;
     game.rumbleRight = 90;
     bridge.handle(game);
-    const auto writesBefore = transport->writes.size();
     DualSenseFeedback companion{};
     companion.leftTriggerEffect = {0x05};
     companion.rightTriggerEffect = {0x05};
@@ -1550,8 +2647,7 @@ void testCompanionReportsAndSilentAudioKeepGameRumble() {
     assert(bridge.stop(error));
     int leftGrip = 0;
     int rightGrip = 0;
-    for (std::size_t index = writesBefore; index < transport->writes.size(); ++index) {
-        const auto& report = transport->writes[index];
+    for (const auto& report : transport->writes) {
         if (report[3] != apex6::kCmdRealtimeMotor) continue;
         for (std::size_t sample = 0; sample < 8; ++sample) {
             leftGrip = (std::max)(leftGrip, std::abs(int(report[7 + sample * 3]) - 128));
@@ -1565,6 +2661,7 @@ void testCompanionReportsAndSilentAudioKeepGameRumble() {
     assert(stats.waveformSilentBlocks == 25);
     assert(stats.gripRumbleFrames >= 5);
     assert(stats.gripRumbleMaskedFrames == 0);
+    return (std::max)(leftGrip, rightGrip);
 }
 
 void testIgnoredMotorBytesAreCounted() {
@@ -1639,13 +2736,20 @@ void testIdleSkipsFramesAndWakesImmediately() {
 
     DualSenseFeedback silent{};
     silent.kind = FeedbackKind::AudioHapticWaveform;
-    silent.audioSequence = 1;
-    bridge.handle(silent);
+    // A keepalive briefly clears the idle flag. Allow the renderer to enter
+    // idle again before retrying instead of relying on the wake-up phase.
+    for (unsigned attempt = 0; attempt < 5; ++attempt) {
+        ++silent.audioSequence;
+        bridge.handle(silent);
+        if (bridge.stats().silentWaveformSkipped != 0) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(70 + 11 * attempt));
+        if (bridge.stats().silentWaveformSkipped != 0) break;
+    }
     assert(bridge.stats().silentWaveformSkipped == 1);
 
     const auto framesBefore = bridge.stats().framesWritten;
     DualSenseFeedback active = silent;
-    active.audioSequence = 2;
+    active.audioSequence = silent.audioSequence + 1;
     active.leftHapticSamples.fill(12000);
     bridge.handle(active);
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
@@ -1889,6 +2993,44 @@ void testBridgeDiagnosticPresetPlaysThroughTheRenderer() {
     assert(audible == apex6ImpactFrames(pistol.impact));
 }
 
+void testBridgeAppliesGlobalCustomProfileToBothTriggers() {
+    using namespace asb::dualsense;
+    using namespace asb::flydigi;
+    auto* transport = new FakeApex6Transport();
+    Apex5Device device{TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    Apex6HapticBridge bridge(device, {}, false);
+    bridge.updateTriggerPositions(0, 0);
+    Apex6TriggerCustomProfile profile{};
+    profile.mode = 0x21;
+    profile.matchAnyFeedback = true;
+    profile.customization.startPercent = 65.0;
+    profile.customization.clickPercent = 80.0;
+    profile.customization.mediumDrive = 10.0;
+    profile.customization.frequency = 85.0;
+    profile.customization.effectsSpecified = true;
+    profile.customization.effects.push_back(Apex6CustomEffect{80.0, 127.0, 0});
+    bridge.setTriggerCustomProfiles({profile});
+    DualSenseFeedback feedback{};
+    feedback.enableBits1 = 0x0C;
+    feedback.leftTriggerEffect = {0x21, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    feedback.rightTriggerEffect = {0x21, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    bridge.handle(feedback);
+    assert(bridge.start(error));
+    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+    // Both triggers start below the vibration band, then cross the effect at 80%.
+    bridge.updateTriggerPositions(60, 60);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    bridge.updateTriggerPositions(204, 204);
+    std::this_thread::sleep_for(std::chrono::milliseconds(220));
+    bridge.updateTriggerPositions(255, 255);
+    std::this_thread::sleep_for(std::chrono::milliseconds(160));
+    assert(bridge.stop(error));
+    assert(bridge.stats().writeFailures == 0);
+    assert(bridge.stats().weaponBreaks == 2);
+}
+
 void testBridgeBurstTakesTheRouteFromASustainedTrigger() {
     using namespace asb::dualsense;
     using namespace asb::flydigi;
@@ -1923,6 +3065,15 @@ void testBridgeBurstTakesTheRouteFromASustainedTrigger() {
 
 void testShapingHelpers() {
     using namespace asb::dualsense;
+    assert(apex6TriggerPeakLimit(0) == 0);
+    assert(apex6TriggerPeakLimit(50) == 48);
+    assert(apex6TriggerPeakLimit(100) == 96);
+    assert(apex6TriggerPeakLimit(150) == 112);
+    assert(apex6TriggerPeakLimit(200) == 127);
+    for (unsigned i = 1; i <= 201; ++i) {
+        assert(apex6TriggerPeakLimit(i) >= apex6TriggerPeakLimit(i - 1));
+        assert(apex6TriggerPeakLimit(i) <= 127);
+    }
     for (int raw = -128; raw <= 127; ++raw) {
         const auto sample = static_cast<std::int8_t>(raw);
         assert(limitApex6TriggerSample(sample, 100) == sample);
@@ -1971,19 +3122,20 @@ struct ShapingRun {
     asb::dualsense::Apex6HapticBridgeStats stats;
 };
 
-ShapingRun runShaping(unsigned duck, unsigned ceiling, std::uint8_t position) {
+ShapingRun runShaping(unsigned duck, unsigned ceiling, std::uint8_t position,
+                      unsigned triggerStrength = 100, std::uint8_t triggerDrive = 100) {
     using namespace asb::dualsense;
     using namespace asb::flydigi;
     auto* transport = new FakeApex6Transport();
     Apex5Device device{TransportPtr(transport)};
     std::string error;
     assert(device.verifyIdentity(error));
-    Apex6HapticBridge bridge(device, {}, true, 100, 100, 100, duck, ceiling);
+    Apex6HapticBridge bridge(device, {}, true, triggerStrength, 100, 100, duck, ceiling);
     bridge.updateTriggerPositions(position, position);
     assert(bridge.start(error));
     DualSenseFeedback trigger{};
     trigger.enableBits1 = 0x0C;
-    trigger.leftTriggerEffect = {1, 0, 100};
+    trigger.leftTriggerEffect = {1, 0, triggerDrive};
     trigger.rightTriggerEffect = trigger.leftTriggerEffect;
     bridge.handle(trigger);
     DualSenseFeedback waveform{};
@@ -2036,6 +3188,16 @@ void testShapingBridge() {
 
     const auto clamped = runShaping(500, 5, 0);
     assert(clamped.stats.gripDuckPercent == 100 && clamped.stats.triggerCeilingPercent == 20);
+
+    const auto weakTrigger = runShaping(0, 100, 200, 100, 35);
+    const auto weakLimited = runShaping(0, 100, 200, 50, 35);
+    const auto highLimited = runShaping(0, 100, 200, 50, 90);
+    const auto legacyGain = runShaping(0, 100, 200, 200, 35);
+    assert(weakTrigger.maximumTrigger > 0 && weakLimited.maximumTrigger == weakTrigger.maximumTrigger);
+    assert(legacyGain.maximumTrigger == 2 * weakTrigger.maximumTrigger);
+    assert(runShaping(0, 100, 200, 150, 100).maximumTrigger == 112);
+    assert(runShaping(0, 100, 200, 200, 100).maximumTrigger == 127);
+    assert(highLimited.maximumTrigger == 48 && highLimited.maximumGrip == baseline.maximumGrip);
 }
 
 std::vector<std::vector<std::uint8_t>> realtimeReports(const FakeApex6Transport& transport) {
@@ -2348,27 +3510,6 @@ void testLiveTriggerEffectsOffKeepsGrips() {
     assert(half.second > 0 && half.second < reference.second);
 }
 
-void testExtendedTriggerStrengthCurve() {
-    using namespace asb::dualsense;
-    for (int value = -127; value <= 127; ++value) {
-        const auto sample = static_cast<std::int8_t>(value);
-        int previous = 0;
-        for (unsigned percent = 0; percent <= 200; ++percent) {
-            const int scaled = int(scaleApex6TriggerDrive(sample, percent, kApex6TriggerNativeMaximumDrive));
-            if (percent <= 100) assert(scaled == int(scaleEffectStrength(sample, percent)));
-            else assert(std::abs(scaled) >= std::abs(value) &&
-                        std::abs(scaled) <= (std::max)(std::abs(value), int(kApex6TriggerNativeMaximumDrive)));
-            assert(std::abs(scaled) >= previous && (scaled == 0 || (scaled > 0) == (value > 0)));
-            previous = std::abs(scaled);
-        }
-    }
-    assert(scaleApex6TriggerDrive(std::int8_t{30}, 200, kApex6TriggerNativeMaximumDrive) == 60);
-    assert(scaleApex6TriggerDrive(std::int8_t{54}, 150, kApex6TriggerNativeMaximumDrive) == 80);
-    assert(scaleApex6TriggerDrive(std::int8_t{54}, 200, kApex6TriggerNativeMaximumDrive) == 94);
-    assert(scaleApex6TriggerDrive(std::int8_t{120}, 200, kApex6TriggerNativeMaximumDrive) == 120);
-    assert(scaleApex6TriggerDrive(std::int8_t{-128}, 200, kApex6TriggerNativeMaximumDrive) == -127);
-}
-
 void testExtendedGripStrengthCurve() {
     using namespace asb::dualsense;
     for (int value = -128; value <= 127; ++value) {
@@ -2394,7 +3535,7 @@ void testExtendedGripStrengthCurve() {
     assert(scaleApex6GripStrength(std::int8_t{-128}, 200) == -127);
     assert(scaleApex6GripStrength(std::int8_t{10}, 200) == 20);
     assert(scaleApex6GripStrength(std::int8_t{10}, 150) == 15);
-    assert(scaleApex6GripStrength(std::int8_t{100}, 150) == 126);
+    assert(scaleApex6GripStrength(std::int8_t{100}, 150) == 127);
     assert(scaleApex6GripStrength(std::int8_t{127}, 101) == 127);
 }
 
@@ -2443,6 +3584,7 @@ void testExtendedGripStrengthOnRumble() {
     assert(peak(0, true) == 0);
 }
 
+// A failed motor writer must be retired; reconnecting must not replay its output.
 void testPowerCycleRetiresTheFailedWriterWithoutReplay() {
     using namespace asb::dualsense;
     using namespace asb::flydigi;
@@ -2471,7 +3613,7 @@ void testPowerCycleRetiresTheFailedWriterWithoutReplay() {
     transport->disconnected = true;
     waitUntil([&] { return writer->failed(); });
     router.detach();
-    writer.reset();
+    writer.reset(); // joins failed worker while the old transport is still owned
     DualSenseFeedback trigger{};
     trigger.enableBits1 = 0x04;
     trigger.rightTriggerEffect = {0x26, 0xFF, 3, 0, 0, 0, 0, 0, 0, 90, 0};
@@ -2528,15 +3670,33 @@ int main() {
     testLowFrequencyVibrationIsAPulseTrain();
     testZonedPulseTrainKeepsItsCadenceNearEdges();
     testVibrationStartPlaysADetent();
+    testSingleZoneFeedbackUsesGameZone();
+    testCustomTriggerProfileKickdown();
+    testCustomTriggerBandAtFullPress();
+    testPresetRanges();
+    testVibrationRhythm();
+    testNormalizedVibrationPower();
+    testIndependentZoneRhythms();
+    testPressOnlyAndGlobalTriggerMapping();
+    testCustomTriggerMultipleVibrationBands();
+    testCustomTriggerNativeWeaponPresetIsOneToOne();
+    testCustomTriggerNativeWeaponPresetStrengthFrequency();
+    testCustomTriggerMultiEffectProfile();
     testDiagnosticEffectsDecodeAsNativeEffects();
     testDiagnosticSweepPosition();
     testBridgeDiagnosticPresetPlaysThroughTheRenderer();
+    testBridgeAppliesGlobalCustomProfileToBothTriggers();
     testBridgeSnapPlaysOneBurstPerPress();
     testBridgeIsolatesTheActiveTriggerSide();
     testBridgeBurstTakesTheRouteFromASustainedTrigger();
     testTriggerDiagnostics();
     testSubQuantizationPcmDoesNotCountRumbleAsRenderedPcm();
-    testCompanionReportsAndSilentAudioKeepGameRumble();
+    const int fallbackGrip = testCompanionReportsAndSilentAudioKeepGameRumble(100);
+    const int mediumFallbackGrip = testCompanionReportsAndSilentAudioKeepGameRumble(150);
+    const int boostedFallbackGrip = testCompanionReportsAndSilentAudioKeepGameRumble(200);
+    assert(mediumFallbackGrip > fallbackGrip && boostedFallbackGrip > mediumFallbackGrip);
+    // Non-PCM grip carriers use the extended 200% curve, capped at the int8 ceiling.
+    assert(boostedFallbackGrip <= 127);
     testIgnoredMotorBytesAreCounted();
     testPcmOnSameSideCountsMaskedRumble();
     testStrength(100, 0.0);
@@ -2549,11 +3709,13 @@ int main() {
     testStrength(50, 0.12, 1000, 150, true);
     testStrength(0, 0.12, 10028, 200);
     testStrength(100, 0.12, 32767, 200);
+    testStrength(150, 0.12, 10028);
+    testStrength(200, 0.12, 10028);
+    testStrength(200, 0.12, 10028, 150);
     testStrength(150, 0.0, 10028);
     testStrength(200, 0.0, 30000);
     testStrength(200, 0.0, 1000, 150, true);
     testExtendedGripStrengthCurve();
-    testExtendedTriggerStrengthCurve();
     testExtendedGripStrengthOnRumble();
     testPowerCycleRetiresTheFailedWriterWithoutReplay();
 

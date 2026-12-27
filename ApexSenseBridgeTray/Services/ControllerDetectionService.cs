@@ -465,6 +465,18 @@ namespace ApexSenseBridgeTray.Services
             return ParseCandidate(output, out candidate);
         }
 
+        /// <summary>
+        /// One-shot controller count used by the startup "Start bridge" path
+        /// before the dashboard's detection timer is running. Returns 0 when
+        /// the engine cannot enumerate controllers.
+        /// </summary>
+        internal static int ReadConnectedControllerCount()
+        {
+            string candidate;
+            ReadCandidate(out candidate);
+            return CountCandidates(candidate);
+        }
+
         internal static string ParseCandidate(string output, out string candidate)
         {
             candidate = string.Empty;
