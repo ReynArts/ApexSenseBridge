@@ -74,12 +74,7 @@ std::uint16_t crc16Ccitt(std::span<const std::uint8_t> data) noexcept {
     return crc;
 }
 
-std::vector<std::uint8_t> buildSolidLightingRam(
-    std::uint8_t red, std::uint8_t green, std::uint8_t blue,
-    std::uint8_t brightness, bool vibration) {
-    const std::array<std::uint8_t, 6> data{
-        kLightingSolid, red, green, blue, brightness,
-        static_cast<std::uint8_t>(vibration ? 1 : 0)};
+static std::vector<std::uint8_t> wrapLighting(std::span<const std::uint8_t> data) {
     std::vector<std::uint8_t> bin(kLightingMagic.begin(), kLightingMagic.end());
     put16(bin, kLightingVersion);
     put32(bin, static_cast<std::uint32_t>(data.size()));
@@ -92,6 +87,35 @@ std::vector<std::uint8_t> buildSolidLightingRam(
     put16(ram, crc16Ccitt(bin));
     ram.insert(ram.end(), bin.begin(), bin.end());
     return ram;
+}
+
+std::vector<std::uint8_t> buildSolidLightingRam(
+    std::uint8_t red, std::uint8_t green, std::uint8_t blue,
+    std::uint8_t brightness, bool vibration) {
+    return wrapLighting(std::array<std::uint8_t, 6>{
+        kLightingSolid, red, green, blue, brightness,
+        static_cast<std::uint8_t>(vibration)});
+}
+
+std::vector<std::uint8_t> buildTwoColorGradientRam(
+    std::array<std::uint8_t, 3> first, std::array<std::uint8_t, 3> second,
+    std::uint8_t brightness, std::uint8_t speed, bool vibration) {
+    return wrapLighting(std::array<std::uint8_t, 11>{
+        kLightingGradient, brightness, speed, 2,
+        first[0], first[1], first[2], second[0], second[1], second[2],
+        static_cast<std::uint8_t>(vibration)});
+}
+
+std::vector<std::uint8_t> buildFadeThroughBlackLightingRam(
+    std::array<std::uint8_t, 3> first, std::array<std::uint8_t, 3> second,
+    std::uint8_t brightness, std::uint8_t speed, bool vibration) {
+    // Include a black palette entry on each side so the firmware fades
+    // each hue down before starting the other, including at the loop boundary.
+    return wrapLighting(std::array<std::uint8_t, 17>{
+        kLightingGradient, brightness, speed, 4,
+        first[0], first[1], first[2], 0, 0, 0,
+        second[0], second[1], second[2], 0, 0, 0,
+        static_cast<std::uint8_t>(vibration)});
 }
 
 std::optional<LightingConfig> parseLightingRam(

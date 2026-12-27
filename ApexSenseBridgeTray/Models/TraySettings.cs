@@ -1,4 +1,5 @@
 using ApexSenseBridge.Common;
+using ApexSenseBridgeTray.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -58,6 +59,14 @@ namespace ApexSenseBridgeTray.Models
 
     public class TraySettings
     {
+        public const string DefaultRgbColorHex = "#003791";
+        // Default RGB color for the APEX 5 / APEX 6 Pro lightbar. It is used by
+        // the idle helper when no bridge runs and as the bridge's fallback
+        // color; per-game overrides below are independent of SyncLightbar.
+        public bool DefaultRgbEnabled { get; set; }
+        public string DefaultRgbColor { get; set; }
+        // Per-game RGB overrides keyed by normalized title and/or display title.
+        public Dictionary<string, string> GameRgbColors { get; set; }
         public bool AutoDetectGames { get; set; }
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
@@ -203,6 +212,9 @@ namespace ApexSenseBridgeTray.Models
             EnableNotifications = true;
             EnableRumble = true;
             SyncLightbar = false;
+            DefaultRgbEnabled = false;
+            DefaultRgbColor = DefaultRgbColorHex;
+            GameRgbColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             ZoneEmulation = true;
             Apex6Rate2kHz = true;
             HapticThresholdPercent = 12;
@@ -262,6 +274,145 @@ namespace ApexSenseBridgeTray.Models
                     if (tuning != null) GameTunings[trimmed] = tuning.Clone();
                 }
             }
+        }
+
+        // Accepts "#RRGGBB" or "RRGGBB" (whitespace trimmed, hex
+        // case-insensitive) and returns the canonical uppercase "#RRGGBB",
+        // or an empty string for anything else.
+        public static string NormalizeRgbHex(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            var trimmed = value.Trim();
+            if (trimmed.Length > 0 && trimmed[0] == '#') trimmed = trimmed.Substring(1);
+            if (trimmed.Length != 6) return string.Empty;
+            for (int i = 0; i < trimmed.Length; i++)
+            {
+                if (!IsRgbHexDigit(trimmed[i])) return string.Empty;
+            }
+            return "#" + trimmed.ToUpperInvariant();
+        }
+
+        public static bool TryParseRgbHex(string value, out byte r, out byte g, out byte b)
+        {
+            r = 0;
+            g = 0;
+            b = 0;
+            var normalized = NormalizeRgbHex(value);
+            if (normalized.Length != 7) return false;
+            r = (byte)((RgbHexValue(normalized[1]) << 4) | RgbHexValue(normalized[2]));
+            g = (byte)((RgbHexValue(normalized[3]) << 4) | RgbHexValue(normalized[4]));
+            b = (byte)((RgbHexValue(normalized[5]) << 4) | RgbHexValue(normalized[6]));
+            return true;
+        }
+
+        private static bool IsRgbHexDigit(char value)
+        {
+            return (value >= '0' && value <= '9') ||
+                   (value >= 'a' && value <= 'f') ||
+                   (value >= 'A' && value <= 'F');
+        }
+
+        private static int RgbHexValue(char value)
+        {
+            if (value >= '0' && value <= '9') return value - '0';
+            if (value >= 'a' && value <= 'f') return value - 'a' + 10;
+            return value - 'A' + 10;
+        }
+
+        // Looks a game up by normalized identity or display title,
+        // case-insensitively. Returns the canonical "#RRGGBB" color or an
+        // empty string when no valid override exists.
+        public string GetGameRgbColor(string normalizedOrTitle)
+        {
+            if (string.IsNullOrWhiteSpace(normalizedOrTitle)) return string.Empty;
+            var requested = normalizedOrTitle.Trim();
+            var normalizedRequest = CloudGameListService.Normalize(requested);
+            lock (this)
+            {
+                if (GameRgbColors == null) return string.Empty;
+                foreach (var item in GameRgbColors)
+                {
+                    if (!string.Equals(item.Key, requested, StringComparison.OrdinalIgnoreCase)) continue;
+                    var direct = NormalizeRgbHex(item.Value);
+                    if (direct.Length > 0) return direct;
+                }
+                if (normalizedRequest.Length == 0) return string.Empty;
+                foreach (var item in GameRgbColors)
+                {
+                    if (!string.Equals(item.Key, normalizedRequest, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(CloudGameListService.Normalize(item.Key), normalizedRequest,
+                                       StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    var matched = NormalizeRgbHex(item.Value);
+                    if (matched.Length > 0) return matched;
+                }
+                return string.Empty;
+            }
+        }
+
+        // Mirrors SetGameTuning: removes the previous normalized/title aliases,
+        // then stores the canonical color under both identities when valid.
+        // An empty or invalid color removes the per-game override entirely.
+        public void SetGameRgbColor(string normalized, string title, string color)
+        {
+            var canonical = NormalizeRgbHex(color);
+            lock (this)
+            {
+                if (GameRgbColors == null)
+                    GameRgbColors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var keys = new List<string>();
+                AddRgbColorKey(keys, normalized);
+                AddRgbColorKey(keys, title);
+                foreach (var key in keys)
+                {
+                    string existing = null;
+                    foreach (var current in GameRgbColors.Keys)
+                    {
+                        if (string.Equals(current, key, StringComparison.OrdinalIgnoreCase))
+                        {
+                            existing = current;
+                            break;
+                        }
+                    }
+                    if (existing != null) GameRgbColors.Remove(existing);
+                }
+                if (canonical.Length == 0 || keys.Count == 0) return;
+                foreach (var key in keys) GameRgbColors[key] = canonical;
+            }
+        }
+
+        private static void AddRgbColorKey(List<string> keys, string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var trimmed = value.Trim();
+            foreach (var key in keys)
+            {
+                if (string.Equals(key, trimmed, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            keys.Add(trimmed);
+        }
+
+        // Null-guards and canonicalizes the persisted RGB fields. Called by
+        // Load(); malformed or missing values fall back to the defaults and
+        // invalid per-game colors are dropped.
+        internal void NormalizeRgbSettings()
+        {
+            DefaultRgbColor = NormalizeRgbHex(DefaultRgbColor);
+            if (DefaultRgbColor.Length == 0) DefaultRgbColor = DefaultRgbColorHex;
+            var normalizedGames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (GameRgbColors != null)
+            {
+                foreach (var item in GameRgbColors)
+                {
+                    if (string.IsNullOrWhiteSpace(item.Key)) continue;
+                    var canonical = NormalizeRgbHex(item.Value);
+                    if (canonical.Length == 0) continue;
+                    normalizedGames[item.Key.Trim()] = canonical;
+                }
+            }
+            GameRgbColors = normalizedGames;
         }
 
         public bool IsGameExcluded(string normalizedOrTitle)
@@ -554,6 +705,7 @@ namespace ApexSenseBridgeTray.Models
                     if (settings != null)
                     {
                         settings.ResetTransientState();
+                settings.NormalizeRgbSettings();
                         settings.TriggerStrengthPercent = Math.Max(0, Math.Min(100, settings.TriggerStrengthPercent));
                         settings.VibrationStrengthPercent = Math.Max(0, Math.Min(200, settings.VibrationStrengthPercent));
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));

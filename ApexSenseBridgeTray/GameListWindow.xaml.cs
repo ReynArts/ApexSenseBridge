@@ -1092,6 +1092,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
+                else if (item == TileSettingDefaultRgb) OnSettingDefaultRgbToggled(null, null);
+                else if (item == BtnDefaultRgbColor) OnDefaultRgbColorClick(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
@@ -2016,6 +2018,7 @@ namespace ApexSenseBridgeTray
             {
                 if (TxtDetailEmpty != null) TxtDetailEmpty.Visibility = Visibility.Visible;
                 if (ScrollDetail != null) ScrollDetail.Visibility = Visibility.Collapsed;
+                UpdateGameRgbPanel();
                 return;
             }
 
@@ -2038,6 +2041,7 @@ namespace ApexSenseBridgeTray
             if (TxtDetailApexProfile != null) TxtDetailApexProfile.Text = game.SelectedApexProfileDisplay;
             UpdateApexProfileSelector();
             UpdateGameTuningPanel();
+            UpdateGameRgbPanel();
             UpdateExecutableChoices();
 
             if (TxtDetailExcludeAction != null)
@@ -2399,6 +2403,86 @@ namespace ApexSenseBridgeTray
             settings.Save();
             ApplyLiveTuningToSession();
             UpdateGameTuningLabels();
+        }
+
+        private void UpdateGameRgbPanel()
+        {
+            if (PnlGameRgb == null || RowGameRgbColor == null) return;
+            var game = SelectedGame;
+            if (game == null || settings == null)
+            {
+                PnlGameRgb.Visibility = Visibility.Collapsed;
+                RowGameRgbColor.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            string color = settings.GetGameRgbColor(game.Normalized);
+            bool hasColor = color.Length > 0;
+            PnlGameRgb.Visibility = Visibility.Visible;
+            UpdateSettingToggle(BadgeGameRgb, DotGameRgb, hasColor);
+            RowGameRgbColor.Visibility = hasColor ? Visibility.Visible : Visibility.Collapsed;
+            if (hasColor)
+            {
+                ApplyRgbSwatch(SwatchGameRgbColor, TxtGameRgbColor, color);
+            }
+            else if (TxtGameRgbColor != null)
+            {
+                TxtGameRgbColor.Text = string.Empty;
+            }
+        }
+
+        private void OnGameRgbToggleClick(object sender, MouseButtonEventArgs e)
+        {
+            var game = SelectedGame;
+            if (game == null || settings == null) return;
+            if (e != null) e.Handled = true;
+
+            string current = settings.GetGameRgbColor(game.Normalized);
+            if (current.Length > 0)
+            {
+                // Turning the override off removes the fixed color: the game's own
+                // lightbar feedback (and the default fallback) applies again.
+                settings.SetGameRgbColor(game.Normalized, game.Title, string.Empty);
+            }
+            else
+            {
+                string starting = TraySettings.NormalizeRgbHex(settings.DefaultRgbColor);
+                if (starting.Length == 0) starting = TraySettings.DefaultRgbColorHex;
+                settings.SetGameRgbColor(game.Normalized, game.Title, starting);
+            }
+            settings.Save();
+            UpdateDetailPane();
+        }
+
+        private void OnGameRgbColorClick(object sender, RoutedEventArgs e)
+        {
+            var game = SelectedGame;
+            if (game == null || settings == null) return;
+
+            string current = settings.GetGameRgbColor(game.Normalized);
+            if (current.Length == 0)
+            {
+                current = TraySettings.NormalizeRgbHex(settings.DefaultRgbColor);
+                if (current.Length == 0) current = TraySettings.DefaultRgbColorHex;
+            }
+
+            string selected = null;
+            gamepadNav?.Stop();
+            try
+            {
+                var dialog = new RgbColorWindow(current, game.Title) { Owner = this };
+                if (dialog.ShowDialog() == true) selected = dialog.SelectedHex;
+            }
+            finally
+            {
+                gamepadNav?.Start();
+            }
+
+            string normalized = TraySettings.NormalizeRgbHex(selected);
+            if (normalized.Length == 0) return;
+            settings.SetGameRgbColor(game.Normalized, game.Title, normalized);
+            settings.Save();
+            UpdateDetailPane();
         }
 
         private void UpdateApexProfileSelector()
@@ -3186,6 +3270,13 @@ namespace ApexSenseBridgeTray
             TileSettingSyncLightbar.Visibility = TileSettingSyncLightbar.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
             SliderLightbarBrightness.IsEnabled = TileSettingSyncLightbar.IsEnabled;
             RowLightbarBrightness.Visibility = TileSettingSyncLightbar.Visibility;
+            // Default RGB is a global fallback: offered for the same lightbar models,
+            // but its visibility/availability never depends on SyncLightbar's value.
+            TileSettingDefaultRgb.IsEnabled = TileSettingSyncLightbar.IsEnabled;
+            TileSettingDefaultRgb.Visibility = TileSettingSyncLightbar.Visibility;
+            RowDefaultRgbColor.IsEnabled = TileSettingSyncLightbar.IsEnabled;
+            RowDefaultRgbColor.Visibility = TileSettingSyncLightbar.Visibility;
+            BtnDefaultRgbColor.IsEnabled = TileSettingSyncLightbar.IsEnabled;
             TileSettingZoneEmulation.IsEnabled = lastControllerStatus == "apex5";
             TileSettingZoneEmulation.Visibility = TileSettingZoneEmulation.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
             TileSettingApex6Rate2kHz.IsEnabled = lastControllerStatus == "apex6";
@@ -3207,6 +3298,8 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
+            UpdateSettingToggle(BadgeSettingDefaultRgb, DotSettingDefaultRgb, settings.DefaultRgbEnabled);
+            UpdateRgbSettingViews();
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
             UpdateStickTouchpadView();
@@ -3686,6 +3779,65 @@ namespace ApexSenseBridgeTray
                 var calibration = settings.GetControllerCalibration(lastControllerStatus);
                 calibration.SyncLightbar = !calibration.SyncLightbar;
             }
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void UpdateRgbSettingViews()
+        {
+            if (settings == null) return;
+            string defaultColor = TraySettings.NormalizeRgbHex(settings.DefaultRgbColor);
+            if (defaultColor.Length == 0) defaultColor = TraySettings.DefaultRgbColorHex;
+            ApplyRgbSwatch(SwatchDefaultRgbColor, TxtDefaultRgbColor, defaultColor);
+        }
+
+        private static void ApplyRgbSwatch(Border swatch, TextBlock hexLabel, string color)
+        {
+            string normalized = TraySettings.NormalizeRgbHex(color);
+            if (normalized.Length == 0) normalized = TraySettings.DefaultRgbColorHex;
+            if (swatch != null)
+            {
+                byte r, g, b;
+                if (TraySettings.TryParseRgbHex(normalized, out r, out g, out b))
+                {
+                    var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+                    brush.Freeze();
+                    swatch.Background = brush;
+                }
+            }
+            if (hexLabel != null) hexLabel.Text = normalized;
+        }
+
+        private void OnSettingDefaultRgbToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null || (lastControllerStatus != "apex5" && lastControllerStatus != "apex6")) return;
+            settings.DefaultRgbEnabled = !settings.DefaultRgbEnabled;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnDefaultRgbColorClick(object sender, RoutedEventArgs e)
+        {
+            if (settings == null) return;
+
+            string current = TraySettings.NormalizeRgbHex(settings.DefaultRgbColor);
+            if (current.Length == 0) current = TraySettings.DefaultRgbColorHex;
+
+            string selected = null;
+            gamepadNav?.Stop();
+            try
+            {
+                var dialog = new RgbColorWindow(current, LocalizationManager.Get("Loc_DefaultRgb")) { Owner = this };
+                if (dialog.ShowDialog() == true) selected = dialog.SelectedHex;
+            }
+            finally
+            {
+                gamepadNav?.Start();
+            }
+
+            string normalized = TraySettings.NormalizeRgbHex(selected);
+            if (normalized.Length == 0) return;
+            settings.DefaultRgbColor = normalized;
             settings.Save();
             UpdateSettingsView();
         }

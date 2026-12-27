@@ -22,6 +22,7 @@ $signedRoot = [System.IO.Path]::GetFullPath($SignedDirectory)
 $payloads = @(
     @{ Name = "ApexSenseBridge.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridge.exe" },
     @{ Name = "ApexSenseBridgeControl.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeControl.exe" },
+    @{ Name = "ApexSenseBridgeRGB.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeRGB.exe" },
     @{ Name = "ApexSenseBridgeTray.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeTray.exe" },
     @{ Name = "ApexSenseBridgeUpdater.exe"; Destination = Join-Path $releaseDirectory "ApexSenseBridgeUpdater.exe" },
     @{ Name = "viiper.exe"; Destination = Join-Path $releaseDirectory "viiper.exe" },
@@ -53,4 +54,3 @@ foreach ($payload in $payloads) {
 }
 
 Write-Host "Applied SignPath payload signed by $publisher" -ForegroundColor Green
-

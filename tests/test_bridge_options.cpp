@@ -64,12 +64,18 @@ int main() {
     assert(defaults.options.touchpadStickMode == StickMode::Off);
     assert(defaults.options.zoneEmulation);
     assert(defaults.options.lightbarBrightnessPercent == 100);
+    assert(!defaults.options.lightbarGameColor);
+    assert(!defaults.options.lightbarDefaultColor);
+    assert(defaults.options.lightbarStateFile.empty());
 
     const auto complete = parse({
         "3", "--seconds", "42", "--viiper", "C:\\Tools\\Viiper.exe",
         "--virtual-backend", "sidecar", "--telemetry-json", "result.json",
         "--xinput-index", "2", "--rumble", "--sync-lightbar",
         "--lightbar-brightness", "40",
+        "--lightbar-game-color", "#12aBfF",
+        "--lightbar-default-color", "0a1B2C",
+        "--lightbar-state-file", "C:\\State\\lightbar_idle_state.txt",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
         "--touchpad-profile", "warframe", "--touchpad-stick-mode", "split",
@@ -86,6 +92,14 @@ int main() {
     assert(complete.options.routeRumble);
     assert(complete.options.syncLightbar);
     assert(complete.options.lightbarBrightnessPercent == 40);
+    assert(complete.options.lightbarGameColor);
+    assert((*complete.options.lightbarGameColor ==
+            std::array<std::uint8_t, 3>{0x12, 0xAB, 0xFF}));
+    assert(complete.options.lightbarDefaultColor);
+    assert((*complete.options.lightbarDefaultColor ==
+            std::array<std::uint8_t, 3>{0x0A, 0x1B, 0x2C}));
+    assert(complete.options.lightbarStateFile ==
+           "C:\\State\\lightbar_idle_state.txt");
     assert(complete.options.hapticThresholdPercent == 25);
     assert(complete.options.apex4GyroStrengthPercent == 175);
     assert(complete.options.apex4GyroYawStrengthPercent == 225);
@@ -252,6 +266,54 @@ int main() {
     }
     assert(!parse({"--lightbar-brightness"}).succeeded);
     assert(usage.find("--lightbar-brightness 0..100") != std::string_view::npos);
+    {
+        // Lightbar colors accept RRGGBB and #RRGGBB in either case and do not
+        // require --sync-lightbar (they enable RGB control on their own).
+        const auto game = parse({"--lightbar-game-color", "00ff7f"});
+        assert(game.succeeded && game.options.lightbarGameColor);
+        assert((*game.options.lightbarGameColor ==
+                std::array<std::uint8_t, 3>{0x00, 0xFF, 0x7F}));
+        assert(!game.options.lightbarDefaultColor);
+        assert(!game.options.syncLightbar);
+        const auto fallback = parse({"--lightbar-default-color", "#A1B2C3"});
+        assert(fallback.succeeded && fallback.options.lightbarDefaultColor);
+        assert((*fallback.options.lightbarDefaultColor ==
+                std::array<std::uint8_t, 3>{0xA1, 0xB2, 0xC3}));
+        assert(!fallback.options.lightbarGameColor);
+        assert(!fallback.options.syncLightbar);
+        assert(usage.find("--lightbar-game-color RRGGBB|#RRGGBB") !=
+               std::string_view::npos);
+        assert(usage.find("--lightbar-default-color RRGGBB|#RRGGBB") !=
+               std::string_view::npos);
+    }
+    for (const auto invalid : {"", "12345", "1234567", "GGGGGG", "#12345",
+                               "#1234567", "##123456", "0x123456", "12345g",
+                               " 123456", "123456 ", "12 34 56", "#12 456",
+                               "12345678", "abcde"}) {
+        const auto game = parse({"--lightbar-game-color", invalid});
+        assert(!game.succeeded);
+        assert(game.error.find("--lightbar-game-color") != std::string::npos);
+        const auto fallback = parse({"--lightbar-default-color", invalid});
+        assert(!fallback.succeeded);
+        assert(fallback.error.find("--lightbar-default-color") !=
+               std::string::npos);
+    }
+    assert(!parse({"--lightbar-game-color"}).succeeded);
+    assert(!parse({"--lightbar-default-color"}).succeeded);
+    {
+        const auto live = parse(
+            {"--lightbar-state-file", "C:\\State\\lightbar_idle_state.txt"});
+        assert(live.succeeded);
+        assert(live.options.lightbarStateFile ==
+               "C:\\State\\lightbar_idle_state.txt");
+        assert(!live.options.syncLightbar);
+        assert(!live.options.lightbarGameColor);
+        assert(!live.options.lightbarDefaultColor);
+        assert(usage.find("--lightbar-state-file PATH") !=
+               std::string_view::npos);
+    }
+    assert(!parse({"--lightbar-state-file"}).succeeded);
+    assert(!parse({"--lightbar-state-file", ""}).succeeded);
     assert(usage.find("YAW[:RGBBRIGHTNESS]") != std::string_view::npos);
     assert(usage.find("--vibration-strength 0..200") != std::string_view::npos);
     assert(usage.find("[--no-zone-emulation]") != std::string_view::npos);

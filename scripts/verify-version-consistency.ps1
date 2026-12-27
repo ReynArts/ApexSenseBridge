@@ -294,6 +294,7 @@ if ($CheckArtifacts) {
     foreach ($artifact in @(
         "build-win\Release\ApexSenseBridge.exe",
         "build-win\Release\ApexSenseBridgeControl.exe",
+        "build-win\Release\ApexSenseBridgeRGB.exe",
         "build-win\Release\ApexSenseBridgeTray.exe",
         "build-win\Release\ApexSenseBridgeUpdater.exe",
         "playnite\ApexSenseBridge\bin\Release\ApexSenseBridge.dll",
@@ -348,6 +349,7 @@ if ($RequireSignatures) {
     $signedPaths = @(
         "build-win\Release\ApexSenseBridge.exe",
         "build-win\Release\ApexSenseBridgeControl.exe",
+        "build-win\Release\ApexSenseBridgeRGB.exe",
         "build-win\Release\ApexSenseBridgeTray.exe",
         "build-win\Release\ApexSenseBridgeUpdater.exe",
         "build-win\Release\viiper.exe",
