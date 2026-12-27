@@ -3,6 +3,7 @@
 #endif
 
 #include "cli/BridgeRuntimeSupport.h"
+#include "platform/SessionBattery.h"
 
 #include <cassert>
 #include <chrono>
@@ -277,5 +278,21 @@ int main() {
     for (const auto refused : {"", "200", "401 100", "104 201", "104 100 1", "a 100", "-1 100", "104  100"}) {
         assert(!asb::cli::parseAudioHapticTestValues(refused));
     }
+
+    using asb::platform::SessionBattery;
+    const SessionBattery::Clock::time_point observedAt{1000s};
+    SessionBattery battery;
+    assert(battery.state(observedAt) == asb::platform::kSessionBatteryUnknown);
+    battery.observe(80, false, observedAt);
+    assert(battery.state(observedAt) == (0x200U | 80U));
+    assert(battery.state(observedAt + asb::platform::kSessionBatteryMaximumAge) == (0x200U | 80U));
+    assert(battery.state(observedAt + asb::platform::kSessionBatteryMaximumAge + 1ms) ==
+           asb::platform::kSessionBatteryUnknown);
+    battery.observe(20, true, observedAt + 90s);
+    assert(battery.state(observedAt + 91s) == (0x300U | 20U));
+    battery.observe(255, false, observedAt + 92s);
+    assert(battery.state(observedAt + 92s) == (0x200U | 100U));
+    battery.forget();
+    assert(battery.state(observedAt + 92s) == asb::platform::kSessionBatteryUnknown);
     return 0;
 }

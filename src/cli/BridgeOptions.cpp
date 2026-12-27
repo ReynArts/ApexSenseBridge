@@ -435,7 +435,13 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             rearMapSeen = true;
-        } else if (!value.empty() && value.front() != '-' && !options.deviceIndex) {
+        } else if (value == "--device-path") {
+            if (++i >= argc || options.devicePath || options.deviceIndex || !argv[i][0]) {
+                error = "--device-path requires one HID path and cannot be combined with a device index.";
+                return false;
+            }
+            options.devicePath = argv[i];
+        } else if (!value.empty() && value.front() != '-' && !options.deviceIndex && !options.devicePath) {
             try {
                 std::size_t parsedCharacters = 0;
                 const auto parsed = std::stoull(argv[i], &parsedCharacters);

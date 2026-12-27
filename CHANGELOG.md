@@ -37,6 +37,49 @@
   DualSense haptics keeps them. Off by default. Sounds are recognized less well with a
   delay below about 100 ms, so the vibration can feel slightly late with a wired headset.
   **Not yet checked in a running game.**
+- **Change controller while the bridge runs**
+  ([#149](https://github.com/ReynArts/ApexSenseBridge/pull/149) by flippo2kk). With
+  several APEX controllers connected, the controller picker now moves the running bridge to
+  the chosen one: the session stops, then restarts with the same game and profile. The
+  virtual DualSense disappears for a few seconds, so some games may need a moment. If the
+  new controller does not answer, the Tray says so. A bridge started by Playnite must
+  still be stopped first. **Not yet checked with two controllers.**
+- **A game's own settings under continuous activation**
+  ([#155](https://github.com/ReynArts/ApexSenseBridge/pull/155), idea by flippo2kk).
+  With **Force continuous activation**, the trigger and vibration settings saved for a
+  game now apply while that game runs, and the general settings come back when it closes.
+  With several games open, the one in front counts. Automatic game detection must stay on.
+- **Wait for the controller indefinitely**
+  ([#130](https://github.com/ReynArts/ApexSenseBridge/pull/130) by Aziz Kenzhemetov).
+  New switch in the Tray settings, off by default. With **Force continuous activation**, a
+  controller that is off no longer turns the mode off: the Tray waits, says so on the
+  home page, and starts the bridge when Windows sees the controller again. The same
+  applies when the controller stays away too long during a session. The wait ends when
+  continuous activation is turned off, or if the start fails for another reason. **Not yet
+  checked with a controller.**
+- **Swap one APEX model for another during a session**
+  ([#141](https://github.com/ReynArts/ApexSenseBridge/pull/141) by flippo2kk). When the
+  controller in use disappears and another APEX model takes its place, the bridge no longer
+  waits for the old one. It stops cleanly, and the Tray starts it again for the new model,
+  with the same game and profile, even when its window is closed. The virtual DualSense
+  disappears for a few seconds, so some games may need a restart. A session started by
+  Playnite stops and must be started again. When several controllers were connected at the
+  start, the bridge keeps waiting for the chosen one. **Not yet checked with two
+  controllers.**
+- **Battery level in the top bar**
+  ([#151](https://github.com/ReynArts/ApexSenseBridge/pull/151) by flippo2kk). The Tray
+  shows the battery level of the selected APEX 5 or APEX 6 Pro, and whether it is
+  charging. During a session the running bridge provides the level, so the Tray never
+  opens the controller while a game uses it. The APEX 4 reports no level, so nothing is
+  shown for it. **Not yet checked with a controller.**
+- **Add a game missing from the list**
+  ([#142](https://github.com/ReynArts/ApexSenseBridge/pull/142) by flippo2kk). **Add a
+  game** in the Games tab asks for a title and the game's .exe file. The bridge starts
+  only when that exact file runs, never for another program with a similar name. Added
+  games have the same settings as the others, can be edited or deleted, and survive the
+  updates of the online list. **Not yet checked with a real game.**
+- **Held gamepad buttons.** A button still held when a Tray dialog opens or closes no
+  longer triggers an action in the next window.
 
 ### Changed
 
@@ -143,6 +186,12 @@ shelf, translated bridge errors and readable audio tooltips.
   USB bus, so a real DualSense with the same name is never picked. The delay of the
   sound is unchanged (about 30 ms of buffer). Checked with quick restarts on
   an APEX 6 Pro.
+- **The Tray no longer repeats the "APEX identity check failed" notification while the
+  controller is off** ([#157](https://github.com/ReynArts/ApexSenseBridge/issues/157)).
+  It came back at every automatic retry, about every 15 seconds. It now appears once per
+  game, and again after a session has started, the game has been closed or you press
+  Retry. The retries continue in the background, so the bridge still starts when you
+  turn the controller on. Checked with unit tests.
 
 ### Issues and pull requests in this release
 
@@ -150,6 +199,7 @@ shelf, translated bridge errors and readable audio tooltips.
 
 - [#131](https://github.com/ReynArts/ApexSenseBridge/issues/131): reversed left / right gyroscope on `0x99`, false full trigger pull, trigger test felt on both triggers, missing motion stream at start
 - [#102](https://github.com/ReynArts/ApexSenseBridge/issues/102): cutscenes too fast when the DualSense is the output device (probable cause fixed, to be confirmed)
+- [#157](https://github.com/ReynArts/ApexSenseBridge/issues/157): identity check notification repeated while the controller is off
 
 **Pull requests**
 

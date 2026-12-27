@@ -89,11 +89,12 @@ by flippo2kk ([#150](https://github.com/ReynArts/ApexSenseBridge/pull/150)).
 
 - **Gyro aiming on the `0x99` editions:** left and right are no longer reversed on firmware 9.0.7.6 and later. **Not yet confirmed on a `0x99` controller.**
 - **No more false full trigger pull** when the controller's motion stream does not start or stops during a one-trigger vibration.
-- **The trigger test of the diagnostic center** plays on the chosen trigger only, as games already did. **Not yet felt on a controller.**
-- **No more session without gyro on the APEX 6 Pro** because of one lost reply at start: the bridge tries up to three times. **Not yet tried on a real controller.**
+- **The trigger test of the diagnostic center** plays on the chosen trigger only, as games already did. Checked on an APEX 6 Pro.
+- **No more session without gyro on the APEX 6 Pro** because of one lost reply at start: the bridge tries up to three times. Repeated starts and a power cycle work on an APEX 6 Pro; the lost reply itself was only checked with a simulated controller.
 - **Accelerometer scale corrected on all models:** a game could read gravity as 1.22 g instead of 1 g. The gyroscope is unchanged. **Effect in a game not measured.**
 - **APEX 4 and APEX 5: DualSense sound at normal speed.** The virtual DualSense could take sound several times too fast, the probable cause of sped-up cutscenes when it is the Windows output device ([#102](https://github.com/ReynArts/ApexSenseBridge/issues/102)). Vibration made from game audio can feel different from 1.2.0. **Not yet checked with these controllers.**
-- **Speaker routing keeps looking for the virtual speaker** instead of staying silent for the whole session when Windows publishes it late or reuses it. **Not yet checked in a session.**
+- **Speaker routing keeps looking for the virtual speaker** instead of staying silent for the whole session when Windows publishes it late or reuses it. Checked with quick restarts on an APEX 6 Pro.
+- **One identity notification per game while the controller is off**, instead of one at every automatic retry ([#157](https://github.com/ReynArts/ApexSenseBridge/issues/157)). The bridge still starts when you turn the controller on.
 
 ---
 
@@ -410,17 +411,29 @@ with on-the-fly switching via the language picker.
 Each game has an optional executable selector in its details. A configured full
 path takes priority over learned paths and catalogue detection; learned executables
 are offered in that selector too. Leaving it empty preserves automatic detection.
+A game missing from the list can be added with **Add a game**: a title and its .exe file.
+The bridge starts only when that exact file runs.
 The home screen features a curated shelf of newly added games with "New" badges
 (for titles added within the last 30 days). The diagnostic panel contains the
 prepared `.exe` launch tool, which waits for bridge readiness before starting the game.
 Its manual session can be stopped from the home toggle or tray.
+
+Three switches in **Settings** control automatic starts: start with Windows, activate the
+bridge at launch (waits for a controller, then turns on **Force continuous activation**),
+and wait for the controller indefinitely. With the last one, a controller that is off no
+longer turns continuous activation off: the bridge starts when the controller comes back.
+
+With several APEX controllers connected, the controller shown in the top bar opens a
+picker. Choosing another controller during a Tray session stops the bridge and starts it
+again with the new one; the virtual DualSense disappears for a few seconds.
 
 ### Controller Feel & Per-Model Settings
 
 The home page shows session phase, owner (Tray or Playnite), game, controller,
 profile and refusal/stop reason. Per-model controller-feel settings live in Tray
 preferences: trigger strength (0–100%, up to 200% on the APEX 6 Pro), grip vibration strength (0–200%) and
-audio-haptic threshold (0–95%). They apply on
+audio-haptic threshold (0–95%). With **Force
+continuous activation**, the settings saved for a game apply while that game runs. They apply on
 the next Tray session, except trigger and vibration strength, which also apply at once to a running Tray session; 100% preserves original strength and 0% mutes the effect.
 Standard rumble is not gated by the audio threshold.
 On APEX 4/5, values above 100% amplify existing rumble and audio-derived grip
@@ -540,7 +553,11 @@ disconnected after three seconds without a report from its vendor stream, its
 onboard slot and motion stream are restored, and a trigger effect that was playing
 comes back with the game's next trigger command. If the controller does not return
 in time or is lost more than six times within 10 minutes, the bridge stops as
-before and the voluntary recovery below applies.
+before and the voluntary recovery below applies, unless **Wait for controller
+indefinitely** is on with **Force continuous activation**.
+
+**Swapping models.** If another APEX model takes the place of the controller in use, the
+bridge stops and the Tray starts it again for the new model.
 
 After a confirmed runtime disconnection that the bridge cannot ride out, Tray pauses automatic activation for
 the interrupted session. The home page offers a voluntary **Resume bridge**

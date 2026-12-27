@@ -21,12 +21,15 @@ namespace ApexSenseBridgeTray
 
         public string SelectedKey { get; private set; }
 
-        internal ControllerPickerWindow(IList<DetectedController> controllers, string currentKey, bool canSwitch)
+        internal ControllerPickerWindow(IList<DetectedController> controllers, string currentKey, bool canSwitch, bool running = false)
         {
             InitializeComponent();
             this.currentKey = currentKey ?? string.Empty;
             this.canSwitch = canSwitch;
-            TxtLocked.Visibility = canSwitch ? Visibility.Collapsed : Visibility.Visible;
+            TxtLocked.Visibility = Visibility.Visible;
+            string hint = !canSwitch ? "Loc_ControllerPickerLocked" :
+                running ? "Loc_ControllerPickerSwitch" : "Loc_ControllerPickerHint";
+            TxtLocked.Text = LocalizationManager.Get(hint);
             HintSelect.Visibility = canSwitch ? Visibility.Visible : Visibility.Collapsed;
 
             var modelTotals = new Dictionary<string, int>();
@@ -44,7 +47,7 @@ namespace ApexSenseBridgeTray
                 modelSeen[controller.Model] = ++seen;
                 bool current = string.Equals(controller.Key, this.currentKey, StringComparison.Ordinal);
                 if (current) selectedIndex = rows.Count;
-                var row = CreateRow(controller, modelTotals[controller.Model] > 1 ? seen : 0, current);
+                var row = CreateRow(controller, modelTotals[controller.Model] > 1 ? seen : 0, current, running);
                 rows.Add(row);
                 keys.Add(controller.Key);
                 PnlControllers.Children.Add(row);
@@ -61,7 +64,7 @@ namespace ApexSenseBridgeTray
             Loaded += (s, e) => UpdateSelection();
         }
 
-        private Border CreateRow(DetectedController controller, int ordinal, bool current)
+        private Border CreateRow(DetectedController controller, int ordinal, bool current, bool running)
         {
             var dock = new DockPanel();
             var photo = new Image { Style = (Style)FindResource("PickerPhoto") };
@@ -100,10 +103,12 @@ namespace ApexSenseBridgeTray
                 else
                 {
                     name = "APEX";
-                    subtitle = LocalizationManager.Get("Loc_ControllerPickerNotResponding");
+                    subtitle = LocalizationManager.Get(running ? "Loc_ControllerPickerUnverified" : "Loc_ControllerPickerNotResponding");
                 }
             }
             if (ordinal > 0) name += " #" + ordinal;
+            if (current && (running || subtitle == null))
+                subtitle = LocalizationManager.Get(running ? "Loc_ControllerPickerActive" : "Loc_ControllerPickerSelected");
 
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(new TextBlock { Text = name, Style = (Style)FindResource("PickerName") });

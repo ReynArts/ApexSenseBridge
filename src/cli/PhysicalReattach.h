@@ -1,7 +1,9 @@
 #pragma once
 
 #include "core/DeviceInfo.h"
+#include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Protocol.h"
+#include "flydigi/Apex6Protocol.h"
 
 #include <algorithm>
 #include <array>
@@ -129,6 +131,64 @@ namespace detail {
     return only;
 }
 
+enum class ApexModelFamily {
+    Unknown,
+    Apex4,
+    Apex5,
+    Apex6,
+};
+
+[[nodiscard]] constexpr ApexModelFamily apexModelFamily(
+    const HidDeviceInfo& info) noexcept {
+    if (info.vendorId == flydigi::apex6::kVendorId &&
+        info.productId == flydigi::apex6::kProductId) {
+        return ApexModelFamily::Apex6;
+    }
+    if (info.vendorId == flydigi::kApex4VendorId &&
+        info.productId == flydigi::kApex4ProductId) {
+        return ApexModelFamily::Apex4;
+    }
+    if (info.vendorId == flydigi::kVendorId &&
+        (info.productId & 0xFF00U) == 0x2500U) {
+        return ApexModelFamily::Apex5;
+    }
+    return ApexModelFamily::Unknown;
+}
+
+[[nodiscard]] constexpr bool sameControllerFamily(bool originalApex4, bool originalApex5,
+                                                   bool returnedApex4, bool returnedApex5) noexcept {
+    return originalApex4 == returnedApex4 && originalApex5 == returnedApex5;
+}
+
+[[nodiscard]] constexpr bool sameIdentityModelFamily(
+    bool originalApex4, bool originalApex5, bool originalApex6,
+    bool returnedApex4, bool returnedApex5, bool returnedApex6) noexcept {
+    return sameControllerFamily(originalApex4, originalApex5, returnedApex4,
+                                returnedApex5) &&
+           originalApex6 == returnedApex6;
+}
+
+[[nodiscard]] constexpr bool differentIdentityModelFamily(
+    bool originalApex4, bool originalApex5, bool originalApex6,
+    bool returnedApex4, bool returnedApex5, bool returnedApex6) noexcept {
+    return !sameIdentityModelFamily(originalApex4, originalApex5, originalApex6,
+                                    returnedApex4, returnedApex5, returnedApex6);
+}
+
+[[nodiscard]] inline std::vector<std::size_t> differentModelReattachCandidates(
+    const HidDeviceInfo& original,
+    const std::vector<HidDeviceInfo>& candidates) noexcept {
+    const auto originalFamily = apexModelFamily(original);
+    if (originalFamily == ApexModelFamily::Unknown) return {};
+    std::vector<std::size_t> replacement;
+    for (std::size_t index = 0; index < candidates.size(); ++index) {
+        const auto family = apexModelFamily(candidates[index]);
+        if (family == ApexModelFamily::Unknown || family == originalFamily) return {};
+        replacement.push_back(index);
+    }
+    return replacement;
+}
+
 [[nodiscard]] constexpr bool hasApex6VendorImu(std::string_view backend) noexcept {
     return backend == "apex6-hid+xinput-triggers+vendor-imu" ||
            backend == "apex6-hid+vendor-triggers+vendor-imu";
@@ -155,11 +215,6 @@ struct PhysicalReattachSteps {
         (!profile || profile->switchBank || profile->slot != *requestedProfileSlot);
     steps.setInputTransport = !transport || !transport->controllerData || !transport->rawData;
     return steps;
-}
-
-[[nodiscard]] inline bool sameControllerFamily(bool originalApex4, bool originalApex5,
-                                               bool returnedApex4, bool returnedApex5) noexcept {
-    return originalApex4 == returnedApex4 && originalApex5 == returnedApex5;
 }
 
 }

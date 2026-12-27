@@ -24,6 +24,7 @@ namespace ApexSenseBridge.Common
         private const ushort ProtocolVersion = 1;
         private const int StatusSize = 512;
         internal const uint PhysicalLostStage = 16;
+        internal const uint ModelChangedInterruption = 5;
 
         private readonly Action<string> logInfo;
         private readonly Action<string> logError;
@@ -83,6 +84,7 @@ namespace ApexSenseBridge.Common
             public string Game { get; set; }
             public string Profile { get; set; }
             public string Controller { get; set; }
+            public string ControllerKey { get; set; }
             public SessionPhase Phase { get; set; }
             public int ExitCode { get; set; }
             public string Message { get; set; }
@@ -176,12 +178,26 @@ namespace ApexSenseBridge.Common
             catch { return null; }
         }
 
+        internal static string ReadyController(string message)
+        {
+            if (message == null || !message.StartsWith("ASB_READY|", StringComparison.Ordinal)) return null;
+            int separator = message.IndexOf('|', 10);
+            return separator < 0 ? message.Substring(10) : message.Substring(10, separator - 10);
+        }
+
+        internal static string ReadyControllerKey(string message)
+        {
+            if (ReadyController(message) == null) return null;
+            int separator = message.IndexOf('|', 10);
+            return separator < 0 ? null : message.Substring(separator + 1);
+        }
+
         private void PublishDiscovery(string token, string game, string profile)
         {
             try
             {
                 var state = ReadStatus();
-                var controller = state.Message != null && state.Message.StartsWith("ASB_READY|") ? state.Message.Substring(10) : string.Empty;
+                var controller = ReadyController(state.Message) ?? string.Empty;
                 string processName;
                 using (var owner = Process.GetCurrentProcess()) processName = owner.ProcessName;
                 var info = new SessionInfo { Token = token, EngineProcessId = process.Id,
@@ -189,7 +205,8 @@ namespace ApexSenseBridge.Common
                     Owner = processName.IndexOf("Playnite", StringComparison.OrdinalIgnoreCase) >= 0 ? "Playnite" :
                         processName.Equals("ApexSenseBridgeTray", StringComparison.OrdinalIgnoreCase) ? "Tray" : processName,
                     Game = game ?? string.Empty, Profile = profile ?? string.Empty, Controller = controller,
-                    AudioRoute = audioRoute };
+                    AudioRoute = audioRoute,
+                    ControllerKey = ReadyControllerKey(state.Message) };
                 var bytes = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(info));
                 if (bytes.Length > 4092) return;
                 if (discoveryMapping == null) discoveryMapping = MemoryMappedFile.CreateOrOpen(discoveryName, 4096, MemoryMappedFileAccess.ReadWrite);

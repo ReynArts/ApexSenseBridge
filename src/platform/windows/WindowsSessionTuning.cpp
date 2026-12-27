@@ -81,6 +81,10 @@ public:
         sequence.store(odd + 1U, std::memory_order_release);
     }
 
+    void publishBattery(std::uint32_t state) noexcept override {
+        storeField(block_->batteryState, state);
+    }
+
 private:
     HANDLE mapping_ = nullptr;
     SessionTuningBlock* block_ = nullptr;

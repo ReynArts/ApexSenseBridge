@@ -243,7 +243,8 @@ namespace ApexSenseBridgeTray
                 gameTitle == "Pont manuel forcé" || gameTitle == "Forced manual bridge") return;
 
             SupportedGame game;
-            if (gameListService.TryFindGame(gameTitle, out game) && game != null)
+            if ((gameListService.TryFindConfiguredGame(gameTitle, out game) ||
+                 gameListService.TryFindGame(gameTitle, out game)) && game != null)
             {
                 settings.SetGameExcludedAliases(game.Normalized, game.Title, true);
             }

@@ -74,6 +74,7 @@ internal static class TrayLearningTests
             TestTrayStartupOptions();
             TestStartupRegistration();
             TestStartupBridgeActivator();
+            TestBridgeControllerWaiter();
             TestSharedBridgeArguments();
             TestControllerCalibrations();
             TestLiveTuningResolution();
@@ -82,6 +83,8 @@ internal static class TrayLearningTests
             TestInstallerStatisticsChoice();
             TestExtendedVibrationLocalization();
             TestSessionTuningClientProtocol();
+            TestControllerBatteryReadings();
+            TestControllerBatteryDetection();
             TestAudioRoutingSettings();
             TestStickTouchpadSettings();
             TestAudioHapticsSettings();
@@ -98,7 +101,13 @@ internal static class TrayLearningTests
             TestControllerCalibrationDetection();
             TestMultipleControllerDetection();
             TestControllerSelection();
+            TestBridgeControllerSwitch();
             TestGameExecutableSettings();
+            TestCustomGameSettings();
+            TestCustomGameCatalogue();
+            TestCustomGameDetection(testRoot);
+            TestCustomGameValidation(testRoot);
+            TestCustomGameLocalization();
             TestApex6Rate2kHzSetting();
             TestApex6Rate2kHzLocalization();
             TestSessionStatusDiscovery();
@@ -110,15 +119,18 @@ internal static class TrayLearningTests
             TestControllerLostLocalization();
             TestControllerLostIsNotAFailure();
             TestControllerLostOnExternalSession();
+            TestModelChangeRestart();
             TestRecoveryCancelledDuringStartup();
             TestRecoveryGameLifetimeTracking();
             TestStartRetryPolicy();
             TestAutomaticStartPause();
             TestIdentityFailureQuickRetry();
+            TestIdentityFailureNotifiesOncePerGame();
             TestPidChurningFailureLoopPauses();
             TestUnexpectedEngineExitBacksOff();
             TestLauncherHandoffGraceAndInstallFolder();
             TestForegroundSwitchesNeverRestartSession();
+            TestManualModeGameTuning();
             TestPreparedLaunchLifecycle();
             TestProcessLivenessClassification();
             TestProtectedGameProcessStaysAttached(testRoot);
@@ -1395,6 +1407,80 @@ internal static class TrayLearningTests
                StartupBridgeActivator.DelayAfter(18) == 15000, "The wait does not slow down.");
     }
 
+    private static void TestBridgeControllerWaiter()
+    {
+        bool active = false, occupied = false, ready = false, accepts = false;
+        int code = 3, probes = 0, starts = 0, changes = 0, failures = 0;
+        BridgeRequest started = null;
+        var settings = new TraySettings { ForcedProfile = "standard" };
+        Assert(!settings.ManualBridgeWaitForever, "The bridge waits for the controller by default.");
+        var request = new BridgeRequest { Title = "Manual bridge", Profile = "standard", ApexSlot = 2 };
+        using (var waiter = new BridgeControllerWaiter(settings, () => active, () => occupied,
+            () => { probes++; return ready; },
+            (BridgeRequest value, out int exitCode) => { starts++; started = value; exitCode = accepts ? 0 : code; return accepts; },
+            () => changes++, () => failures++))
+        {
+            Assert(!waiter.TryArm(request, 3) && !waiter.IsWaiting, "The wait began while the option is off.");
+            settings.ManualBridgeWaitForever = true;
+            Assert(!waiter.TryArm(request, 7) && !waiter.IsWaiting, "The wait began for a failure unrelated to the controller.");
+            Assert(waiter.TryArm(request, 3) && waiter.IsWaiting && changes == 1, "The wait did not begin when the controller is off.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && starts == 0, "The bridge started without a controller.");
+            ready = true;
+            occupied = true;
+            int before = probes;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && probes == before && starts == 0,
+                "The controller was queried during another session.");
+            occupied = false;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && starts == 1 && waiter.IsWaiting && failures == 0,
+                "A controller that is not ready yet ended the wait.");
+            accepts = true;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Started && ReferenceEquals(started, request) &&
+                   !waiter.IsWaiting && changes == 2 && settings.ForcedProfile == "standard",
+                "The bridge did not start again when the controller came back.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Idle && starts == 2, "The bridge was started twice.");
+
+            accepts = false;
+            code = 1;
+            waiter.TryArm(request);
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 && !waiter.IsWaiting &&
+                   settings.ForcedProfile == "none", "Another failure was retried forever.");
+            Assert(!waiter.TryArm(request), "The wait began outside continuous activation.");
+
+            settings.ForcedProfile = "standard";
+            waiter.TryArm(request);
+            settings.ForcedProfile = "none";
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Cancelled && !waiter.IsWaiting && starts == 3,
+                "Turning continuous activation off did not end the wait.");
+            settings.ForcedProfile = "standard";
+            waiter.TryArm(request);
+            active = true;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Cancelled && starts == 3, "The wait continued during a session.");
+            active = false;
+            waiter.TryArm(request);
+            waiter.Cancel();
+            Assert(!waiter.IsWaiting && waiter.Step() == BridgeControllerWaiter.StepResult.Idle && starts == 3,
+                "A cancelled wait started the bridge.");
+        }
+        Assert(BridgeControllerWaiter.DelayAfter(1) == 2000 && BridgeControllerWaiter.DelayAfter(500) == 5000,
+            "The wait does not slow down, or slows down too much.");
+
+        var manager = new EngineSessionManager(() => null, "Local\\ASB.WaiterTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            var recovery = (SessionRecoveryState)typeof(EngineSessionManager)
+                .GetField("recovery", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(manager);
+            recovery.Offer("Alpha", "standard", 1, 2, 15);
+            Assert(manager.TakeControllerLoss() == null && manager.Recovery.Pending, "Another interruption was treated as a lost controller.");
+            recovery.Offer("Alpha", "standard", 1, 1, 15, "Playnite");
+            Assert(manager.TakeControllerLoss() == null, "A session owned by Playnite was taken over.");
+            recovery.Offer("Alpha", "standard", 1, 1, 15);
+            var lost = manager.TakeControllerLoss();
+            Assert(lost != null && lost.Title == "Alpha" && lost.Profile == "standard" && lost.ApexSlot == 1 &&
+                   !manager.AutomaticActivationBlocked, "The lost session could not be started again.");
+        }
+        finally { manager.Dispose(); }
+    }
+
     private static void TestSharedBridgeArguments()
     {
         var cachedGames = CreateGameList("{\"games\":[{\"title\":\"Death Stranding 2: On the Beach\",\"profile\":\"standard\"}]}");
@@ -1489,6 +1575,214 @@ internal static class TrayLearningTests
         settings.ZoneEmulation = false;
         var disabledEmulation = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(!disabledEmulation.ZoneEmulation, "Disabled trigger emulation did not survive serialization.");
+    }
+
+    private static void TestCustomGameSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings();
+        string game;
+        Assert(settings.GetCustomGameTitles().Count == 0, "A new installation already has custom games.");
+        Assert(!settings.SaveCustomGame(null, "  ", @"C:\Fake\My Game\MyGame.exe") &&
+               !settings.SaveCustomGame(null, "!!!", @"C:\Fake\My Game\MyGame.exe") &&
+               !settings.SaveCustomGame(null, "My Game", null) &&
+               !settings.SaveCustomGame(null, "My Game", "MyGame.exe") &&
+               !settings.SaveCustomGame(null, "My Game", @"C:\Fake\My Game\MyGame.txt") &&
+               settings.GetCustomGameTitles().Count == 0 && settings.GameExecutables.Count == 0,
+            "An incomplete custom game was saved.");
+        Assert(settings.SaveCustomGame(null, " My Game ", @"C:\Fake\My Game\MyGame.exe") &&
+               settings.GetCustomGameTitles().SequenceEqual(new[] { "My Game" }) &&
+               settings.TryGetGameForExecutable(@"c:\fake\my game\MYGAME.EXE", out game) && game == "mygame",
+            "The custom game was not saved with its executable.");
+        Assert(!settings.SaveCustomGame(null, "my-game", @"C:\Fake\Other\Other.exe") &&
+               !settings.SaveCustomGame(null, "Other", @"c:\FAKE\My Game\mygame.exe") &&
+               !settings.SaveCustomGame("Unknown", "Other", @"C:\Fake\Other\Other.exe") &&
+               settings.GetCustomGameTitles().Count == 1 && settings.GameExecutables.Count == 1,
+            "A duplicate title, a duplicate executable or an unknown edit was saved.");
+
+        settings.SetGameTuning("mygame", "My Game", new GameTuning { VibrationStrengthPercent = 60 });
+        settings.SetApexProfileSlot("mygame", 3);
+        settings.SetGameExcludedAliases("mygame", "My Game", true);
+        Assert(settings.SaveCustomGame("My Game", "My Game", @"C:\Fake\My Game\Moved.exe") &&
+               settings.GetGameTuning("mygame").VibrationStrengthPercent == 60 && settings.GetApexProfileSlot("mygame") == 3 &&
+               settings.IsGameExcluded("mygame") && !settings.TryGetGameForExecutable(@"C:\Fake\My Game\MyGame.exe", out game) &&
+               settings.TryGetGameForExecutable(@"C:\Fake\My Game\Moved.exe", out game),
+            "Changing the executable lost the settings or kept the old executable.");
+        Assert(settings.SaveCustomGame("My Game", "Renamed", @"C:\Fake\My Game\Moved.exe") &&
+               settings.GetCustomGameTitles().SequenceEqual(new[] { "Renamed" }) &&
+               settings.GetGameTuning("renamed").VibrationStrengthPercent == 60 && settings.GetApexProfileSlot("renamed") == 3 &&
+               settings.IsGameExcluded("renamed") && settings.GetGameTuning("mygame") == null &&
+               settings.GetGameTuning("My Game") == null && settings.GetApexProfileSlot("mygame") == 0 &&
+               !settings.IsGameExcluded("mygame") && !settings.IsGameExcluded("My Game") &&
+               settings.GetGameExecutable("mygame").Length == 0 &&
+               settings.TryGetGameForExecutable(@"C:\Fake\My Game\Moved.exe", out game) && game == "renamed",
+            "Renaming a custom game did not carry its settings to the new title.");
+
+        settings.SetGameExecutable("alphagame", @"C:\Fake\Alpha\Alpha.exe");
+        settings.SetGameTuning("alphagame", "Alpha Game", new GameTuning { VibrationStrengthPercent = 80 });
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.GetCustomGameTitles().SequenceEqual(new[] { "Renamed" }) &&
+               restored.GetGameExecutable("renamed") == @"C:\Fake\My Game\Moved.exe" &&
+               restored.GetGameTuning("renamed").VibrationStrengthPercent == 60,
+            "The custom game did not survive serialization.");
+        Assert(!restored.RemoveCustomGame("Alpha Game") && !restored.RemoveCustomGame(null) && restored.RemoveCustomGame("RENAMED") &&
+               restored.GetCustomGameTitles().Count == 0 && restored.GetGameExecutable("renamed").Length == 0 &&
+               restored.GetGameTuning("renamed") == null && restored.GetGameTuning("Renamed") == null &&
+               restored.GetApexProfileSlot("renamed") == 0 && !restored.IsGameExcluded("renamed") && !restored.IsGameExcluded("Renamed"),
+            "Removing a custom game left its settings behind.");
+        Assert(restored.GetGameExecutable("alphagame") == @"C:\Fake\Alpha\Alpha.exe" &&
+               restored.GetGameTuning("alphagame").VibrationStrengthPercent == 80,
+            "Removing a custom game changed another game.");
+
+        var damaged = serializer.Deserialize<TraySettings>(
+            "{\"CustomGameTitles\":[null,\"\",\"  \",\"***\",\"My Game\",\"my game\",\" Second \"]," +
+            "\"GameExecutables\":{\"mygame\":\"not a path\"}}");
+        Assert(damaged.GetCustomGameTitles().SequenceEqual(new[] { "My Game", "Second" }) &&
+               !damaged.TryGetGameForExecutable(@"C:\Fake\My Game\MyGame.exe", out game) &&
+               damaged.SaveCustomGame("My Game", "My Game", @"C:\Fake\My Game\MyGame.exe") && damaged.RemoveCustomGame("Second") &&
+               damaged.CustomGameTitles.SequenceEqual(new[] { "My Game" }),
+            "Damaged custom game entries were not ignored.");
+        var missing = serializer.Deserialize<TraySettings>("{\"CustomGameTitles\":null,\"GameExecutables\":null}");
+        Assert(missing.GetCustomGameTitles().Count == 0 && !missing.RemoveCustomGame("My Game") &&
+               missing.SaveCustomGame(null, "My Game", @"C:\Fake\My Game\MyGame.exe"),
+            "Missing custom game lists were not tolerated.");
+        Assert(serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}").GetCustomGameTitles().Count == 0,
+            "Legacy settings do not load an empty custom game list.");
+        var pullRequestBuild = serializer.Deserialize<TraySettings>("{\"CustomGames\":[{\"Title\":\"My Game\"}],\"VibrationStrengthPercent\":70}");
+        Assert(pullRequestBuild.VibrationStrengthPercent == 70 && pullRequestBuild.GetCustomGameTitles().Count == 0,
+            "Settings of a test build with another custom game format were lost.");
+    }
+
+    private static void TestCustomGameCatalogue()
+    {
+        const string alpha = "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}";
+        var catalog = CreateGameList("{\"games\":[" + alpha + "]}");
+        SupportedGame game;
+        catalog.SetCustomGames(new[] { "Alpha Game Remastered", "My Game" });
+        Assert(catalog.GetAllGames().Count(g => g.IsCustom) == 2 && catalog.GetAllGames().Count == 3 &&
+               catalog.TryFindConfiguredGame("mygame", out game) && game.IsCustom && game.Title == "My Game" &&
+               catalog.TryFindConfiguredGame("alphagame", out game) && !game.IsCustom,
+            "Custom games are not listed next to the catalogue.");
+        Assert(!catalog.TryFindExactGame("My Game", out game) && !catalog.TryFindGame("My Game", out game) &&
+               !catalog.TryFindByExecutable(@"C:\Fake\My Game\My Game.exe", out game) &&
+               catalog.TryFindGame("Alpha Game", out game) && game.Title == "Alpha Game",
+            "A custom game can be matched by its title or changes a catalogue match.");
+
+        ReloadGameList(catalog, "{\"games\":[" + alpha + ",{\"title\":\"Beta\",\"normalized\":\"beta\",\"profile\":\"standard\"}]}");
+        Assert(catalog.GetAllGames().Count == 4 && catalog.TryFindConfiguredGame("My Game", out game) && game.IsCustom,
+            "A catalogue refresh lost the custom games.");
+        ReloadGameList(catalog, "{\"games\":[" + alpha + ",{\"title\":\"My Game\",\"normalized\":\"mygame\",\"profile\":\"standard\",\"hapticFeedback\":true}]}");
+        Assert(catalog.GetAllGames().Count(g => g.Normalized == "mygame") == 1 &&
+               catalog.TryFindConfiguredGame("mygame", out game) && !game.IsCustom && game.HapticFeedback,
+            "A game added to the catalogue is hidden by the custom game of the same title.");
+        catalog.SetCustomGames(new string[0]);
+        Assert(catalog.GetAllGames().Count == 2 && !catalog.TryFindConfiguredGame("Alpha Game Remastered", out game) &&
+               catalog.TryFindConfiguredGame("Alpha Game", out game),
+            "Removing the custom games changed the catalogue.");
+    }
+
+    private static void TestCustomGameDetection(string testRoot)
+    {
+        const string gamePath = @"C:\Fake\My Game\MyGame.exe";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var catalog = CreateGameList();
+        var settings = new TraySettings { TriggerOnAdaptiveTriggers = false, TriggerOnHapticFeedback = false };
+        settings.SaveCustomGame(null, "My Game", gamePath);
+        catalog.SetCustomGames(settings.GetCustomGameTitles());
+        int launchAttempts = 0;
+        var manager = new EngineSessionManager(() => { launchAttempts++; return executable; }, "Local\\ASB.CustomGameTest." + Guid.NewGuid().ToString("N"), () => false);
+        var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", BindingFlags.Instance | BindingFlags.NonPublic);
+        try
+        {
+            using (var learning = new ExecutableLearningService(Path.Combine(testRoot, "custom-learning.json"), TimeSpan.FromHours(1)))
+            using (var monitor = new ProcessMonitorService(catalog, manager, learning, settings, false))
+            {
+                uint pid = 8600;
+                Action<string> start = path => check.Invoke(monitor, new object[] { ++pid, Path.GetFileName(path), path, 0L, null, "test", false });
+                foreach (var path in new[]
+                {
+                    @"C:\Fake\My Game 2\MyGame.exe", @"D:\Fake\My Game\MyGame.exe", @"C:\Fake\My Game\MyGame2.exe",
+                    @"C:\Fake\My Game\My Game.exe", @"C:\Fake\My Game\bin\MyGame.exe", @"C:\Fake\MyGame.exe"
+                })
+                {
+                    start(path);
+                    Assert(launchAttempts == 0 && !manager.IsSessionActive, "A similar executable started the custom game: " + path);
+                }
+                settings.SetGameExcludedAliases("mygame", "My Game", true);
+                start(gamePath);
+                Assert(launchAttempts == 0 && !manager.IsSessionActive, "An excluded custom game started the bridge.");
+                settings.SetGameExcludedAliases("mygame", "My Game", false);
+                start(gamePath.ToUpperInvariant());
+                Assert(launchAttempts == 1 && manager.IsSessionActive && manager.ActiveGameTitle == "My Game",
+                    "The exact executable did not start the custom game.");
+                Assert(learning.PendingCount == 0 && learning.Count == 0, "The executable of a custom game was learned.");
+                manager.StopSession("Test stop");
+            }
+        }
+        finally { manager.Dispose(); }
+    }
+
+    private static void TestCustomGameValidation(string testRoot)
+    {
+        var folder = Path.Combine(testRoot, "custom-games");
+        Directory.CreateDirectory(folder);
+        Func<string, string> create = name =>
+        {
+            var path = Path.Combine(folder, name);
+            File.WriteAllBytes(path, new byte[0]);
+            return path;
+        };
+        var first = create("First.exe");
+        var second = create("Second.exe");
+        var known = create("KnownAlpha.exe");
+        var launcher = create("steam.exe");
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"steamAppId\":10,\"steamAppIdVerified\":true,\"executables\":[\"KnownAlpha.exe\"]}]}");
+        var settings = new TraySettings();
+        settings.SaveCustomGame(null, "My Game", first);
+        catalog.SetCustomGames(settings.GetCustomGameTitles());
+        Func<string, string, string, string> find = (previous, title, path) =>
+            CustomGameValidator.FindError(previous, title, path, settings, catalog, null);
+
+        Assert(find(null, " ", second) == "Loc_CustomGameTitleRequired", "An empty title was accepted.");
+        Assert(find(null, "alpha game", second) == "Loc_CustomGameDuplicateName" && find(null, "MY GAME", second) == "Loc_CustomGameDuplicateName" &&
+               find("My Game", "Alpha Game", first) == "Loc_CustomGameDuplicateName",
+            "A title already in the list was accepted.");
+        Assert(find(null, "Other", null) == "Loc_CustomGameExecutableRequired" &&
+               find(null, "Other", Path.Combine(folder, "Absent.exe")) == "Loc_CustomGameExecutableRequired",
+            "A missing executable was accepted.");
+        Assert(find(null, "Other", first.ToUpperInvariant()) == "Loc_CustomGameDuplicateExecutable" &&
+               find(null, "Other", known) == "Loc_CustomGameDuplicateExecutable",
+            "The executable of another game was accepted.");
+        Assert(find(null, "Other", launcher) == "Loc_CustomGameExecutableRefused", "A launcher was accepted as a game.");
+        Assert(find(null, "Other", second) == null && find("My Game", "My Game", second) == null && find("My Game", "Renamed", first) == null,
+            "A valid custom game was refused.");
+        File.Delete(first);
+        Assert(find("My Game", "Renamed", first) == null, "A custom game on a disconnected drive cannot be renamed.");
+    }
+
+    private static void TestCustomGameLocalization()
+    {
+        var keys = new[]
+        {
+            "Loc_AddCustomGame", "Loc_CustomGameEdit", "Loc_CustomGameHint", "Loc_CustomGameTitleLabel",
+            "Loc_CustomGameExecutableLabel", "Loc_CustomGameNoExecutable", "Loc_CustomGameSave", "Loc_CustomGameDeleteConfirm",
+            "Loc_CustomGameTitleRequired", "Loc_CustomGameExecutableRequired", "Loc_CustomGameExecutableRefused",
+            "Loc_CustomGameDuplicateName", "Loc_CustomGameDuplicateExecutable", "Loc_BadgeCustomGame", "Loc_TabMyGames"
+        };
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        Func<string, Dictionary<string, object>> read = language => serializer.Deserialize<Dictionary<string, object>>(
+            File.ReadAllText(FindRepositoryFile(@"ApexSenseBridgeTray\Resources\Languages\" + language + ".json"), Encoding.UTF8));
+        var english = read("en");
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = read(language);
+            foreach (var key in keys)
+            {
+                object value;
+                Assert(entries.TryGetValue(key, out value) && !string.IsNullOrWhiteSpace(value as string), language + " has no " + key + ".");
+                Assert(language == "en" || (string)value != (string)english[key], language + " reuses the English text of " + key + ".");
+            }
+        }
     }
 
     private static void TestApex6Rate2kHzSetting()
@@ -1611,15 +1905,17 @@ internal static class TrayLearningTests
         {
             view.Write(0, 0x54425341u);
             view.Write(4, 1u);
-            for (var offset = 88; offset < 112; offset += 4) view.Write(offset, 0xFFFFFFFFu);
+            view.Write(88, 0x33Cu);
+            for (var offset = 92; offset < 116; offset += 4) view.Write(offset, 0xFFFFFFFFu);
             using (var client = SessionTuningClient.Open(token))
             {
                 Assert(client.Submit(new SessionTuningChange { AudioHaptics = true, AudioHapticsProcessId = 4321 }) &&
-                    view.ReadUInt32(88) == 1u && view.ReadUInt32(92) == 4321u && view.ReadUInt32(96) == 0xFFFFFFFFu,
+                    view.ReadUInt32(92) == 1u && view.ReadUInt32(96) == 4321u && view.ReadUInt32(100) == 0xFFFFFFFFu,
                     "The game process did not reach the engine layout.");
-                Assert(client.Submit(change) && view.ReadUInt32(92) == 4321u && view.ReadUInt32(96) == 100u &&
-                    view.ReadUInt32(100) == 200u && view.ReadUInt32(104) == 80u && view.ReadUInt32(108) == 1u,
+                Assert(client.Submit(change) && view.ReadUInt32(96) == 4321u && view.ReadUInt32(100) == 100u &&
+                    view.ReadUInt32(104) == 200u && view.ReadUInt32(108) == 80u && view.ReadUInt32(112) == 1u,
                     "A later settings change lost the game process.");
+                Assert(client.ReadBatteryState() == 0x33Cu, "The sound haptics settings overwrote the battery level.");
                 view.Write(76, 6u);
                 view.Write(80, 0x102u);
                 view.Write(84, 4321u);
@@ -2216,17 +2512,22 @@ internal static class TrayLearningTests
         Func<string, string, ControllerDetectionService.CandidateReader> reader = (listing, status) =>
             delegate(out string fingerprint) { fingerprint = listing; return status; };
         var ambiguous = ControllerDetectionService.Ambiguous;
+        Assert(ControllerSelection.DevicePathArgument(keys[0], reader(both, ambiguous)) == " --device-path \"" + pathA + "\"" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader(both, ambiguous)) == " --device-path \"" + pathB + "\"" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader(swapped, ambiguous)) == " --device-path \"" + pathB + "\"",
+            "The chosen controller was not passed by its HID path.");
         Assert(ControllerSelection.DeviceIndexArgument(keys[0], reader(both, ambiguous)) == " 0" &&
                ControllerSelection.DeviceIndexArgument(keys[1], reader(both, ambiguous)) == " 1" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader(swapped, ambiguous)) == " 0",
+               ControllerSelection.DeviceIndexArgument(keys[1], reader(swapped, ambiguous)) == " 0" &&
+               ControllerSelection.DeviceIndexArgument("missing", reader(both, ambiguous)) == "",
             "The chosen controller did not map to its current list position.");
-        Assert(ControllerSelection.DeviceIndexArgument(null, reader(both, ambiguous)) == "" &&
-               ControllerSelection.DeviceIndexArgument("", reader(both, ambiguous)) == "" &&
-               ControllerSelection.DeviceIndexArgument("missing", reader(both, ambiguous)) == "" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader(single, null)) == "" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader("", "disconnected")) == "" &&
-               ControllerSelection.DeviceIndexArgument(keys[1], reader("", "unavailable")) == "",
-            "A missing, empty or single-controller selection produced a device index.");
+        Assert(ControllerSelection.DevicePathArgument(null, reader(both, ambiguous)) == "" &&
+               ControllerSelection.DevicePathArgument("", reader(both, ambiguous)) == "" &&
+               ControllerSelection.DevicePathArgument("missing", reader(both, ambiguous)) == "" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader(single, null)) == "" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader("", "disconnected")) == "" &&
+               ControllerSelection.DevicePathArgument(keys[1], reader("", "unavailable")) == "",
+            "A missing, empty or single-controller selection produced a device path.");
 
         string listingNow = single, state = null, published = null;
         int reads = 0, changes = 0;
@@ -2322,6 +2623,63 @@ internal static class TrayLearningTests
             Assert(published == "disconnected" && detector.Controllers.Count == 0, "Unplugging every controller was not reported.");
         }
         finally { detector.Dispose(); }
+    }
+
+    private static void TestBridgeControllerSwitch()
+    {
+        Assert(BridgeSession.ReadyController("ASB_READY|Apex 6 Pro|path") == "Apex 6 Pro" &&
+               BridgeSession.ReadyControllerKey("ASB_READY|Apex 6 Pro|path") == "path" &&
+               BridgeSession.ReadyController("ASB_READY|Apex 6 Pro") == "Apex 6 Pro" &&
+               BridgeSession.ReadyControllerKey("ASB_READY|Apex 6 Pro") == null &&
+               BridgeSession.ReadyController("Bridge cleanup in progress.") == null &&
+               BridgeSession.ReadyControllerKey(null) == null,
+            "The ready message was not split into the controller and its path.");
+
+        const string target = @"\\?\hid#vid_37d7&pid_2401&mi_02#8&bbbb&0&0002#{4d1e55b2}";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var discovery = "Local\\ASB.SwitchTest." + Guid.NewGuid().ToString("N");
+        var manager = new EngineSessionManager(() => executable, discovery, () => false);
+        var settings = new TraySettings();
+        string error;
+        try
+        {
+            Assert(!manager.SwitchController(target, settings, out error) && !manager.IsBusy,
+                "A controller switch started without a running bridge.");
+            Assert(manager.StartSession("Alpha", "standard", settings, 2, out error), "The first bridge did not start: " + error);
+            Assert(manager.ActiveControllerKey == null, "A bridge without a path reported one.");
+
+            bool blockedWhileStopped = false;
+            manager.SessionStopped += reason => blockedWhileStopped = manager.AutomaticActivationBlocked && manager.IsBusy &&
+                manager.LastReason == null;
+            Assert(manager.SwitchController(target, settings, out error), "The bridge did not move to the other controller: " + error);
+            Assert(blockedWhileStopped, "Automatic starts were possible during the switch, or it was shown as a failure.");
+            Assert(manager.IsSessionActive && !manager.IsBusy && !manager.AutomaticActivationBlocked &&
+                   manager.ActiveControllerKey == target && manager.ActiveController == "APEX test USB" &&
+                   manager.ActiveGameTitle == "Alpha" && manager.ActiveProfile == "standard / APEX 2",
+                "The switch lost the game, its profile or the chosen controller.");
+
+            Action<string> stopDuringSwitch = reason =>
+            {
+                if (reason == EngineSessionManager.ControllerSwitchReason) manager.StopSession("Game closed during the switch");
+            };
+            manager.SessionStopped += stopDuringSwitch;
+            Assert(!manager.SwitchController(target, settings, out error) && error == "Loc_ErrStartCancelled" &&
+                   !manager.IsSessionActive && !manager.IsBusy && !manager.AutomaticActivationBlocked,
+                "A bridge restarted although it was stopped during the switch.");
+            manager.SessionStopped -= stopDuringSwitch;
+
+            Assert(manager.StartSession("Alpha", "standard", settings, out error), "The bridge could not start after a cancelled switch: " + error);
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", "3|APEX identity check failed: Selected APEX controller is no longer connected.");
+            Assert(!manager.SwitchController(target, settings, out error) && !manager.IsSessionActive &&
+                   manager.StateName == "Failed" && !manager.AutomaticActivationBlocked,
+                "A failed switch was reported as a success or blocked the next start.");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            manager.StopSession("Switch test finished");
+            manager.Dispose();
+        }
     }
 
     private static void TestControllerCalibrationDetection()
@@ -2465,7 +2823,9 @@ internal static class TrayLearningTests
                 Thread.Sleep(150);
             }
             progress.Write(8, fail ? 7u : 15u);
-            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage : "ASB_READY|APEX test USB");
+            int pathIndex = Array.IndexOf(args, "--device-path");
+            var bytes = Encoding.UTF8.GetBytes(fail ? failureMessage :
+                "ASB_READY|APEX test USB" + (pathIndex >= 0 ? "|" + args[pathIndex + 1] : ""));
             view.Write(0, 0x53425341u);
             view.Write(4, (ushort)1);
             view.Write(6, (ushort)(fail ? 5 : 2));
@@ -2485,6 +2845,18 @@ internal static class TrayLearningTests
                 view.Write(12, (uint)runtimeMessage.Length);
                 view.WriteArray(16, runtimeMessage, 0, runtimeMessage.Length);
                 return runtimeCode;
+            }
+            var modelChange = Environment.GetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE");
+            if (!string.IsNullOrEmpty(modelChange) && !stop.WaitOne(900))
+            {
+                progress.Write(8, 31u);
+                progress.Write(12, 5u);
+                var message = Encoding.UTF8.GetBytes(modelChange);
+                view.Write(6, (ushort)4);
+                view.Write(8, 0);
+                view.Write(12, (uint)message.Length);
+                view.WriteArray(16, message, 0, message.Length);
+                return 0;
             }
             if (Array.IndexOf(args, "--disconnect") >= 0 && !stop.WaitOne(900))
             {
@@ -2732,6 +3104,154 @@ internal static class TrayLearningTests
         var project = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
         Assert(project.Contains("ExtendedVibrationWindow.xaml\"") && project.Contains("ExtendedVibrationWindow.xaml.cs\""),
             "The confirmation window is not part of the Tray project.");
+    }
+
+    private static string DescribeBattery(ControllerBattery battery)
+    {
+        return battery == null ? "none" : battery.Percent + (battery.Charging ? "+" : "");
+    }
+
+    private static void TestControllerBatteryReadings()
+    {
+        Func<string, string> identity = text => DescribeBattery(ControllerBattery.FromIdentity(text));
+        const string dongle = "Verified: Apex 6 Pro (k6)\r\nConnection: dongle (raw 1)\r\n";
+        const string wired = "Verified: Apex 5 (k5)\r\nConnection: wired (raw 1)\r\n";
+        Assert(identity(dongle + "Battery level: 8 (80%)\r\nAdaptive triggers: yes\r\n") == "80" &&
+               identity(dongle + "Battery level: 2 (20%) (charging)\r\n") == "20+" &&
+               identity(wired + "Battery level: 3 (60%)\r\n") == "60+" &&
+               identity(wired + "Battery level: 5 (100%) (charging)\r\n") == "100",
+            "The battery line of the identity check was not read.");
+        Assert(identity(dongle + "Battery level: not reported by the controller\r\n") == "none" &&
+               identity(dongle + "Battery level: 9 (140%)\r\n") == "none" &&
+               identity(dongle) == "none" && identity("") == "none" && identity(null) == "none",
+            "A controller that reports no battery level was given one.");
+        Assert(DescribeBattery(ControllerBattery.FromSessionState(0)) == "none" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x150)) == "none" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x2FF)) == "none" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x250)) == "80" &&
+               DescribeBattery(ControllerBattery.FromSessionState(0x314)) == "20+",
+            "The battery state of the engine was not decoded.");
+
+        var token = Guid.NewGuid().ToString("N");
+        var session = new BridgeSession.SessionInfo { Token = token, Phase = SessionPhase.Ready };
+        Assert(ControllerBattery.ReadSession(null) == null && ControllerBattery.ReadSession(session) == null &&
+               ControllerBattery.ReadSession(new BridgeSession.SessionInfo { Phase = SessionPhase.Ready }) == null,
+            "A session without a live channel reported a battery level.");
+        using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(
+            SessionTuningClient.MappingName(token), 128))
+        using (var view = mapping.CreateViewAccessor(0, 128))
+        {
+            view.Write(0, 0x54425341u);
+            view.Write(4, 1u);
+            Assert(ControllerBattery.ReadSession(session) == null, "An engine without battery support reported a level.");
+            view.Write(88, 0x33Cu);
+            Assert(DescribeBattery(ControllerBattery.ReadSession(session)) == "60+", "The live battery level was not read.");
+            session.Stages = BridgeSession.PhysicalLostStage;
+            Assert(ControllerBattery.ReadSession(session) == null, "A lost controller kept its battery level.");
+            session.Stages = 0;
+            session.Phase = SessionPhase.Starting;
+            Assert(ControllerBattery.ReadSession(session) == null, "A starting session reported a battery level.");
+        }
+
+        var directory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "ApexSenseBridgeTray", "Resources", "Languages");
+        foreach (var file in Directory.GetFiles(directory, "*.json"))
+        {
+            var words = new System.Web.Script.Serialization.JavaScriptSerializer()
+                .Deserialize<Dictionary<string, string>>(File.ReadAllText(file, Encoding.UTF8));
+            Assert(words["Loc_HeaderBattery"].Contains("{0}") && words["Loc_HeaderBatteryCharging"].Contains("{0}") &&
+                   words["Loc_HeaderBattery"] != words["Loc_HeaderBatteryCharging"],
+                "The battery text is incomplete in " + Path.GetFileName(file) + ".");
+        }
+    }
+
+    private static void TestControllerBatteryDetection()
+    {
+        Func<int, bool, ControllerBattery> level = (percent, charging) =>
+            ControllerBattery.FromSessionState(0x200u | (charging ? 0x100u : 0u) | (uint)percent);
+        string listing = "path-a", state = null;
+        long now = 0;
+        int reads = 0, changes = 0;
+        bool owner = false;
+        BridgeSession.SessionInfo active = null;
+        ControllerBattery live = null;
+        var answers = new Dictionary<string, ControllerIdentity>
+        {
+            { "path-a", new ControllerIdentity { Model = "apex6", Battery = level(80, false) } },
+            { "path-b", new ControllerIdentity { Model = "apex5", Battery = level(40, true) } }
+        };
+        var detector = new ControllerDetectionService(
+            delegate(out string fingerprint) { fingerprint = listing; return state; },
+            index =>
+            {
+                reads++;
+                return answers[ControllerDetectionService.SplitCandidates(listing)[index ?? 0]];
+            },
+            () => active, () => owner, session => session == null ? null : live, () => now, false);
+        detector.BatteryChanged += () => changes++;
+        Action<int> scan = count => { for (int i = 0; i < count; i++) detector.Scan(null); };
+        Func<string> shown = () => DescribeBattery(detector.Battery);
+        try
+        {
+            Assert(shown() == "none", "A battery level existed before any reading.");
+            scan(10);
+            Assert(shown() == "80" && reads == 1 && changes == 1, "The level did not come from the existing identity check.");
+            answers["path-a"].Battery = level(70, true);
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            scan(1);
+            Assert(shown() == "70+" && reads == 2 && changes == 2, "The periodic identity check did not update the level.");
+
+            state = "disconnected";
+            scan(1);
+            Assert(shown() == "70+", "One missed listing hid the level.");
+            scan(ControllerDetectionService.DisconnectScans);
+            Assert(shown() == "none" && detector.Controllers.Count == 0, "A disconnected controller kept its level.");
+
+            state = null;
+            answers["path-a"].Battery = null;
+            scan(1);
+            Assert(shown() == "none", "A controller that reports no level showed one.");
+            answers["path-a"].Battery = level(70, false);
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            scan(1);
+
+            listing = "path-a\n\npath-b";
+            state = ControllerDetectionService.Ambiguous;
+            scan(1);
+            Assert(shown() == "70", "A second controller changed the level of the selected one.");
+            detector.Select("path-b");
+            Assert(shown() == "40+", "Choosing the other controller kept the previous level.");
+
+            int before = reads;
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            active = new BridgeSession.SessionInfo { Phase = SessionPhase.Ready, Controller = "Apex 5 (k5)" };
+            scan(1);
+            Assert(shown() == "none" && reads == before, "A session without a level showed a stale one or queried the controller.");
+            live = level(60, false);
+            scan(5);
+            Assert(shown() == "60" && reads == before, "The level of the running engine was not used alone.");
+            detector.Select("path-a");
+            Assert(shown() == "60", "The level of the bridged controller changed with the selection.");
+            detector.Select("path-b");
+            active = null;
+            owner = true;
+            scan(1);
+            Assert(shown() == "none" && reads == before, "A session that cannot be read showed a level or queried the controller.");
+            owner = false;
+            answers["path-b"].Battery = level(50, false);
+            scan(1);
+            Assert(shown() == "50" && reads == before + 2, "The level was not read again after the session.");
+
+            answers["path-b"].Model = "unavailable";
+            now += ControllerDetectionService.ReverifyMilliseconds;
+            scan(ControllerDetectionService.FailureScans);
+            Assert(shown() == "none", "A controller that stopped answering kept its level.");
+
+            int raised = changes;
+            detector.Dispose();
+            detector.Select("path-a");
+            Assert(changes == raised, "A closed window still received battery changes.");
+        }
+        finally { detector.Dispose(); }
     }
 
     private static void TestSessionTuningClientProtocol()
@@ -3416,6 +3936,56 @@ internal static class TrayLearningTests
         }
     }
 
+    private static void TestModelChangeRestart()
+    {
+        var executable = Assembly.GetExecutingAssembly().Location;
+        const string reason = "Physical APEX model changed (test).";
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE", reason);
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.ModelChangeTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            string stoppedReason = null, error;
+            int errors = 0, exitCode;
+            manager.SessionError += value => Interlocked.Increment(ref errors);
+            manager.SessionStopped += value => Volatile.Write(ref stoppedReason, value);
+            Assert(manager.StartSession("Manual bridge", "standard", new TraySettings(), 2, out error),
+                "The fake model-change session did not start: " + error);
+            WaitUntil(() => Volatile.Read(ref stoppedReason) != null, TimeSpan.FromSeconds(5), "The model-change stop was not observed.");
+            Assert(stoppedReason == reason && manager.StateName == "Stopped" && manager.LastReason == null && errors == 0,
+                "A model change was reported as a failure.");
+            Assert(!manager.Recovery.Pending && !manager.AutomaticActivationBlocked && manager.TakeControllerLoss() == null,
+                "A model change offered crash recovery or blocked automatic activation.");
+            string unexpected;
+            Assert(!manager.TryTakeUnexpectedExit(out exitCode, out unexpected), "A model change counted as a failed game session.");
+            var request = manager.TakeModelChange();
+            Assert(request != null && request.ModelChanged && request.Title == "Manual bridge" &&
+                   request.Profile == "standard" && request.ApexSlot == 2, "The session could not start again with the new model.");
+            Assert(manager.TakeModelChange() == null, "The model change was handled twice.");
+
+            var settings = new TraySettings { ForcedProfile = "standard" };
+            bool ready = false;
+            int starts = 0, failures = 0;
+            using (var waiter = new BridgeControllerWaiter(settings, () => false, () => false, () => ready,
+                (BridgeRequest value, out int code) => { starts++; code = 0; return true; }, null, () => failures++))
+            {
+                Assert(waiter.TryArm(request), "The new controller needs the wait option to be used.");
+                Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting, "The bridge did not wait for the new controller.");
+                ready = true;
+                Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Started && starts == 1, "The bridge did not start with the new controller.");
+                ready = false;
+                waiter.TryArm(request);
+                for (int step = 1; step < BridgeControllerWaiter.ModelChangeSteps; step++) waiter.Step();
+                Assert(waiter.IsWaiting && waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 &&
+                       settings.ForcedProfile == "none", "The wait for the new controller never ends.");
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE", null);
+            manager.Dispose();
+        }
+    }
+
     private static void TestRecoveryCancelledDuringStartup()
     {
         var executable = Assembly.GetExecutingAssembly().Location;
@@ -3909,6 +4479,82 @@ internal static class TrayLearningTests
         finally { manager.Dispose(); }
     }
 
+    private static void TestManualModeGameTuning()
+    {
+        var catalog = CreateGameList("{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}," +
+            "{\"title\":\"Beta Game\",\"normalized\":\"betagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+        var settings = new TraySettings { ForcedProfile = "standard", EnableRumble = false };
+        const string alphaPath = @"C:\Fake\Alpha Game\Alpha.exe";
+        const string betaPath = @"C:\Fake\Beta Game\Beta.exe";
+        settings.SetGameExecutable("alphagame", alphaPath);
+        settings.SetGameExecutable("betagame", betaPath);
+        settings.SetGameTuning("alphagame", "Alpha Game", new GameTuning { TriggerStrengthPercent = 55, VibrationStrengthPercent = 65, HapticThresholdPercent = 40 });
+        settings.SetGameExcluded("alphagame", true);
+
+        Assert(EngineSessionManager.TuningTitle("Manual bridge", "Alpha Game", settings) == "Alpha Game" &&
+               EngineSessionManager.TuningTitle("Manual bridge", "Beta Game", settings) == "Manual bridge" &&
+               EngineSessionManager.TuningTitle("Manual bridge", null, settings) == "Manual bridge",
+            "Continuous activation did not use the settings of the running game only when it has some.");
+        settings.ForcedProfile = "none";
+        Assert(EngineSessionManager.TuningTitle("Beta Game", "Alpha Game", settings) == "Beta Game",
+            "An automatic session took another game's settings.");
+        settings.ForcedProfile = "standard";
+
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.ManualTuningTest." + Guid.NewGuid().ToString("N"), () => false);
+        string arguments = null, error;
+        manager.LogMessage += line => { if (line.StartsWith("Starting bridge:")) arguments = line; };
+        try
+        {
+            using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", flags);
+                var prune = typeof(ProcessMonitorService).GetMethod("PruneManualModeGames", flags);
+                var titles = new List<string>();
+                monitor.ManualModeGameChanged += title => { titles.Add(title); manager.SetManualModeGame(title, settings); };
+                var creation = new Dictionary<uint, long> { { 8701, 1000 }, { 8702, 2000 } };
+                monitor.livenessSource = (uint id, long expected, out long ticks) =>
+                {
+                    ticks = 0;
+                    if (!creation.TryGetValue(id, out ticks)) return ProcessLivenessState.Exited;
+                    return expected > 0 && expected != ticks ? ProcessLivenessState.Replaced : ProcessLivenessState.Alive;
+                };
+
+                check.Invoke(monitor, new object[] { 8701u, "Alpha.exe", alphaPath, 0L, null, "poll", true });
+                check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "poll", true });
+                Assert(titles.SequenceEqual(new[] { "Alpha Game" }), "A background game replaced the running game.");
+                Assert(manager.StartSession("Manual bridge", "standard", settings, out error), "The manual bridge did not start: " + error);
+                Assert(arguments.Contains("--controller-calibration apex5:55:65:40:0:"),
+                    "The manual bridge ignored the running game's settings, or turned vibration back on.");
+                Assert(manager.ActiveGameTitle == "Manual bridge", "The running game renamed the manual session.");
+                manager.StopSession("Test stop");
+
+                check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "foreground", true });
+                Assert(titles.Last() == "Beta Game" && manager.StartSession("Manual bridge", "standard", settings, out error) &&
+                       arguments.Contains("--controller-calibration apex5:100:100:12:0:"),
+                    "The game in front kept another game's settings.");
+                manager.StopSession("Test stop");
+
+                creation.Remove(8702);
+                prune.Invoke(monitor, null);
+                Assert(titles.Last() == "Alpha Game", "Closing the game in front did not return to the other running game.");
+                creation[8701] = 9999;
+                prune.Invoke(monitor, null);
+                Assert(titles.Last() == null, "A reused process ID kept the closed game's settings.");
+
+                creation[8701] = 1000;
+                check.Invoke(monitor, new object[] { 8701u, "Alpha.exe", alphaPath, 0L, null, "poll", true });
+                settings.ForcedProfile = "none";
+                prune.Invoke(monitor, null);
+                Assert(titles.Last() == null, "Leaving continuous activation kept the running game.");
+                monitor.livenessSource = ProcessLiveness.Check;
+            }
+        }
+        finally { manager.StopSession("Manual tuning test finished"); manager.Dispose(); }
+    }
+
     private const uint MissingProcessId = 0x7FFFFFF0;
 
     private static Process FindProtectedProcess()
@@ -4192,6 +4838,85 @@ internal static class TrayLearningTests
                         "Repeated identity check failures stopped the normal automatic retries.");
                     now = now.Add(StartRetryPolicy.RetryDelay).AddSeconds(1);
                 }
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            manager.Dispose();
+        }
+    }
+
+    private static void TestIdentityFailureNotifiesOncePerGame()
+    {
+        const string asleep = "3|APEX identity check failed: receiver asleep (test).";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var catalog = CreateGameList("{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}," +
+            "{\"title\":\"Beta Game\",\"normalized\":\"betagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+        var settings = new TraySettings();
+        settings.SetGameExecutable("alphagame", @"C:\Fake\Alpha.exe");
+        settings.SetGameExecutable("betagame", @"C:\Fake\Beta.exe");
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.NotifyOnceTest." + Guid.NewGuid().ToString("N"), () => false);
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+        try
+        {
+            using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", flags);
+                var prune = typeof(ProcessMonitorService).GetMethod("PruneStartRetries", flags, null, new[] { typeof(ICollection<uint>) }, null);
+                var cooldowns = (Dictionary<uint, DateTime>)typeof(ProcessMonitorService).GetField("retryCooldowns", flags).GetValue(monitor);
+                var now = DateTime.UtcNow;
+                monitor.retryClock = () => now;
+                int errors = 0, notifications = 0;
+                manager.SessionError += message => errors++;
+                manager.SessionErrorNotification += message => notifications++;
+                Action<uint, string> attempt = (pid, name) =>
+                {
+                    now = now.Add(StartRetryPolicy.RetryDelay).AddSeconds(1);
+                    lock (cooldowns) cooldowns.Remove(pid);
+                    check.Invoke(monitor, new object[] { pid, name, @"C:\Fake\" + name, 0L, null, "test", false });
+                };
+
+                for (int i = 0; i < 3; i++) attempt(4101, "Alpha.exe");
+                Assert(errors == 3 && notifications == 1,
+                    "Repeated identity failures did not keep retrying with a single notification: " + errors + "/" + notifications);
+                attempt(4201, "Beta.exe");
+                Assert(errors == 4 && notifications == 2, "Another game did not get its own identity notification.");
+
+                monitor.ReportControllerStatus("apex6");
+                monitor.ReportControllerStatus("disconnected");
+                attempt(4101, "Alpha.exe");
+                Assert(errors == 5 && notifications == 2, "A controller status change repeated the identity notification.");
+
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", "3|APEX identity check failed: several controllers (test).");
+                attempt(4101, "Alpha.exe");
+                Assert(errors == 6 && notifications == 3, "A different identity failure was hidden.");
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+                attempt(4101, "Alpha.exe");
+                Assert(errors == 7 && notifications == 3, "Alternating identity failures repeated a notification.");
+
+                string error;
+                Assert(!manager.StartSession("Alpha Game", "standard", settings, out error) && notifications == 4,
+                    "A manual start did not report its identity failure.");
+
+                prune.Invoke(monitor, new object[] { new HashSet<uint> { 4 } });
+                now = now.Add(StartRetryPolicy.GameClosedDelay);
+                prune.Invoke(monitor, new object[] { new HashSet<uint> { 4 } });
+                attempt(4102, "Alpha.exe");
+                Assert(notifications == 5, "A closed and restarted game did not notify again.");
+
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+                Assert(manager.StartSession("Alpha Game", "standard", settings, out error), "The fake session did not start: " + error);
+                manager.StopSession("Notification test stopped");
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+                attempt(4102, "Alpha.exe");
+                Assert(notifications == 6, "A started session did not re-arm the identity notification.");
+
+                monitor.RetryPausedStarts();
+                attempt(4102, "Alpha.exe");
+                Assert(notifications == 7, "A manual retry did not re-arm the identity notification.");
             }
         }
         finally

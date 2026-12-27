@@ -73,6 +73,12 @@ namespace ApexSenseBridgeTray.Services
         private string activeProfile;
         private bool isStarting;
         private bool isStopping;
+        private bool switchingController;
+        private bool controllerSwitchCancelled;
+        private string activeControllerKey;
+        private string manualModeGame;
+        private string appliedTuningTitle;
+        private BridgeRequest modelChangeRequest;
         private bool stopAfterStart;
         private string lastReason;
         private bool failed;
@@ -90,9 +96,33 @@ namespace ApexSenseBridgeTray.Services
         private readonly Func<bool> externalSessionProbe;
         private readonly string sessionDiscoveryName;
         public SessionRecoveryState Recovery { get { lock (syncLock) return recovery.Snapshot(); } }
-        public bool AutomaticActivationBlocked { get { lock (syncLock) return recovery.BlocksAutomaticActivation; } }
+        public bool AutomaticActivationBlocked { get { lock (syncLock) return switchingController || recovery.BlocksAutomaticActivation; } }
+        public string ActiveControllerKey { get { lock (syncLock) return activeControllerKey; } }
         public void UpdateRecoveryController(bool available) { lock (syncLock) recovery.ControllerDetected(available); }
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
+        internal void RefreshState() { StateChanged?.Invoke(); }
+
+        internal BridgeRequest TakeModelChange()
+        {
+            lock (syncLock)
+            {
+                var request = modelChangeRequest;
+                modelChangeRequest = null;
+                return request;
+            }
+        }
+
+        internal BridgeRequest TakeControllerLoss()
+        {
+            lock (syncLock)
+            {
+                if (activeSession != null || isStarting || isStopping || !recovery.Pending || recovery.Resuming ||
+                    recovery.Owner != "Tray" || recovery.Interruption != 1) return null;
+                var request = new BridgeRequest { Title = recovery.Game, Profile = recovery.Profile, ApexSlot = recovery.ApexSlot };
+                recovery.Clear();
+                return request;
+            }
+        }
 
         public bool ResumeSession(TraySettings settings, out string error)
         {
@@ -107,7 +137,7 @@ namespace ApexSenseBridgeTray.Services
             StateChanged?.Invoke();
             bool success = false;
             int exitCode;
-            try { success = StartSessionCore(game, profile, settings, slot, true, out error, out exitCode); return success; }
+            try { success = StartSessionCore(game, profile, settings, slot, true, null, out error, out exitCode); return success; }
             finally { lock (syncLock) { if (recovery.Resuming) recovery.Complete(success); } StateChanged?.Invoke(); }
         }
 
@@ -212,7 +242,12 @@ namespace ApexSenseBridgeTray.Services
             if (string.IsNullOrWhiteSpace(lastReason) || status.Phase == SessionPhase.Ready || status.Phase == SessionPhase.Stopping)
                 lastReason = "Loc_ErrEngineUnexpectedExit";
             exitReason = lastReason;
-            unexpectedExit = true;
+            bool modelChanged = status.Interruption == BridgeSession.ModelChangedInterruption;
+            modelChangeRequest = modelChanged
+                ? new BridgeRequest { Title = activeGameTitle, Profile = activeProfileName, ApexSlot = activeApexSlot, ModelChanged = true }
+                : null;
+            if (modelChanged && !failed) lastReason = null;
+            unexpectedExit = !modelChanged;
             unexpectedExitCode = status.ExitCode;
             if (!recovery.Offer(activeGameTitle, activeProfileName, activeApexSlot, status.Interruption, status.Stages)) recovery.Clear();
             activeSession.Dispose();
@@ -264,7 +299,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 lock (syncLock)
                 {
-                    return isStarting || isStopping;
+                    return isStarting || isStopping || switchingController;
                 }
             }
         }
@@ -273,17 +308,43 @@ namespace ApexSenseBridgeTray.Services
         private uint gameProcessId;
         private string gameProcessTitle;
 
+        public void SetManualModeGame(string title, TraySettings settings)
+        {
+            lock (syncLock) manualModeGame = title;
+            RefreshTuningTitle(settings);
+        }
+
+        internal static string TuningTitle(string sessionTitle, string runningGame, TraySettings settings)
+        {
+            return settings != null && settings.ForcedProfile != "none" && settings.GetGameTuning(runningGame) != null
+                ? runningGame : sessionTitle;
+        }
+
+        private void RefreshTuningTitle(TraySettings settings)
+        {
+            lock (syncLock)
+            {
+                if (activeSession == null || isStopping ||
+                    string.Equals(appliedTuningTitle, TuningTitle(activeGameTitle, manualModeGame, settings), StringComparison.Ordinal)) return;
+            }
+            ApplyLiveTuning(settings);
+        }
+
         public bool ApplyLiveTuning(TraySettings settings)
         {
             if (settings == null) return false;
             return UseTuningClient((client, applied, engine, sessionGame) =>
             {
                 var model = applied.ControllerModel == 6 ? "apex6" : applied.ControllerModel == 4 ? "apex4" : "apex5";
-                var change = settings.BuildLiveTuning(sessionGame, model);
+                string tuningTitle;
+                lock (syncLock) tuningTitle = TuningTitle(sessionGame, manualModeGame, settings);
+                var change = settings.BuildLiveTuning(tuningTitle, model);
                 if (change == null) return false;
-                if (model == "apex6") settings.AddAudioHaptics(change, AudioHapticsGame(engine, sessionGame));
+                if (model == "apex6") settings.AddAudioHaptics(change, AudioHapticsGame(engine, tuningTitle));
                 if (audioHapticsTest) change.AudioHaptics = true;
-                return client.Submit(change);
+                if (!client.Submit(change)) return false;
+                lock (syncLock) appliedTuningTitle = tuningTitle;
+                return true;
             });
         }
 
@@ -430,8 +491,40 @@ namespace ApexSenseBridgeTray.Services
         public event Action<string, string> SessionStarted;
         public event Action<string> SessionStopped;
         public event Action<string> SessionError;
+        public event Action<string> SessionErrorNotification;
         public event Action<string> LogMessage;
         public event Action SteamAlreadyRunning;
+
+        internal const string ControllerSwitchReason = "Switching bridge controller";
+
+        public bool SwitchController(string key, TraySettings settings, out string error)
+        {
+            string game, profile;
+            int slot, exitCodeForSwitch;
+            lock (syncLock)
+            {
+                if (string.IsNullOrEmpty(key) || activeSession == null ||
+                    isStarting || isStopping || switchingController)
+                { error = "Loc_RecoveryBusy"; return false; }
+                switchingController = true;
+                controllerSwitchCancelled = false;
+                game = activeGameTitle;
+                profile = activeProfileName;
+                slot = activeApexSlot;
+            }
+            try
+            {
+                StopSession(ControllerSwitchReason);
+                if (StateName == "Failed")
+                { error = LastReason; return false; }
+                return StartSessionCore(game, profile, settings, slot, false, null, out error, out exitCodeForSwitch, key);
+            }
+            finally
+            {
+                lock (syncLock) switchingController = false;
+                StateChanged?.Invoke();
+            }
+        }
 
         public bool StartSession(string gameTitle, string profileName, TraySettings settings, out string error)
         {
@@ -448,11 +541,19 @@ namespace ApexSenseBridgeTray.Services
         public bool StartSession(string gameTitle, string profileName, TraySettings settings,
                                  int apexProfileSlot, out string error, out int exitCode)
         {
-            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, out error, out exitCode);
+            return StartSession(gameTitle, profileName, settings, apexProfileSlot, null, out error, out exitCode);
+        }
+
+        internal bool StartSession(string gameTitle, string profileName, TraySettings settings,
+                                 int apexProfileSlot, Func<int, string, bool> isAlreadyAnnounced,
+                                 out string error, out int exitCode)
+        {
+            return StartSessionCore(gameTitle, profileName, settings, apexProfileSlot, false, isAlreadyAnnounced, out error, out exitCode);
         }
 
         private bool StartSessionCore(string gameTitle, string profileName, TraySettings settings,
-                                 int apexProfileSlot, bool resuming, out string error, out int exitCode)
+                                 int apexProfileSlot, bool resuming, Func<int, string, bool> isAlreadyAnnounced,
+                                 out string error, out int exitCode, string switchKey = null)
         {
             error = null;
             exitCode = 0;
@@ -460,7 +561,9 @@ namespace ApexSenseBridgeTray.Services
 
             lock (syncLock)
             {
-                if (activeSession != null || isStarting || isStopping)
+                if (switchKey != null && controllerSwitchCancelled)
+                { error = "Loc_ErrStartCancelled"; return false; }
+                if (activeSession != null || isStarting || isStopping || (switchingController && switchKey == null))
                 {
                     error = "Une session est déjà active ou en cours d'initialisation.";
                     return false;
@@ -475,6 +578,7 @@ namespace ApexSenseBridgeTray.Services
                 lastReason = null;
                 failed = false;
                 unexpectedExit = false;
+                modelChangeRequest = null;
                 controllerLost = false;
                 controller = null;
                 activeProfileName = profileName;
@@ -500,8 +604,12 @@ namespace ApexSenseBridgeTray.Services
                     return false;
                 }
 
-                var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
-                    ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
+                string tuningTitle;
+                lock (syncLock) tuningTitle = TuningTitle(gameTitle, manualModeGame, settings);
+                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
+                    (switchKey != null
+                        ? ControllerSelection.ExplicitDeviceArgument(switchKey)
+                        : ControllerSelection.DevicePathArgument(settings != null ? settings.SelectedControllerKey : null));
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
@@ -521,7 +629,8 @@ namespace ApexSenseBridgeTray.Services
                 if (session == null)
                 {
                     exitCode = engineExitCode;
-                    RaiseSessionError(error ?? "Loc_ErrBridgeStartFailed");
+                    RaiseSessionError(error ?? "Loc_ErrBridgeStartFailed",
+                        isAlreadyAnnounced == null || !isAlreadyAnnounced(exitCode, error));
                     return false;
                 }
 
@@ -535,7 +644,9 @@ namespace ApexSenseBridgeTray.Services
                         activeGameTitle = gameTitle;
                         activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                         var status = session.ReadStatus();
-                        controller = status.Message != null && status.Message.StartsWith("ASB_READY|") ? status.Message.Substring(10) : null;
+                        controller = BridgeSession.ReadyController(status.Message);
+                        activeControllerKey = BridgeSession.ReadyControllerKey(status.Message);
+                        appliedTuningTitle = tuningTitle;
                     }
                 }
                 if (cancelled)
@@ -561,6 +672,8 @@ namespace ApexSenseBridgeTray.Services
                 }
                 catch { }
 
+                RefreshTuningTitle(settings);
+
                 var startHandler = SessionStarted;
                 if (startHandler != null)
                 {
@@ -583,18 +696,22 @@ namespace ApexSenseBridgeTray.Services
             BridgeSession sessionToStop = null;
             lock (syncLock)
             {
+                if (switchingController && reason != ControllerSwitchReason)
+                    controllerSwitchCancelled = true;
                 recovery.Clear();
                 unexpectedExit = false;
+                modelChangeRequest = null;
                 if (isStarting && activeSession == null) stopAfterStart = true;
                 if (activeSession == null) return;
                 sessionToStop = activeSession;
                 activeSession = null;
                 isStopping = true;
                 activeGameTitle = null;
+                activeControllerKey = null;
                 activeProfile = null;
                 failed = false;
                 controllerLost = false;
-                lastReason = reason;
+                lastReason = reason == ControllerSwitchReason ? null : reason;
             }
 
             RaiseLogMessage(string.Format("Stopping session: {0}", reason));
@@ -625,7 +742,7 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private void RaiseSessionError(string err)
+        private void RaiseSessionError(string err, bool notify = true)
         {
             lock (syncLock) { lastReason = err; failed = true; }
             StateChanged?.Invoke();
@@ -634,6 +751,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 errHandler(err);
             }
+            var notificationHandler = SessionErrorNotification;
+            if (notify && notificationHandler != null) notificationHandler(err);
         }
 
         internal static bool IsExternalSessionActive()

@@ -36,6 +36,16 @@ namespace ApexSenseBridgeTray.Services
         private readonly Dictionary<uint, long> trackedCreationTicks = new Dictionary<uint, long>();
         private readonly HashSet<uint> unclassifiedTrackedProcesses = new HashSet<uint>();
 
+        private readonly Dictionary<uint, ManualModeGame> manualModeGames = new Dictionary<uint, ManualModeGame>();
+        private uint manualModeGamePid;
+        private string manualModeGameTitle;
+
+        private sealed class ManualModeGame
+        {
+            public string Title;
+            public long CreationTicks;
+        }
+
         private ManagementEventWatcher startWatcher;
         private ManagementEventWatcher stopWatcher;
 
@@ -54,6 +64,7 @@ namespace ApexSenseBridgeTray.Services
         public event Action<string> GameExited;
         public event Action<SupportedGame> ManualFixRequired;
         public event Action<string, string> AutomaticStartPaused;
+        public event Action<string> ManualModeGameChanged;
 
         public bool HasPausedAutomaticStart
         {
@@ -83,9 +94,15 @@ namespace ApexSenseBridgeTray.Services
 
         public void RetryPausedStarts()
         {
+            RetryPausedStarts(false);
+        }
+
+        private void RetryPausedStarts(bool keepAnnouncements)
+        {
             lock (retryCooldowns)
             {
-                startRetries.Reset();
+                if (keepAnnouncements) startRetries.ResetRetries();
+                else startRetries.Reset();
                 retryCooldowns.Clear();
             }
             ForceCheck();
@@ -96,7 +113,17 @@ namespace ApexSenseBridgeTray.Services
             bool sessionInProgress = SessionOwnedElsewhere();
             bool changed;
             lock (retryCooldowns) changed = startRetries.ObserveController(status, sessionInProgress);
-            if (changed) RetryPausedStarts();
+            if (changed) RetryPausedStarts(true);
+        }
+
+        private void OnSessionStarted(string gameTitle, string profileName)
+        {
+            lock (retryCooldowns) startRetries.ClearAnnouncements();
+        }
+
+        private bool IsFailureAnnounced(SupportedGame game, int exitCode, string error)
+        {
+            lock (retryCooldowns) return startRetries.IsAnnounced(GetRetryKey(game), exitCode, error);
         }
 
         private bool SessionOwnedElsewhere()
@@ -120,6 +147,7 @@ namespace ApexSenseBridgeTray.Services
             this.learningService = learningService;
             this.settings = settings;
             this.monitoringEnabled = monitoringEnabled;
+            sessionManager.SessionStarted += OnSessionStarted;
 
             if (monitoringEnabled)
             {
@@ -254,6 +282,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 PruneExitedTrackedProcesses();
                 PruneStartRetries();
+                PruneManualModeGames();
 
                 if (!IsManualBridgeMode()) CancelPreparedLaunch();
                 else if (DateTime.UtcNow >= nextPreparedLaunchCheckUtc)
@@ -510,6 +539,7 @@ namespace ApexSenseBridgeTray.Services
             }
             if (matchedGame != null)
             {
+                if (passiveLearning) ObserveManualModeGame(pid, matchedGame.Title, detectionSource == "foreground");
                 if (sessionManager.AutomaticActivationBlocked)
                 {
                     var recovery = sessionManager.Recovery;
@@ -575,6 +605,61 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        private void ObserveManualModeGame(uint pid, string title, bool foreground)
+        {
+            lock (manualModeGames)
+            {
+                ManualModeGame known;
+                if (!manualModeGames.TryGetValue(pid, out known))
+                {
+                    long creationTicks;
+                    livenessSource(pid, 0, out creationTicks);
+                    known = new ManualModeGame { CreationTicks = creationTicks };
+                    manualModeGames[pid] = known;
+                }
+                known.Title = title;
+                if (foreground || !manualModeGames.ContainsKey(manualModeGamePid)) manualModeGamePid = pid;
+            }
+            PublishManualModeGame();
+        }
+
+        private void PruneManualModeGames()
+        {
+            lock (manualModeGames)
+            {
+                if (manualModeGames.Count == 0) return;
+                bool manual = IsManualBridgeMode();
+                foreach (var pid in new List<uint>(manualModeGames.Keys))
+                {
+                    long creationTicks;
+                    var state = manual
+                        ? livenessSource(pid, manualModeGames[pid].CreationTicks, out creationTicks)
+                        : ProcessLivenessState.Exited;
+                    if (state == ProcessLivenessState.Exited || state == ProcessLivenessState.Replaced) manualModeGames.Remove(pid);
+                }
+                if (!manualModeGames.ContainsKey(manualModeGamePid))
+                {
+                    manualModeGamePid = 0;
+                    foreach (var pid in manualModeGames.Keys) manualModeGamePid = pid;
+                }
+            }
+            PublishManualModeGame();
+        }
+
+        private void PublishManualModeGame()
+        {
+            string title;
+            lock (manualModeGames)
+            {
+                ManualModeGame current;
+                title = manualModeGames.TryGetValue(manualModeGamePid, out current) ? current.Title : null;
+                if (string.Equals(title, manualModeGameTitle, StringComparison.Ordinal)) return;
+                manualModeGameTitle = title;
+            }
+            var handler = ManualModeGameChanged;
+            if (handler != null) handler(title);
+        }
+
         private void HandlePassiveLearningDetected(
             SupportedGame game,
             uint pid,
@@ -611,7 +696,7 @@ namespace ApexSenseBridgeTray.Services
 
             string configuredGame;
             if (settings != null && settings.TryGetGameForExecutable(exePath, out configuredGame) &&
-                gameListService.TryFindExactGame(configuredGame, out game))
+                gameListService.TryFindConfiguredGame(configuredGame, out game))
             {
                 matchedBy = "configured exact path '" + exePath + "'";
                 return true;
@@ -763,7 +848,8 @@ namespace ApexSenseBridgeTray.Services
                         int exitCode;
                         if (!sessionManager.StartSession(
                                 game.Title, game.Profile, settings,
-                                apexProfileSlot, out error, out exitCode))
+                                apexProfileSlot, (code, reason) => IsFailureAnnounced(game, code, reason),
+                                out error, out exitCode))
                         {
                             ScheduleStartRetry(game, pid, exitCode, error);
                             return;
@@ -836,6 +922,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 var now = retryClock();
                 if (!sessionOwnedElsewhere) delay = startRetries.RecordFailure(GetRetryKey(game), exitCode, error, now, pid);
+                startRetries.MarkAnnounced(GetRetryKey(game), exitCode, error);
                 var retryAt = delay.HasValue ? now.Add(delay.Value) : DateTime.MaxValue;
                 retryCooldowns[pid] = retryAt;
                 if (delay.HasValue && delay.Value < StartRetryPolicy.RetryDelay)
@@ -1141,7 +1228,7 @@ namespace ApexSenseBridgeTray.Services
             SupportedGame game,
             string detectionMethod)
         {
-            if (learningService == null) return;
+            if (learningService == null || game.IsCustom) return;
             var observedStartTicks = ProcessLiveness.TryGetCreationTimeUtcTicks(processId);
             learningService.BeginObservation(
                 processId,
@@ -1359,7 +1446,7 @@ namespace ApexSenseBridgeTray.Services
             return (endedAt - startedAt) * 1000.0 / Stopwatch.Frequency;
         }
 
-        private static bool IsSystemOrIgnoredProcess(string fileName)
+        internal static bool IsSystemOrIgnoredProcess(string fileName)
         {
             if (string.IsNullOrWhiteSpace(fileName)) return true;
             if (PlatformClientProcessFilter.IsExcluded(fileName)) return true;
@@ -1415,6 +1502,7 @@ namespace ApexSenseBridgeTray.Services
         {
             if (isDisposed) return;
             isDisposed = true;
+            sessionManager.SessionStarted -= OnSessionStarted;
 
             try
             {

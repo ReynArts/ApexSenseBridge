@@ -102,6 +102,7 @@ namespace ApexSenseBridgeTray.Common
         private bool isGamepadActive;
         private bool isControllerConnected;
         private ushort lastButtons;
+        private bool ignoreHeldButtons = true;
         private int connectedUserIndex = -1;
         private const int ActivePollMs = 20;
         private const int IdlePollMs = 100;
@@ -266,6 +267,7 @@ namespace ApexSenseBridgeTray.Common
 
         public void Start()
         {
+            ignoreHeldButtons = true;
             UpdatePollingState();
         }
 
@@ -380,6 +382,11 @@ namespace ApexSenseBridgeTray.Common
         private void ProcessGamepadState(ref XINPUT_GAMEPAD pad)
         {
             ushort buttons = pad.wButtons;
+            if (ignoreHeldButtons)
+            {
+                ignoreHeldButtons = false;
+                lastButtons = buttons;
+            }
             short thumbLX = pad.sThumbLX;
             short thumbLY = pad.sThumbLY;
             short thumbRX = pad.sThumbRX;

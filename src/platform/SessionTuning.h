@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -34,9 +35,9 @@ struct SessionTuningAudio {
     std::uint32_t delayMs = kSessionTuningKeep;
     std::uint32_t hoovesPercent = kSessionTuningKeep;
     std::uint32_t keepGameVibration = kSessionTuningKeep;
-    std::uint32_t reserved[4] = {};
+    std::uint32_t reserved[3] = {};
 };
-static_assert(sizeof(SessionTuningAudio) == 40);
+static_assert(sizeof(SessionTuningAudio) == 36);
 
 struct SessionTuningApplied {
     std::uint32_t sequence = 0;
@@ -59,9 +60,12 @@ struct SessionTuningBlock {
     std::uint32_t version = kSessionTuningVersion;
     SessionTuningRequest request{};
     SessionTuningApplied applied{};
+    std::uint32_t batteryState = 0;
     SessionTuningAudio audio{};
 };
 static_assert(sizeof(SessionTuningBlock) == 128);
+static_assert(offsetof(SessionTuningBlock, batteryState) == 88);
+static_assert(offsetof(SessionTuningBlock, audio) == 92);
 
 inline constexpr std::size_t kSessionTuningBlockSize = sizeof(SessionTuningBlock);
 
@@ -119,6 +123,7 @@ public:
     [[nodiscard]] virtual bool poll(SessionTuningRequest& request,
                                     SessionTuningAudio& audio) noexcept = 0;
     virtual void publishApplied(const SessionTuningApplied& applied) noexcept = 0;
+    virtual void publishBattery(std::uint32_t state) noexcept = 0;
 };
 
 [[nodiscard]] std::unique_ptr<SessionTuning> createSessionTuning(

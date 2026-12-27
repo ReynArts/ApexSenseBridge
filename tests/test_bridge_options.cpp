@@ -52,6 +52,14 @@ int main() {
     assert(defaults.succeeded);
     assert(defaults.error.empty());
     assert(!defaults.options.deviceIndex);
+    assert(!defaults.options.devicePath);
+    const auto selectedPath = parse({"--device-path", R"(\?\hid#selected)"});
+    assert(selectedPath.succeeded && selectedPath.options.devicePath == R"(\?\hid#selected)");
+    assert(!parse({"--device-path"}).succeeded);
+    assert(!parse({"--device-path", ""}).succeeded);
+    assert(!parse({"0", "--device-path", "selected"}).succeeded);
+    assert(!parse({"--device-path", "selected", "0"}).succeeded);
+    assert(!parse({"--device-path", "selected", "--device-path", "other"}).succeeded);
     assert(!defaults.options.duration);
     assert(defaults.options.reattachWindow == 600s);
     assert(defaults.options.virtualBackend == Backend::Auto);

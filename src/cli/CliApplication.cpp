@@ -66,7 +66,7 @@ void printUsage() {
         << "  identify [index]             Read and verify the Flydigi APEX identity\n"
         << "  virtual-ds [--seconds N] [--json] [--viiper PATH] [--virtual-backend NAME]\n"
         << "                               Create a neutral virtual DualSense and count feedback\n"
-        << "  bridge-triggers [index] [--seconds N] [--viiper PATH]\n"
+        << "  bridge-triggers [index | --device-path PATH] [--seconds N] [--viiper PATH]\n"
         << "                  [--telemetry-json PATH]\n"
         << "                  [--xinput-index 0..3]\n"
         << "                  [--rumble]\n"

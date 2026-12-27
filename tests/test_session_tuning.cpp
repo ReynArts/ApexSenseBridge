@@ -196,6 +196,12 @@ void testRoundTrip() {
     tuning->publishApplied(applied);
     assert(block->applied.sequence == firstSequence + 2U);
 
+    assert(block->batteryState == 0U);
+    tuning->publishBattery(0x350U);
+    assert(block->batteryState == 0x350U);
+    assert(block->audio.enabled == 1U && block->audio.processId == 4321U);
+    assert(block->applied.sequence == firstSequence + 2U);
+
     UnmapViewOfFile(block);
     CloseHandle(clientMapping);
     tuning.reset();

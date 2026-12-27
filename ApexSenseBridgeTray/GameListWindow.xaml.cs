@@ -46,6 +46,7 @@ namespace ApexSenseBridgeTray
         private readonly GamepadNavigationService gamepadNav;
         private int currentTabIndex = 0;
         private int selectedGameIndex = -1;
+        private bool addGameFocused;
         private GameItemViewModel detailCoverViewModel;
         private bool coverRefreshPending;
         private bool initialControllerStatus = true;
@@ -128,6 +129,7 @@ namespace ApexSenseBridgeTray
             controllerDetection.Select(settings != null ? settings.SelectedControllerKey : null);
             controllerDetection.ControllersChanged += OnDetectionControllersChanged;
             controllerDetection.StatusChanged += OnDetectionStatusChanged;
+            controllerDetection.BatteryChanged += OnDetectionBatteryChanged;
             UpdateControllerStatus("disconnected");
             statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); UpdateAudioHapticsStatus(); };
             UpdateClock();
@@ -182,6 +184,8 @@ namespace ApexSenseBridgeTray
         private void OnGamesUpdated() => PostToUi(LoadGames);
 
         private void OnDetectionControllersChanged() => PostToUi(OnControllersChanged);
+
+        private void OnDetectionBatteryChanged() => PostToUi(UpdateHeaderBattery);
 
         private void OnDetectionStatusChanged(string status)
         {
@@ -325,7 +329,11 @@ namespace ApexSenseBridgeTray
         private void InitTabNavigation()
         {
             if (currentTabIndex == 0) SetDashboardNav(dashboardNavRow, dashboardNavRow == 0 ? dashboardJumpCol : dashboardShelfIndex);
-            else if (currentTabIndex == 1) { if (selectedGameIndex < 0 && filteredGames.Count > 0) SelectGame(0); }
+            else if (currentTabIndex == 1)
+            {
+                if (filteredGames.Count == 0) SetAddGameFocus(true);
+                else if (selectedGameIndex < 0) SelectGame(0);
+            }
             else if (currentTabIndex == 2)
             {
                 if (filteredLearned.Count > 0) SetLearnedNav(learnedNavIndex >= 0 ? learnedNavIndex : 0);
@@ -521,7 +529,7 @@ namespace ApexSenseBridgeTray
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
                 TileSettingNotifications, TileSettingRecentGames, TileSettingAutostart, TileSettingStartBridge,
-                TileSettingVersionStats, TileSettingLanguage,
+                TileSettingWaitController, TileSettingVersionStats, TileSettingLanguage,
                 RowGripVibrations, RowTriggerStrength, RowVibrationStrength, RowVibrationThreshold,
                 TileSettingZoneEmulation, TileSettingApex6Rate2kHz,
                 TileSettingSyncLightbar, RowLightbarBrightness,
@@ -749,8 +757,19 @@ namespace ApexSenseBridgeTray
             }
         }
 
+        private void SetAddGameFocus(bool focused)
+        {
+            if (addGameFocused == focused) return;
+            addGameFocused = focused;
+            if (focused) ApplyHighlight(BtnAddCustomGame);
+            else ClearElementHighlight(BtnAddCustomGame);
+            var game = SelectedGame;
+            if (game != null) game.IsSelected = !focused;
+        }
+
         private void ClearAllNavHighlights()
         {
+            SetAddGameFocus(false);
             ClearDashboardNavHighlights();
             ClearSettingsNavHighlights();
             ClearLearnedToolbarHighlights();
@@ -786,7 +805,8 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    SelectGame(selectedGameIndex - 1);
+                    if (selectedGameIndex <= 0) SetAddGameFocus(true);
+                    else SelectGame(selectedGameIndex - 1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -817,7 +837,7 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    SelectGame(selectedGameIndex + 1);
+                    SelectGame(addGameFocused ? selectedGameIndex : selectedGameIndex + 1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -859,7 +879,7 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    CycleSelectedApexProfile(-1);
+                    if (!addGameFocused) CycleSelectedApexProfile(-1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -898,7 +918,7 @@ namespace ApexSenseBridgeTray
                 }
                 else if (currentTabIndex == 1)
                 {
-                    CycleSelectedApexProfile(1);
+                    if (!addGameFocused) CycleSelectedApexProfile(1);
                 }
                 else if (currentTabIndex == 2)
                 {
@@ -966,7 +986,7 @@ namespace ApexSenseBridgeTray
                     case GamepadButtonAction.ActionX:
                         if (currentTabIndex == 1)
                         {
-                            ToggleCurrentGameExclusion();
+                            if (!addGameFocused) ToggleCurrentGameExclusion();
                         }
                         else if (currentTabIndex == 2)
                         {
@@ -1073,10 +1093,11 @@ namespace ApexSenseBridgeTray
 
         private void CycleGameFilter()
         {
-            var filters = new[] { RadAll, RadAdaptive, RadHaptic, RadExcluded };
-            int current = Array.FindIndex(filters, f => f != null && f.IsChecked == true);
+            var filters = new[] { RadAll, RadCustom, RadAdaptive, RadHaptic, RadExcluded }
+                .Where(f => f != null && f.Visibility == Visibility.Visible).ToArray();
+            int current = Array.FindIndex(filters, f => f.IsChecked == true);
             var next = filters[(current + 1) % filters.Length];
-            if (next != null) next.IsChecked = true;
+            next.IsChecked = true;
         }
 
         private void ActivateCurrentItem()
@@ -1104,7 +1125,11 @@ namespace ApexSenseBridgeTray
             else if (currentTabIndex == 1)
             {
                 var game = SelectedGame;
-                if (game != null && GameActivationPolicy.CanToggleManualFix(game.Game, game.IsExcluded))
+                if (addGameFocused || (game != null && game.IsCustom))
+                {
+                    OpenCustomGameDialog(addGameFocused ? null : game);
+                }
+                else if (game != null && GameActivationPolicy.CanToggleManualFix(game.Game, game.IsExcluded))
                 {
                     ToggleSelectedManualFix();
                 }
@@ -1148,6 +1173,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
                 else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
                 else if (item == TileSettingStartBridge) OnSettingStartBridgeToggled(null, null);
+                else if (item == TileSettingWaitController) OnSettingWaitControllerToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
@@ -1313,6 +1339,7 @@ namespace ApexSenseBridgeTray
         #region Dashboard View
 
         private string lastControllerStatus = "disconnected";
+        private bool controllerSwitchPending;
 
         private void UpdateControllerStatus(string status)
         {
@@ -1410,7 +1437,22 @@ namespace ApexSenseBridgeTray
                     BadgeHeaderController.Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
                 }
             }
+            UpdateHeaderBattery();
             UpdateContextualGamepadHints();
+        }
+
+        private void UpdateHeaderBattery()
+        {
+            ShowHeaderBattery(controllerDetection != null && ControllerDetectionService.IsApexModel(lastControllerStatus)
+                ? controllerDetection.Battery : null);
+        }
+
+        private void ShowHeaderBattery(ControllerBattery battery)
+        {
+            if (BadgeHeaderBattery == null || TxtHeaderBattery == null) return;
+            BadgeHeaderBattery.Visibility = battery != null ? Visibility.Visible : Visibility.Collapsed;
+            TxtHeaderBattery.Text = battery == null ? string.Empty
+                : LocalizationManager.Format(battery.Charging ? "Loc_HeaderBatteryCharging" : "Loc_HeaderBattery", battery.Percent);
         }
 
         private static readonly Dictionary<string, ImageSource> controllerHeroCache = new Dictionary<string, ImageSource>();
@@ -1489,19 +1531,70 @@ namespace ApexSenseBridgeTray
             OpenControllerPicker();
         }
 
-        private void OpenControllerPicker()
+        private bool CanSwitchBridgeController()
         {
-            if (controllerDetection == null || settings == null) return;
+            if (controllerSwitchPending) return false;
+            if (sessionManager != null && sessionManager.IsSessionActive) return !sessionManager.IsBusy;
+            return !BridgeInUse();
+        }
+
+        private async void OpenControllerPicker()
+        {
+            if (controllerDetection == null || settings == null || controllerSwitchPending) return;
             var list = controllerDetection.Controllers;
             if (list.Count < 2) return;
-            var current = controllerDetection.SelectedController;
-            string currentKey = current != null ? current.Key : null;
-            var picker = new ControllerPickerWindow(list, currentKey, !BridgeInUse()) { Owner = this };
-            if (picker.ShowDialog() != true || picker.SelectedKey == null) return;
-            if (string.Equals(picker.SelectedKey, currentKey, StringComparison.Ordinal)) return;
+            string bridgedKey = BridgedControllerKey();
+            var selected = controllerDetection.SelectedController;
+            string currentKey = bridgedKey ?? (selected != null ? selected.Key : null);
+            var picker = new ControllerPickerWindow(list, currentKey, CanSwitchBridgeController(), bridgedKey != null) { Owner = this };
+            if (picker.ShowDialog() != true || string.IsNullOrEmpty(picker.SelectedKey)) return;
+            if (string.Equals(picker.SelectedKey, currentKey, StringComparison.Ordinal) || !CanSwitchBridgeController()) return;
+
+            bool running = sessionManager != null && sessionManager.IsSessionActive;
             settings.SelectedControllerKey = picker.SelectedKey;
             settings.Save();
             controllerDetection.Select(picker.SelectedKey);
+            if (running) await SwitchBridgeControllerAsync(picker.SelectedKey);
+        }
+
+        private string BridgedControllerKey()
+        {
+            if (sessionManager != null && sessionManager.IsSessionActive) return sessionManager.ActiveControllerKey;
+            var external = BridgeSession.ReadActiveSession();
+            return external != null ? external.ControllerKey : null;
+        }
+
+        private async Task SwitchBridgeControllerAsync(string key)
+        {
+            controllerSwitchPending = true;
+            string error = null;
+            bool switched = false;
+            try
+            {
+                switched = await Task.Run(() => sessionManager.SwitchController(key, settings, out error));
+            }
+            catch (Exception ex)
+            {
+                AppLog.WriteLine("tray_crash.log", "[ControllerSwitch] " + ex);
+                error = ex.Message;
+            }
+            finally { controllerSwitchPending = false; }
+            if (windowClosed) return;
+            if (!switched)
+            {
+                if (settings.ForcedProfile != "none" && !sessionManager.IsSessionActive)
+                {
+                    settings.ForcedProfile = "none";
+                    settings.Save();
+                    monitorService?.ForceCheck();
+                }
+                if (error != "Loc_ErrStartCancelled")
+                    MessageBox.Show(this, SessionErrorMessage.Localize(error) ?? LocalizationManager.Get("Loc_ErrBridgeStartFailed"),
+                        "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            UpdateControllerStatus(lastControllerStatus);
+            UpdateDashboardStatus();
+            UpdateSettingsView();
         }
 
         private void UpdateDashboardStatus()
@@ -1518,7 +1611,8 @@ namespace ApexSenseBridgeTray
             bool anyActive = isActive || external != null || unknownExternal;
             bool interrupted = recovery != null && recovery.Pending && !recovery.Resuming && external == null;
             bool controllerLost = external != null ? external.ControllerLost : isActive && sessionManager.ControllerLost;
-            bool waitingForController = !interrupted && EngineSessionManager.IsWaitingForController(phase, controllerLost);
+            bool waitingForReturn = !anyActive && !interrupted && phase != "Starting" && IsWaitingForController();
+            bool waitingForController = waitingForReturn || (!interrupted && EngineSessionManager.IsWaitingForController(phase, controllerLost));
             bool activeStyle = anyActive && !waitingForController;
             if (BadgeDashboardStatus != null)
             {
@@ -1526,7 +1620,7 @@ namespace ApexSenseBridgeTray
             }
             if (TxtDashboardStatus != null)
             {
-                TxtDashboardStatus.Text = LocalizationManager.Get(EngineSessionManager.SessionStatusKey(phase, controllerLost, interrupted));
+                TxtDashboardStatus.Text = LocalizationManager.Get(waitingForReturn ? "Loc_SessionControllerLost" : EngineSessionManager.SessionStatusKey(phase, controllerLost, interrupted));
                 TxtDashboardStatus.Foreground = (Brush)FindResource(activeStyle ? "BadgeActiveFg" : "BadgeStandbyFg");
             }
 
@@ -1540,7 +1634,7 @@ namespace ApexSenseBridgeTray
                 string profile = external != null ? external.Profile : unknownExternal ? null : sessionManager != null ? sessionManager.ActiveProfile : null;
                 string selectedController = external != null ? external.Controller : unknownExternal ? null : sessionManager != null ? sessionManager.ActiveController : null;
                 string owner = external != null ? external.Owner : unknownExternal ? LocalizationManager.Get("Loc_ExternalOwner") : recovery != null && recovery.Pending ? recovery.Owner : (isActive || phase == "Starting") ? "Tray" : null;
-                string reason = external != null ? (external.Phase == SessionPhase.Ready ? null : external.Message) : unknownExternal ? null : sessionManager != null ? sessionManager.LastReason : null;
+                string reason = waitingForReturn ? null : external != null ? (external.Phase == SessionPhase.Ready ? null : external.Message) : unknownExternal ? null : sessionManager != null ? sessionManager.LastReason : null;
                 string profileText = string.IsNullOrWhiteSpace(profile) || profile == "none" ? null : profile;
                 string controllerText = string.IsNullOrWhiteSpace(selectedController) ? null : selectedController;
                 string ownerText = string.IsNullOrWhiteSpace(owner) ? null : owner;
@@ -1553,14 +1647,15 @@ namespace ApexSenseBridgeTray
                     if (readable != reason && !reason.StartsWith("Loc_"))
                         details += "\n" + reason;
                 }
-                string waitingText = waitingForController && readable == null ? LocalizationManager.Get("Loc_SessionControllerLostHint") : null;
+                string waitingText = waitingForController && readable == null
+                    ? LocalizationManager.Get(waitingForReturn ? "Loc_ManualBridgeWaitingInfo" : "Loc_SessionControllerLostHint") : null;
                 string hintText = readable ?? waitingText;
                 if (BtnRetryStart != null)
                     BtnRetryStart.Visibility = !isActive && external == null && sessionManager != null &&
                         (sessionManager.CanRetryHidHideBusy || (monitorService != null && monitorService.HasPausedAutomaticStart))
                         ? Visibility.Visible : Visibility.Collapsed;
                 // Idle home stays clean; chips appear for a live, starting, failed or interrupted session.
-                bool showDetails = anyActive || phase == "Starting" || phase == "Failed" || readable != null ||
+                bool showDetails = anyActive || phase == "Starting" || (phase == "Failed" && !waitingForReturn) || readable != null ||
                     (recovery != null && (recovery.Pending || recovery.Recovered));
                 SetSessionChip(ChipSessionOwner, TxtSessionOwner, ownerText);
                 SetSessionChip(ChipSessionProfile, TxtSessionProfile, profileText);
@@ -1724,6 +1819,7 @@ namespace ApexSenseBridgeTray
             };
             if (picker.ShowDialog(this) != true) return;
 
+            (Application.Current as App)?.CancelStartupBridge();
             monitorService?.CancelPreparedLaunch();
             if (replaceCurrent && sessionManager.IsSessionActive)
             {
@@ -1741,7 +1837,7 @@ namespace ApexSenseBridgeTray
             SupportedGame launchGame = null;
             string gameKey;
             if (settings.TryGetGameForExecutable(picker.FileName, out gameKey))
-                gameListService.TryFindExactGame(gameKey, out launchGame);
+                gameListService.TryFindConfiguredGame(gameKey, out launchGame);
             if (launchGame == null && learningService != null)
                 learningService.TryResolve(picker.FileName, gameListService, out launchGame);
             var title = launchGame != null ? launchGame.Title : System.IO.Path.GetFileNameWithoutExtension(picker.FileName);
@@ -1801,9 +1897,9 @@ namespace ApexSenseBridgeTray
 
             if (enable)
             {
-                if (sessionManager != null && sessionManager.AutomaticActivationBlocked)
+                if (sessionManager != null && !controllerSwitchPending && sessionManager.AutomaticActivationBlocked)
                     sessionManager.StopSession("Fresh manual activation requested");
-                if (sessionManager != null && sessionManager.IsSessionActive)
+                if (sessionManager != null && (sessionManager.IsSessionActive || controllerSwitchPending))
                 {
                     MessageBox.Show(this, LocalizationManager.Get("Loc_PreparedLaunchBusy"),
                         "ApexSenseBridge", MessageBoxButton.OK,
@@ -1815,7 +1911,12 @@ namespace ApexSenseBridgeTray
                 if (sessionManager != null && !sessionManager.IsSessionActive)
                 {
                     string error;
-                    if (!sessionManager.StartSession(LocalizationManager.Get("Loc_ManualBridgeGameTitle"), "standard", settings, out error))
+                    int exitCode;
+                    var title = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
+                    if (!sessionManager.StartSession(title, "standard", settings, 0,
+                            (code, reason) => settings.ManualBridgeWaitForever && code == StartRetryPolicy.IdentityCheckFailedExitCode,
+                            out error, out exitCode) &&
+                        (Application.Current as App)?.WaitForController(new BridgeRequest { Title = title, Profile = "standard" }, exitCode) != true)
                     {
                         settings.ForcedProfile = "none";
                         settings.Save();
@@ -1827,7 +1928,7 @@ namespace ApexSenseBridgeTray
             {
                 settings.ForcedProfile = "none";
                 settings.Save();
-                if (sessionManager != null && sessionManager.IsSessionActive)
+                if (sessionManager != null && (sessionManager.IsSessionActive || sessionManager.IsBusy || controllerSwitchPending))
                     sessionManager.StopSession("Manual bridge disabled");
                 monitorService?.ForceCheck();
             }
@@ -1884,6 +1985,9 @@ namespace ApexSenseBridgeTray
                 allGameViewModels.Add(vm);
             }
 
+            bool hasCustomGames = allGameViewModels.Any(g => g.IsCustom);
+            RadCustom.Visibility = hasCustomGames ? Visibility.Visible : Visibility.Collapsed;
+            if (!hasCustomGames && RadCustom.IsChecked == true) RadAll.IsChecked = true;
             ApplyFilter();
             UpdateTabTitles();
 
@@ -1983,11 +2087,13 @@ namespace ApexSenseBridgeTray
             bool filterAdaptive = RadAdaptive?.IsChecked == true;
             bool filterHaptic = RadHaptic?.IsChecked == true;
             bool filterExcluded = RadExcluded?.IsChecked == true;
+            bool filterCustom = RadCustom?.IsChecked == true;
 
             var matching = allGameViewModels.Where(g =>
             {
                 if (filterExcluded && !g.IsExcluded) return false;
-                if (!filterExcluded && g.IsExcluded && RadAll?.IsChecked != true) return false;
+                if (!filterExcluded && !filterCustom && g.IsExcluded && RadAll?.IsChecked != true) return false;
+                if (filterCustom && !g.IsCustom) return false;
                 if (filterAdaptive && !g.AdaptiveTriggers) return false;
                 if (filterHaptic && !g.HapticFeedback) return false;
 
@@ -2019,6 +2125,7 @@ namespace ApexSenseBridgeTray
             {
                 selectedGameIndex = -1;
                 UpdateDetailPane();
+                if (isGamepadMode && currentTabIndex == 1) SetAddGameFocus(true);
             }
             ScheduleCoverRefresh();
         }
@@ -2033,6 +2140,7 @@ namespace ApexSenseBridgeTray
             }
 
             int clamped = Math.Max(0, Math.Min(filteredGames.Count - 1, newIndex));
+            SetAddGameFocus(false);
 
             if (selectedGameIndex >= 0 && selectedGameIndex < filteredGames.Count)
             {
@@ -2093,6 +2201,7 @@ namespace ApexSenseBridgeTray
             game.EnsureCoverLoaded();
             UpdateDetailCover(game);
 
+            BadgeDetailCustom.Visibility = game.CustomVisibility;
             if (BadgeDetailAdaptive != null) BadgeDetailAdaptive.Visibility = game.AdaptiveVisibility;
             if (BadgeDetailHaptic != null) BadgeDetailHaptic.Visibility = game.HapticVisibility;
             if (BadgeDetailTouchpad != null) BadgeDetailTouchpad.Visibility = game.RemappingVisibility;
@@ -2239,6 +2348,11 @@ namespace ApexSenseBridgeTray
         private void UpdateExecutableChoices()
         {
             if (BtnGameExecutable == null || SelectedGame == null || settings == null) return;
+            bool custom = SelectedGame.IsCustom;
+            TxtGameExecutableLabel.SetResourceReference(TextBlock.TextProperty,
+                custom ? "Loc_CustomGameExecutableLabel" : "Loc_GameExecutable");
+            BtnGameExecutable.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+            BtnEditCustomGame.Visibility = SelectedGame.CustomVisibility;
             var configured = settings.GetGameExecutable(SelectedGame.Normalized);
             bool hasExecutable = !string.IsNullOrWhiteSpace(configured);
             TxtExecutablePath.Visibility = hasExecutable ? Visibility.Visible : Visibility.Collapsed;
@@ -2257,10 +2371,69 @@ namespace ApexSenseBridgeTray
                 var picker = new OpenFileDialog { Filter = "Programs (*.exe)|*.exe", CheckFileExists = true, Multiselect = false };
                 if (picker.ShowDialog(this) != true) return;
                 path = picker.FileName;
+                if (settings.IsExecutableUsedByOther(path, SelectedGame.Normalized))
+                {
+                    MessageBox.Show(this, LocalizationManager.Get("Loc_CustomGameDuplicateExecutable"),
+                        "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
             }
             settings.SetGameExecutable(SelectedGame.Normalized, path);
             settings.Save();
             UpdateExecutableChoices();
+            monitorService?.ForceCheck();
+        }
+
+        private void OnAddCustomGameClick(object sender, RoutedEventArgs e)
+        {
+            OpenCustomGameDialog(null);
+        }
+
+        private void OnEditCustomGameClick(object sender, RoutedEventArgs e)
+        {
+            if (SelectedGame != null && SelectedGame.IsCustom) OpenCustomGameDialog(SelectedGame);
+        }
+
+        private void OpenCustomGameDialog(GameItemViewModel game)
+        {
+            if (settings == null || gameListService == null) return;
+            string previousTitle = game?.Title;
+            var dialog = new CustomGameWindow(previousTitle, settings.GetGameExecutable(game?.Normalized),
+                (title, path) => CustomGameValidator.FindError(
+                    previousTitle, title, path, settings, gameListService, learningService)) { Owner = this };
+            gamepadNav?.Stop();
+            try
+            {
+                if (dialog.ShowDialog() != true) return;
+            }
+            finally
+            {
+                gamepadNav?.Start();
+            }
+
+            ApplyCustomGame(previousTitle, dialog.RemoveRequested ? null : dialog.GameTitle, dialog.ExecutablePath);
+        }
+
+        private void ApplyCustomGame(string previousTitle, string title, string executable)
+        {
+            bool changed = title == null
+                ? settings.RemoveCustomGame(previousTitle)
+                : settings.SaveCustomGame(previousTitle, title, executable);
+            if (!changed) return;
+            settings.Save();
+            gameListService.SetCustomGames(settings.GetCustomGameTitles());
+
+            int previousIndex = selectedGameIndex;
+            LoadGames();
+            if (title == null) SelectGame(previousIndex);
+            else
+            {
+                var key = CloudGameListService.Normalize(title);
+                var saved = allGameViewModels.FirstOrDefault(g => g.Normalized == key);
+                int index = filteredGames.IndexOf(saved);
+                if (index >= 0) SelectGame(index);
+                else OpenGameInCertifiedList(saved);
+            }
             monitorService?.ForceCheck();
         }
 
@@ -3277,6 +3450,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingRecentGames, DotSettingRecentGames, !settings.HideRecentGames);
             UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, StartupRegistrationService.IsEnabled());
             UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
+            UpdateSettingToggle(BadgeSettingWaitController, DotSettingWaitController, settings.ManualBridgeWaitForever);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
@@ -3932,6 +4106,22 @@ namespace ApexSenseBridgeTray
             UpdateSettingsView();
         }
 
+        private void OnSettingWaitControllerToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            bool waiting = IsWaitingForController();
+            settings.ManualBridgeWaitForever = !settings.ManualBridgeWaitForever;
+            settings.Save();
+            if (waiting && !settings.ManualBridgeWaitForever && settings.ForcedProfile == "standard") ToggleManualBridge();
+            UpdateSettingsView();
+        }
+
+        private static bool IsWaitingForController()
+        {
+            var app = Application.Current as App;
+            return app != null && app.IsWaitingForController;
+        }
+
         private void OnSettingVersionStatsToggled(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
@@ -4288,6 +4478,7 @@ namespace ApexSenseBridgeTray
             {
                 controllerDetection.ControllersChanged -= OnDetectionControllersChanged;
                 controllerDetection.StatusChanged -= OnDetectionStatusChanged;
+                controllerDetection.BatteryChanged -= OnDetectionBatteryChanged;
                 controllerDetection.Dispose();
             }
             LocalizationManager.LanguageChanged -= OnLanguageChanged;
@@ -4390,6 +4581,7 @@ namespace ApexSenseBridgeTray
         public bool AdaptiveTriggers => Game != null && Game.AdaptiveTriggers;
         public bool HapticFeedback => Game != null && Game.HapticFeedback;
         public bool RequiresManualFix => Game != null && Game.RequiresManualFix;
+        public bool IsCustom => Game != null && Game.IsCustom;
         public bool HasReadyFeature => Game != null &&
             ((Game.AdaptiveTriggers && !Game.AdaptiveTriggersManualFix) ||
              (Game.HapticFeedback && !Game.HapticFeedbackManualFix));
@@ -4495,6 +4687,7 @@ namespace ApexSenseBridgeTray
         }
 
         public Visibility AdaptiveVisibility => AdaptiveTriggers ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility CustomVisibility => IsCustom ? Visibility.Visible : Visibility.Collapsed;
         public Visibility HapticVisibility => HapticFeedback ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ManualFixVisibility => RequiresManualFix ? Visibility.Visible : Visibility.Collapsed;
         public Visibility RemappingVisibility => HasCustomRemapping ? Visibility.Visible : Visibility.Collapsed;

@@ -18,9 +18,19 @@ if ([Threading.Thread]::CurrentThread.ApartmentState -ne "STA") {
     throw "Run this WPF regression test with Windows PowerShell -STA."
 }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+[Threading.SynchronizationContext]::SetSynchronizationContext(
+    (New-Object Windows.Threading.DispatcherSynchronizationContext([Windows.Threading.Dispatcher]::CurrentDispatcher)))
 $trayResourceAssembly = [Reflection.Assembly]::LoadFrom($TrayAssembly)
 [System.Windows.Application]::ResourceAssembly = $trayResourceAssembly
+$startupOperations = New-Object System.Collections.ArrayList
+$startupHook = [Windows.Threading.DispatcherHookEventHandler]{ param($s, $e) [void]$startupOperations.Add($e.Operation) }
+[Windows.Threading.Dispatcher]::CurrentDispatcher.Hooks.add_OperationPosted($startupHook)
 $app = New-Object ApexSenseBridgeTray.App
+[Windows.Threading.Dispatcher]::CurrentDispatcher.Hooks.remove_OperationPosted($startupHook)
+if ($startupOperations.Count -eq 0) { throw "The application startup operation was not found." }
+foreach ($operation in $startupOperations) {
+    if (-not $operation.Abort()) { throw "The application startup could not be cancelled." }
+}
 $app.InitializeComponent()
 $errors = New-Object System.Collections.ArrayList
 $app.add_DispatcherUnhandledException({ param($s, $e) [void]$errors.Add($e.Exception.ToString()); $e.Handled = $true })

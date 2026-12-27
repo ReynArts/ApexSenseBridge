@@ -33,6 +33,7 @@
     <Compile Include="update_package_tests.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\SessionRecoveryState.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\StartRetryPolicy.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\BridgeControllerWaiter.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\StartupBridgeActivator.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\StartupRegistrationService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\EngineSessionManager.cs" />
@@ -43,6 +44,7 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\SteamProcessChecker.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerDetectionService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\AudioDeviceService.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\ControllerBattery.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ControllerSelection.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\ProcessMonitorService.cs" />
     <Compile Include="..\shared\UpdatePackage.cs">
@@ -83,6 +85,9 @@
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\CloudGameListService.cs">
       <Link>Production\CloudGameListService.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\CustomGameValidator.cs">
+      <Link>Production\CustomGameValidator.cs</Link>
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\ExecutableLearningService.cs">
       <Link>Production\ExecutableLearningService.cs</Link>
