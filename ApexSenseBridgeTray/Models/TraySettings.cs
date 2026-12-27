@@ -70,6 +70,7 @@ namespace ApexSenseBridgeTray.Models
         public bool AutoDetectGames { get; set; }
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
+        public bool HideRecentGames { get; set; }
         public bool EnableNotifications { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }

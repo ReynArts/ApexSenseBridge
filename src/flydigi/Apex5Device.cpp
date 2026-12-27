@@ -804,6 +804,7 @@ bool Apex5Device::syncApex6Park(apex6::TriggerRoute route, bool enableTrigger, s
     const auto now = std::chrono::steady_clock::now();
     if (enableTrigger) {
         lastParkedTriggerFrameAt_ = now;
+        if (!apex6::vendorTriggersLive(now)) return releaseApex6Park(error);
         if (route != apex6::TriggerRoute::Left && route != apex6::TriggerRoute::Right) return true;
         const auto parkedRoute = route == apex6::TriggerRoute::Left ? apex6::TriggerRoute::Right
                                                                     : apex6::TriggerRoute::Left;
@@ -815,9 +816,12 @@ bool Apex5Device::syncApex6Park(apex6::TriggerRoute route, bool enableTrigger, s
         platform::publishApex6TriggerPark(true);
         return transport_->writeOutputReport(apex6::buildTriggerPark(parkedRoute), error);
     }
-    if (apex6Parked_ == apex6::ParkedTrigger::None || now - lastParkedTriggerFrameAt_ < kParkReleaseDelay) {
-        return true;
-    }
+    if (now - lastParkedTriggerFrameAt_ < kParkReleaseDelay) return true;
+    return releaseApex6Park(error);
+}
+
+bool Apex5Device::releaseApex6Park(std::string& error) {
+    if (apex6Parked_ == apex6::ParkedTrigger::None) return true;
     const auto parkedRoute = apex6Parked_ == apex6::ParkedTrigger::Left ? apex6::TriggerRoute::Left
                                                                         : apex6::TriggerRoute::Right;
     forgetApex6Park();

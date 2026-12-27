@@ -975,8 +975,42 @@ void testApex5GameGradient() {
     assert(!lightbar.failed() && transport->rgbConfig() == original);
 }
 
+void testWaveformFramesDoNotReachRumble() {
+    using namespace asb::dualsense;
+    auto* transport = new FakeTransport();
+    asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    RumbleBridge rumble(device, {}, 100);
+    DualSenseFeedback audio{};
+    audio.kind = FeedbackKind::AudioHaptics;
+    audio.leftEnergy = audio.rightEnergy = 10000;
+    audio.leftPeak = audio.rightPeak = 20000;
+    audio.leftTransient = audio.rightTransient = 8000;
+    rumble.handle(audio);
+    const auto writes = transport->writes.size();
+    const auto before = rumble.stats();
+    assert(before.audioFrames == 1 && before.lastLowFrequency > 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(120));
+    for (const auto kind : {FeedbackKind::AudioHapticWaveform, FeedbackKind::AudioHapticWaveform2k}) {
+        DualSenseFeedback waveform{};
+        waveform.kind = kind;
+        waveform.enableBits1 = 0x01;
+        waveform.rumbleLeft = waveform.rumbleRight = 255;
+        rumble.handle(waveform);
+    }
+    const auto after = rumble.stats();
+    assert(transport->writes.size() == writes);
+    assert(after.audioFrames == before.audioFrames);
+    assert(after.audioTimeouts == before.audioTimeouts);
+    assert(after.deduplicated == before.deduplicated);
+    rumble.poll();
+    assert(rumble.stats().audioTimeouts == before.audioTimeouts + 1);
+}
+
 int main() {
     testRumbleGain();
+    testWaveformFramesDoNotReachRumble();
     testThresholdAndTriggerIndependence();
     testLiveRumbleStrength();
     testLightbarColorPolicy();

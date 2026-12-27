@@ -64,14 +64,12 @@ namespace ApexSenseBridgeTray
         private Border CreateRow(DetectedController controller, int ordinal, bool current)
         {
             var dock = new DockPanel();
-            var chip = new Border { Style = (Style)FindResource("PickerChip") };
-            chip.Child = new Path
-            {
-                Style = (Style)FindResource("ControllerIconPath"),
-                Stroke = Brushes.White
-            };
-            DockPanel.SetDock(chip, Dock.Left);
-            dock.Children.Add(chip);
+            var photo = new Image { Style = (Style)FindResource("PickerPhoto") };
+            string asset = PhotoAsset(controller.Model);
+            photo.Source = GameListWindow.LoadControllerHero(asset ?? "Resources/controller-placeholder.png");
+            if (asset == null) photo.Opacity = 0.55;
+            DockPanel.SetDock(photo, Dock.Left);
+            dock.Children.Add(photo);
 
             if (current)
             {
@@ -120,6 +118,17 @@ namespace ApexSenseBridgeTray
             }
             row.MouseLeftButtonDown += OnRowClick;
             return row;
+        }
+
+        private static string PhotoAsset(string model)
+        {
+            switch (model)
+            {
+                case "apex4": return "Resources/controller-apex4.png";
+                case "apex5": return "Resources/controller-apex5.png";
+                case "apex6": return "Resources/controller-apex6-pro.png";
+                default: return null;
+            }
         }
 
         private bool IsEnabledRow(int index)

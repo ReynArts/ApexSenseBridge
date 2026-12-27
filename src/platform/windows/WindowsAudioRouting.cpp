@@ -1,5 +1,6 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <cfgmgr32.h>
 
 #include <devicetopology.h>
 #include <audioclient.h>
@@ -39,6 +40,7 @@ constexpr std::size_t kMaximumQueuedSpeakerFrames = 1920;
 constexpr UINT32 kTargetSpeakerPaddingFrames = 1440;
 constexpr UINT32 kSpeakerPrimeFrames = 480;
 constexpr std::size_t kMaximumMicrophoneFramesPerCall = 4800;
+constexpr int kMaximumUsbAncestorDepth = 8;
 
 constexpr GUID kSubtypePcm{
     0x00000001, 0x0000, 0x0010, {0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
@@ -353,6 +355,61 @@ bool tryInitializeRender(IAudioClient* client, bool floatingPoint,
     return true;
 }
 
+bool isOnEmulatedUsbBus(std::wstring instanceId) {
+    DEVINST node = 0;
+    if (instanceId.empty() ||
+        CM_Locate_DevNodeW(&node, instanceId.data(), CM_LOCATE_DEVNODE_NORMAL) !=
+            CR_SUCCESS) {
+        return false;
+    }
+    for (int depth = 0; depth < kMaximumUsbAncestorDepth; ++depth) {
+        DEVINST parent = 0;
+        if (CM_Get_Parent(&parent, node, 0) != CR_SUCCESS) return false;
+        node = parent;
+        wchar_t service[128]{};
+        ULONG bytes = sizeof(service) - sizeof(wchar_t);
+        ULONG type = 0;
+        if (CM_Get_DevNode_Registry_PropertyW(node, CM_DRP_SERVICE, &type, service,
+                                              &bytes, 0) == CR_SUCCESS &&
+            type == REG_SZ && _wcsicmp(service, L"usbip2_ude") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool findVirtualSpeaker(IMMDeviceEnumerator* enumerator,
+                        ComPtr<IMMDevice>& device, std::string& error) {
+    device.Reset();
+    ComPtr<IMMDeviceCollection> collection;
+    UINT count = 0;
+    HRESULT result = enumerator->EnumAudioEndpoints(
+        eRender, DEVICE_STATE_ACTIVE, &collection);
+    if (SUCCEEDED(result)) result = collection->GetCount(&count);
+    if (FAILED(result)) {
+        error = hresultMessage("Virtual speaker search", result);
+        return false;
+    }
+    for (UINT index = 0; index < count; ++index) {
+        ComPtr<IMMDevice> candidate;
+        if (FAILED(collection->Item(index, &candidate))) continue;
+        const auto instanceId = audioControllerInstanceId(candidate.Get(), enumerator);
+        if (!detail::matchesVirtualDualSenseAudioIdentity(instanceId, {}) ||
+            !isOnEmulatedUsbBus(instanceId)) {
+            continue;
+        }
+        if (device) {
+            device.Reset();
+            error = "More than one virtual DualSense speaker is active.";
+            return false;
+        }
+        device = candidate;
+    }
+    if (device) return true;
+    error = "The virtual DualSense speaker is not available yet.";
+    return false;
+}
+
 bool openSpeakerSession(const AudioRoutingConfig& config,
                         const std::wstring& virtualSpeakerEndpointId,
                         std::atomic<bool>& stop,
@@ -364,9 +421,13 @@ bool openSpeakerSession(const AudioRoutingConfig& config,
     if (!createEnumerator(enumerator, error)) return false;
 
     ComPtr<IMMDevice> captureDevice;
-    if (FAILED(enumerator->GetDevice(virtualSpeakerEndpointId.c_str(), &captureDevice))) {
-        error = "The virtual DualSense speaker endpoint is not available.";
-        return false;
+    DWORD captureState = 0;
+    if (virtualSpeakerEndpointId.empty() ||
+        FAILED(enumerator->GetDevice(virtualSpeakerEndpointId.c_str(), &captureDevice)) ||
+        FAILED(captureDevice->GetState(&captureState)) ||
+        (captureState & DEVICE_STATE_ACTIVE) == 0) {
+        if (!findVirtualSpeaker(enumerator.Get(), captureDevice, error)) return false;
+        if (log) log("Virtual DualSense speaker found on the emulated USB bus.");
     }
 
     ComPtr<IAudioClient> captureClient;
@@ -946,13 +1007,7 @@ bool VirtualDualSenseAudioRouter::start(
     impl_->microphoneChunks.store(0, std::memory_order_relaxed);
     impl_->stop.store(false, std::memory_order_relaxed);
 
-    const bool speaker =
-        config.speakerEnabled && !impl_->virtualSpeakerEndpointId.empty();
-    if (config.speakerEnabled && !speaker) {
-        impl_->setSpeakerStatus("unavailable: virtual speaker endpoint not observed");
-        impl_->writeLog("Speaker routing is unavailable because the virtual "
-                        "DualSense speaker endpoint was not observed.");
-    }
+    const bool speaker = config.speakerEnabled;
     const bool microphone =
         config.microphoneEnabled && impl_->microphoneSink &&
         impl_->microphoneStreaming;

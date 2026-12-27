@@ -559,7 +559,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::dualsense::VirtualDualSenseOptions backendOptions{};
     backendOptions.viiperExecutable = std::move(options.viiperExecutable);
     backendOptions.backend = options.virtualBackend;
-    backendOptions.captureAudioHapticsWaveform = apex6Pro;
+    backendOptions.captureAudioHapticsWaveform = true;
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
@@ -1426,7 +1426,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
             if (kApex6MotionRouting && asb::flydigi::apex6::hasImu(device->identity()->features())) {
                 apex6MotionRouting = std::make_unique<asb::ApexMotionDiagnosticGuard>(*device);
-                if (!apex6MotionRouting->enable(bringUpError)) return false;
+                if (!apex6MotionRouting->enable(bringUpError, 1)) return false;
             }
         } else {
             if (!device->clearAll(bringUpError)) return false;
