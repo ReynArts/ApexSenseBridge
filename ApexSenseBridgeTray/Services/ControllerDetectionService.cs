@@ -465,6 +465,13 @@ namespace ApexSenseBridgeTray.Services
             return ParseCandidate(output, out candidate);
         }
 
+        internal static int ReadConnectedControllerCount()
+        {
+            string candidate;
+            ReadCandidate(out candidate);
+            return CountCandidates(candidate);
+        }
+
         internal static string ParseCandidate(string output, out string candidate)
         {
             candidate = string.Empty;

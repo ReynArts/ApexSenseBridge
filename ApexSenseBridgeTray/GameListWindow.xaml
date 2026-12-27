@@ -1006,6 +1006,36 @@
                                             </DockPanel>
                                         </Border>
 
+                                        <Border x:Name="TileSettingAutostart" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingAutostartToggled" ToolTip="{DynamicResource Loc_AutostartHint}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingAutostart" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingAutostart" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 12,3 L 12,11 M 6.5,6.5 A 8,8 0 1 0 17.5,6.5"
+                                                      Style="{StaticResource IconPath}" Width="17" Height="17" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_Autostart}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <Border x:Name="TileSettingStartBridge" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingStartBridgeToggled" ToolTip="{DynamicResource Loc_StartBridgeAtStartupHint}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingStartBridge" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingStartBridge" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 13,2 L 4,14 L 11,14 L 10,22 L 20,9 L 13,9 Z"
+                                                      Style="{StaticResource IconPath}" Width="17" Height="17" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_StartBridgeAtStartup}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+
                                         <Border x:Name="TileSettingVersionStats" Style="{StaticResource SettingRow}" Cursor="Hand"
                                                 MouseLeftButtonDown="OnSettingVersionStatsToggled" ToolTip="{DynamicResource Loc_VersionStatsHint}">
                                             <DockPanel>
