@@ -509,7 +509,7 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingNotifications, TileSettingRecentGames, TileSettingVersionStats, TileSettingLanguage,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1091,6 +1091,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
+                else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
@@ -1138,7 +1139,7 @@ namespace ApexSenseBridgeTray
         {
             if (currentTabIndex == 0)
             {
-                if (ScrollDashboardShelf != null)
+                if (dashboardFeaturedGames.Count > 0 && ScrollDashboardShelf != null)
                 {
                     ScrollDashboardShelf.ScrollToHorizontalOffset(
                         Math.Max(0, ScrollDashboardShelf.HorizontalOffset + deltaY));
@@ -1844,14 +1845,36 @@ namespace ApexSenseBridgeTray
 
             // Issue #29: the home shelf leads with the latest catalogue additions.
             // The earliest "addedAt" is the initial import, so only later dates are real additions.
-            var dated = allGameViewModels.Where(g => g.AddedAt.HasValue).ToList();
-            DateTime? baseline = dated.Count > 0 ? dated.Min(g => g.AddedAt.Value) : (DateTime?)null;
+            DateTime? baseline = allGameViewModels.Min(g => g.AddedAt);
             DateTime today = DateTime.UtcNow.Date;
             foreach (var g in allGameViewModels)
             {
                 g.IsRecentlyAdded = baseline.HasValue && g.AddedAt.HasValue && g.AddedAt.Value > baseline.Value &&
                     (today - g.AddedAt.Value).TotalDays <= NewGameBadgeDays;
             }
+            RebuildDashboardShelf(baseline);
+
+        }
+
+        private void RebuildDashboardShelf(DateTime? baseline)
+        {
+            bool hidden = settings.HideRecentGames;
+            CompositionTarget.Rendering -= OnShelfScrollFrame;
+            shelfScrollTarget = null;
+            dashboardShelfIndex = 0;
+            dashboardNavRow = 0;
+            dashboardFeaturedGames.Clear();
+            ScrollDashboardShelf.ScrollToHorizontalOffset(0);
+            ShelfHost.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+            HeroRow.Height = hidden ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            ShelfRow.Height = hidden ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+            if (hidden)
+            {
+                shelfShowsAdditions = false;
+                UpdateLoadedGameCovers();
+                return;
+            }
+
             var additions = allGameViewModels
                 .Where(g => !g.IsExcluded && baseline.HasValue && g.AddedAt.HasValue && g.AddedAt.Value > baseline.Value)
                 .OrderByDescending(g => g.AddedAt.Value)
@@ -1866,17 +1889,14 @@ namespace ApexSenseBridgeTray
                 .Take(DashboardShelfSize)
                 .ToList();
 
-            dashboardFeaturedGames.Clear();
             foreach (var f in featured)
             {
                 dashboardFeaturedGames.Add(f);
                 f.EnsureCoverLoaded();
             }
-            dashboardShelfIndex = 0;
-            shelfScrollTarget = null;
-            if (ScrollDashboardShelf != null) ScrollDashboardShelf.ScrollToHorizontalOffset(0);
             UpdateShelfTitle();
             ScheduleCoverRefresh();
+
         }
 
         private const int DashboardShelfSize = 14;
@@ -3205,6 +3225,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
+            UpdateSettingToggle(BadgeSettingRecentGames, DotSettingRecentGames, !settings.HideRecentGames);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
@@ -3667,6 +3688,16 @@ namespace ApexSenseBridgeTray
             if (settings == null) return;
             settings.EnableNotifications = !settings.EnableNotifications;
             settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingRecentGamesToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.HideRecentGames = !settings.HideRecentGames;
+            settings.Save();
+            RebuildDashboardShelf(allGameViewModels.Min(game => game.AddedAt));
+            if (settings.HideRecentGames) CoverCacheService.ClearMemoryCache();
             UpdateSettingsView();
         }
 
@@ -4213,15 +4244,8 @@ namespace ApexSenseBridgeTray
             if (string.IsNullOrWhiteSpace(IconUrl)) return;
             coverRequested = true;
             string requestedUrl = IconUrl;
-            CoverImage = CoverCacheService.GetImage(requestedUrl, loadedImage =>
-            {
-                if (!coverRequested ||
-                    !string.Equals(IconUrl, requestedUrl, StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
-                CoverImage = loadedImage;
-            });
+            CoverImage = CoverCacheService.GetImage(requestedUrl, image => CoverImage = image,
+                () => coverRequested && string.Equals(IconUrl, requestedUrl, StringComparison.OrdinalIgnoreCase));
         }
 
         public void ReleaseCover()

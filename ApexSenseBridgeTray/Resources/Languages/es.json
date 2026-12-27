@@ -226,6 +226,8 @@
   "Loc_SyncSuccessGamesSingular": "juego compatible cargado",
   "Loc_SyncSuccessGamesPlural": "juegos compatibles cargados",
   "Loc_SyncFailed": "No se pudo descargar la última lista.\nComprueba tu conexión a Internet.",
+  "Loc_ShowRecentGames": "Juegos recientes",
+  "Loc_ShowRecentGamesHint": "Mostrar las novedades en Inicio y cargar sus portadas.",
   "Loc_LearnedWindowTitle": "Ejecutables aprendidos",
   "Loc_LearnedWindowHint": "Validados cuando el proceso del juego se mantiene estable durante 30 segundos, incluyendo la identificación pasiva durante el puente manual forzado. Las exportaciones nunca incluyen rutas locales.",
   "Loc_LearnedGame": "Juego",

@@ -226,6 +226,8 @@
   "Loc_SyncSuccessGamesSingular": "件の対応ゲームを読み込みました",
   "Loc_SyncSuccessGamesPlural": "件の対応ゲームを読み込みました",
   "Loc_SyncFailed": "最新リストをダウンロードできませんでした。\nインターネット接続を確認してください。",
+  "Loc_ShowRecentGames": "最近のゲーム",
+  "Loc_ShowRecentGamesHint": "ホームに最近追加されたゲームを表示し、カバーを読み込みます。",
   "Loc_LearnedWindowTitle": "学習済み実行ファイル",
   "Loc_LearnedWindowHint": "強制手動ブリッジ中の受動的識別を含め、ゲームプロセスが30秒間安定した後に検証されます。エクスポートにローカルパスは含まれません。",
   "Loc_LearnedGame": "ゲーム",
