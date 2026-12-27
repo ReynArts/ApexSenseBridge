@@ -89,11 +89,12 @@ by flippo2kk ([#150](https://github.com/ReynArts/ApexSenseBridge/pull/150)).
 
 - **Gyro aiming on the `0x99` editions:** left and right are no longer reversed on firmware 9.0.7.6 and later. **Not yet confirmed on a `0x99` controller.**
 - **No more false full trigger pull** when the controller's motion stream does not start or stops during a one-trigger vibration.
-- **The trigger test of the diagnostic center** plays on the chosen trigger only, as games already did. **Not yet felt on a controller.**
-- **No more session without gyro on the APEX 6 Pro** because of one lost reply at start: the bridge tries up to three times. **Not yet tried on a real controller.**
+- **The trigger test of the diagnostic center** plays on the chosen trigger only, as games already did. Checked on an APEX 6 Pro.
+- **No more session without gyro on the APEX 6 Pro** because of one lost reply at start: the bridge tries up to three times. Repeated starts and a power cycle work on an APEX 6 Pro; the lost reply itself was only checked with a simulated controller.
 - **Accelerometer scale corrected on all models:** a game could read gravity as 1.22 g instead of 1 g. The gyroscope is unchanged. **Effect in a game not measured.**
 - **APEX 4 and APEX 5: DualSense sound at normal speed.** The virtual DualSense could take sound several times too fast, the probable cause of sped-up cutscenes when it is the Windows output device ([#102](https://github.com/ReynArts/ApexSenseBridge/issues/102)). Vibration made from game audio can feel different from 1.2.0. **Not yet checked with these controllers.**
-- **Speaker routing keeps looking for the virtual speaker** instead of staying silent for the whole session when Windows publishes it late or reuses it. **Not yet checked in a session.**
+- **Speaker routing keeps looking for the virtual speaker** instead of staying silent for the whole session when Windows publishes it late or reuses it. Checked with quick restarts on an APEX 6 Pro.
+- **One identity notification per game while the controller is off**, instead of one at every automatic retry ([#157](https://github.com/ReynArts/ApexSenseBridge/issues/157)). The bridge still starts when you turn the controller on.
 
 ---
 

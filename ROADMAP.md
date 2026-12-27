@@ -5,7 +5,8 @@ Next steps and ideas. No dates and no commitment: items under "To explore" are e
 ## Done in 1.2.1
 
 - APEX 6 Pro corrections reported in issue #131: gyroscope direction of the `0x99` editions on recent firmware, no false trigger pull without the motion stream, and a one-trigger test in the diagnostic center.
-- Sound sent to the virtual DualSense runs at normal speed on the APEX 4 and APEX 5 (probable cause of #102), and speaker routing keeps looking for the virtual speaker (based on PR #150 by flippo2kk). Not yet checked on hardware.
+- Sound sent to the virtual DualSense runs at normal speed on the APEX 4 and APEX 5 (probable cause of #102), and speaker routing keeps looking for the virtual speaker (based on PR #150 by flippo2kk). The sound speed is not yet checked on an APEX 4 or APEX 5; speaker routing is checked with quick restarts on an APEX 6 Pro.
+- The Tray shows the identity check notification once per game while the controller is off, instead of at every automatic retry (issue #157).
 
 ## Done in 1.2.0
 

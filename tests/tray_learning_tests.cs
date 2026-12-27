@@ -110,6 +110,7 @@ internal static class TrayLearningTests
             TestStartRetryPolicy();
             TestAutomaticStartPause();
             TestIdentityFailureQuickRetry();
+            TestIdentityFailureNotifiesOncePerGame();
             TestPidChurningFailureLoopPauses();
             TestUnexpectedEngineExitBacksOff();
             TestLauncherHandoffGraceAndInstallFolder();
@@ -3972,6 +3973,85 @@ internal static class TrayLearningTests
                         "Repeated identity check failures stopped the normal automatic retries.");
                     now = now.Add(StartRetryPolicy.RetryDelay).AddSeconds(1);
                 }
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            manager.Dispose();
+        }
+    }
+
+    private static void TestIdentityFailureNotifiesOncePerGame()
+    {
+        const string asleep = "3|APEX identity check failed: receiver asleep (test).";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var catalog = CreateGameList("{\"games\":[" +
+            "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}," +
+            "{\"title\":\"Beta Game\",\"normalized\":\"betagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+        var settings = new TraySettings();
+        settings.SetGameExecutable("alphagame", @"C:\Fake\Alpha.exe");
+        settings.SetGameExecutable("betagame", @"C:\Fake\Beta.exe");
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.NotifyOnceTest." + Guid.NewGuid().ToString("N"), () => false);
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+        try
+        {
+            using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+            {
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", flags);
+                var prune = typeof(ProcessMonitorService).GetMethod("PruneStartRetries", flags, null, new[] { typeof(ICollection<uint>) }, null);
+                var cooldowns = (Dictionary<uint, DateTime>)typeof(ProcessMonitorService).GetField("retryCooldowns", flags).GetValue(monitor);
+                var now = DateTime.UtcNow;
+                monitor.retryClock = () => now;
+                int errors = 0, notifications = 0;
+                manager.SessionError += message => errors++;
+                manager.SessionErrorNotification += message => notifications++;
+                Action<uint, string> attempt = (pid, name) =>
+                {
+                    now = now.Add(StartRetryPolicy.RetryDelay).AddSeconds(1);
+                    lock (cooldowns) cooldowns.Remove(pid);
+                    check.Invoke(monitor, new object[] { pid, name, @"C:\Fake\" + name, 0L, null, "test", false });
+                };
+
+                for (int i = 0; i < 3; i++) attempt(4101, "Alpha.exe");
+                Assert(errors == 3 && notifications == 1,
+                    "Repeated identity failures did not keep retrying with a single notification: " + errors + "/" + notifications);
+                attempt(4201, "Beta.exe");
+                Assert(errors == 4 && notifications == 2, "Another game did not get its own identity notification.");
+
+                monitor.ReportControllerStatus("apex6");
+                monitor.ReportControllerStatus("disconnected");
+                attempt(4101, "Alpha.exe");
+                Assert(errors == 5 && notifications == 2, "A controller status change repeated the identity notification.");
+
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", "3|APEX identity check failed: several controllers (test).");
+                attempt(4101, "Alpha.exe");
+                Assert(errors == 6 && notifications == 3, "A different identity failure was hidden.");
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+                attempt(4101, "Alpha.exe");
+                Assert(errors == 7 && notifications == 3, "Alternating identity failures repeated a notification.");
+
+                string error;
+                Assert(!manager.StartSession("Alpha Game", "standard", settings, out error) && notifications == 4,
+                    "A manual start did not report its identity failure.");
+
+                prune.Invoke(monitor, new object[] { new HashSet<uint> { 4 } });
+                now = now.Add(StartRetryPolicy.GameClosedDelay);
+                prune.Invoke(monitor, new object[] { new HashSet<uint> { 4 } });
+                attempt(4102, "Alpha.exe");
+                Assert(notifications == 5, "A closed and restarted game did not notify again.");
+
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+                Assert(manager.StartSession("Alpha Game", "standard", settings, out error), "The fake session did not start: " + error);
+                manager.StopSession("Notification test stopped");
+                Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+                attempt(4102, "Alpha.exe");
+                Assert(notifications == 6, "A started session did not re-arm the identity notification.");
+
+                monitor.RetryPausedStarts();
+                attempt(4102, "Alpha.exe");
+                Assert(notifications == 7, "A manual retry did not re-arm the identity notification.");
             }
         }
         finally

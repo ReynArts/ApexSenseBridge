@@ -109,6 +109,8 @@ input path; do not test USB filter removal on a development workstation.
 - APEX 4 or APEX 5, a game with DualSense haptics: compare the grip vibration with 1.2.0.
 - Speaker routing: stop and restart the session quickly several times; the sound comes
   back each time on the chosen device.
+- Controller off, a supported game in the foreground for one minute (issue #157): one
+  identity notification only; turn the controller on and the bridge starts by itself.
 - Update an installed 1.2.0 to 1.2.1 with the Tray's update button: first update that
   uses the pinned test certificate.
 
