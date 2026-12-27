@@ -109,6 +109,7 @@
       <DependentUpon>UpdateDialogWindow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Services\PortableUpdateService.cs" />
+    <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>

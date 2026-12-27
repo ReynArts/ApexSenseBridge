@@ -63,6 +63,7 @@ namespace ApexSenseBridgeTray.Models
         public bool TriggerOnHapticFeedback { get; set; }
         // Check GitHub for a newer release silently when the Tray starts.
         public bool CheckUpdatesOnStartup { get; set; }
+        public bool HideRecentGames { get; set; }
         public bool EnableNotifications { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }

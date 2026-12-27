@@ -6,6 +6,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Windows;
@@ -66,6 +67,12 @@ namespace ApexSenseBridgeTray
                 int helperExitCode = PortableUpdateHelper.Run(e.Args[1]);
                 Shutdown(helperExitCode);
                 return;
+            }
+
+            int restartWaitPid;
+            if (TryGetRestartWaitPid(e.Args, out restartWaitPid))
+            {
+                WaitForPreviousTrayExit(restartWaitPid);
             }
 
             try
@@ -251,15 +258,22 @@ namespace ApexSenseBridgeTray
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
+                        try { UpdateTrayStatus(); } catch { }
+                    }));
+                };
+
+                sessionManager.SessionErrorNotification += (err) =>
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
                         try
                         {
-                            UpdateTrayStatus();
                             if (settings.EnableNotifications && notifyIcon != null && !string.IsNullOrWhiteSpace(err))
                             {
                                 notifyIcon.ShowBalloonTip(
                                     4000,
                                     LocalizationManager.Get("Loc_NotificationWarning"),
-                                    HidHideBusyMessage.TryLocalize(err) ?? err,
+                                    SessionErrorMessage.Localize(err),
                                     ToolTipIcon.Warning);
                             }
                         }
@@ -584,6 +598,10 @@ namespace ApexSenseBridgeTray
 
             contextMenu.Items.Add(new ToolStripSeparator());
 
+            var restartItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayRestart"), null, (s, e) => RestartApplication());
+            restartItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
+            contextMenu.Items.Add(restartItem);
+
             var exitItem = new ToolStripMenuItem(LocalizationManager.Get("Loc_TrayExit"), null, (s, e) => ExitApplication());
             exitItem.Padding = new System.Windows.Forms.Padding(8, 7, 8, 7);
             contextMenu.Items.Add(exitItem);
@@ -597,6 +615,82 @@ namespace ApexSenseBridgeTray
                 settings.Save();
             }
             LocalizationManager.SetLanguage(lang);
+        }
+
+        private static bool TryGetRestartWaitPid(string[] args, out int pid)
+        {
+            pid = 0;
+            if (args == null) return false;
+            for (var index = 0; index + 1 < args.Length; ++index)
+            {
+                if (!string.Equals(args[index], "--restart-wait", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                return int.TryParse(args[index + 1], NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out pid) && pid > 0;
+            }
+            return false;
+        }
+
+        private static void WaitForPreviousTrayExit(int pid)
+        {
+            try
+            {
+                using (var previous = Process.GetProcessById(pid))
+                {
+                    if (!previous.HasExited) previous.WaitForExit(15000);
+                }
+            }
+            catch
+            {
+            }
+            Thread.Sleep(250);
+        }
+
+        private void RestartApplication()
+        {
+            try
+            {
+                if (settings != null)
+                {
+                    try { settings.Save(); } catch { }
+                }
+                string exe = null;
+                try { exe = Process.GetCurrentProcess().MainModule.FileName; } catch { }
+                if (string.IsNullOrWhiteSpace(exe)) exe = GetType().Assembly.Location;
+                if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+                    throw new FileNotFoundException("Tray executable was not found.", exe ?? string.Empty);
+
+                var currentPid = Process.GetCurrentProcess().Id;
+                var arguments = "--restart-wait " + currentPid.ToString(CultureInfo.InvariantCulture);
+                bool dashboardWasOpen = false;
+                try { dashboardWasOpen = dashboardWindow != null && dashboardWindow.IsVisible; } catch { }
+                if (dashboardWasOpen) arguments += " --show";
+                if (sessionManager != null && sessionManager.IsSessionActive && settings.ForcedProfile == "standard") arguments += " --force-always-on";
+
+                Process.Start(new ProcessStartInfo(exe, arguments)
+                {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(exe) ?? string.Empty
+                });
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[Tray] Restart requested (pid " + currentPid.ToString(CultureInfo.InvariantCulture) +
+                        " -> " + arguments + ").");
+                }
+                catch { }
+                Dispatcher.BeginInvoke(new Action(ExitApplication));
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[Tray] Restart failed: " + ex); } catch { }
+                try
+                {
+                    MessageBox.Show(LocalizationManager.Get("Loc_TrayRestartFailed") + " " + ex.Message,
+                        LocalizationManager.Get("Loc_TrayRestart"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                catch { }
+            }
         }
 
         private void UpdateTrayStatus()
@@ -785,7 +879,7 @@ namespace ApexSenseBridgeTray
             }
             if (singleInstanceMutex != null)
             {
-                singleInstanceMutex.ReleaseMutex();
+                try { singleInstanceMutex.ReleaseMutex(); } catch { }
                 singleInstanceMutex.Dispose();
             }
             Shutdown();
