@@ -61,6 +61,7 @@ namespace ApexSenseBridgeTray.Models
         public bool AutoDetectGames { get; set; }
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
+        public bool HideRecentGames { get; set; }
         public bool EnableNotifications { get; set; }
         // Keep a per-user HKCU Run entry that starts the Tray in the notification area.
         public bool LaunchAtStartup { get; set; }
