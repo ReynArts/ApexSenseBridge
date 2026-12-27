@@ -30,6 +30,8 @@ namespace ApexSenseBridgeTray
         private EngineSessionManager sessionManager;
         private StartupBridgeActivator startupBridge;
         private BridgeControllerWaiter controllerWaiter;
+        private FirmwareUpdateGuard firmwareGuard;
+        private BridgeRequest firmwarePausedBridge;
         private WidgetControlServer widgetServer;
         private ExecutableLearningService learningService;
         private ProcessMonitorService monitorService;
@@ -309,6 +311,8 @@ namespace ApexSenseBridgeTray
                     catch { }
                 };
 
+                firmwareGuard = new FirmwareUpdateGuard(OnFirmwareUpdateStarted, OnFirmwareUpdateEnded);
+
                 updateChecker.UpdateAvailable += (info) =>
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
@@ -446,6 +450,29 @@ namespace ApexSenseBridgeTray
             return request != null && controllerWaiter.TryArm(request) && !request.ModelChanged;
         }
 
+        private void OnFirmwareUpdateStarted()
+        {
+            AppLog.WriteLine("tray_detection.log", "A Flydigi firmware update started. The bridge is paused.");
+            firmwarePausedBridge = sessionManager.PauseForFirmwareUpdate();
+            if (firmwarePausedBridge == null) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (settings.EnableNotifications && notifyIcon != null)
+                    notifyIcon.ShowBalloonTip(4000, "ApexSenseBridge",
+                        LocalizationManager.Get(EngineSessionManager.FirmwareUpdateReason), ToolTipIcon.Info);
+            }));
+        }
+
+        private void OnFirmwareUpdateEnded()
+        {
+            AppLog.WriteLine("tray_detection.log", "The Flydigi firmware update ended. The bridge is available again.");
+            var request = firmwarePausedBridge;
+            firmwarePausedBridge = null;
+            sessionManager.ResumeAfterFirmwareUpdate();
+            if (request != null) controllerWaiter.TryArm(request);
+            monitorService.ForceCheck();
+        }
+
         private void NotifyControllerNotFound()
         {
             Dispatcher.BeginInvoke(new Action(() =>
@@ -459,6 +486,7 @@ namespace ApexSenseBridgeTray
         private Func<bool> CreateControllerProbe()
         {
             var detection = ControllerDetectionService.CreateOnDemand();
+            detection.Paused = () => sessionManager.FirmwareUpdateRunning;
             string status = null;
             detection.StatusChanged += value => status = value;
             return () =>
@@ -954,6 +982,7 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            if (firmwareGuard != null) firmwareGuard.Dispose();
             CancelStartupBridge();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
@@ -975,6 +1004,7 @@ namespace ApexSenseBridgeTray
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (firmwareGuard != null) firmwareGuard.Dispose();
             CancelStartupBridge();
             if (showDashboardWait != null) showDashboardWait.Unregister(null);
             if (showDashboardEvent != null) showDashboardEvent.Dispose();

@@ -472,6 +472,11 @@ namespace ApexSenseBridgeTray.Models
         internal static readonly string[] StickTouchpadModes = { "off", "right", "center", "split" };
         internal static readonly string[] StickTouchpadButtons = { "FN", "LM", "RM", "M1", "M2", "M3", "M4", "TURBO" };
 
+        internal static string[] StickTouchpadButtonsFor(string model)
+        {
+            return model == "apex5" ? StickTouchpadButtons.Where(button => button != "TURBO").ToArray() : StickTouchpadButtons;
+        }
+
         internal static string NormalizeChoice(string value, string[] choices)
         {
             return choices.FirstOrDefault(choice =>

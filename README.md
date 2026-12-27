@@ -533,8 +533,8 @@ in any game, without a per-game profile. Press the stick to click the touchpad.
 - It takes effect on the next bridge session. Command line:
   `--touchpad-stick-mode off|right|center|split` and
   `--touchpad-stick-buttons FN,LM,...`.
-- It needs the controller's vendor stream, so it is available on the APEX 6 Pro
-  only.
+- Available on the APEX 5 and the APEX 6 Pro. The APEX 5 reports TURBO as a short
+  pulse, so TURBO cannot be used as the button to hold there.
 
 ### Disconnection Recovery
 

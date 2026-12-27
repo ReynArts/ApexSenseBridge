@@ -206,6 +206,17 @@ int commandBridgeTriggers(int argc, char** argv) {
                                      options.controllerCalibrations[2];
     if (calibrationSupplied)
         std::cout << "Controller calibration selected after verification: " << verifiedCalibrationModel << '\n';
+    if (apex5 && options.touchpadStickMode != asb::dualsense::TouchpadStickMode::Off &&
+        (options.touchpadStickButtons & asb::dualsense::kTouchpadStickButtonTurbo) != 0) {
+        options.touchpadStickButtons =
+            asb::dualsense::apex5TouchpadStickButtons(options.touchpadStickButtons);
+        if (options.touchpadStickButtons == 0) {
+            options.touchpadStickButtons = asb::dualsense::kTouchpadStickButtonFn;
+        }
+        std::cout << "TURBO cannot be held on the Apex 5; the touchpad stick uses "
+                  << asb::dualsense::formatTouchpadStickButtons(options.touchpadStickButtons)
+                  << ".\n";
+    }
     if (options.apex6SampleRateExplicit && options.apex6SampleRateHz == 2000 && !apex6Pro) {
         constexpr std::string_view message =
             "--apex6-rate requires a verified Apex 6 Pro.";
@@ -1194,6 +1205,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                       : "")
               << (physicalIsolation.active()
                       ? "The original APEX game interface is hidden for this bridge session only.\n"
+                      : "")
+              << (physicalIsolation.sharesActiveHidHide()
+                      ? "HidHide was already active: its lists are kept and restored at the end.\n"
                       : "")
               << (sessionControl ? "Bridge session IPC is ready.\n" : "")
               << (rumbleBridge

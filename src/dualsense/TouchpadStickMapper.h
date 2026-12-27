@@ -38,6 +38,9 @@ inline constexpr std::uint16_t kTouchpadStickButtonCount = 8;
 [[nodiscard]] std::uint16_t touchpadStickButtonsFromRaw(
     std::uint8_t extraButtons, std::uint8_t systemButtons) noexcept;
 
+[[nodiscard]] constexpr std::uint16_t apex5TouchpadStickButtons(std::uint16_t mask) noexcept {
+    return static_cast<std::uint16_t>(mask & ~kTouchpadStickButtonTurbo);
+}
 void suppressStickInput(DualSenseInputState& state, TouchpadStickMode mode) noexcept;
 
 struct TouchpadStickStats {

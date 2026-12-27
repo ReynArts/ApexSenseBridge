@@ -6,6 +6,7 @@
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Input.h"
 #include "flydigi/Apex5Protocol.h"
+#include "dualsense/TouchpadStickMapper.h"
 #include "platform/RearButtonBindings.h"
 
 #include <array>
@@ -320,6 +321,28 @@ int main() {
     assert(decodedApex5->accelZ == 8192);
     assert(decodedApex5->batteryPercent == 100);
     assert(decodedApex5->chargeState == 0);
+
+    const auto apex5StickButtons = [&apex5Input](std::uint8_t extra, std::uint8_t system) {
+        auto report = apex5Input;
+        report[14] = extra;
+        report[15] = system;
+        return decodeApex5TouchpadStickButtons(report);
+    };
+    assert(apex5StickButtons(0, 0) == std::uint16_t{0});
+    assert(apex5StickButtons(0x04, 0) == dualsense::kTouchpadStickButtonM1);
+    assert(apex5StickButtons(0x08, 0) == dualsense::kTouchpadStickButtonM2);
+    assert(apex5StickButtons(0x10, 0) == dualsense::kTouchpadStickButtonM3);
+    assert(apex5StickButtons(0x20, 0) == dualsense::kTouchpadStickButtonM4);
+    assert(apex5StickButtons(0x40, 0) == dualsense::kTouchpadStickButtonLM);
+    assert(apex5StickButtons(0x80, 0) == dualsense::kTouchpadStickButtonRM);
+    assert(apex5StickButtons(0, 0x01) == dualsense::kTouchpadStickButtonFn);
+    assert(apex5StickButtons(0, 0x02) == std::uint16_t{0});
+    assert(apex5StickButtons(0, 0x08) == std::uint16_t{0});
+    assert(apex5StickButtons(0x40, 0x03) ==
+           (dualsense::kTouchpadStickButtonLM | dualsense::kTouchpadStickButtonFn));
+    auto apex5IdentityReport = apex5Input;
+    apex5IdentityReport[3] = 0x01;
+    assert(!decodeApex5TouchpadStickButtons(apex5IdentityReport));
 
     const auto apex5Pose = [&apex5Input](std::array<std::int16_t, 3> gyro,
                                          std::array<std::int16_t, 3> accel) {

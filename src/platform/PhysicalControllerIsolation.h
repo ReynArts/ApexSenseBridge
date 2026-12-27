@@ -50,6 +50,7 @@ public:
     bool restore(std::string& error, bool controllerAbsent = false) noexcept;
     [[nodiscard]] bool active() const noexcept;
     [[nodiscard]] bool recoveredStaleIsolation() const noexcept;
+    [[nodiscard]] bool sharesActiveHidHide() const noexcept;
 
     // Internal recovery entry points used by the same executable from RunOnce
     // and from the crash watchdog.
@@ -68,6 +69,9 @@ private:
 };
 
 namespace detail {
+
+[[nodiscard]] bool isIsolationOwnerImage(std::wstring_view ownerPath,
+                                         std::wstring_view selfPath);
 
 // Kept separate from registry enumeration so the third-party application
 // identity guard can be unit-tested without changing HidHide state.

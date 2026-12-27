@@ -1174,8 +1174,17 @@ public:
         currentChargeState_.store(chargeState, std::memory_order_relaxed);
         mappedGamepad_->setBatteryState(batteryPercent, chargeState);
     }
+    [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {
+        if (vendorUnavailable_ || !lastVendorStateAt_ ||
+            std::chrono::steady_clock::now() - *lastVendorStateAt_ > kTouchpadStickFreshness) {
+            return 0;
+        }
+        return latestTouchpadStickButtons_;
+    }
 
 private:
+    static constexpr auto kTouchpadStickFreshness = std::chrono::milliseconds(250);
+
     Apex5DualHidPhysicalInputSource(
         const HidDeviceInfo& info, HANDLE handle,
         std::unique_ptr<HidPhysicalInputSource> mappedGamepad,
@@ -1250,6 +1259,9 @@ private:
         const auto decodedAt = std::chrono::steady_clock::now();
         lastVendorState_ = *decoded;
         lastVendorStateAt_ = decodedAt;
+        latestTouchpadStickButtons_ =
+            flydigi::decodeApex5TouchpadStickButtons(
+                std::span<const std::uint8_t>(report_.data(), bytesRead)).value_or(0);
         independentTriggerFreshness_.observe(decodedAt);
         vendorGaps_.observe(decodedAt);
         ++vendorStates_;
@@ -1340,6 +1352,7 @@ private:
     std::uint64_t vendorParseFailures_ = 0;
     std::uint64_t batteryReplies_ = 0;
     std::uint64_t vendorReadFailures_ = 0;
+    std::uint16_t latestTouchpadStickButtons_ = 0;
     bool vendorUnavailable_ = false;
     PhysicalInputSourceStats stats_{};
     std::atomic<std::uint8_t> currentBatteryPercent_{100};

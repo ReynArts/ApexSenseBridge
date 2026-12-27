@@ -1,5 +1,6 @@
 #include "flydigi/Apex5Input.h"
 
+#include "dualsense/TouchpadStickMapper.h"
 #include "flydigi/Apex5Protocol.h"
 #include "platform/XInputMapping.h"
 
@@ -83,6 +84,17 @@ decodeApex5InputReport(std::span<const std::uint8_t> report,
     state.batteryPercent = batteryPercent;
     state.chargeState = chargeState;
     return state;
+}
+
+std::optional<std::uint16_t> decodeApex5TouchpadStickButtons(
+    std::span<const std::uint8_t> report) noexcept {
+    if (report.size() < 30 || report[0] != kReportIdIn ||
+        report[1] != kMagic0 || report[2] != kMagic1 ||
+        report[3] != kCmdOperatorData) {
+        return std::nullopt;
+    }
+    return dualsense::apex5TouchpadStickButtons(
+        dualsense::touchpadStickButtonsFromRaw(report[14], report[15]));
 }
 
 void mergeApex5MappedControls(

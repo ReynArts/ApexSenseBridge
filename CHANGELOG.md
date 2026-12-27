@@ -30,14 +30,18 @@
   with a controller.**
 - **Sound haptics for games without DualSense haptics (experimental, APEX 6 Pro)**.
   A small sound recognition model listens to the game on your PC and turns shots,
-  explosions, impacts and hoofbeats into grip vibration. Nothing is recorded or sent. It
-  has a strength, a delay and a **Test** button that repeats a hit on the speakers and in
-  the grips, so that both can be matched by feel. A game's rumble is blended with its sound: the
-  rumble gives the moment and the force, the sound gives the texture, and both arrive
-  together. The rumble can also be left out, each game can be turned on or off separately, and a game that sends its own
-  DualSense haptics keeps them. Off by default. Sounds are recognized less well with a
-  delay below about 100 ms, so the vibration can feel slightly late with a wired headset.
-  **Not yet checked in a running game.**
+  explosions, impacts, footsteps and hoofbeats into grip vibration. Nothing is recorded or
+  sent. A game's rumble is blended with its sound: the rumble gives the moment and the
+  force, the sound gives the texture, and both arrive together. It is on by default for
+  games that are not in the supported list, and off for the others. Each game can be
+  changed separately, and a game that sends its own DualSense haptics keeps them. With
+  **Force continuous activation**, the Tray finds an unlisted game when it is in front.
+  There is a strength, a delay and a **Test** button that repeats a hit on the speakers
+  and in the grips, so that both can be matched by feel. Sounds are recognized less well
+  with a delay below about 100 ms, so the vibration can feel slightly late with a wired
+  headset. Some footsteps are missed, and voices can cause a light vibration. The model
+  was trained in part on game sounds and gameplay videos; none of these files is in the
+  repository or distributed. **Not yet checked in a running game.**
 - **Change controller while the bridge runs**
   ([#149](https://github.com/ReynArts/ApexSenseBridge/pull/149) by flippo2kk). With
   several APEX controllers connected, the controller picker now moves the running bridge to
@@ -79,6 +83,17 @@
   only when that exact file runs, never for another program with a similar name. Added
   games have the same settings as the others, can be edited or deleted, and survive the
   updates of the online list. **Not yet checked with a real game.**
+- **Touchpad with a stick on the APEX 5**
+  ([#135](https://github.com/ReynArts/ApexSenseBridge/pull/135) by flippo2kk). Hold FN,
+  LM, RM or M1 to M4 and move a stick to touch the DualSense touchpad, as on the APEX 6
+  Pro. TURBO is not offered, because the APEX 5 does not report it as held. **Not yet
+  checked with an APEX 5.**
+- **The bridge steps aside during a Flydigi firmware update**
+  ([#153](https://github.com/ReynArts/ApexSenseBridge/pull/153), idea by flippo2kk). When
+  Flydigi's update tool starts, the Tray stops its bridge and no longer reads the
+  controller. About 30 seconds after the update, the bridge comes back. Opening Space
+  Station alone changes nothing. A bridge started by Playnite is not stopped. **Not yet
+  checked with a real update.**
 - **Held gamepad buttons.** A button still held when a Tray dialog opens or closes no
   longer triggers an action in the next window.
 
@@ -90,8 +105,20 @@
   enters it, and B goes back.
 - **The options of a game are grouped** under its **Customize** button.
 
-### Fixed
+### Fixes
 
+- **The controller stays hidden when Windows signs you in with the bridge running**
+  ([#152](https://github.com/ReynArts/ApexSenseBridge/pull/152), problem found by
+  flippo2kk). The recovery that Windows runs at sign-in no longer undoes the isolation of
+  a bridge that is already running. A crashed session no longer leaves a background
+  process waiting forever, and an old marker can no longer block the next start because
+  another program received the same process number.
+- **The bridge starts when HidHide is already active**
+  ([#139](https://github.com/ReynArts/ApexSenseBridge/pull/139), problem found by
+  flippo2kk). It used to refuse as soon as you or another application had turned HidHide
+  on. It now adds the controller to the existing lists, and puts everything back as it was
+  at the end. HidHide's inverse mode is still refused, with a message that says what to
+  do. **Not yet checked with another application using HidHide.**
 - The same controller identification error could be notified again when the bridge stopped
   very quickly.
 

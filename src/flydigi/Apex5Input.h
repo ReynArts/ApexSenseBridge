@@ -18,6 +18,9 @@ decodeApex5InputReport(std::span<const std::uint8_t> report,
                        std::uint8_t batteryPercent = 100,
                        std::uint8_t chargeState = 0) noexcept;
 
+[[nodiscard]] std::optional<std::uint16_t> decodeApex5TouchpadStickButtons(
+    std::span<const std::uint8_t> report) noexcept;
+
 // Replaces the raw controls from the vendor stream with the controller's
 // mapped game-controller HID state. Space Station stores its profile onboard,
 // so this HID collection is the source of truth for standard controls. The
