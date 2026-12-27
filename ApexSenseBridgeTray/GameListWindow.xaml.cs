@@ -3725,7 +3725,7 @@ namespace ApexSenseBridgeTray
         {
             RowGameAudioHaptics.Visibility = lastControllerStatus == "apex6" ? Visibility.Visible : Visibility.Collapsed;
             TxtGameAudioHaptics.Text = LocalizationManager.Get(AudioHapticsText.GameChoiceKey(
-                settings.GetGameAudioHaptics(game.Normalized), settings.AudioHapticsEnabled));
+                settings.GetGameAudioHaptics(game.Normalized), settings.IsAudioHapticsDefault(game.Normalized)));
         }
 
         private void OnGameAudioHapticsClick(object sender, MouseButtonEventArgs e)

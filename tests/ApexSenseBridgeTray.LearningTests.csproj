@@ -102,6 +102,9 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\GameAudioProcess.cs">
       <Link>Production\GameAudioProcess.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\InstalledGameDetector.cs">
+      <Link>Production\InstalledGameDetector.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\GameProcessSessionTracker.cs">
       <Link>Production\GameProcessSessionTracker.cs</Link>
     </Compile>

@@ -53,6 +53,8 @@ try {
 
     Call "UpdateControllerStatus" @("apex6")
     (Get-Control "NavSettingsSound").IsChecked = $true
+    $settings.AudioHapticsEnabled = $false
+    Call "UpdateSettingsView"
     if ((Get-Names (Call "GetSettingsCol1Items" @($true))) -ne "TileAudioHaptics") { throw "Sound haptics options are shown while it is off" }
     $settings.AudioHapticsEnabled = $true
     Call "UpdateSettingsView"

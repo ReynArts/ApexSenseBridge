@@ -58,6 +58,7 @@ namespace ApexSenseBridgeTray.Services
         private DateTime nextPreparedLaunchCheckUtc;
         private DateTime nextGameAudioCheckUtc;
         private readonly GameAudioProcess gameAudio = new GameAudioProcess();
+        internal InstalledGameDetector installedGames = new InstalledGameDetector();
         internal Func<uint, long> processMemorySource = GameAudioProcess.WorkingSet;
 
         public event Action<SupportedGame, string> GameDetected;
@@ -602,6 +603,11 @@ namespace ApexSenseBridgeTray.Services
                         (matchedGame.SteamAppIdVerified && settings.IsGameExcluded(matchedGame.SteamAppId.ToString()));
                     sessionManager.ReportActivationRefused(matchedGame.Title, excluded ? "Loc_RefusedExcluded" : "Loc_RefusedCriteria");
                 }
+            }
+            else if (passiveLearning && detectionSource == "foreground")
+            {
+                string title;
+                if (installedGames.TryGetTitle(exePath, out title)) gameAudio.ObserveForcedBridgeGame(pid, title);
             }
         }
 

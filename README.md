@@ -503,11 +503,17 @@ audio endpoints:
 ### Sound Haptics (APEX 6 Pro, experimental)
 
 For games that send no DualSense haptics, a small sound recognition model listens
-to the game on your PC and turns shots, explosions, impacts and hoofbeats into
-grip vibration. Nothing is recorded or sent. It is off by default.
+to the game on your PC and turns shots, explosions, impacts, footsteps and hoofbeats
+into grip vibration. Nothing is recorded or sent.
 
-- Turn it on in the **Sound haptics** page of the Tray settings. **Strength** goes
-  from 0 to 200%.
+- It is on by default for games that are not in the supported list, and off for the
+  games of the list. The **Sound haptics** page of the Tray settings turns it off
+  everywhere, and the **Customize** options of a game change it for that game.
+- For a game missing from the list, turn on **Force continuous activation** with
+  automatic game detection, or use **Add a game**. The Tray follows an unlisted game once
+  it is in front, when Windows knows it as a game or when it is in a Steam, Epic Games,
+  GOG, EA, Ubisoft, Rockstar Games or Xbox game folder.
+- **Strength** goes from 0 to 200%.
 - **Delay** matches the vibration with what you hear. Select **Test**: a hit repeats
   on your speakers and in the grips, and you move the slider until both land
   together. Televisions and wireless headphones need a longer delay. Below about
@@ -516,8 +522,7 @@ grip vibration. Nothing is recorded or sent. It is off by default.
 - **Keep the game's own vibration** blends the game's rumble with its sound: the rumble
   gives the moment and the force, the sound gives the texture. The rumble then waits for
   the sound, about 100 ms by default. Turn it off to feel the sound haptics alone.
-- The **Customize** options of a game turn the feature on or off for that game. A game
-  that sends its own DualSense haptics keeps them.
+- A game that sends its own DualSense haptics keeps them.
 
 ### Touchpad With a Stick (APEX 6 Pro)
 

@@ -200,6 +200,12 @@ namespace ApexSenseBridgeTray.Services
             customGames = next;
         }
 
+        internal bool IsSupportedGame(string name)
+        {
+            SupportedGame game;
+            return !customGames.ContainsKey(Normalize(name)) && TryFindGame(name, out game);
+        }
+
         public bool TryFindConfiguredGame(string name, out SupportedGame game)
         {
             return TryFindExactGame(name, out game) || customGames.TryGetValue(Normalize(name), out game);

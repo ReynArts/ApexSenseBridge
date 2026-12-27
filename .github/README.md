@@ -15,8 +15,10 @@ until the release is prepared.
 ### Sound haptics (APEX 6 Pro)
 
 For games that send no DualSense haptics. A small sound recognition model listens to
-the game **on your PC** and turns shots, explosions, impacts and hoofbeats into grip
-vibration. Nothing is recorded or sent. It is **off by default**.
+the game **on your PC** and turns shots, explosions, impacts, footsteps and hoofbeats
+into grip vibration, blended with the game's own rumble. Nothing is recorded or sent. It
+is **on by default for games that are not in the supported list**, and off for the
+others.
 
 What to expect today:
 
@@ -25,8 +27,7 @@ What to expect today:
   match the two, but sounds are recognized less well below about 100 ms.
 - Recognition has been measured on recorded game sound. It has not been checked in a
   running game yet.
-- Weapon, footstep and engine effects are in the code, but **not active**: the
-  recognition model in this branch does not use them yet.
+- Some footsteps are missed, and an explosion right after a fight can end early.
 
 ### Everything else in 1.3.0
 

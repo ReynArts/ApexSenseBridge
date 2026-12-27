@@ -246,7 +246,16 @@ namespace ApexSenseBridgeTray.Models
 
         public bool IsAudioHapticsEnabled(string normalizedOrTitle)
         {
-            return GetGameAudioHaptics(normalizedOrTitle) ?? AudioHapticsEnabled;
+            return GetGameAudioHaptics(normalizedOrTitle) ?? IsAudioHapticsDefault(normalizedOrTitle);
+        }
+
+        internal Func<string, bool> IsSupportedGame { get; set; }
+
+        internal bool IsAudioHapticsDefault(string normalizedOrTitle)
+        {
+            var supported = IsSupportedGame;
+            return AudioHapticsEnabled && (string.IsNullOrWhiteSpace(normalizedOrTitle) ||
+                supported == null || !supported(normalizedOrTitle));
         }
 
         public void SetGameAudioHaptics(string normalized, string title, bool? enabled)
@@ -283,7 +292,7 @@ namespace ApexSenseBridgeTray.Models
             VibrationStrengthPercent = 100;
             StickTouchpadMode = StickTouchpadModes[0];
             StickTouchpadButton = StickTouchpadButtons[0];
-            AudioHapticsEnabled = false;
+            AudioHapticsEnabled = true;
             AudioHapticsStrengthPercent = 100;
             AudioHapticsDelayMs = AudioHapticsDefaultDelayMs;
             AudioHapticsHoovesPercent = AudioHapticsDefaultHoovesPercent;

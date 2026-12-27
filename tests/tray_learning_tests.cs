@@ -94,6 +94,7 @@ internal static class TrayLearningTests
             TestAudioHapticsTest();
             TestAudioHapticsTexts();
             TestGameAudioProcess();
+            TestInstalledGameDetector();
             TestWidgetControlService();
             TestWidgetControlServer();
             TestWidgetPackageLocator();
@@ -1913,7 +1914,7 @@ internal static class TrayLearningTests
             "Existing optional arguments changed when the 2 kHz rate is on.");
 
         var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
-        var settings = new TraySettings();
+        var settings = new TraySettings { AudioHapticsEnabled = false };
         Assert(settings.Apex6Rate2kHz, "The 2 kHz rate is not enabled by default.");
         Assert(serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}").Apex6Rate2kHz &&
                serializer.Deserialize<TraySettings>("{\"ZoneEmulation\":false}").Apex6Rate2kHz &&
@@ -1949,10 +1950,23 @@ internal static class TrayLearningTests
     {
         var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
         var settings = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
-        Assert(!settings.AudioHapticsEnabled && settings.AudioHapticsStrengthPercent == 100 &&
+        Assert(settings.AudioHapticsEnabled && settings.AudioHapticsStrengthPercent == 100 &&
             settings.AudioHapticsDelayMs == 104 && settings.AudioHapticsHoovesPercent == 80 &&
-            settings.AudioHapticsKeepGameVibration && !settings.IsAudioHapticsEnabled("alpha"),
-            "Older settings did not get the sound haptics defaults, or turned the feature on.");
+            settings.AudioHapticsKeepGameVibration, "Older settings did not get the sound haptics defaults.");
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Listed Adventure\",\"normalized\":\"listedadventure\",\"profile\":\"standard\"}]}");
+        catalog.SetCustomGames(new[] { "Listed Adventure Mod" });
+        settings.IsSupportedGame = catalog.IsSupportedGame;
+        Assert(!settings.IsAudioHapticsEnabled("listedadventure") && !settings.IsAudioHapticsEnabled("Listed Adventure") &&
+            settings.IsAudioHapticsEnabled("Unlisted Game") && settings.IsAudioHapticsEnabled("Listed Adventure Mod") &&
+            settings.IsAudioHapticsEnabled(null), "Sound haptics are not on by default for unsupported games only.");
+        settings.SetGameAudioHaptics("listedadventure", "Listed Adventure", true);
+        Assert(settings.IsAudioHapticsEnabled("Listed Adventure") && !settings.IsAudioHapticsDefault("Listed Adventure"),
+            "A supported game could not be turned on by hand.");
+        Assert(!serializer.Serialize(settings).Contains("IsSupportedGame"), "The game list lookup was saved with the settings.");
+        settings.AudioHapticsEnabled = false;
+        Assert(settings.IsAudioHapticsEnabled("Listed Adventure") && !settings.IsAudioHapticsEnabled("Unlisted Game"),
+            "The main switch did not turn unsupported games off, or removed a choice made for a game.");
+        settings.SetGameAudioHaptics("listedadventure", "Listed Adventure", null);
         var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
         Func<TraySettings, string, string> launch = (value, game) =>
             (string)builder.Invoke(null, new object[] { "standard", value, 0, game });
@@ -2152,6 +2166,17 @@ internal static class TrayLearningTests
                 check.Invoke(monitor, new object[] { 1001u, "Alpha.exe", @"C:\Fake\Alpha.exe", 0L, null, "test", true });
                 Assert(monitor.SelectGameAudioProcess(out game) == 1001u && game == "Alpha Game",
                     "A detected game was not followed while the bridge is forced on.");
+                monitor.processMemorySource = id => id == 2001u ? 1000 : 0;
+                monitor.installedGames = new InstalledGameDetector(path => path == @"C:\Fake\Emulator.exe");
+                check.Invoke(monitor, new object[] { 2001u, "Browser.exe", @"C:\Fake\Browser.exe", 0L, null, "foreground", true });
+                check.Invoke(monitor, new object[] { 2001u, "Emulator.exe", @"C:\Fake\Emulator.exe", 0L, null, "poll", true });
+                check.Invoke(monitor, new object[] { 2001u, "Emulator.exe", @"C:\Fake\Emulator.exe", 0L, null, "foreground", false });
+                Assert(monitor.SelectGameAudioProcess(out game) == 0 && game == null,
+                    "Another program, a background game or a game without a forced bridge was followed.");
+                check.Invoke(monitor, new object[] { 2001u, "Emulator.exe", @"C:\Fake\Emulator.exe", 0L, null, "foreground", true });
+                Assert(monitor.SelectGameAudioProcess(out game) == 2001u && game == "Emulator" && settings.IsAudioHapticsEnabled(game),
+                    "An unlisted game in front was not followed.");
+                monitor.processMemorySource = id => id == 1001u || id == 1002u ? 1000 : 0;
                 settings.ForcedProfile = "none";
                 Assert(monitor.SelectGameAudioProcess(out game) == 0 && game == null, "A game stayed followed after leaving the forced bridge.");
                 var tracker = (GameProcessSessionTracker)typeof(ProcessMonitorService).GetField("processSession", flags).GetValue(monitor);
@@ -2160,6 +2185,29 @@ internal static class TrayLearningTests
             }
             finally { manager.Dispose(); }
         }
+    }
+
+    private static void TestInstalledGameDetector()
+    {
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        int lookups = 0;
+        bool known = false;
+        var detector = new InstalledGameDetector(path => { lookups++; return known; }, () => now);
+        string title;
+        Assert(detector.TryGetTitle(@"D:\Lib\steamapps\common\Some Game\bin\x64\game.exe", out title) && title == "Some Game" &&
+            detector.TryGetTitle(@"C:\XboxGames\Other Game\Content\game.exe", out title) && title == "Other Game" && lookups == 0,
+            "A game in a store folder was not recognized.");
+        Assert(!detector.TryGetTitle(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\tool.exe", out title) &&
+            !detector.TryGetTitle(@"C:\steamapps\common\wallpaper_engine\ui.exe", out title) && lookups == 0,
+            "A store tool was taken for a game.");
+        Assert(!detector.TryGetTitle(null, out title) && !detector.TryGetTitle("game.exe", out title) && lookups == 0,
+            "A program without a path was taken for a game.");
+        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && lookups == 1, "An ordinary program was taken for a game.");
+        known = true;
+        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && lookups == 1, "A rejected program was looked up again at once.");
+        now = now.AddSeconds(11);
+        Assert(detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && title == "emulator" && lookups == 2,
+            "A game registered by Windows after its start was not recognized.");
     }
 
     private static void TestStickTouchpadSettings()
