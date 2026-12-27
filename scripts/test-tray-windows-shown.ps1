@@ -83,7 +83,7 @@ try {
     } else {
         $target = New-Object ApexSenseBridgeTray.ControllerTestWindow -ArgumentList @($settings)
         Show-OffScreen $target
-        foreach ($tab in "TabVibration", "TabRgb", "TabGyro", "TabLatency", "TabMapping", "TabTriggers") {
+        foreach ($tab in "TabVibration", "TabRgb", "TabGyro", "TabLatency", "TabMapping", "TabAudio", "TabTriggers") {
             [ApexSenseBridgeTray.ControllerTestWindow].GetField($tab, $flags).GetValue($target).IsChecked = $true
             Pump 5
             $scenarios++
