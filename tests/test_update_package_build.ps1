@@ -208,7 +208,7 @@ try {
             "a prerequisite, uninstaller or setup file leaked into the package: $name"
     }
     foreach ($required in @("app/ApexSenseBridge.exe", "app/ApexSenseBridgeTray.exe", "app/Licenses/driver-manifest.json",
-                            "app/Licenses/ApexSenseBridge-LICENSE.txt", "app/Resources/app.ico", "app/Data/supported_games.json",
+                            "app/Licenses/ApexSenseBridge-LICENSE.txt", "app/Resources/app.ico", "app/Data/supported_games.json", "app/Data/haptic-sound-model.asbe",
                             "playnite/ApexSenseBridge.dll", "playnite/extension.yaml", "playnite/icon.png",
                             "playnite/Localization/en_US.xaml", "playnite/Localization/fr_FR.xaml",
                             "playnite/Localization/extra/deep.xaml")) {

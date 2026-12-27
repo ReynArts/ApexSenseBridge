@@ -104,6 +104,7 @@ Source: "..\build-win\Release\ApexSenseBridgeUpdater.exe"; DestDir: "{app}"; Fla
 Source: "..\assets\app.ico"; DestDir: "{app}\Resources"; Flags: ignoreversion
 Source: "..\assets\logo.png"; DestDir: "{app}\Resources"; Flags: ignoreversion
 Source: "..\data\supported_games.json"; DestDir: "{app}\Data"; Flags: ignoreversion
+Source: "..\data\haptic-sound-model.asbe"; DestDir: "{app}\Data"; Flags: ignoreversion
 Source: "..\build-win\Release\viiper.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-win\Release\libVIIPER.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-win\Release\VIIPER-LICENSE.txt"; DestDir: "{app}\Licenses"; Flags: ignoreversion

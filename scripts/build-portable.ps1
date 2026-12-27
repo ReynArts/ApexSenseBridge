@@ -61,6 +61,8 @@ foreach ($name in @(
 
 Copy-RequiredFile (Join-Path $projectRoot "data\supported_games.json") `
     (Join-Path $stagingFull "Data\supported_games.json")
+Copy-RequiredFile (Join-Path $projectRoot "data\haptic-sound-model.asbe") `
+    (Join-Path $stagingFull "Data\haptic-sound-model.asbe")
 foreach ($document in @("APEX6_DUALSENSE_VALIDATION.md", "RELEASE_NOTES_1.2.1.md")) {
     Copy-RequiredFile (Join-Path $projectRoot $document) (Join-Path $stagingFull "Docs\$document")
 }
