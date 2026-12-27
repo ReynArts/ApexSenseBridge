@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dualsense/Apex6EffectVoices.h"
 #include "dualsense/DualSenseFeedback.h"
 
 #include <array>
@@ -24,8 +25,9 @@ public:
     [[nodiscard]] bool parse(const std::vector<std::uint8_t>& bytes, std::string& error);
     [[nodiscard]] bool loaded() const noexcept { return hidden_ != 0; }
     [[nodiscard]] bool hasRhythm() const noexcept { return rhythmOutput_ < outputs_; }
+    [[nodiscard]] bool hasEffects() const noexcept { return hasEffects_; }
     void process(const float* interleavedStereo, std::size_t frames, std::vector<float>& scores,
-                 std::vector<float>* rhythm = nullptr);
+                 std::vector<float>* rhythm = nullptr, std::vector<Apex6EffectScores>* effects = nullptr);
     void reset();
 
 private:
@@ -59,6 +61,9 @@ private:
     std::size_t hidden_ = 0;
     std::size_t outputs_ = 0;
     std::size_t rhythmOutput_ = 0;
+    std::size_t secondActionOutput_ = 0;
+    std::array<std::size_t, kApex6EffectCount> effectOutputs_{};
+    bool hasEffects_ = false;
     float mean_ = 0.0F;
     float deviation_ = 1.0F;
     std::vector<float> projectionWeights_;
@@ -87,24 +92,8 @@ struct Apex6EventGateConfig {
     double rhythmStrength = 0.8;
     double rhythmFrequencyHz = 70.0;
     double rhythmDecayMs = 16.0;
-};
-
-class Apex6BeatDetector {
-public:
-    explicit Apex6BeatDetector(double threshold = 0.5) : threshold_(threshold) {}
-
-    [[nodiscard]] bool add(double score) noexcept;
-    void reset() noexcept;
-
-private:
-    static constexpr std::uint64_t kSmallestGap = 7;
-
-    double threshold_;
-    std::array<double, 2> raw_{};
-    std::array<double, 3> smooth_{};
-    std::uint64_t count_ = 0;
-    std::uint64_t sinceBeat_ = kSmallestGap;
-    bool armed_ = true;
+    double effectStrength = 1.0;
+    Apex6EffectVoicesConfig effects{};
 };
 
 class Apex6EventGate {
@@ -113,11 +102,13 @@ public:
 
     explicit Apex6EventGate(const Apex6EventGateConfig& config = {});
 
-    void addScores(const std::vector<float>& scores, const std::vector<float>& rhythm = {});
+    void addScores(const std::vector<float>& scores, const std::vector<float>& rhythm = {},
+                   const std::vector<Apex6EffectScores>& effects = {});
     void handle(const DualSenseFeedback& feedback, const Sink& sink, const DualSenseFeedback* rhythm = nullptr);
     [[nodiscard]] double delayMs() const noexcept;
     [[nodiscard]] double openPercent() const noexcept;
     [[nodiscard]] double beatsPerSecond() const noexcept;
+    [[nodiscard]] const Apex6EffectVoices& voices() const noexcept { return voices_; }
     void reset();
 
 private:
@@ -138,6 +129,7 @@ private:
 
     void release(Pending pending, const Sink& sink);
     void startThump(const Pending& pending, std::size_t index);
+    [[nodiscard]] std::array<double, 2> loudness(const Pending& pending, std::size_t index) const;
     [[nodiscard]] std::uint64_t heardScores() const noexcept;
     [[nodiscard]] double opening() const noexcept;
 
@@ -147,6 +139,7 @@ private:
     std::deque<Pending> queue_;
     std::deque<float> scores_;
     std::deque<float> rhythmScores_;
+    std::deque<Apex6EffectScores> effectScores_;
     std::uint64_t firstScore_ = 0;
     std::uint64_t sample_ = 0;
     std::uint64_t quietSamples_ = 0;
@@ -158,6 +151,7 @@ private:
     Apex6BeatDetector detector_;
     std::array<double, kThumpSamples> thumpShape_{};
     std::vector<Thump> thumps_;
+    Apex6EffectVoices voices_;
     std::deque<std::array<double, 2>> rhythmHistory_;
 };
 

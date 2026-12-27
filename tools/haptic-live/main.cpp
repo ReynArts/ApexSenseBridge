@@ -282,6 +282,7 @@ void usage() {
         "  --model-high <n>      score above which a sound plays in full (0.5)\n"
         "  --hooves <percent>    strength of the hoofbeats, with a model that knows them (0 = off)\n"
         "  --hooves-score <n>    score above which a hoofbeat is played (0.5)\n"
+        "  --effects <percent>   strength of the blades, blows, arrows, steps and engines (100)\n"
         "  --voice-gate <dll>    remove voices first (voice_gate 0.2 or later)\n"
         "  --voice-strength <n>  voice removal strength (1.0)\n"
         "  --dump <out.i8>       write the interleaved 1 kHz stream for the bench and haptic-play\n"
@@ -343,6 +344,10 @@ bool parse(int argc, char** argv, Options& options) {
             if (!number(argv[++index], 0.0, 100.0, value)) return false;
             options.gate.rhythmStrength = value / 100.0;
         }
+        else if (argument == "--effects") {
+            if (!number(argv[++index], 0.0, 200.0, value)) return false;
+            options.gate.effectStrength = value / 100.0;
+        }
         else if (argument == "--hooves-score") {
             if (!number(argv[++index], 0.01, 1.0, options.gate.rhythmScore)) return false;
         }
@@ -398,12 +403,21 @@ int run(Options options) {
             return 3;
         }
         std::printf("sound recognition: %.0f ms of delay, hooves %s\n", pipeline.gate().delayMs(),
-                    pipeline.rhythmic() ? "on" : "off");
+                    pipeline.rhythmic() && options.gate.rhythmStrength > 0.0 ? "on" : "off");
     }
     const auto printRecognition = [&] {
         if (!pipeline.recognizes()) return;
         std::printf("sound recognition: open %.1f%% of the active time", pipeline.gate().openPercent());
         if (pipeline.rhythmic()) std::printf(", %.1f hoofbeats per second", pipeline.gate().beatsPerSecond());
+        if (pipeline.expressive()) {
+            using asb::dualsense::Apex6Effect;
+            const auto played = [&](Apex6Effect effect) {
+                return static_cast<unsigned long long>(pipeline.gate().voices().played(effect));
+            };
+            std::printf(", %llu blade clashes, %llu strikes, %llu swings, %llu bow shots, %llu steps",
+                        played(Apex6Effect::Clash), played(Apex6Effect::Strike), played(Apex6Effect::Swing),
+                        played(Apex6Effect::Shot), played(Apex6Effect::Step));
+        }
         std::printf("\n");
     };
 

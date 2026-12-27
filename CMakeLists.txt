@@ -32,6 +32,7 @@ add_library(asb_core STATIC
     src/dualsense/Apex6HapticBridge.cpp
     src/dualsense/Apex6AudioTranslator.cpp
     src/dualsense/Apex6AudioHapticPipeline.cpp
+    src/dualsense/Apex6EffectVoices.cpp
     src/dualsense/Apex6EventRecognizer.cpp
     src/dualsense/Apex6RecognizedHaptics.cpp
     src/dualsense/Apex6HapticArbiter.cpp
@@ -423,6 +424,7 @@ if(BUILD_TESTING)
         tests/test_apex6_event_recognizer.cpp
         src/dualsense/Apex6AudioHapticPipeline.cpp
         src/dualsense/Apex6AudioTranslator.cpp
+        src/dualsense/Apex6EffectVoices.cpp
         src/dualsense/Apex6EventRecognizer.cpp
         src/dualsense/Apex6RecognizedHaptics.cpp
     )
@@ -438,6 +440,7 @@ if(BUILD_TESTING)
         tests/test_apex6_audio_haptic_session.cpp
         src/dualsense/Apex6AudioHapticPipeline.cpp
         src/dualsense/Apex6AudioTranslator.cpp
+        src/dualsense/Apex6EffectVoices.cpp
         src/dualsense/Apex6EventRecognizer.cpp
         src/dualsense/Apex6RecognizedHaptics.cpp
         src/dualsense/Apex6HapticArbiter.cpp
