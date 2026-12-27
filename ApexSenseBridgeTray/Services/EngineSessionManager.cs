@@ -210,7 +210,7 @@ namespace ApexSenseBridgeTray.Services
             failed = status.Phase != SessionPhase.Stopped;
             lastReason = status.Message;
             if (string.IsNullOrWhiteSpace(lastReason) || status.Phase == SessionPhase.Ready || status.Phase == SessionPhase.Stopping)
-                lastReason = "Le moteur s'est arrêté de façon inattendue.";
+                lastReason = "Loc_ErrEngineUnexpectedExit";
             exitReason = lastReason;
             unexpectedExit = true;
             unexpectedExitCode = status.ExitCode;
@@ -393,8 +393,8 @@ namespace ApexSenseBridgeTray.Services
             {
                 if (externalSessionProbe())
                 {
-                    error = "Une session ApexSenseBridge gérée par Playnite ou une autre application est déjà active.";
-                    RaiseLogMessage(error + " Le Tray laisse cette session intacte.");
+                    error = "Loc_ErrExternalSessionActive";
+                    RaiseLogMessage(error);
                     RaiseSessionError(error);
                     return false;
                 }
@@ -402,7 +402,7 @@ namespace ApexSenseBridgeTray.Services
                 var enginePath = engineLocator();
                 if (string.IsNullOrWhiteSpace(enginePath))
                 {
-                    error = "ApexSenseBridge.exe est introuvable. Veuillez installer ou réparer ApexSenseBridge.";
+                    error = "Loc_ErrEngineMissing";
                     RaiseSessionError(error);
                     return false;
                 }
@@ -428,7 +428,7 @@ namespace ApexSenseBridgeTray.Services
                 if (session == null)
                 {
                     exitCode = engineExitCode;
-                    RaiseSessionError(error ?? "Échec du démarrage du bridge.");
+                    RaiseSessionError(error ?? "Loc_ErrBridgeStartFailed");
                     return false;
                 }
 
@@ -449,7 +449,7 @@ namespace ApexSenseBridgeTray.Services
                 {
                     session.StopAndEnsureExit(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5));
                     session.Dispose();
-                    error = "Initialisation annulée.";
+                    error = "Loc_ErrStartCancelled";
                     return false;
                 }
 
@@ -518,7 +518,7 @@ namespace ApexSenseBridgeTray.Services
                     if (!clean || final.Phase == SessionPhase.Failed)
                     {
                         failed = true;
-                        lastReason = !clean ? "L'arrêt du moteur n'a pas été confirmé." : final.Message;
+                        lastReason = !clean ? "Loc_ErrStopNotConfirmed" : final.Message;
                     }
                 }
                 sessionToStop.Dispose();

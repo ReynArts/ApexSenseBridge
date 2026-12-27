@@ -251,7 +251,7 @@ namespace ApexSenseBridgeTray
                                 notifyIcon.ShowBalloonTip(
                                     4000,
                                     LocalizationManager.Get("Loc_NotificationWarning"),
-                                    HidHideBusyMessage.TryLocalize(err) ?? err,
+                                    SessionErrorMessage.Localize(err),
                                     ToolTipIcon.Warning);
                             }
                         }
