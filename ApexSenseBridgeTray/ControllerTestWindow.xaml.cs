@@ -17,6 +17,7 @@ namespace ApexSenseBridgeTray
 {
     public partial class ControllerTestWindow : Window
     {
+        private const double AccelCountsPerG = 8192.0;
         private readonly TraySettings settings;
         private readonly ControllerTestService testService;
         private readonly DispatcherTimer pollTimer;
@@ -855,9 +856,9 @@ namespace ApexSenseBridgeTray
             ProgGyroZ.Value = Math.Max(-500, Math.Min(500, sample.GyroZ));
 
             // Raw Accelerometer (G)
-            double ax = sample.AccelX / 10000.0;
-            double ay = sample.AccelY / 10000.0;
-            double az = sample.AccelZ / 10000.0;
+            double ax = sample.AccelX / AccelCountsPerG;
+            double ay = sample.AccelY / AccelCountsPerG;
+            double az = sample.AccelZ / AccelCountsPerG;
             TxtAccelX.Text = string.Format(CultureInfo.InvariantCulture, "{0:+0.00;-0.00;0.00} G", ax);
             TxtAccelY.Text = string.Format(CultureInfo.InvariantCulture, "{0:+0.00;-0.00;0.00} G", ay);
             TxtAccelZ.Text = string.Format(CultureInfo.InvariantCulture, "{0:+0.00;-0.00;0.00} G", az);

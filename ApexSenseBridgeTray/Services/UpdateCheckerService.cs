@@ -89,7 +89,7 @@ namespace ApexSenseBridgeTray.Services
             catch
             {
             }
-            return "1.2.0";
+            return "1.2.1";
         }
 
         public async Task<UpdateInfo> CheckForUpdatesAsync(bool silent)

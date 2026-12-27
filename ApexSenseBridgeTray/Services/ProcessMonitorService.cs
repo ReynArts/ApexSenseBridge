@@ -80,9 +80,15 @@ namespace ApexSenseBridgeTray.Services
 
         public void RetryPausedStarts()
         {
+            RetryPausedStarts(false);
+        }
+
+        private void RetryPausedStarts(bool keepAnnouncements)
+        {
             lock (retryCooldowns)
             {
-                startRetries.Reset();
+                if (keepAnnouncements) startRetries.ResetRetries();
+                else startRetries.Reset();
                 retryCooldowns.Clear();
             }
             ForceCheck();
@@ -93,7 +99,17 @@ namespace ApexSenseBridgeTray.Services
             bool sessionInProgress = SessionOwnedElsewhere();
             bool changed;
             lock (retryCooldowns) changed = startRetries.ObserveController(status, sessionInProgress);
-            if (changed) RetryPausedStarts();
+            if (changed) RetryPausedStarts(true);
+        }
+
+        private void OnSessionStarted(string gameTitle, string profileName)
+        {
+            lock (retryCooldowns) startRetries.ClearAnnouncements();
+        }
+
+        private bool IsFailureAnnounced(SupportedGame game, int exitCode, string error)
+        {
+            lock (retryCooldowns) return startRetries.IsAnnounced(GetRetryKey(game), exitCode, error);
         }
 
         private bool SessionOwnedElsewhere()
@@ -117,6 +133,7 @@ namespace ApexSenseBridgeTray.Services
             this.learningService = learningService;
             this.settings = settings;
             this.monitoringEnabled = monitoringEnabled;
+            sessionManager.SessionStarted += OnSessionStarted;
 
             if (monitoringEnabled)
             {
@@ -731,7 +748,8 @@ namespace ApexSenseBridgeTray.Services
                         int exitCode;
                         if (!sessionManager.StartSession(
                                 game.Title, game.Profile, settings,
-                                apexProfileSlot, out error, out exitCode))
+                                apexProfileSlot, (code, reason) => IsFailureAnnounced(game, code, reason),
+                                out error, out exitCode))
                         {
                             ScheduleStartRetry(game, pid, exitCode, error);
                             return;
@@ -804,6 +822,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 var now = retryClock();
                 if (!sessionOwnedElsewhere) delay = startRetries.RecordFailure(GetRetryKey(game), exitCode, error, now, pid);
+                startRetries.MarkAnnounced(GetRetryKey(game), exitCode, error);
                 var retryAt = delay.HasValue ? now.Add(delay.Value) : DateTime.MaxValue;
                 retryCooldowns[pid] = retryAt;
                 if (delay.HasValue && delay.Value < StartRetryPolicy.RetryDelay)
@@ -1383,6 +1402,7 @@ namespace ApexSenseBridgeTray.Services
         {
             if (isDisposed) return;
             isDisposed = true;
+            sessionManager.SessionStarted -= OnSessionStarted;
 
             try
             {
