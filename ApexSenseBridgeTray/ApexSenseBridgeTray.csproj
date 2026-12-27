@@ -114,6 +114,7 @@
     <Compile Include="TriggerProcessWindow.xaml.cs">
       <DependentUpon>TriggerProcessWindow.xaml</DependentUpon>
     </Compile>
+    <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>
