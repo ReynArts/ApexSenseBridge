@@ -131,6 +131,8 @@
                                  Style="{StaticResource TestTabButton}" Checked="OnTestSubTabChanged"/>
                     <RadioButton x:Name="TabMapping" GroupName="DiagnosticTabs" Content="{DynamicResource Loc_TestTabMapping}"
                                  Style="{StaticResource TestTabButton}" Checked="OnTestSubTabChanged"/>
+                    <RadioButton x:Name="TabAudio" GroupName="DiagnosticTabs" Content="{DynamicResource Loc_TestTabAudio}"
+                                 Style="{StaticResource TestTabButton}" Checked="OnTestSubTabChanged"/>
                     <Border x:Name="HintTabsRight" Style="{StaticResource GamepadBadgePill}" Margin="-6,0,0,4">
                         <TextBlock Text="RB" Style="{StaticResource GamepadBadgeText}"/>
                     </Border>
@@ -151,6 +153,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <DockPanel Grid.Row="0" Margin="2,0,2,4">
@@ -165,7 +168,7 @@
                                            RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.92"/>
 
                                     <Image x:Name="OverlayTouchpad" Source="Resources/dualsense/focus_touchpad.png" Width="896" Height="512"
-                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.85">
+                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed">
                                         <Image.Effect>
                                             <DropShadowEffect x:Name="GlowLightbar" BlurRadius="25" ShadowDepth="0" Color="#1E6FE8" Opacity="0.95"/>
                                         </Image.Effect>
@@ -220,6 +223,16 @@
                                         <Image.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#1E6FE8" Opacity="1"/></Image.Effect>
                                     </Image>
 
+                                    <!-- Live touchpad contacts driven by the APEX 6 extra-button + stick mapping. -->
+                                    <Canvas x:Name="TouchpadLiveCanvas" Width="896" Height="512" IsHitTestVisible="False">
+                                        <Ellipse x:Name="TouchLive1" Width="22" Height="22" Fill="#FFB45A" Stroke="#0B1226" StrokeThickness="2" Visibility="Collapsed">
+                                            <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#FFB45A" Opacity="1"/></Ellipse.Effect>
+                                        </Ellipse>
+                                        <Ellipse x:Name="TouchLive2" Width="22" Height="22" Fill="#55D6FF" Stroke="#0B1226" StrokeThickness="2" Visibility="Collapsed">
+                                            <Ellipse.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#55D6FF" Opacity="1"/></Ellipse.Effect>
+                                        </Ellipse>
+                                    </Canvas>
+
                                     <!-- Thumbsticks L3 / R3: line-art wells matching the drawing, deflection trail, glow on press -->
                                     <Canvas Width="896" Height="512" IsHitTestVisible="False">
                                         <Grid Canvas.Left="240" Canvas.Top="314" Width="124" Height="124">
@@ -268,8 +281,14 @@
                                 </Grid>
                             </Viewbox>
 
+                            <Border Grid.Row="2" Background="#0D162A" BorderBrush="#22304A" BorderThickness="1"
+                                    CornerRadius="10" Padding="10,6" Margin="6,2,6,2">
+                                <TextBlock x:Name="TxtTouchpadLive" Text="{DynamicResource Loc_TouchpadLiveIdle}"
+                                           FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                            </Border>
+
                             <!-- Precise readouts: trigger travel gauges and stick pads -->
-                            <Grid Grid.Row="2" Margin="6,10,6,2">
+                            <Grid Grid.Row="3" Margin="6,10,6,2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
@@ -658,6 +677,57 @@
                                             </StackPanel>
                                         </Border>
                                     </Grid>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- 7. Audio output and microphone -->
+                            <ScrollViewer x:Name="PanelAudio" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource Loc_AudioTestIntro}" FontSize="11.5"
+                                               Foreground="#A9C8FF" TextWrapping="Wrap" Margin="2,0,0,12"/>
+
+                                    <Border Style="{StaticResource InnerCard}">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestOutputTitle}" Style="{StaticResource RowLabel}"
+                                                       FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestOutputDesc}" FontSize="11.5"
+                                                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                                            <TextBlock x:Name="TxtAudioOutputStatus" Text="{DynamicResource Loc_ControllerChecking}"
+                                                       FontSize="11.5" Foreground="#A9C8FF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                            <Button x:Name="BtnTestAudioOutput" Content="{DynamicResource Loc_AudioTestOutputButton}"
+                                                    Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left"
+                                                    Click="OnTestAudioOutputClick"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource InnerCard}">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestMicTitle}" Style="{StaticResource RowLabel}"
+                                                       FontSize="13" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{DynamicResource Loc_AudioTestMicDesc}" FontSize="11.5"
+                                                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,5,0,8"/>
+                                            <TextBlock x:Name="TxtAudioMicStatus" Text="{DynamicResource Loc_ControllerChecking}"
+                                                       FontSize="11.5" Foreground="#A9C8FF" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <ProgressBar x:Name="ProgAudioMicLevel" Style="{StaticResource ConsoleProgressBar}"
+                                                             Foreground="#38BDF8" Minimum="0" Maximum="100" Value="0"
+                                                             VerticalAlignment="Center"/>
+                                                <TextBlock x:Name="TxtAudioMicPeak" Grid.Column="1" Text="— дБ"
+                                                           Style="{StaticResource MetricValue}" Margin="12,0,0,0"
+                                                           VerticalAlignment="Center"/>
+                                            </Grid>
+                                            <Button x:Name="BtnTestAudioMic" Content="{DynamicResource Loc_AudioTestMicButton}"
+                                                    Style="{StaticResource BtnPrimary}" HorizontalAlignment="Left"
+                                                    Click="OnTestAudioMicClick"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Text="{DynamicResource Loc_AudioTestHint}" FontSize="10.5"
+                                               Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="2,0,0,2"/>
                                 </StackPanel>
                             </ScrollViewer>
 
