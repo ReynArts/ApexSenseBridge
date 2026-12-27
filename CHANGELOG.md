@@ -35,7 +35,19 @@
   virtual DualSense disappears for a few seconds, so some games may need a moment. If the
   new controller does not answer, the Tray says so. A bridge started by Playnite must
   still be stopped first. **Not yet checked with two controllers.**
-- With "Force continuous activation", the trigger and vibration settings saved for a game now apply while that game runs, and the general settings come back when it closes. If several games are open, the one in front counts. Automatic game detection must stay on. From an idea by flippo2kk (#155).
+- **A game's own settings under continuous activation**
+  ([#155](https://github.com/ReynArts/ApexSenseBridge/pull/155), idea by flippo2kk).
+  With **Force continuous activation**, the trigger and vibration settings saved for a
+  game now apply while that game runs, and the general settings come back when it closes.
+  With several games open, the one in front counts. Automatic game detection must stay on.
+- **Wait for the controller indefinitely**
+  ([#130](https://github.com/ReynArts/ApexSenseBridge/pull/130) by Aziz Kenzhemetov).
+  New switch in the Tray settings, off by default. With **Force continuous activation**, a
+  controller that is off no longer turns the mode off: the Tray waits, says so on the
+  home page, and starts the bridge when Windows sees the controller again. The same
+  applies when the controller stays away too long during a session. The wait ends when
+  continuous activation is turned off, or if the start fails for another reason. **Not yet
+  checked with a controller.**
 
 ## 1.2.1
 

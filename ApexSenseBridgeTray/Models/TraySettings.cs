@@ -64,6 +64,7 @@ namespace ApexSenseBridgeTray.Models
         public bool HideRecentGames { get; set; }
         public bool EnableNotifications { get; set; }
         public bool StartBridgeAtStartup { get; set; }
+        public bool ManualBridgeWaitForever { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }
         public bool ZoneEmulation { get; set; }
@@ -204,6 +205,7 @@ namespace ApexSenseBridgeTray.Models
             TriggerOnHapticFeedback = true;
             EnableNotifications = true;
             StartBridgeAtStartup = false;
+            ManualBridgeWaitForever = false;
             EnableRumble = true;
             SyncLightbar = false;
             ZoneEmulation = true;

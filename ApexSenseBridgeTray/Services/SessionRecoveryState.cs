@@ -12,6 +12,7 @@ namespace ApexSenseBridgeTray.Services
         public bool Resuming { get; private set; }
         public bool Recovered { get; private set; }
         public uint Stages { get; private set; }
+        public uint Interruption { get; private set; }
         public bool ControllerAvailable { get; private set; }
 
         public bool Offer(string game, string profile, int slot, uint interruption, uint stages, string owner = "Tray")
@@ -22,6 +23,7 @@ namespace ApexSenseBridgeTray.Services
             if ((interruption < 1 || interruption > 4) || (stages & 8) == 0) return false;
             Game = game; Profile = profile; ApexSlot = slot;
             Owner = owner;
+            Interruption = interruption;
             Pending = true; BlocksAutomaticActivation = true;
             Resuming = false; Recovered = false; Stages = 0;
             ControllerAvailable = false;
@@ -55,6 +57,7 @@ namespace ApexSenseBridgeTray.Services
         {
             Game = null; Profile = null; ApexSlot = 0;
             Owner = null;
+            Interruption = 0;
             Pending = false; BlocksAutomaticActivation = false;
             Resuming = false; Recovered = false; Stages = 0;
             ControllerAvailable = false;

@@ -74,6 +74,7 @@ internal static class TrayLearningTests
             TestTrayStartupOptions();
             TestStartupRegistration();
             TestStartupBridgeActivator();
+            TestBridgeControllerWaiter();
             TestSharedBridgeArguments();
             TestControllerCalibrations();
             TestLiveTuningResolution();
@@ -1391,6 +1392,80 @@ internal static class TrayLearningTests
         Assert(activator.Step() == StartupBridgeActivator.StepResult.Cancelled && starts == 2, "A cancelled wait started the bridge.");
         Assert(StartupBridgeActivator.DelayAfter(1) == 2000 && StartupBridgeActivator.DelayAfter(6) == 5000 &&
                StartupBridgeActivator.DelayAfter(18) == 15000, "The wait does not slow down.");
+    }
+
+    private static void TestBridgeControllerWaiter()
+    {
+        bool active = false, occupied = false, ready = false, accepts = false;
+        int code = 3, probes = 0, starts = 0, changes = 0, failures = 0;
+        BridgeRequest started = null;
+        var settings = new TraySettings { ForcedProfile = "standard" };
+        Assert(!settings.ManualBridgeWaitForever, "The bridge waits for the controller by default.");
+        var request = new BridgeRequest { Title = "Manual bridge", Profile = "standard", ApexSlot = 2 };
+        using (var waiter = new BridgeControllerWaiter(settings, () => active, () => occupied,
+            () => { probes++; return ready; },
+            (BridgeRequest value, out int exitCode) => { starts++; started = value; exitCode = accepts ? 0 : code; return accepts; },
+            () => changes++, () => failures++))
+        {
+            Assert(!waiter.TryArm(request, 3) && !waiter.IsWaiting, "The wait began while the option is off.");
+            settings.ManualBridgeWaitForever = true;
+            Assert(!waiter.TryArm(request, 7) && !waiter.IsWaiting, "The wait began for a failure unrelated to the controller.");
+            Assert(waiter.TryArm(request, 3) && waiter.IsWaiting && changes == 1, "The wait did not begin when the controller is off.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && starts == 0, "The bridge started without a controller.");
+            ready = true;
+            occupied = true;
+            int before = probes;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && probes == before && starts == 0,
+                "The controller was queried during another session.");
+            occupied = false;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && starts == 1 && waiter.IsWaiting && failures == 0,
+                "A controller that is not ready yet ended the wait.");
+            accepts = true;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Started && ReferenceEquals(started, request) &&
+                   !waiter.IsWaiting && changes == 2 && settings.ForcedProfile == "standard",
+                "The bridge did not start again when the controller came back.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Idle && starts == 2, "The bridge was started twice.");
+
+            accepts = false;
+            code = 1;
+            waiter.TryArm(request);
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 && !waiter.IsWaiting &&
+                   settings.ForcedProfile == "none", "Another failure was retried forever.");
+            Assert(!waiter.TryArm(request), "The wait began outside continuous activation.");
+
+            settings.ForcedProfile = "standard";
+            waiter.TryArm(request);
+            settings.ForcedProfile = "none";
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Cancelled && !waiter.IsWaiting && starts == 3,
+                "Turning continuous activation off did not end the wait.");
+            settings.ForcedProfile = "standard";
+            waiter.TryArm(request);
+            active = true;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Cancelled && starts == 3, "The wait continued during a session.");
+            active = false;
+            waiter.TryArm(request);
+            waiter.Cancel();
+            Assert(!waiter.IsWaiting && waiter.Step() == BridgeControllerWaiter.StepResult.Idle && starts == 3,
+                "A cancelled wait started the bridge.");
+        }
+        Assert(BridgeControllerWaiter.DelayAfter(1) == 2000 && BridgeControllerWaiter.DelayAfter(500) == 5000,
+            "The wait does not slow down, or slows down too much.");
+
+        var manager = new EngineSessionManager(() => null, "Local\\ASB.WaiterTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            var recovery = (SessionRecoveryState)typeof(EngineSessionManager)
+                .GetField("recovery", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(manager);
+            recovery.Offer("Alpha", "standard", 1, 2, 15);
+            Assert(manager.TakeControllerLoss() == null && manager.Recovery.Pending, "Another interruption was treated as a lost controller.");
+            recovery.Offer("Alpha", "standard", 1, 1, 15, "Playnite");
+            Assert(manager.TakeControllerLoss() == null, "A session owned by Playnite was taken over.");
+            recovery.Offer("Alpha", "standard", 1, 1, 15);
+            var lost = manager.TakeControllerLoss();
+            Assert(lost != null && lost.Title == "Alpha" && lost.Profile == "standard" && lost.ApexSlot == 1 &&
+                   !manager.AutomaticActivationBlocked, "The lost session could not be started again.");
+        }
+        finally { manager.Dispose(); }
     }
 
     private static void TestSharedBridgeArguments()

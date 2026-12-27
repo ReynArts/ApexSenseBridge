@@ -29,6 +29,7 @@ namespace ApexSenseBridgeTray
         private CloudGameListService gameListService;
         private EngineSessionManager sessionManager;
         private StartupBridgeActivator startupBridge;
+        private BridgeControllerWaiter controllerWaiter;
         private WidgetControlServer widgetServer;
         private ExecutableLearningService learningService;
         private ProcessMonitorService monitorService;
@@ -124,6 +125,7 @@ namespace ApexSenseBridgeTray
                     gameListService, sessionManager, learningService, settings);
                 gameListService.GamesUpdated += monitorService.ForceCheck;
                 monitorService.ManualModeGameChanged += title => sessionManager.SetManualModeGame(title, settings);
+                controllerWaiter = CreateControllerWaiter();
                 updateChecker = new UpdateCheckerService(settings);
                 bool updateAttemptPending = !string.IsNullOrEmpty(settings.UpdateAttemptVersion);
                 string failedUpdateVersion = settings.ResolveUpdateAttempt(updateChecker.GetCurrentVersion());
@@ -237,13 +239,15 @@ namespace ApexSenseBridgeTray
 
                 sessionManager.SessionStopped += (reason) =>
                 {
+                    bool waiting = WaitAfterControllerLoss();
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
                         {
                             UpdateTrayStatus();
-                            if (sessionManager.Recovery.Pending && settings.EnableNotifications && notifyIcon != null)
-                                notifyIcon.ShowBalloonTip(4000, "ApexSenseBridge", LocalizationManager.Get("Loc_RecoveryNotification"), ToolTipIcon.Warning);
+                            if ((waiting || sessionManager.Recovery.Pending) && settings.EnableNotifications && notifyIcon != null)
+                                notifyIcon.ShowBalloonTip(4000, "ApexSenseBridge", LocalizationManager.Get(
+                                    waiting ? "Loc_ManualBridgeWaitingInfo" : "Loc_RecoveryNotification"), ToolTipIcon.Warning);
                         }
                         catch { }
                     }));
@@ -392,22 +396,16 @@ namespace ApexSenseBridgeTray
         private void WaitForControllerThenStartBridge()
         {
             var title = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
-            var detection = ControllerDetectionService.CreateOnDemand();
-            string status = null;
             string error = null;
-            detection.StatusChanged += value => status = value;
+            int exitCode = 0;
             startupBridge = new StartupBridgeActivator(settings,
                 () => sessionManager.IsSessionActive || sessionManager.IsBusy ||
                       sessionManager.AutomaticActivationBlocked || sessionManager.HasExternalSession,
+                CreateControllerProbe(),
+                () => sessionManager.StartSession(title, "standard", settings, 0, IsWaitingAnnouncement, out error, out exitCode),
                 () =>
                 {
-                    detection.Select(settings.SelectedControllerKey);
-                    detection.Scan(null);
-                    return ControllerDetectionService.IsApexModel(status);
-                },
-                () => sessionManager.StartSession(title, "standard", settings, out error),
-                () =>
-                {
+                    if (WaitForController(new BridgeRequest { Title = title, Profile = "standard" }, exitCode)) return;
                     AppLog.WriteLine("tray_detection.log",
                         "The bridge could not start at launch (" + error + "). Automatic detection resumes.");
                     monitorService.ForceCheck();
@@ -415,9 +413,66 @@ namespace ApexSenseBridgeTray
             startupBridge.Start();
         }
 
+        internal bool IsWaitingForController
+        {
+            get { return controllerWaiter != null && controllerWaiter.IsWaiting; }
+        }
+
+        internal bool WaitForController(BridgeRequest request, int exitCode)
+        {
+            if (controllerWaiter == null || !settings.ManualBridgeWaitForever ||
+                exitCode != StartRetryPolicy.IdentityCheckFailedExitCode) return false;
+            settings.ForcedProfile = "standard";
+            return controllerWaiter.TryArm(request);
+        }
+
         internal void CancelStartupBridge()
         {
             if (startupBridge != null) startupBridge.Dispose();
+            if (controllerWaiter != null) controllerWaiter.Cancel();
+        }
+
+        private bool IsWaitingAnnouncement(int exitCode, string error)
+        {
+            return settings.ManualBridgeWaitForever && exitCode == StartRetryPolicy.IdentityCheckFailedExitCode;
+        }
+
+        private bool WaitAfterControllerLoss()
+        {
+            if (!settings.ManualBridgeWaitForever || settings.ForcedProfile != "standard") return false;
+            var request = sessionManager.TakeControllerLoss();
+            return request != null && controllerWaiter.TryArm(request);
+        }
+
+        private Func<bool> CreateControllerProbe()
+        {
+            var detection = ControllerDetectionService.CreateOnDemand();
+            string status = null;
+            detection.StatusChanged += value => status = value;
+            return () =>
+            {
+                detection.Select(settings.SelectedControllerKey);
+                detection.Scan(null);
+                return ControllerDetectionService.IsApexModel(status);
+            };
+        }
+
+        private BridgeControllerWaiter CreateControllerWaiter()
+        {
+            string error = null;
+            return new BridgeControllerWaiter(settings,
+                () => sessionManager.IsSessionActive,
+                () => sessionManager.IsBusy || sessionManager.AutomaticActivationBlocked || sessionManager.HasExternalSession,
+                CreateControllerProbe(),
+                (BridgeRequest request, out int exitCode) => sessionManager.StartSession(
+                    request.Title, request.Profile, settings, request.ApexSlot, IsWaitingAnnouncement, out error, out exitCode),
+                sessionManager.RefreshState,
+                () =>
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "The bridge could not start after the controller came back (" + error + "). Automatic detection resumes.");
+                    monitorService.ForceCheck();
+                });
         }
 
         private void StartForcedAlwaysOnSession()
@@ -430,8 +485,10 @@ namespace ApexSenseBridgeTray
                     if (sessionManager.AutomaticActivationBlocked)
                         sessionManager.StopSession("Fresh manual activation requested");
                     string error;
-                    if (!sessionManager.StartSession(sessionTitle, "standard", settings, out error))
+                    int exitCode;
+                    if (!sessionManager.StartSession(sessionTitle, "standard", settings, 0, IsWaitingAnnouncement, out error, out exitCode))
                     {
+                        if (WaitForController(new BridgeRequest { Title = sessionTitle, Profile = "standard" }, exitCode)) return;
                         settings.ForcedProfile = "none";
                         AppLog.WriteLine("tray_detection.log",
                             "--force-always-on could not start the bridge (" + error +
@@ -911,6 +968,7 @@ namespace ApexSenseBridgeTray
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();
             if (sessionManager != null) sessionManager.StopSession("Tray app closing");
+            if (controllerWaiter != null) controllerWaiter.Dispose();
             if (sessionManager != null) sessionManager.Dispose();
 
             if (notifyIcon != null) notifyIcon.Dispose();

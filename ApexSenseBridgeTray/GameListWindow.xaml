@@ -1058,6 +1058,20 @@
                                             </DockPanel>
                                         </Border>
 
+                                        <Border x:Name="TileSettingWaitController" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingWaitControllerToggled" ToolTip="{DynamicResource Loc_ManualBridgeWaitForeverHint}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingWaitController" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingWaitController" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 12,3 A 9,9 0 1 0 12.001,3 Z M 12,7.5 L 12,12 L 15,14"
+                                                      Style="{StaticResource IconPath}" Width="17" Height="17" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_ManualBridgeWaitForever}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+
                                         <Border x:Name="TileSettingVersionStats" Style="{StaticResource SettingRow}" Cursor="Hand"
                                                 MouseLeftButtonDown="OnSettingVersionStatsToggled" ToolTip="{DynamicResource Loc_VersionStatsHint}">
                                             <DockPanel>

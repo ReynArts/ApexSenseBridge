@@ -99,6 +99,19 @@ namespace ApexSenseBridgeTray.Services
         public string ActiveControllerKey { get { lock (syncLock) return activeControllerKey; } }
         public void UpdateRecoveryController(bool available) { lock (syncLock) recovery.ControllerDetected(available); }
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
+        internal void RefreshState() { StateChanged?.Invoke(); }
+
+        internal BridgeRequest TakeControllerLoss()
+        {
+            lock (syncLock)
+            {
+                if (activeSession != null || isStarting || isStopping || !recovery.Pending || recovery.Resuming ||
+                    recovery.Owner != "Tray" || recovery.Interruption != 1) return null;
+                var request = new BridgeRequest { Title = recovery.Game, Profile = recovery.Profile, ApexSlot = recovery.ApexSlot };
+                recovery.Clear();
+                return request;
+            }
+        }
 
         public bool ResumeSession(TraySettings settings, out string error)
         {
