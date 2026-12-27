@@ -522,6 +522,7 @@ namespace ApexSenseBridgeTray
             {
                 TileSettingSyncLightbar, RowLightbarBrightness, TileSettingZoneEmulation, TileSettingApex6Rate2kHz, TileStickTouchpadMode, TileStickTouchpadButton, RowTriggerStrength, RowVibrationStrength,
                 RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations,
+                TileSettingDockProfileSync,
                 TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1099,6 +1100,7 @@ namespace ApexSenseBridgeTray
                 else if (item == RowGripVibrations) ToggleGripVibrations();
                 else if (item == TileStickTouchpadMode) OnStickTouchpadModeClick(null, null);
                 else if (item == TileStickTouchpadButton) OnStickTouchpadButtonClick(null, null);
+                else if (item == TileSettingDockProfileSync) ToggleDockProfileSync();
                 else if (item == TileSpeakerAudioRouting) ToggleSpeakerAudioRouting();
                 else if (item == TileMicrophoneAudioRouting) ToggleMicrophoneAudioRouting();
                 else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -3184,6 +3186,8 @@ namespace ApexSenseBridgeTray
             TileSettingSyncLightbar.IsEnabled = lastControllerStatus == "apex5" || lastControllerStatus == "apex6";
             // Show only what the identified model supports; keep the locked message otherwise.
             TileSettingSyncLightbar.Visibility = TileSettingSyncLightbar.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+            CardDockProfileSync.Visibility = lastControllerStatus == "apex5" || lastControllerStatus == "apex6"
+                ? Visibility.Visible : Visibility.Collapsed;
             SliderLightbarBrightness.IsEnabled = TileSettingSyncLightbar.IsEnabled;
             RowLightbarBrightness.Visibility = TileSettingSyncLightbar.Visibility;
             TileSettingZoneEmulation.IsEnabled = lastControllerStatus == "apex5";
@@ -3210,6 +3214,8 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
             UpdateStickTouchpadView();
+            if (ChkDockProfileSync != null)
+                ChkDockProfileSync.IsChecked = settings.DockProfileSyncEnabled;
 
             if (PnlSettingCriteria != null)
             {
@@ -3333,6 +3339,42 @@ namespace ApexSenseBridgeTray
             settings.StickTouchpadButton = TraySettings.NextChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons);
             settings.Save();
             UpdateStickTouchpadView();
+        }
+
+        private void OnDockProfileSyncChanged(object sender, RoutedEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DockProfileSyncEnabled = ChkDockProfileSync.IsChecked == true;
+            settings.Save();
+            var app = Application.Current as App;
+            if (app != null) app.RefreshDockProfileSync();
+        }
+
+        private void OnDockProfileSyncRowClick(object sender, MouseButtonEventArgs e)
+        {
+            ToggleDockProfileSync();
+        }
+
+        private void ToggleDockProfileSync()
+        {
+            if (ChkDockProfileSync == null || !ChkDockProfileSync.IsEnabled) return;
+            ChkDockProfileSync.IsChecked = ChkDockProfileSync.IsChecked != true;
+            OnDockProfileSyncChanged(ChkDockProfileSync, null);
+        }
+
+        private void OnOpenDockPresetEditorClick(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var editor = new DockPresetWindow { Owner = this };
+                editor.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_crash.log", "[DockPresets] " + ex); } catch { }
+                MessageBox.Show(this, ex.Message, LocalizationManager.Get("Loc_DockPresetEditorTitle"),
+                                MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void UpdateAudioSettingsView()

@@ -1234,6 +1234,24 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Border x:Name="CardDockProfileSync" Style="{StaticResource SectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_DockProfileSection}" Style="{StaticResource SectionTitle}"/>
+                                        <Border x:Name="TileSettingDockProfileSync" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnDockProfileSyncRowClick" ToolTip="{DynamicResource Loc_DockProfileSyncHint}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkDockProfileSync" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnDockProfileSyncChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_DockProfileSync}" Style="{StaticResource RowLabel}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <Button x:Name="BtnDockPresets" Content="{DynamicResource Loc_DockPresetEditor}"
+                                                Style="{StaticResource BtnSecondary}" Padding="12,5" FontSize="11.5"
+                                                Margin="4,6,4,2" HorizontalAlignment="Left"
+                                                Click="OnOpenDockPresetEditorClick"/>
+                                    </StackPanel>
+                                </Border>
+
                                 <Border Style="{StaticResource SectionCard}">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc_SectionAudioRouting}" Style="{StaticResource SectionTitle}"/>

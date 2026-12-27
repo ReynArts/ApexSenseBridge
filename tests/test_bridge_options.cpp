@@ -63,6 +63,7 @@ int main() {
     assert(defaults.options.touchpadProfile == Profile::None);
     assert(defaults.options.touchpadStickMode == StickMode::Off);
     assert(defaults.options.zoneEmulation);
+    assert(!defaults.options.dockProfileSync);
     assert(defaults.options.lightbarBrightnessPercent == 100);
 
     const auto complete = parse({
@@ -72,6 +73,7 @@ int main() {
         "--lightbar-brightness", "40",
         "--haptic-threshold", "25", "--apex4-gyro-strength", "175",
         "--apex4-gyro-yaw-strength", "225", "--verify-virtual-input",
+        "--dock-profile-sync",
         "--touchpad-profile", "warframe", "--touchpad-stick-mode", "split",
         "--touchpad-stick-buttons", "LM,RM,M1", "--apex-profile", "4",
         "--session-token", "0123456789abcdefABCDEF0123456789",
@@ -90,6 +92,7 @@ int main() {
     assert(complete.options.apex4GyroStrengthPercent == 175);
     assert(complete.options.apex4GyroYawStrengthPercent == 225);
     assert(complete.options.verifyVirtualInput);
+    assert(complete.options.dockProfileSync);
     assert(complete.options.touchpadProfile == Profile::Warframe);
     assert(complete.options.touchpadStickMode == StickMode::Split);
     assert(complete.options.apexProfileSlot == std::uint8_t{3});
@@ -101,6 +104,7 @@ int main() {
     const auto usage = asb::cli::bridgeCommandUsage();
     assert(usage.find("--proxy-xinput") == std::string_view::npos);
     assert(usage.find("--isolate-apex") == std::string_view::npos);
+    assert(usage.find("--dock-profile-sync") != std::string_view::npos);
     assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
     assert(usage.find("--audio-routing") != std::string_view::npos);
     assert(parse({}).options.touchpadStickMode == StickMode::Off);

@@ -20,6 +20,14 @@ namespace ApexSenseBridge.Common
             return ResolveFile(EngineFileName, legacyPath);
         }
 
+        public static string ResolveHelper(string fileName)
+        {
+            var engine = ResolveEngine();
+            if (string.IsNullOrEmpty(engine)) return engine;
+            var helper = Path.Combine(Path.GetDirectoryName(engine), fileName);
+            return File.Exists(helper) ? helper : engine;
+        }
+
         public static string ResolveControlPanel()
         {
             return ResolveFile(ControlFileName, null);
