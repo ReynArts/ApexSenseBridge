@@ -4,6 +4,7 @@
 
 #include "dualsense/Apex6AudioHapticPipeline.h"
 #include "dualsense/Apex6HapticBridge.h"
+#include "dualsense/Apex6RecognizedHaptics.h"
 #include "platform/ProcessAudioCapture.h"
 
 #ifdef ASB_LIVE_VOICE_GATE
@@ -29,7 +30,7 @@
 namespace {
 
 namespace apex6 = asb::flydigi::apex6;
-using asb::dualsense::Apex6AudioHapticPipeline;
+using asb::dualsense::Apex6RecognizedHaptics;
 using asb::dualsense::DualSenseFeedback;
 using asb::platform::ProcessAudioCapture;
 
@@ -94,6 +95,8 @@ struct Options {
     std::string wavPath;
     std::string inputPath;
     std::string voiceGatePath;
+    std::string modelPath;
+    asb::dualsense::Apex6EventGateConfig gate{.rhythmStrength = 0.0};
     double voiceStrength = 1.0;
     asb::dualsense::Apex6AudioHapticConfig haptics{};
 };
@@ -272,6 +275,13 @@ void usage() {
         "  --focus <n>           keep only what rises above n times the background, 0 = off (0)\n"
         "  --release-focus <n>   an event ends below n times the background (1.5)\n"
         "  --input <in.wav>      translate a recording instead of a process (no pad)\n"
+        "  --model <file>        keep only shots, explosions and impacts (sound recognition)\n"
+        "  --model-delay <ms>    wait before vibrating, up to the delay of the headphones (180)\n"
+        "  --model-floor <n>     share of a refused sound that still plays (0)\n"
+        "  --model-low <n>       score under which a sound is muted (0.1)\n"
+        "  --model-high <n>      score above which a sound plays in full (0.5)\n"
+        "  --hooves <percent>    strength of the hoofbeats, with a model that knows them (0 = off)\n"
+        "  --hooves-score <n>    score above which a hoofbeat is played (0.5)\n"
         "  --voice-gate <dll>    remove voices first (voice_gate 0.2 or later)\n"
         "  --voice-strength <n>  voice removal strength (1.0)\n"
         "  --dump <out.i8>       write the interleaved 1 kHz stream for the bench and haptic-play\n"
@@ -319,10 +329,29 @@ bool parse(int argc, char** argv, Options& options) {
         else if (argument == "--voice-strength") {
             if (!number(argv[++index], 0.0, 4.0, options.voiceStrength)) return false;
         }
+        else if (argument == "--model") options.modelPath = argv[++index];
+        else if (argument == "--model-delay") {
+            if (!number(argv[++index], 0.0, 1000.0, options.gate.delayMs)) return false;
+        } else if (argument == "--model-floor") {
+            if (!number(argv[++index], 0.0, 1.0, options.gate.floor)) return false;
+        } else if (argument == "--model-low") {
+            if (!number(argv[++index], 0.0, 1.0, options.gate.lowScore)) return false;
+        } else if (argument == "--model-high") {
+            if (!number(argv[++index], 0.0, 1.0, options.gate.highScore)) return false;
+        }
+        else if (argument == "--hooves") {
+            if (!number(argv[++index], 0.0, 100.0, value)) return false;
+            options.gate.rhythmStrength = value / 100.0;
+        }
+        else if (argument == "--hooves-score") {
+            if (!number(argv[++index], 0.01, 1.0, options.gate.rhythmScore)) return false;
+        }
         else if (argument == "--dump") options.dumpPath = argv[++index];
         else if (argument == "--record") options.wavPath = argv[++index];
         else return false;
     }
+    if (options.gate.lowScore >= options.gate.highScore) return false;
+    if (!options.modelPath.empty() && !options.voiceGatePath.empty()) return false;
     auto& makeup = options.haptics.makeup;
     if (makeup.enabled && makeup.initialGain > makeup.maximumGain) return false;
     makeup.minimumGain = (std::min)(makeup.minimumGain, makeup.initialGain);
@@ -359,6 +388,25 @@ int run(Options options) {
         options.processId = matches.front();
     }
 
+    asb::dualsense::Apex6RecognizedHapticsConfig config;
+    config.haptics = options.haptics;
+    config.gate = options.gate;
+    Apex6RecognizedHaptics pipeline(config);
+    if (!options.modelPath.empty()) {
+        if (!pipeline.load(options.modelPath, error)) {
+            std::fprintf(stderr, "%s\n", error.c_str());
+            return 3;
+        }
+        std::printf("sound recognition: %.0f ms of delay, hooves %s\n", pipeline.gate().delayMs(),
+                    pipeline.rhythmic() ? "on" : "off");
+    }
+    const auto printRecognition = [&] {
+        if (!pipeline.recognizes()) return;
+        std::printf("sound recognition: open %.1f%% of the active time", pipeline.gate().openPercent());
+        if (pipeline.rhythmic()) std::printf(", %.1f hoofbeats per second", pipeline.gate().beatsPerSecond());
+        std::printf("\n");
+    };
+
 #ifdef ASB_LIVE_VOICE_GATE
     std::unique_ptr<VoiceFilter> voice;
     if (!options.voiceGatePath.empty()) {
@@ -382,7 +430,6 @@ int run(Options options) {
             std::fprintf(stderr, "%s is not a recording of this tool (48 kHz stereo PCM16)\n", options.inputPath.c_str());
             return 3;
         }
-        Apex6AudioHapticPipeline pipeline(options.haptics);
         std::vector<std::int8_t> dump;
         std::vector<float> packet;
         constexpr std::size_t kPacket = std::size_t{ProcessAudioCapture::kSampleRate} / 100 * 2;
@@ -399,6 +446,7 @@ int run(Options options) {
                              [&](const DualSenseFeedback& feedback) { appendDump(dump, feedback); });
         }
         printHaptics(pipeline.stats());
+        printRecognition();
 #ifdef ASB_LIVE_VOICE_GATE
         if (voice) std::printf("voice filter: open %.1f%% of the time\n", voice->openPercent());
 #endif
@@ -436,12 +484,11 @@ int run(Options options) {
 
     constexpr std::size_t kRecordLimit = std::size_t{ProcessAudioCapture::kSampleRate} * 600 * 2;
     std::mutex mutex;
-    Apex6AudioHapticPipeline pipeline(options.haptics);
     std::vector<std::int8_t> dump;
     std::vector<float> recorded;
     std::vector<float> filtered;
     bool voiceFailed = false;
-    const auto sink = [&](const DualSenseFeedback& feedback) {
+    const auto play = [&](const DualSenseFeedback& feedback) {
         bridge.handle(feedback);
         if (!options.dumpPath.empty()) appendDump(dump, feedback);
     };
@@ -461,7 +508,7 @@ int run(Options options) {
             if (!voiceFailed) samples = filtered.data();
         }
 #endif
-        pipeline.process(samples, frames, sink);
+        pipeline.process(samples, frames, play);
     }, error);
     if (!started) {
         std::fprintf(stderr, "%s\n", error.c_str());
@@ -510,6 +557,7 @@ int run(Options options) {
                 static_cast<unsigned long long>(audio.discontinuities),
                 static_cast<double>(audio.maximumHandlerUs) / 1000.0);
     printHaptics(haptics);
+    printRecognition();
     std::printf("bridge: %llu blocks played, %llu overflow, %llu stale, %llu underruns, "
                 "queue wait %.1f ms mean %.1f ms max, %llu write failures\n",
                 static_cast<unsigned long long>(motor.waveformBlocksRendered),

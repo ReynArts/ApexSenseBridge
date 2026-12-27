@@ -383,6 +383,21 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME apex6_audio_haptic_pipeline COMMAND ApexSenseBridgeApex6AudioHapticPipelineTests)
 
+    add_executable(ApexSenseBridgeApex6EventRecognizerTests
+        tests/test_apex6_event_recognizer.cpp
+        src/dualsense/Apex6AudioHapticPipeline.cpp
+        src/dualsense/Apex6AudioTranslator.cpp
+        src/dualsense/Apex6EventRecognizer.cpp
+        src/dualsense/Apex6RecognizedHaptics.cpp
+    )
+    target_include_directories(ApexSenseBridgeApex6EventRecognizerTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeApex6EventRecognizerTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeApex6EventRecognizerTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME apex6_event_recognizer COMMAND ApexSenseBridgeApex6EventRecognizerTests)
+
     if(WIN32)
         add_executable(ApexSenseBridgeHapticPlay EXCLUDE_FROM_ALL tools/haptic-play/main.cpp)
         target_include_directories(ApexSenseBridgeHapticPlay PRIVATE src)
@@ -397,6 +412,8 @@ if(BUILD_TESTING)
             tools/haptic-live/main.cpp
             src/dualsense/Apex6AudioHapticPipeline.cpp
             src/dualsense/Apex6AudioTranslator.cpp
+            src/dualsense/Apex6EventRecognizer.cpp
+            src/dualsense/Apex6RecognizedHaptics.cpp
             src/platform/windows/WindowsProcessAudioCapture.cpp
         )
         target_include_directories(ApexSenseBridgeHapticLive PRIVATE src)
