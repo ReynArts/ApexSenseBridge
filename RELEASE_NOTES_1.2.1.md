@@ -8,15 +8,15 @@ ApexSenseBridge 1.2.1 is a small corrective release for the APEX 6 Pro, the soun
 
 - **`0x99` editions, gyroscope:** left and right were reversed in 1.2.0 on recent firmware. From firmware 9.0.7.6 on, these editions now use the same axes as the other APEX 6 Pro. Not yet confirmed on a `0x99` controller.
 - **False full trigger pull:** when the controller's motion stream did not start or stopped, a vibration on one trigger could make the game read the other one as fully pulled. This no longer happens; without that stream, the vibration can be felt on both triggers.
-- **Trigger test in the diagnostic center:** on firmware 9.0.7.6 and later, a test on one trigger now plays on that trigger only. Not yet felt on a controller.
-- **Missing gyro for a whole session:** if the controller's first reply was lost, the session had no gyro. The bridge now tries up to three times. Not yet tried on a real controller.
+- **Trigger test in the diagnostic center:** on firmware 9.0.7.6 and later, a test on one trigger now plays on that trigger only. Checked on an APEX 6 Pro.
+- **Missing gyro for a whole session:** if the controller's first reply was lost, the session had no gyro. The bridge now tries up to three times. Repeated starts and a power cycle work on an APEX 6 Pro; the lost reply itself was only checked with a simulated controller.
 
 All four were reported and measured by funyhao0930 ([#131](https://github.com/ReynArts/ApexSenseBridge/issues/131)).
 
 ## 2. DualSense sound
 
 - **APEX 4 and APEX 5, sound speed:** the virtual DualSense could take sound several times too fast. It now runs at normal speed. This is the probable cause of the sped-up cutscenes when the DualSense is the Windows output device ([#102](https://github.com/ReynArts/ApexSenseBridge/issues/102)). Vibration made from game audio can feel different from 1.2.0. Not yet checked with these controllers.
-- **Speaker routing:** it no longer stays silent for the whole session when Windows is slow to publish the virtual speaker or reuses it after a quick restart. Not yet checked in a session.
+- **Speaker routing:** it no longer stays silent for the whole session when Windows is slow to publish the virtual speaker or reuses it after a quick restart. Checked with quick restarts on an APEX 6 Pro.
 
 Both are based on work by flippo2kk ([#150](https://github.com/ReynArts/ApexSenseBridge/pull/150)).
 
