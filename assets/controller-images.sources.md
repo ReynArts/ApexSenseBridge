@@ -18,3 +18,20 @@ Téléchargement et vérification visuelle effectués le 27 septembre 2026. L'AP
 | `controller-placeholder.png` | Rendu 1328×884 sur fond transparent du SVG ci-dessus (Edge headless), utilisé par la Tray | `1380F442D6E4B5C0321F0B2CEADF66622ECD76A6893743727CEEC007CCC1C5E3` | Dérivé local de la ligne précédente |
 
 Téléchargement et découpe effectués le 7 octobre 2026 à la demande de l'utilisateur. Aucune modification des tracés conservés.
+
+## Éditions spéciales APEX 5 et APEX 6 Pro
+
+Visuels produit Flydigi intégrés tels quels pour le sélecteur de thème et l’accueil.
+Les noms k5 et k6 et les numéros correspondent au champ DeviceType du contrôleur.
+Les fichiers APEX 5 proviennent des ressources de Flydigi Space Station pour Windows
+(`resources/app.asar`, dossier `.vite/build/assets/images/product/Controller/k5`).
+Les fichiers APEX 6 Pro proviennent de Flydigi Space Station en ligne.
+
+| Fichier | Édition | Source Flydigi |
+|---|---|---|
+| controller-k5-129.png | Evangelion | `129/main.png` |
+| controller-k5-133.png | Wuchang: Fallen Feathers | `133/main.png` |
+| controller-k5-135.png | Genshin Impact · Skirk | `135/main.png` |
+| controller-k5-136.png | Dragon Ball Z | `136/main.png` |
+| controller-k6-152.png | Phantom Blade Zero | https://space_station.flydigi.com/assets/main-D8LwgctE.png |
+| controller-k6-153.png | Zenless Zone Zero · Angels of Delusion | https://space_station.flydigi.com/assets/main-D_RX3iEJ.png |

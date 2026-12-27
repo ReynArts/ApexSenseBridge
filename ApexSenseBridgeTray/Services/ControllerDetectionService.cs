@@ -14,6 +14,7 @@ namespace ApexSenseBridgeTray.Services
         public string Key { get; set; }
         public int Index { get; set; }
         public string Model { get; set; }
+        public int DeviceType { get; set; }
     }
 
     internal sealed class ControllerDetectionService : IDisposable
@@ -29,7 +30,15 @@ namespace ApexSenseBridgeTray.Services
         private readonly Timer timer;
         internal delegate string CandidateReader(out string candidate);
         private readonly CandidateReader candidateReader;
-        private readonly Func<int?, string> modelReader;
+        private readonly Func<int?, Identity> modelReader;
+
+        // Carry the edition alongside the model without changing model-based
+        // capability checks or opening a second HID connection.
+        private sealed class Identity
+        {
+            public string Model;
+            public int DeviceType;
+        }
         private readonly Func<BridgeSession.SessionInfo> activeSessionReader;
         private readonly Func<bool> ownerProbe;
         private readonly Func<long> clock;
@@ -43,6 +52,9 @@ namespace ApexSenseBridgeTray.Services
         private string lastStatus = string.Empty;
         private string verifiedCandidate = string.Empty;
         private string verifiedModel;
+        private int verifiedDeviceType;
+        private volatile int currentDeviceType;
+        public int CurrentDeviceType => currentDeviceType;
         private long verifiedAt;
         private int failures;
         private int disposed;
@@ -51,6 +63,7 @@ namespace ApexSenseBridgeTray.Services
         private sealed class ControllerRecord
         {
             public string Model;
+            public int DeviceType;
             public long VerifiedAt;
             public int Failures;
         }
@@ -60,8 +73,11 @@ namespace ApexSenseBridgeTray.Services
 
         public int CandidateCount { get { return Volatile.Read(ref candidateCount); } }
 
-        public ControllerDetectionService() : this(ReadCandidate, index => DetectModel(index),
-            () => BridgeSession.ReadActiveSession(), EngineSessionManager.IsExternalSessionActive, true) { }
+        public ControllerDetectionService() : this(null) { }
+
+        internal ControllerDetectionService(Func<bool> localBusy) : this(ReadCandidate, DetectModel,
+            () => BridgeSession.ReadActiveSession(),
+            () => (localBusy != null && localBusy()) || EngineSessionManager.IsExternalSessionActive(), () => uptime.ElapsedMilliseconds, true) { }
 
         internal ControllerDetectionService(CandidateReader candidateReader, Func<string> modelReader,
             Func<BridgeSession.SessionInfo> activeSessionReader, Func<bool> ownerProbe, bool startTimer)
@@ -78,6 +94,12 @@ namespace ApexSenseBridgeTray.Services
             : this(candidateReader, index => modelReader(), activeSessionReader, ownerProbe, clock, startTimer) { }
 
         internal ControllerDetectionService(CandidateReader candidateReader, Func<int?, string> modelReader,
+            Func<BridgeSession.SessionInfo> activeSessionReader, Func<bool> ownerProbe,
+            Func<long> clock, bool startTimer)
+            : this(candidateReader, index => new Identity { Model = modelReader(index) },
+                activeSessionReader, ownerProbe, clock, startTimer) { }
+
+        private ControllerDetectionService(CandidateReader candidateReader, Func<int?, Identity> modelReader,
             Func<BridgeSession.SessionInfo> activeSessionReader, Func<bool> ownerProbe,
             Func<long> clock, bool startTimer)
         {
@@ -111,17 +133,17 @@ namespace ApexSenseBridgeTray.Services
 
         public void Select(string key)
         {
-            string model = null;
+            DetectedController selected = null;
             lock (gate)
             {
                 preferredKey = key ?? string.Empty;
-                if (controllers.Count > 1)
+                if (controllers.Count > 1 && activeSessionReader() == null && !ownerProbe())
                 {
                     int index = EffectiveIndex(controllers);
-                    if (index >= 0) model = controllers[index].Model;
+                    if (index >= 0) selected = controllers[index];
                 }
             }
-            if (model != null) Publish(model);
+            if (selected != null) Publish(selected.Model, selected.DeviceType);
             RaiseControllersChanged();
         }
 
@@ -159,7 +181,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 verifiedCandidate = string.Empty; // Force verification after stop.
                 failures = 0;
-                Publish(ParseActiveModel(active));
+                Publish(ParseActiveModel(active), ParseDeviceType(active?.Controller));
                 return;
             }
             if (candidate != verifiedCandidate) AdoptRecordedModel(candidate);
@@ -168,11 +190,12 @@ namespace ApexSenseBridgeTray.Services
             if (candidate != verifiedCandidate) Lock("unavailable");
             else if (failures == 0 && clock() - verifiedAt < ReverifyMilliseconds)
             {
-                Publish(verifiedModel);
+                Publish(verifiedModel, verifiedDeviceType);
                 return;
             }
             // Periodic recheck: a receiver can remain enumerated while the controller is asleep.
-            var model = modelReader(null);
+            var identity = modelReader(null);
+            var model = identity.Model;
             string after;
             string afterStatus = candidateReader(out after);
             if (afterStatus == null && after != candidate) Lock("unavailable");
@@ -182,9 +205,10 @@ namespace ApexSenseBridgeTray.Services
             {
                 verifiedCandidate = candidate;
                 verifiedModel = model;
+                verifiedDeviceType = identity.DeviceType;
                 verifiedAt = clock();
                 failures = 0;
-                Publish(model);
+                Publish(model, verifiedDeviceType);
             }
         }
 
@@ -199,7 +223,7 @@ namespace ApexSenseBridgeTray.Services
             lock (gate)
             {
                 if (verifiedCandidate.Length != 0 && verifiedModel != null)
-                    SeedRecord(KeyOf(verifiedCandidate), verifiedModel, verifiedAt);
+                    SeedRecord(KeyOf(verifiedCandidate), verifiedModel, verifiedDeviceType, verifiedAt);
                 verifiedCandidate = string.Empty;
                 verifiedModel = null;
                 failures = 0;
@@ -208,7 +232,7 @@ namespace ApexSenseBridgeTray.Services
             }
             if (inSession)
             {
-                Publish(ParseActiveModel(bridged));
+                Publish(ParseActiveModel(bridged), ParseDeviceType(bridged?.Controller));
                 RaiseControllersChanged();
                 return;
             }
@@ -221,11 +245,11 @@ namespace ApexSenseBridgeTray.Services
                 for (int i = 0; i < keys.Length; i++)
                     if (i != first && NeedsIdentity(keys[i], now) && queued.Add(keys[i])) pending.Add(i);
             }
-            var results = new List<KeyValuePair<int, string>>();
+            var results = new List<KeyValuePair<int, Identity>>();
             foreach (int index in pending)
             {
                 if (Volatile.Read(ref disposed) != 0) return;
-                results.Add(new KeyValuePair<int, string>(index, modelReader(index)));
+                results.Add(new KeyValuePair<int, Identity>(index, modelReader(index)));
             }
             if (results.Count != 0)
             {
@@ -235,13 +259,15 @@ namespace ApexSenseBridgeTray.Services
             }
             if (Volatile.Read(ref disposed) != 0) return;
             string model;
+            int deviceType;
             long appliedAt = clock();
             lock (gate)
             {
-                foreach (var result in results) ApplyResult(keys[result.Key], result.Value, appliedAt);
+                foreach (var result in results) ApplyResult(keys[result.Key], result.Value.Model, result.Value.DeviceType, appliedAt);
                 controllers = BuildControllers(keys);
                 int selected = EffectiveIndex(controllers);
                 model = selected < 0 ? "unavailable" : controllers[selected].Model;
+                deviceType = selected < 0 ? 0 : controllers[selected].DeviceType;
             }
             lock (gate)
             {
@@ -249,7 +275,7 @@ namespace ApexSenseBridgeTray.Services
                 verifiedModel = null;
                 failures = 0;
             }
-            Publish(model);
+            Publish(model, deviceType);
             RaiseControllersChanged();
         }
 
@@ -261,7 +287,7 @@ namespace ApexSenseBridgeTray.Services
                 {
                     controllers = new List<DetectedController>
                     {
-                        new DetectedController { Key = KeyOf(candidate), Index = 0, Model = ModelOfStatus(lastStatus) }
+                        new DetectedController { Key = KeyOf(candidate), Index = 0, Model = ModelOfStatus(lastStatus), DeviceType = currentDeviceType }
                     };
                 }
                 else if (stateStatus == "disconnected") controllers = new List<DetectedController>();
@@ -276,11 +302,11 @@ namespace ApexSenseBridgeTray.Services
                    now - record.VerifiedAt >= ReverifyMilliseconds;
         }
 
-        private void SeedRecord(string key, string model, long at)
+        private void SeedRecord(string key, string model, int deviceType, long at)
         {
             ControllerRecord record;
             if (records.TryGetValue(key, out record) && record.Model != null) return;
-            records[key] = new ControllerRecord { Model = model, VerifiedAt = at };
+            records[key] = new ControllerRecord { Model = model, DeviceType = deviceType, VerifiedAt = at };
         }
 
         private void AdoptRecordedModel(string candidate)
@@ -292,6 +318,7 @@ namespace ApexSenseBridgeTray.Services
                     !IsVerifiedModel(record.Model) || clock() - record.VerifiedAt >= ReverifyMilliseconds) return;
                 verifiedCandidate = candidate;
                 verifiedModel = record.Model;
+                verifiedDeviceType = record.DeviceType;
                 verifiedAt = record.VerifiedAt;
                 failures = 0;
             }
@@ -305,7 +332,7 @@ namespace ApexSenseBridgeTray.Services
             foreach (var key in stale) records.Remove(key);
         }
 
-        private void ApplyResult(string key, string model, long now)
+        private void ApplyResult(string key, string model, int deviceType, long now)
         {
             ControllerRecord record;
             if (!records.TryGetValue(key, out record))
@@ -321,6 +348,7 @@ namespace ApexSenseBridgeTray.Services
             else
             {
                 record.Model = model;
+                record.DeviceType = deviceType;
                 record.Failures = 0;
                 record.VerifiedAt = now;
             }
@@ -333,7 +361,7 @@ namespace ApexSenseBridgeTray.Services
             {
                 ControllerRecord record;
                 string model = records.TryGetValue(keys[i], out record) && record.Model != null ? record.Model : "unavailable";
-                list.Add(new DetectedController { Key = keys[i], Index = i, Model = model });
+                list.Add(new DetectedController { Key = keys[i], Index = i, Model = model, DeviceType = IsApexModel(model) ? record.DeviceType : 0 });
             }
             return list;
         }
@@ -360,7 +388,7 @@ namespace ApexSenseBridgeTray.Services
 
         private static DetectedController CopyController(DetectedController source)
         {
-            return new DetectedController { Key = source.Key, Index = source.Index, Model = source.Model };
+            return new DetectedController { Key = source.Key, Index = source.Index, Model = source.Model, DeviceType = source.DeviceType };
         }
 
         private void RaiseControllersChanged()
@@ -370,8 +398,9 @@ namespace ApexSenseBridgeTray.Services
             {
                 int selected = EffectiveIndex(controllers);
                 var text = new System.Text.StringBuilder();
+                text.Append(currentDeviceType).Append('|');
                 for (int i = 0; i < controllers.Count; i++)
-                    text.Append(i == selected ? '*' : '-').Append(controllers[i].Key).Append('|').Append(controllers[i].Model).Append('\n');
+                    text.Append(i == selected ? '*' : '-').Append(controllers[i].Key).Append('|').Append(controllers[i].Model).Append('|').Append(controllers[i].DeviceType).Append('\n');
                 signature = text.ToString();
             }
             Action handler;
@@ -465,6 +494,18 @@ namespace ApexSenseBridgeTray.Services
             return ParseCandidate(output, out candidate);
         }
 
+        /// <summary>
+        /// One-shot controller count used by the startup "Start bridge" path
+        /// before the dashboard's detection timer is running. Returns 0 when
+        /// the engine cannot enumerate controllers.
+        /// </summary>
+        internal static int ReadConnectedControllerCount()
+        {
+            string candidate;
+            ReadCandidate(out candidate);
+            return CountCandidates(candidate);
+        }
+
         internal static string ParseCandidate(string output, out string candidate)
         {
             candidate = string.Empty;
@@ -488,16 +529,23 @@ namespace ApexSenseBridgeTray.Services
             return fingerprints.Count == 1 ? null : Ambiguous;
         }
 
-        private static string DetectModel(int? index)
+        internal static int ParseDeviceType(string description)
         {
-            string output;
-            int exitCode;
-            string arguments = index.HasValue
-                ? "identify " + index.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                : "identify";
-            if (!RunEngine(arguments, 4500, out output, out exitCode)) return "unavailable";
-            if (exitCode != 0) return "unavailable";
-            return ParseVerifiedModel(output);
+            var match = Regex.Match(description ?? string.Empty,
+                @"\bApex (?:5|6 Pro) \(k[56], DeviceType (\d{1,3})[,)]", RegexOptions.IgnoreCase);
+            return match.Success ? int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+        }
+
+        private static Identity DetectModel(int? index)
+        {
+                string output;
+                int exitCode;
+                string arguments = index.HasValue
+                    ? "identify " + index.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    : "identify";
+                if (!RunEngine(arguments, 4500, out output, out exitCode)) return new Identity { Model = "unavailable" };
+                if (exitCode != 0) return new Identity { Model = "unavailable" };
+                return new Identity { Model = ParseVerifiedModel(output), DeviceType = ParseDeviceType(output) };
         }
 
         internal static bool LocksOnboardProfile(string status)
@@ -554,11 +602,12 @@ namespace ApexSenseBridgeTray.Services
             catch { return false; }
         }
 
-        private void Publish(string status)
+        private void Publish(string status, int deviceType = 0)
         {
             if (Volatile.Read(ref disposed) != 0) return;
             lock (publishGate)
             {
+                currentDeviceType = IsApexModel(status) ? deviceType : 0;
                 if (string.Equals(lastStatus, status, StringComparison.Ordinal)) return;
                 lastStatus = status;
             }

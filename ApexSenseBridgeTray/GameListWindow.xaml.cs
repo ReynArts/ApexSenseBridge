@@ -80,6 +80,8 @@ namespace ApexSenseBridgeTray
             LstGames.ItemsSource = filteredGames;
             LstLearned.ItemsSource = filteredLearned;
             if (LstDashboardFeatured != null) LstDashboardFeatured.ItemsSource = dashboardFeaturedGames;
+            originalHalo = ControllerHalo.Fill;
+            InitializeSeasonPicker();
             if (ScrollCertified != null) ScrollCertified.ScrollChanged += OnCertifiedScrollChanged;
 
             gamepadNav = new GamepadNavigationService(this);
@@ -205,6 +207,7 @@ namespace ApexSenseBridgeTray
                     UpdateTabTitles();
                     UpdateDashboardStatus();
                     PopulateAudioDeviceCombos();
+                    InitializeSeasonPicker();
                     UpdateSettingsView();
                     UpdateDetailPane();
                     UpdateControllerStatus(lastControllerStatus);
@@ -509,7 +512,7 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingNotifications, TileSettingSeason, TileSettingVersionStats, TileSettingLanguage,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1091,6 +1094,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
+                else if (item == TileSettingSeason) CmbSeason.SelectedIndex = (CmbSeason.SelectedIndex + 1) % CmbSeason.Items.Count;
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
@@ -1226,7 +1230,9 @@ namespace ApexSenseBridgeTray
 
         private void UpdateClock()
         {
-            if (TxtClock != null) TxtClock.Text = DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
+            var now = DateTime.Now;
+            if (TxtClock != null) TxtClock.Text = now.ToString("t", CultureInfo.CurrentCulture);
+            if (settings?.SeasonalTheme == "Auto" && lastSeasonMonth != now.Month) ApplySeason(now.Month);
         }
 
         private void OnNavTabChanged(object sender, RoutedEventArgs e)
@@ -1257,6 +1263,7 @@ namespace ApexSenseBridgeTray
         {
             if (string.IsNullOrWhiteSpace(status)) status = "disconnected";
             lastControllerStatus = status;
+            ApplySeason(DateTime.Now.Month);
 
             bool isApex4 = string.Equals(status, "apex4", StringComparison.OrdinalIgnoreCase);
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
@@ -3668,6 +3675,127 @@ namespace ApexSenseBridgeTray
             settings.EnableNotifications = !settings.EnableNotifications;
             settings.Save();
             UpdateSettingsView();
+        }
+
+        private readonly Brush originalHalo;
+        private bool updatingSeason;
+        private int lastSeasonMonth;
+        private string appliedSeason;
+
+        private sealed class ThemeChoice
+        {
+            public string Mode { get; set; }
+            public string Label { get; set; }
+            public string Model { get; set; }
+            public ImageSource Picture { get; set; }
+            public Visibility PreviewVisibility => Picture == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void InitializeSeasonPicker()
+        {
+            if (settings == null) return;
+            updatingSeason = true;
+            try
+            {
+                var choices = new List<ThemeChoice>
+                {
+                    new ThemeChoice { Mode = "Auto", Label = LocalizationManager.Get("Loc_SeasonAuto") }
+                };
+                foreach (var edition in ControllerEdition.All)
+                    choices.Add(new ThemeChoice
+                    {
+                        Mode = edition.Mode, Label = edition.Label,
+                        Model = ControllerDetectionService.ModelName(edition.Model),
+                        Picture = LoadControllerHero(edition.Asset)
+                    });
+                foreach (string mode in new[] { "Winter", "Spring", "Summer", "Autumn", "Off" })
+                    choices.Add(new ThemeChoice { Mode = mode, Label = LocalizationManager.Get("Loc_Season" + mode) });
+                CmbSeason.ItemsSource = choices;
+                CmbSeason.SelectedValue = settings.SeasonalTheme;
+                if (CmbSeason.SelectedIndex < 0) CmbSeason.SelectedIndex = 0;
+            }
+            finally { updatingSeason = false; }
+            ApplySeason(DateTime.Now.Month);
+        }
+
+        private void OnSeasonChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (updatingSeason || settings == null || CmbSeason.SelectedValue == null) return;
+            settings.SeasonalTheme = (string)CmbSeason.SelectedValue;
+            ApplySeason(DateTime.Now.Month);
+            settings.Save();
+        }
+
+        private void ApplySeason(int month)
+        {
+            lastSeasonMonth = month;
+            string season = (string)CmbSeason.SelectedValue ?? "Auto";
+            bool automatic = season == "Auto";
+            int type = controllerDetection?.CurrentDeviceType ?? 0;
+            var detected = Array.Find(ControllerEdition.All, item => item.DeviceType == type && item.Model == lastControllerStatus);
+            var edition = automatic ? detected : Array.Find(ControllerEdition.All, item => item.Mode == season);
+            if (automatic) season = edition?.Mode ?? SeasonalArtwork.ForMonth(month);
+
+            TxtThemeAutoHint.Visibility = automatic ? Visibility.Visible : Visibility.Collapsed;
+            TxtThemeModel.Text = edition != null ? ControllerDetectionService.ModelName(edition.Model)
+                : automatic ? LocalizationManager.Get("Loc_Season" + season) : string.Empty;
+            // A manual theme can come from another model. Keep the hardware indicator accurate.
+            var pictured = edition != null && edition.Model == lastControllerStatus ? edition : detected;
+            string asset = pictured?.Asset ?? (lastControllerStatus == "apex4" ? "Resources/controller-apex4.png"
+                : lastControllerStatus == "apex5" ? "Resources/controller-apex5.png"
+                : lastControllerStatus == "apex6" ? "Resources/controller-apex6-pro.png" : null);
+            ImgDashboardController.Source = asset == null ? null : LoadControllerHero(asset);
+            ImgDashboardController.Visibility = asset == null ? Visibility.Collapsed : Visibility.Visible;
+
+            if (season == appliedSeason) return;
+            appliedSeason = season;
+            ThemePreview.Visibility = edition == null ? Visibility.Collapsed : Visibility.Visible;
+            ThemeController.Source = edition == null ? null : LoadControllerHero(edition.Asset);
+            TxtThemeName.Text = edition?.Label;
+            ApplyEditionPalette(edition);
+            bool enabled = season != "Off";
+            Backdrop.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+            SeasonArt.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            if (enabled)
+            {
+                var art = new SeasonalArtwork(season);
+                MainFrame.Background = art.Background;
+                ThemePreview.Background = art.Background;
+                SeasonArt.Source = art.Landscape;
+                ControllerHalo.Fill = art.Halo;
+            }
+            else
+            {
+                SeasonArt.Source = null;
+                MainFrame.ClearValue(Border.BackgroundProperty);
+                ControllerHalo.Fill = originalHalo;
+            }
+        }
+
+        private void ApplyEditionPalette(ControllerEdition edition)
+        {
+            // Window-local resources only. Controls in other dialogs keep their own theme.
+            if (edition == null)
+            {
+                foreach (string key in new[] { "PlayStationBlue", "PlayStationBluePressed", "PlayStationBlueActive",
+                    "CardBackground", "BadgeStandbyFg", "BadgeStandbyBg", "SettingsSurface", "SettingsOutline", "SettingsAccent" })
+                    Resources.Remove(key);
+                return;
+            }
+
+            var sky = (Color)ColorConverter.ConvertFromString(edition.Sky);
+            var accent = (Color)ColorConverter.ConvertFromString(edition.Accent);
+            var button = (Color)ColorConverter.ConvertFromString(edition.Button);
+            Resources["PlayStationBlue"] = new SolidColorBrush(button);
+            Color pressed = button * 0.78f, active = button * 0.59f;
+            pressed.A = active.A = 255;
+            Resources["PlayStationBluePressed"] = new SolidColorBrush(pressed);
+            Resources["PlayStationBlueActive"] = new SolidColorBrush(active);
+            Resources["SettingsSurface"] = new SolidColorBrush(Color.FromArgb(224, sky.R, sky.G, sky.B));
+            Resources["CardBackground"] = new SolidColorBrush(Color.FromArgb(186, sky.R, sky.G, sky.B));
+            Resources["SettingsOutline"] = new SolidColorBrush(Color.FromArgb(49, accent.R, accent.G, accent.B));
+            Resources["SettingsAccent"] = Resources["BadgeStandbyFg"] = new SolidColorBrush(accent);
+            Resources["BadgeStandbyBg"] = new SolidColorBrush(Color.FromArgb(33, accent.R, accent.G, accent.B));
         }
 
         private void OnSettingVersionStatsToggled(object sender, MouseButtonEventArgs e)

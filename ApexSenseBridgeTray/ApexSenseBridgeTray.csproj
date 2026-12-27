@@ -93,6 +93,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Compile Include="Common\SeasonalArtwork.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>
@@ -229,6 +230,24 @@
     <EmbeddedResource Include="Resources\Languages\zh.json" />
   </ItemGroup>
   <ItemGroup>
+    <Resource Include="..\assets\controller-k6-153.png">
+      <Link>Resources\controller-k6-153.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k6-152.png">
+      <Link>Resources\controller-k6-152.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-136.png">
+      <Link>Resources\controller-k5-136.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-135.png">
+      <Link>Resources\controller-k5-135.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-133.png">
+      <Link>Resources\controller-k5-133.png</Link>
+    </Resource>
+    <Resource Include="..\assets\controller-k5-129.png">
+      <Link>Resources\controller-k5-129.png</Link>
+    </Resource>
     <Resource Include="..\assets\logo.png">
       <Link>Resources\logo.png</Link>
     </Resource>
