@@ -24,6 +24,9 @@ constexpr double kSmallestBeatLevel = 2.0;
 constexpr double kSmallestThump = 18.0;
 constexpr double kThumpPerLevel = 2.2;
 constexpr double kLargestThump = 110.0;
+constexpr std::uint64_t kGallopScores = 200;
+constexpr std::uint64_t kStepScores = 12;
+constexpr double kFaintBlast = 0.001;
 
 double melScale(double frequency) { return 1127.0 * std::log(1.0 + frequency / 700.0); }
 
@@ -330,8 +333,12 @@ void Apex6EventGate::reset() {
     activeSamples_ = 0;
     openSamples_ = 0;
     nextBeatScore_ = 0;
+    beatBefore_ = {};
+    lastStep_ = 0;
+    expressive_ = false;
     beats_ = 0;
     current_ = 0.0;
+    blast_ = 0.0;
     detector_.reset();
     thumps_.clear();
     rhythmHistory_.clear();
@@ -351,6 +358,7 @@ double Apex6EventGate::beatsPerSecond() const noexcept {
 
 void Apex6EventGate::addScores(const std::vector<float>& scores, const std::vector<float>& rhythm,
                                const std::vector<Apex6EffectScores>& effects) {
+    expressive_ = expressive_ || !effects.empty();
     scores_.insert(scores_.end(), scores.begin(), scores.end());
     for (std::size_t index = 0; index < scores.size(); ++index) {
         rhythmScores_.push_back(index < rhythm.size() ? rhythm[index] : 0.0F);
@@ -403,6 +411,13 @@ std::array<double, 2> Apex6EventGate::loudness(const Pending& pending, std::size
     return {std::sqrt(left / static_cast<double>(count)), std::sqrt(right / static_cast<double>(count))};
 }
 
+bool Apex6EventGate::followsGallop() noexcept {
+    const auto now = nextBeatScore_ + 1;
+    const bool gallop = beatBefore_[0] != 0 && now - beatBefore_[0] <= kGallopScores;
+    beatBefore_ = {beatBefore_[1], beatBefore_[2], beatBefore_[3], now};
+    return gallop;
+}
+
 void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
     const auto [left, right] = loudness(pending, index);
     const double level = (std::max)(left, right);
@@ -420,7 +435,8 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
             auto& left = feedback.leftHapticSamples[index];
             auto& right = feedback.rightHapticSamples[index];
             const double level = motorLevel(left, right);
-            const double wanted = config_.floor + (1.0 - config_.floor) * opening();
+            const double open = voices_.blasting() ? 1.0 : opening();
+            const double wanted = config_.floor + (1.0 - config_.floor) * open;
             if (level >= config_.activeLevel) {
                 if (static_cast<double>(quietSamples_) >= config_.quietMs) current_ = wanted;
                 quietSamples_ = 0;
@@ -430,12 +446,23 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 ++quietSamples_;
             }
             current_ += (wanted - current_) * config_.smoothing;
+            blast_ += ((voices_.blasting() ? 1.0 : 0.0) - blast_) * config_.smoothing;
             const auto heard = (std::min)(heardScores(), firstScore_ + rhythmScores_.size());
             for (; nextBeatScore_ < heard; ++nextBeatScore_) {
                 const auto at = static_cast<std::size_t>(nextBeatScore_ - firstScore_);
                 const bool beat = detector_.add(rhythmScores_[at]);
-                if (beat) startThump(pending, index);
-                if (const auto effect = voices_.add(effectScores_[at], opening(), beat)) {
+                const bool gallop = beat && followsGallop();
+                if (beat && (gallop || !expressive_)) startThump(pending, index);
+                auto effect = voices_.add(effectScores_[at], opening(), gallop);
+                if (beat && !gallop && expressive_ && !effect && opening() < config_.effects.busyOpening &&
+                    !voices_.driving()) {
+                    effect = Apex6Effect::Step;
+                }
+                if (effect == Apex6Effect::Step) {
+                    if (lastStep_ != 0 && nextBeatScore_ + 1 - lastStep_ < kStepScores) effect.reset();
+                    else lastStep_ = nextBeatScore_ + 1;
+                }
+                if (effect) {
                     const auto [effectLeft, effectRight] = loudness(pending, index);
                     voices_.play(*effect, effectLeft, effectRight);
                 }
@@ -453,13 +480,15 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
             std::erase_if(thumps_, [](const Thump& thump) { return thump.age >= kThumpSamples; });
             const auto effect = voices_.next();
             const double effectScale = config_.effectStrength * kWaveformFullScale / kMotorFullScale;
-            const auto mix = [&](std::int16_t action, double beat, double voice) {
-                const double value =
-                    static_cast<double>(action) * current_ + beat * (1.0 - current_) + voice * effectScale;
+            const auto mix = [&](std::int16_t action, std::int16_t soft, double beat, double voice) {
+                const double sound = blast_ < kFaintBlast
+                    ? static_cast<double>(action)
+                    : static_cast<double>(action) * (1.0 - blast_) + static_cast<double>(soft) * blast_;
+                const double value = sound * current_ + beat * (1.0 - current_) + voice * effectScale;
                 return static_cast<std::int16_t>(std::clamp(value, -kWaveformFullScale, kWaveformFullScale));
             };
-            left = mix(left, beatLeft, effect[0]);
-            right = mix(right, beatRight, effect[1]);
+            left = mix(left, pending.rhythm.leftHapticSamples[index], beatLeft, effect[0]);
+            right = mix(right, pending.rhythm.rightHapticSamples[index], beatRight, effect[1]);
             ++sample_;
         }
         const auto heard = heardScores();

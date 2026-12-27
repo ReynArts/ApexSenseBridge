@@ -28,7 +28,7 @@ constexpr std::array<Loudness, kApex6EffectCount - 1> kLoudness{{
     {26.0, 1.8, 100.0},
     {14.0, 0.7, 34.0},
     {48.0, 1.2, 90.0},
-    {9.0, 0.5, 17.0},
+    {11.25, 0.625, 21.25},
 }};
 
 double shape(std::size_t effect, double time) {
@@ -92,6 +92,14 @@ void Apex6EffectVoices::reset() {
     lastHoof_ = 0;
     lastClash_ = 0;
     earlierClash_ = 0;
+    sureSteps_ = {};
+    lastStep_ = 0;
+    stepScores_ = {};
+    stepValley_ = 1.0;
+    lastBang_ = 0;
+    blastStart_ = 0;
+    rumble_ = 0.0;
+    bangInQuiet_ = false;
     engineSum_ = 0.0;
     engineWanted_ = 0.0;
     engineLevel_ = 0.0;
@@ -113,6 +121,44 @@ void Apex6EffectVoices::followEngine(double score) noexcept {
     engineWanted_ = driving_ ? std::clamp((score - kQuietEngine) / kEngineRange, 0.0, 1.0) : 0.0;
 }
 
+bool Apex6EffectVoices::hearStep(double score, bool sure) noexcept {
+    const double smooth = 0.25 * stepScores_[0] + 0.5 * stepScores_[1] + 0.25 * score;
+    const double before = stepScores_[2];
+    const double peak = stepScores_[3];
+    stepScores_ = {stepScores_[1], score, peak, smooth};
+    stepValley_ = (std::min)(stepValley_, peak);
+    bool step = sure;
+    if (sure) {
+        sureSteps_ = {sureSteps_[1], score_};
+    } else {
+        const bool walking = sureSteps_[0] != 0 && score_ - sureSteps_[0] <= kWalkScores;
+        step = walking && score_ - lastStep_ >= kFaintStepGap && peak >= kFaintStep && peak > smooth &&
+               peak >= before && peak - stepValley_ >= kFaintStepRise;
+    }
+    if (step) {
+        lastStep_ = score_;
+        stepValley_ = smooth;
+    }
+    return step;
+}
+
+void Apex6EffectVoices::followBlast(double opening, double rumble) noexcept {
+    if (opening >= kBangOpening) {
+        if (lastBang_ == 0 || score_ - lastBang_ > kBangGap) bangInQuiet_ = rumble_ < kQuietRumble;
+        lastBang_ = score_;
+    }
+    rumble_ += (rumble - rumble_) * kRumbleSmoothing;
+    if (blastStart_ != 0) {
+        if (driving_ || rumble < kBlastEnd || score_ - blastStart_ > kLongestBlast) {
+            blastStart_ = 0;
+            lastBang_ = 0;
+        }
+    } else if (!driving_ && bangInQuiet_ && lastBang_ != 0 && score_ - lastBang_ <= kBlastWait &&
+               rumble >= kBlastRumble) {
+        blastStart_ = score_;
+    }
+}
+
 std::optional<Apex6Effect> Apex6EffectVoices::add(const Apex6EffectScores& scores, double opening, bool hooves) {
     ++score_;
     if (hooves) lastHoof_ = score_;
@@ -125,6 +171,9 @@ std::optional<Apex6Effect> Apex6EffectVoices::add(const Apex6EffectScores& score
         lastClash_ = score_;
     }
     followEngine(static_cast<double>(scores[static_cast<std::size_t>(Apex6Effect::Engine)]));
+    const auto step = static_cast<std::size_t>(Apex6Effect::Step);
+    heard[step] = hearStep(static_cast<double>(scores[step]), heard[step]) && config_.strength[step] > 0.0;
+    followBlast(opening, static_cast<double>(scores[static_cast<std::size_t>(Apex6Effect::Engine)]));
     const auto is = [&](Apex6Effect effect) { return heard[static_cast<std::size_t>(effect)]; };
     const bool busy = opening >= config_.busyOpening;
     const bool afterHit = lastHit_ != 0 && score_ - lastHit_ <= kHitGap;
