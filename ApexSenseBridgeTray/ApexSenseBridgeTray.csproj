@@ -99,6 +99,7 @@
     </Compile>
     <Compile Include="Services\FirmwareUpdateService.cs" />
     <Compile Include="Services\FirmwareUpdateGuard.cs" />
+    <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>

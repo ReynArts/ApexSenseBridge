@@ -5,6 +5,8 @@
 
 namespace asb::dualsense {
 
+inline constexpr std::int32_t kAccelCountsPerG = 8192;
+
 namespace button {
 inline constexpr std::uint16_t kPs = 0x0001;
 inline constexpr std::uint16_t kTouchpadClick = 0x0002;
