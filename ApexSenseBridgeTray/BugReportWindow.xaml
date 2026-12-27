@@ -26,13 +26,10 @@
             <Style x:Key="InputShell" TargetType="Border">
                 <Setter Property="CornerRadius" Value="16"/>
                 <Setter Property="Background" Value="{DynamicResource SurfaceSubtle}"/>
-                <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}"/>
-                <Setter Property="BorderThickness" Value="1.5"/>
                 <Setter Property="Margin" Value="0,0,0,16"/>
                 <Style.Triggers>
                     <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                        <Setter Property="BorderBrush" Value="{DynamicResource PlayStationBlue}"/>
-                        <Setter Property="Background" Value="#1A1E6FE8"/>
+                        <Setter Property="Background" Value="#381E6FE8"/>
                     </Trigger>
                 </Style.Triggers>
             </Style>
@@ -53,8 +50,7 @@
                         <ControlTemplate TargetType="CheckBox">
                             <DockPanel LastChildFill="True" Background="Transparent">
                                 <Border x:Name="Box" DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="12"
-                                        BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.6"
-                                        Background="Transparent" Margin="0,0,12,0" VerticalAlignment="Top">
+                                        Background="{DynamicResource ControlBackground}" Margin="0,0,12,0" VerticalAlignment="Top">
                                     <Path x:Name="Tick" Data="M 1,5 L 4.5,8.5 L 11,1.5" Stroke="White" StrokeThickness="2.2"
                                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           Width="11" Height="9" Stretch="Uniform" Visibility="Collapsed"
@@ -63,13 +59,12 @@
                                 <ContentPresenter VerticalAlignment="Center"/>
                             </DockPanel>
                             <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Box" Property="Background" Value="#465580"/>
+                                </Trigger>
                                 <Trigger Property="IsChecked" Value="True">
                                     <Setter TargetName="Box" Property="Background" Value="{DynamicResource PlayStationBlue}"/>
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource PlayStationBlue}"/>
                                     <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-                                </Trigger>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Box" Property="BorderBrush" Value="White"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -103,7 +98,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="ListBoxItem">
                             <Border x:Name="Chip" Height="30" CornerRadius="15" Padding="12,0" Margin="0,0,8,8"
-                                    Background="#14FFFFFF" BorderBrush="Transparent" BorderThickness="1.5">
+                                    Background="#14FFFFFF">
                                 <ContentPresenter VerticalAlignment="Center"/>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -111,7 +106,6 @@
                                     <Setter TargetName="Chip" Property="Background" Value="#24FFFFFF"/>
                                 </Trigger>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="Chip" Property="BorderBrush" Value="White"/>
                                     <Setter TargetName="Chip" Property="Background" Value="{DynamicResource GamepadFocusFill}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>

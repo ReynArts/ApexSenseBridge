@@ -73,7 +73,6 @@
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
                         <Setter Property="Padding" Value="8"/>
-                        <Setter Property="BorderThickness" Value="0"/>
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -123,7 +122,7 @@
                                     </Border>
                                     <TextBlock Text="{DynamicResource Loc_SupportShort}" VerticalAlignment="Center"/>
                                     <Border x:Name="HintSupportMenu" Style="{StaticResource GamepadBadgePill}" Margin="10,0,-6,0"
-                                            BorderBrush="#99FFFFFF" Background="#1FFFFFFF" Visibility="Collapsed">
+                                            Background="#38FFFFFF" Visibility="Collapsed">
                                         <TextBlock Text="&#x2630;" Style="{StaticResource GamepadBadgeText}" FontSize="10"/>
                                     </Border>
                                 </StackPanel>
@@ -134,8 +133,6 @@
                                 <Border x:Name="BadgeHeaderController" CornerRadius="17" Height="34"
                                         Background="#14FFFFFF" Padding="14,0">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Path x:Name="IconHeaderController" Style="{StaticResource ControllerIconPath}"
-                                              Stroke="{DynamicResource TextMuted}" Margin="0,0,8,0"/>
                                         <TextBlock x:Name="TxtHeaderController" Text="APEX" FontSize="12" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                                         <Path x:Name="IconHeaderChevron" Data="M 0,0 L 4,4 L 8,0" Stroke="{DynamicResource TextPrimary}"
@@ -277,7 +274,6 @@
                                         </Border>
                                         <Border x:Name="ChipSessionController" Style="{StaticResource FeaturePill}" Background="#0FFFFFFF">
                                             <StackPanel Orientation="Horizontal">
-                                                <Path Style="{StaticResource ControllerIconPath}" Stroke="{DynamicResource TextSecondary}" Width="16" Height="12" StrokeThickness="1.4" Margin="0,0,7,0" VerticalAlignment="Center"/>
                                                 <TextBlock x:Name="TxtSessionController" Style="{StaticResource FeaturePillText}" Foreground="{DynamicResource TextSecondary}"/>
                                             </StackPanel>
                                         </Border>
@@ -327,7 +323,7 @@
 
                         <!-- QUICK ACTIONS (or guided recovery when a session was interrupted) -->
                         <Border x:Name="PnlSessionRecovery" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,16" Padding="20,16"
-                                CornerRadius="16" Background="#26F59E0B" BorderBrush="#80F59E0B" BorderThickness="1">
+                                CornerRadius="16" Background="#33F59E0B">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,16,0">
@@ -358,9 +354,8 @@
                                         <Path Data="M 13,2 L 4,14 L 11,14 L 10,22 L 20,9 L 13,9 Z" Style="{StaticResource IconPath}" Width="17" Height="17"/>
                                     </Border>
                                     <Border x:Name="BadgeManualBridgeToggle" DockPanel.Dock="Right" CornerRadius="12" Width="46" Height="26"
-                                            Background="{DynamicResource ControlBackground}"
-                                            BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1.5" VerticalAlignment="Center">
-                                        <Ellipse x:Name="DotManualBridgeToggle" Width="18" Height="18" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                            Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                        <Ellipse x:Name="DotManualBridgeToggle" Width="18" Height="18" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                  Fill="{DynamicResource TextMuted}"/>
                                     </Border>
                                     <TextBlock Text="{DynamicResource Loc_ManualBridge}" FontSize="14" Foreground="White"
@@ -425,6 +420,11 @@
                                                     <Grid.Style>
                                                         <Style TargetType="Grid">
                                                             <Style.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter Property="RenderTransform">
+                                                                        <Setter.Value><ScaleTransform ScaleX="1.03" ScaleY="1.03"/></Setter.Value>
+                                                                    </Setter>
+                                                                </Trigger>
                                                                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                                                     <Setter Property="RenderTransform">
                                                                         <Setter.Value><ScaleTransform ScaleX="1.06" ScaleY="1.06"/></Setter.Value>
@@ -436,31 +436,20 @@
                                                     <!-- Crisp focus ring detached from the cover (no blur, never clipped: the shelf keeps room around it) -->
                                                     <Border Style="{StaticResource FocusRing}" CornerRadius="20"
                                                             Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"/>
-                                                <Border x:Name="Poster" CornerRadius="14" BorderThickness="2">
-                                                    <Border.Style>
-                                                        <Style TargetType="Border">
-                                                            <Setter Property="BorderBrush" Value="Transparent"/>
-                                                            <Setter Property="Background" Value="#161E36"/>
-                                                            <Style.Triggers>
-                                                                <Trigger Property="IsMouseOver" Value="True">
-                                                                    <Setter Property="BorderBrush" Value="{DynamicResource TileHoverBorder}"/>
-                                                                </Trigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Border.Style>
-                                                    <Border CornerRadius="12" ClipToBounds="True">
+                                                <Border x:Name="Poster">
+                                                    <Border CornerRadius="14" ClipToBounds="True">
                                                         <Grid>
-                                                            <Border Background="{Binding MonogramBackground}" CornerRadius="12" Visibility="{Binding PlaceholderVisibility}">
+                                                            <Border Background="{Binding MonogramBackground}" CornerRadius="14" Visibility="{Binding PlaceholderVisibility}">
                                                                 <TextBlock Text="{Binding Initials}" FontSize="26" FontWeight="Light"
                                                                            Foreground="#E2E8F0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                             </Border>
-                                                            <Border CornerRadius="12" Visibility="{Binding IconVisibility}">
+                                                            <Border CornerRadius="14" Visibility="{Binding IconVisibility}">
                                                                 <Border.Background>
                                                                     <ImageBrush ImageSource="{Binding CoverImage}" Stretch="UniformToFill"/>
                                                                 </Border.Background>
                                                             </Border>
                                                             <!-- Bottom fade keeps the feature chips readable on bright covers -->
-                                                            <Border CornerRadius="0,0,12,12" Height="52" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                                                            <Border CornerRadius="0,0,14,14" Height="52" VerticalAlignment="Bottom" IsHitTestVisible="False">
                                                                 <Border.Background>
                                                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                                                         <GradientStop Color="#00060A16" Offset="0"/>
@@ -626,7 +615,7 @@
 
                         <!-- Detail of the selected game -->
                         <Border Grid.Column="2" CornerRadius="20" Background="{DynamicResource CardBackground}"
-                                BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="20,20,20,14">
+                                Padding="20,20,20,14">
                             <Grid>
                                 <TextBlock x:Name="TxtDetailEmpty" Text="{DynamicResource Loc_DetailNoGame}"
                                            FontSize="13" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" TextAlignment="Center"
@@ -940,10 +929,6 @@
 
                                 <StackPanel x:Name="PnlLearnedEmpty" HorizontalAlignment="Center" VerticalAlignment="Center"
                                             Margin="20,50" Visibility="Collapsed">
-                                    <Border Width="72" Height="72" CornerRadius="36" Background="#14FFFFFF" HorizontalAlignment="Center" Margin="0,0,0,18">
-                                        <Path Style="{StaticResource ControllerIconPath}" Stroke="{DynamicResource TextSecondary}"
-                                              Width="34" Height="26" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    </Border>
                                     <TextBlock Text="{DynamicResource Loc_LearnedEmpty}" FontSize="16" Foreground="White"
                                                HorizontalAlignment="Center" Margin="0,0,0,6"/>
                                     <TextBlock x:Name="TxtLearnedEmptySubtitle" Text="{DynamicResource Loc_LearnedEmptySubtitle}"
@@ -974,9 +959,8 @@
                                                 MouseLeftButtonDown="OnSettingAutoDetectToggled" ToolTip="{DynamicResource Loc_EnableDetectionHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingAutoDetect" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingAutoDetect" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingAutoDetect" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 12,3 A 9,9 0 1 0 12.001,3 Z M 12,8 A 4,4 0 1 0 12.001,8 Z"
@@ -990,9 +974,8 @@
                                                     MouseLeftButtonDown="OnSettingAdaptiveToggled" ToolTip="{DynamicResource Loc_LaunchCriteria}">
                                                 <DockPanel>
                                                     <Border x:Name="BadgeSettingAdaptive" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                            Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                            BorderThickness="1.5" VerticalAlignment="Center">
-                                                        <Ellipse x:Name="DotSettingAdaptive" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                            Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="DotSettingAdaptive" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                                  Fill="{DynamicResource TextMuted}"/>
                                                     </Border>
                                                     <ContentControl DockPanel.Dock="Left" Template="{StaticResource TriggerGlyph}" Width="18" Height="15" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,12,0"/>
@@ -1003,9 +986,8 @@
                                                     MouseLeftButtonDown="OnSettingHapticToggled" ToolTip="{DynamicResource Loc_LaunchCriteria}">
                                                 <DockPanel>
                                                     <Border x:Name="BadgeSettingHaptic" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                            Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                            BorderThickness="1.5" VerticalAlignment="Center">
-                                                        <Ellipse x:Name="DotSettingHaptic" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                            Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="DotSettingHaptic" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                                  Fill="{DynamicResource TextMuted}"/>
                                                     </Border>
                                                     <Image DockPanel.Dock="Left" Source="{StaticResource IconHaptic}" Width="19" Height="19" Margin="0,0,11,0" VerticalAlignment="Center"/>
@@ -1024,9 +1006,8 @@
                                                 MouseLeftButtonDown="OnSettingNotificationsToggled" ToolTip="{DynamicResource Loc_NotificationsHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingNotifications" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingNotifications" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingNotifications" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 6,16 L 6,11 C 6,7.5 8.7,5 12,5 C 15.3,5 18,7.5 18,11 L 18,16 L 20,18 L 4,18 Z M 10,21 L 14,21"
@@ -1039,9 +1020,8 @@
                                                 MouseLeftButtonDown="OnSettingRecentGamesToggled" ToolTip="{DynamicResource Loc_ShowRecentGamesHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingRecentGames" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingRecentGames" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingRecentGames" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M2,4 H9 V20 H2 Z M14,4 H21 V20 H14 Z"
@@ -1054,9 +1034,8 @@
                                                 MouseLeftButtonDown="OnSettingVersionStatsToggled" ToolTip="{DynamicResource Loc_VersionStatsHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingVersionStats" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingVersionStats" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingVersionStats" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 5,19 L 5,12 M 12,19 L 12,5 M 19,19 L 19,9"
@@ -1123,11 +1102,7 @@
                             <StackPanel Grid.Column="2">
                                 <Border Style="{StaticResource SectionCard}">
                                     <StackPanel>
-                                        <DockPanel Margin="0,0,0,4">
-                                            <Path DockPanel.Dock="Left" Style="{StaticResource ControllerIconPath}" Stroke="{DynamicResource TextMuted}"
-                                                  Width="17" Height="13" Margin="4,0,8,12" VerticalAlignment="Top"/>
-                                            <TextBlock Text="{DynamicResource Loc_ControllerEffects}" Style="{StaticResource SectionTitle}" Margin="0,0,0,12"/>
-                                        </DockPanel>
+                                        <TextBlock Text="{DynamicResource Loc_ControllerEffects}" Style="{StaticResource SectionTitle}"/>
                                         <TextBlock x:Name="TxtControllerCalibrationStatus" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
                                                    TextWrapping="Wrap" Margin="4,0,0,12" ToolTip="{DynamicResource Loc_EffectsHint}"/>
 
@@ -1135,9 +1110,8 @@
                                                 MouseLeftButtonDown="OnSettingSyncLightbarToggled" ToolTip="{DynamicResource Loc_SyncLightbarHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingSyncLightbar" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingSyncLightbar" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingSyncLightbar" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 12,2 L 12,5 M 12,19 L 12,22 M 2,12 L 5,12 M 19,12 L 22,12 M 5,5 L 7,7 M 17,17 L 19,19 M 5,19 L 7,17 M 17,7 L 19,5 M 12,8 A 4,4 0 1 0 12.001,8 Z"
@@ -1161,9 +1135,8 @@
                                                 MouseLeftButtonDown="OnSettingZoneEmulationToggled" ToolTip="{DynamicResource Loc_ZoneEmulationHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingZoneEmulation" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingZoneEmulation" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingZoneEmulation" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 2,12 L 6,12 L 9,5 L 13,19 L 16,9 L 18,12 L 22,12"
@@ -1176,9 +1149,8 @@
                                                 MouseLeftButtonDown="OnSettingApex6Rate2kHzToggled" ToolTip="{DynamicResource Loc_Apex6Rate2kHzHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingApex6Rate2kHz" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingApex6Rate2kHz" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingApex6Rate2kHz" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 2,12 L 4,12 L 6,6 L 8,18 L 10,6 L 12,18 L 14,6 L 16,18 L 18,12 L 22,12"
@@ -1320,10 +1292,8 @@
                                             </StackPanel>
                                         </Border>
 
-                                        <Border Height="1" Background="{DynamicResource ControlBorder}" Opacity="0.6" Margin="4,0,4,12"/>
-
                                         <TextBlock Text="{DynamicResource Loc_MicrophoneRouting}" FontSize="14" FontWeight="SemiBold"
-                                                   Foreground="White" Margin="4,0,0,8"/>
+                                                   Foreground="White" Margin="4,12,0,8"/>
                                         <Border x:Name="TileMicrophoneAudioRouting" Style="{StaticResource SettingRow}" Cursor="Hand"
                                                 MouseLeftButtonDown="OnMicrophoneAudioRoutingRowClick" ToolTip="{DynamicResource Loc_MicrophoneRoutingHint}">
                                             <DockPanel>
@@ -1411,15 +1381,9 @@
             <!-- First-run callout under the support button (shown once, positioned from code). -->
             <Grid x:Name="SupportHintLayer" Visibility="Collapsed" Width="340" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <Grid.RenderTransform><TranslateTransform x:Name="SupportHintSlide"/></Grid.RenderTransform>
-                <Path x:Name="SupportHintArrow" Data="M 0,10 L 10,0 L 20,10 Z" Fill="#141E3A" Width="20" Height="10"
+                <Path x:Name="SupportHintArrow" Data="M 0,10 L 10,0 L 20,10 Z" Fill="{DynamicResource FloatingSurface}" Width="20" Height="10"
                       HorizontalAlignment="Right" VerticalAlignment="Top"/>
-                <Border Margin="0,9,0,0" CornerRadius="20" Background="#141E3A" BorderThickness="1.5" Padding="18,16,16,14">
-                    <Border.BorderBrush>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <GradientStop Color="#99E0285F" Offset="0"/>
-                            <GradientStop Color="#33FFFFFF" Offset="1"/>
-                        </LinearGradientBrush>
-                    </Border.BorderBrush>
+                <Border Margin="0,9,0,0" CornerRadius="20" Background="{DynamicResource FloatingSurface}" Padding="18,16,16,14">
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="26" ShadowDepth="8" Direction="270" Color="#000000" Opacity="0.55"/>
                     </Border.Effect>

@@ -238,6 +238,7 @@ namespace ApexSenseBridgeTray
         private void OnGamepadModeChanged(bool isGamepad)
         {
             isGamepadMode = isGamepad;
+            Resources["FocusRingOpacity"] = isGamepad ? 1.0 : 0.0;
             UpdateGamepadHudVisibility(isGamepad);
             if (isGamepad) InitTabNavigation();
             else ClearAllNavHighlights();
@@ -1297,7 +1298,6 @@ namespace ApexSenseBridgeTray
             int connectedControllers = controllerDetection != null ? controllerDetection.CandidateCount : 0;
             bool hasChoice = connectedControllers > 1;
 
-            Brush activeStroke = (Brush)FindResource("PlayStationBlue");
             Brush mutedStroke = (Brush)FindResource("TextMuted");
             Brush activeText = (Brush)FindResource("TextPrimary");
 
@@ -1340,14 +1340,8 @@ namespace ApexSenseBridgeTray
             {
                 IconHeaderChevron.Visibility = hasChoice ? Visibility.Visible : Visibility.Collapsed;
             }
-            if (IconHeaderController != null)
-            {
-                IconHeaderController.Stroke = isConnected ? activeStroke : mutedStroke;
-            }
             if (BadgeHeaderController != null)
             {
-                BadgeHeaderController.BorderThickness = new Thickness(0);
-                BadgeHeaderController.BorderBrush = Brushes.Transparent;
                 if (isConnected)
                 {
                     BadgeHeaderController.Background = new SolidColorBrush(Color.FromArgb(0x28, 0x00, 0x70, 0xD1));
@@ -1362,7 +1356,7 @@ namespace ApexSenseBridgeTray
 
         private static readonly Dictionary<string, ImageSource> controllerHeroCache = new Dictionary<string, ImageSource>();
 
-        private static ImageSource LoadControllerHero(string asset)
+        internal static ImageSource LoadControllerHero(string asset)
         {
             ImageSource cached;
             if (controllerHeroCache.TryGetValue(asset, out cached)) return cached;
@@ -1634,7 +1628,6 @@ namespace ApexSenseBridgeTray
             if (BadgeManualBridgeToggle != null)
             {
                 BadgeManualBridgeToggle.Background = isManual ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBackground");
-                BadgeManualBridgeToggle.BorderBrush = isManual ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBorder");
             }
             if (DotManualBridgeToggle != null)
             {
@@ -2587,9 +2580,7 @@ namespace ApexSenseBridgeTray
                 Width = 26,
                 Height = 26,
                 CornerRadius = new CornerRadius(13),
-                BorderThickness = new Thickness(1.6),
-                Background = new SolidColorBrush(Color.FromArgb(0x1F, color.R, color.G, color.B)),
-                BorderBrush = new SolidColorBrush(color),
+                Background = new SolidColorBrush(Color.FromArgb(0x33, color.R, color.G, color.B)),
                 Margin = new Thickness(2, 0, 2, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
@@ -3633,9 +3624,8 @@ namespace ApexSenseBridgeTray
         {
             if (badge == null || dot == null) return;
             badge.Background = isChecked ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBackground");
-            badge.BorderBrush = isChecked ? (Brush)FindResource("PlayStationBlue") : (Brush)FindResource("ControlBorder");
             dot.HorizontalAlignment = isChecked ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-            dot.Margin = isChecked ? new Thickness(0, 0, 3, 0) : new Thickness(3, 0, 0, 0);
+            dot.Margin = isChecked ? new Thickness(0, 0, 4, 0) : new Thickness(4, 0, 0, 0);
             dot.Fill = isChecked ? Brushes.White : (Brush)FindResource("TextMuted");
         }
 

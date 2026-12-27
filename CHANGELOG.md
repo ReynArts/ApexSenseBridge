@@ -42,6 +42,11 @@ shelf, translated bridge errors and readable audio tooltips.
   ([#133](https://github.com/ReynArts/ApexSenseBridge/pull/133) by
   flippo2kk). They appear when you point at a setting, which makes the card shorter,
   and long tooltips wrap over several lines.
+- **The Tray no longer draws outlines around its elements.** Cards, switches, tooltips,
+  arrows, covers and the window itself now stand out by their background only, and the
+  drawn controller icon is gone. The controller picker shows a picture of each model. The
+  white ring around the selected item only appears when you navigate with a controller
+  or the keyboard.
 
 ### Fixes
 
