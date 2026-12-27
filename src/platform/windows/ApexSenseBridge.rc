@@ -1,5 +1,20 @@
 #include <windows.h>
 #include <winver.h>
+#pragma code_page(65001)
+
+#if defined(ASB_ROLE_DOCK)
+#define ASB_DESCRIPTION "ASB — Charging dock sync"
+#elif defined(ASB_ROLE_RGB)
+#define ASB_DESCRIPTION "ASB — Controller RGB lighting"
+#elif defined(ASB_ROLE_RECOVERY)
+#define ASB_DESCRIPTION "ASB — Controller recovery (HidHide)"
+#elif defined(ASB_ROLE_ENGINE)
+#define ASB_DESCRIPTION "ASB — Controller bridge and diagnostics"
+#elif defined(ASB_ROLE_CONTROL)
+#define ASB_DESCRIPTION "ASB — Control panel"
+#else
+#define ASB_DESCRIPTION "ApexSenseBridge diagnostics"
+#endif
 
 #ifndef ASB_VERSION_MAJOR
 #define ASB_VERSION_MAJOR 1
@@ -33,7 +48,7 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "ApexSenseBridge contributors\0"
-            VALUE "FileDescription", "ApexSenseBridge engine and command-line diagnostics\0"
+            VALUE "FileDescription", ASB_DESCRIPTION "\0"
             VALUE "FileVersion", ASB_VERSION_STRING ".0\0"
             VALUE "ProductName", "ApexSenseBridge\0"
             VALUE "ProductVersion", ASB_RELEASE_LABEL "\0"

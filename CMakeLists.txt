@@ -106,6 +106,19 @@ add_executable(ApexSenseBridge
 )
 target_link_libraries(ApexSenseBridge PRIVATE asb_core)
 if(WIN32)
+    function(asb_helper name role)
+        add_executable(${name} src/cli/BackgroundMain.cpp src/cli/BackgroundCommands.cpp  ${ASB_RC_FILE})
+        target_link_libraries(${name} PRIVATE asb_core psapi)
+        target_compile_definitions(${name} PRIVATE ASB_ROLE_${role}
+            ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+            ASB_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+            ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+            ASB_VERSION_STRING=\"${PROJECT_VERSION}\"
+        )
+        add_dependencies(ApexSenseBridge ${name})
+    endfunction()
+    asb_helper(ApexSenseBridgeRecovery RECOVERY)
+    target_compile_definitions(ApexSenseBridge PRIVATE ASB_ROLE_ENGINE)
     target_link_libraries(ApexSenseBridge PRIVATE psapi)
     target_compile_definitions(ApexSenseBridge PRIVATE
         ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
@@ -118,7 +131,7 @@ endif()
 if(WIN32)
     add_executable(ApexSenseBridgeControl WIN32 src/control/ControlPanel.cpp ${ASB_RC_FILE})
     target_link_libraries(ApexSenseBridgeControl PRIVATE user32 shell32 advapi32)
-    target_compile_definitions(ApexSenseBridgeControl PRIVATE
+    target_compile_definitions(ApexSenseBridgeControl PRIVATE ASB_ROLE_CONTROL
         ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
         ASB_VERSION_MINOR=${PROJECT_VERSION_MINOR}
         ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}
