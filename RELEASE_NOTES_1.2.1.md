@@ -24,7 +24,13 @@ Both are based on work by flippo2kk ([#150](https://github.com/ReynArts/ApexSens
 
 - **Scale:** a game could read gravity as 1.22 g instead of 1 g. The scale now matches what the virtual DualSense announces. The gyroscope is unchanged. The effect in a game is not measured.
 
-## 4. Updating
+## 4. Tray
+
+- **Cleaner look:** the Tray no longer draws outlines around cards, switches, tooltips, arrows, covers and windows; they stand out by their background only. The drawn controller icon is gone.
+- **Controller picker:** each model is now shown with its picture.
+- **Selection ring:** the white ring around the selected item only appears when you navigate with a controller or the keyboard.
+
+## 5. Updating
 
 - **From 1.2.0:** use the update button, or run `ApexSenseBridge-Setup.exe` over your current version.
 - **From 1.1.0 or older:** the update button refuses this release because it is signed with the project's own test certificate. Download `ApexSenseBridge-Setup.exe` and run it over your current version; your settings are kept.
