@@ -77,6 +77,15 @@
 - **Held gamepad buttons.** A button still held when a Tray dialog opens or closes no
   longer triggers an action in the next window.
 
+### Fixes
+
+- **The controller stays hidden when Windows signs you in with the bridge running**
+  ([#152](https://github.com/ReynArts/ApexSenseBridge/pull/152), problem found by
+  flippo2kk). The recovery that Windows runs at sign-in no longer undoes the isolation of
+  a bridge that is already running. A crashed session no longer leaves a background
+  process waiting forever, and an old marker can no longer block the next start because
+  another program received the same process number.
+
 ## 1.2.1
 
 ### Highlights

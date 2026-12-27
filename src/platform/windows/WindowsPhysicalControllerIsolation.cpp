@@ -838,13 +838,19 @@ bool recoveryMarkerOwnedBy(DWORD ownerProcessId) {
     return detail::recoveryMarkerUnchanged(currentOwner, ownerProcessId);
 }
 
-bool processIsRunning(DWORD processId) noexcept {
-    if (processId == 0) return false;
-    ScopedHandle process(OpenProcess(SYNCHRONIZE, FALSE, processId));
-    if (!process.valid()) {
-        return GetLastError() != ERROR_INVALID_PARAMETER;
+bool isolationOwnerIsRunning(DWORD processId) {
+    if (processId == 0 || processId == GetCurrentProcessId()) return false;
+    ScopedHandle process(OpenProcess(
+        SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId));
+    if (!process.valid() || WaitForSingleObject(process.get(), 0) != WAIT_TIMEOUT) {
+        return false;
     }
-    return WaitForSingleObject(process.get(), 0) == WAIT_TIMEOUT;
+    std::vector<wchar_t> path(32768);
+    DWORD length = static_cast<DWORD>(path.size());
+    if (!QueryFullProcessImageNameW(process.get(), 0, path.data(), &length)) return true;
+    std::string ignored;
+    return detail::isIsolationOwnerImage(
+        std::wstring_view(path.data(), length), moduleFileName(ignored));
 }
 
 bool startWatchdog(const std::wstring& executable, DWORD processId,
@@ -1734,6 +1740,16 @@ bool recoverPendingImpl(detail::ApexRecoveryMode mode,
         report.visibilityRestored = false;
         return false;
     }
+    if (exists && mode == detail::ApexRecoveryMode::StaleSession &&
+        isolationOwnerIsRunning(snapshot.ownerProcessId)) {
+        std::string ignored;
+        const auto executable = moduleFileName(ignored);
+        if (!executable.empty()) (void)registerRunOnce(executable, ignored);
+        report.visibilityRestored = false;
+        error = "A running ApexSenseBridge session owns the controller isolation. "
+                "Stop the bridge first.";
+        return false;
+    }
     bool deferredNow = false;
     const bool recovered =
         !exists || recoverSnapshot(snapshot, mode, report, deferredNow, error);
@@ -1770,7 +1786,7 @@ bool TemporaryPhysicalControllerIsolation::activate(
     RecoverySnapshot stale{};
     bool staleExists = false;
     if (!readRecoverySnapshot(stale, staleExists, error)) return false;
-    if (staleExists && processIsRunning(stale.ownerProcessId)) {
+    if (staleExists && isolationOwnerIsRunning(stale.ownerProcessId)) {
         error = "Another ApexSenseBridge process owns the active controller isolation.";
         return false;
     }
@@ -2173,6 +2189,7 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
     std::uint32_t ownerProcessId,
     std::string_view sessionToken,
     std::string& error) noexcept {
+    constexpr DWORD kMarkerRecheckMilliseconds = 15000;
     ScopedHandle apex6TriggerPark(createApex6TriggerParkEvent(ownerProcessId));
     ScopedHandle playniteStopEvent;
     if (!sessionToken.empty()) {
@@ -2206,13 +2223,16 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
     }
 
     // An unexpected engine exit must remain fail-closed while its Playnite
-    // game session is active. Normal shutdown has already signalled this event,
-    // so it passes through without adding latency.
-    if (playniteStopEvent.valid() &&
-        WaitForSingleObject(playniteStopEvent.get(), INFINITE) != WAIT_OBJECT_0) {
-        error = windowsError("Waiting for the Playnite game to stop", GetLastError());
-        return 1;
+    // game session is active.
+    while (playniteStopEvent.valid() && recoveryMarkerOwnedBy(ownerProcessId)) {
+        const DWORD waited = WaitForSingleObject(playniteStopEvent.get(), kMarkerRecheckMilliseconds);
+        if (waited == WAIT_OBJECT_0) break;
+        if (waited != WAIT_TIMEOUT) {
+            error = windowsError("Waiting for the Playnite game to stop", GetLastError());
+            return 1;
+        }
     }
+    if (recoveryMarkerExists() && !recoveryMarkerOwnedBy(ownerProcessId)) return 0;
 
     if (apex6TriggerPark.valid() &&
         WaitForSingleObject(apex6TriggerPark.get(), 0) == WAIT_OBJECT_0) {
@@ -2224,6 +2244,20 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
 }
 
 namespace detail {
+
+bool isIsolationOwnerImage(std::wstring_view ownerPath, std::wstring_view selfPath) {
+    const auto fileName = [](std::wstring_view path) {
+        const auto separator = path.find_last_of(L"\\/");
+        std::wstring name(separator == std::wstring_view::npos ? path : path.substr(separator + 1));
+        std::transform(name.begin(), name.end(), name.begin(),
+                       [](wchar_t ch) { return static_cast<wchar_t>(std::towlower(ch)); });
+        return name;
+    };
+    const auto owner = fileName(ownerPath);
+    return !owner.empty() &&
+           (owner == L"apexsensebridge.exe" || owner == L"apex5isolationprobe.exe" ||
+            owner == fileName(selfPath));
+}
 
 bool matchesFlydigiSpaceStationInstall(
     std::wstring_view displayName,

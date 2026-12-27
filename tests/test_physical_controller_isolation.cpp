@@ -283,6 +283,15 @@ int main() {
     assert(!recoveryMarkerUnchanged(4243u, 4242u));
     assert(!recoveryMarkerUnchanged(std::nullopt, 4242u));
 
+    using asb::platform::detail::isIsolationOwnerImage;
+    const std::wstring engine = L"C:\\ASB\\ApexSenseBridge.exe";
+    assert(isIsolationOwnerImage(L"D:\\Other\\apexsensebridge.EXE", engine));
+    assert(isIsolationOwnerImage(engine, L"C:\\ASB\\Apex5IsolationProbe.exe"));
+    assert(isIsolationOwnerImage(L"C:\\ASB\\engine-test.exe", L"D:\\x\\Engine-Test.exe"));
+    assert(!isIsolationOwnerImage(L"C:\\Windows\\System32\\svchost.exe", engine));
+    assert(!isIsolationOwnerImage(L"C:\\ASB\\ApexSenseBridgeTray.exe", engine));
+    assert(!isIsolationOwnerImage(L"", L""));
+
     const std::wstring recoveryTree = std::wstring(kRecoveryRegistryKey) + L"\\";
     assert(kDeferredApexRestoreRegistryKey != kRecoveryRegistryKey);
     assert(kDeferredApexRestoreRegistryKey.substr(0, recoveryTree.size()) !=

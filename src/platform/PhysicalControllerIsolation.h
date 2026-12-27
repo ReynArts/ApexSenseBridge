@@ -69,6 +69,9 @@ private:
 
 namespace detail {
 
+[[nodiscard]] bool isIsolationOwnerImage(std::wstring_view ownerPath,
+                                         std::wstring_view selfPath);
+
 // Kept separate from registry enumeration so the third-party application
 // identity guard can be unit-tested without changing HidHide state.
 [[nodiscard]] bool matchesFlydigiSpaceStationInstall(
