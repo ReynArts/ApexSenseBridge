@@ -416,12 +416,22 @@ The home screen features a curated shelf of newly added games with "New" badges
 prepared `.exe` launch tool, which waits for bridge readiness before starting the game.
 Its manual session can be stopped from the home toggle or tray.
 
+Three switches in **Settings** control automatic starts: start with Windows, activate the
+bridge at launch (waits for a controller, then turns on **Force continuous activation**),
+and wait for the controller indefinitely. With the last one, a controller that is off no
+longer turns continuous activation off: the bridge starts when the controller comes back.
+
+With several APEX controllers connected, the controller shown in the top bar opens a
+picker. Choosing another controller during a Tray session stops the bridge and starts it
+again with the new one; the virtual DualSense disappears for a few seconds.
+
 ### Controller Feel & Per-Model Settings
 
 The home page shows session phase, owner (Tray or Playnite), game, controller,
 profile and refusal/stop reason. Per-model controller-feel settings live in Tray
 preferences: trigger strength (0–100%, up to 200% on the APEX 6 Pro), grip vibration strength (0–200%) and
-audio-haptic threshold (0–95%). They apply on
+audio-haptic threshold (0–95%). With **Force
+continuous activation**, the settings saved for a game apply while that game runs. They apply on
 the next Tray session, except trigger and vibration strength, which also apply at once to a running Tray session; 100% preserves original strength and 0% mutes the effect.
 Standard rumble is not gated by the audio threshold.
 On APEX 4/5, values above 100% amplify existing rumble and audio-derived grip
@@ -523,7 +533,11 @@ disconnected after three seconds without a report from its vendor stream, its
 onboard slot and motion stream are restored, and a trigger effect that was playing
 comes back with the game's next trigger command. If the controller does not return
 in time or is lost more than six times within 10 minutes, the bridge stops as
-before and the voluntary recovery below applies.
+before and the voluntary recovery below applies, unless **Wait for controller
+indefinitely** is on with **Force continuous activation**.
+
+**Swapping models.** If another APEX model takes the place of the controller in use, the
+bridge stops and the Tray starts it again for the new model.
 
 After a confirmed runtime disconnection that the bridge cannot ride out, Tray pauses automatic activation for
 the interrupted session. The home page offers a voluntary **Resume bridge**
