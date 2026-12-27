@@ -60,6 +60,14 @@ namespace ApexSenseBridgeTray
                 args.Handled = true;
             };
 
+            if (e.Args != null && e.Args.Length == 2 &&
+                string.Equals(e.Args[0], PortableUpdateService.HelperArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                int helperExitCode = PortableUpdateHelper.Run(e.Args[1]);
+                Shutdown(helperExitCode);
+                return;
+            }
+
             try
             {
                 StartupDiagnostics.Mark("settings");
@@ -346,10 +354,21 @@ namespace ApexSenseBridgeTray
                     try { await gameListService.FetchLatestFromCloudAsync(); } catch { }
                 });
 
-                ThreadPool.QueueUserWorkItem(async _ =>
+                if (settings.CheckUpdatesOnStartup)
                 {
-                    try { await updateChecker.CheckForUpdatesAsync(true); } catch { }
-                });
+                    ThreadPool.QueueUserWorkItem(async _ =>
+                    {
+                        try
+                        {
+                            UpdateInfo startupUpdate = await updateChecker.CheckForUpdatesAsync(true);
+                            if (startupUpdate != null && startupUpdate.HasUpdate)
+                            {
+                                await updateChecker.PromptForUpdateAsync(startupUpdate);
+                            }
+                        }
+                        catch { }
+                    });
+                }
                 if (startupOptions.ShowDashboard) ShowMainWindow();
                 StartupDiagnostics.Complete();
                 if (startupOptions.ForceAlwaysOn) StartForcedAlwaysOnSession();
