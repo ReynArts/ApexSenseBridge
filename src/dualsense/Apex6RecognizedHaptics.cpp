@@ -34,8 +34,10 @@ void Apex6RecognizedHaptics::process(const float* interleavedStereo, std::size_t
     }
     scores_.clear();
     rhythmScores_.clear();
-    recognizer_.process(interleavedStereo, frames, scores_, rhythmic() ? &rhythmScores_ : nullptr);
-    gate_.addScores(scores_, rhythmScores_);
+    effectScores_.clear();
+    recognizer_.process(interleavedStereo, frames, scores_, rhythmic() ? &rhythmScores_ : nullptr,
+                        expressive() ? &effectScores_ : nullptr);
+    gate_.addScores(scores_, rhythmScores_, effectScores_);
     if (!rhythmic()) {
         action_.process(interleavedStereo, frames, [&](const DualSenseFeedback& feedback) {
             gate_.handle(feedback, sink);

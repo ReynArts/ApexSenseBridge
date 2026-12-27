@@ -387,6 +387,7 @@ if(BUILD_TESTING)
         tests/test_apex6_event_recognizer.cpp
         src/dualsense/Apex6AudioHapticPipeline.cpp
         src/dualsense/Apex6AudioTranslator.cpp
+        src/dualsense/Apex6EffectVoices.cpp
         src/dualsense/Apex6EventRecognizer.cpp
         src/dualsense/Apex6RecognizedHaptics.cpp
     )
@@ -412,6 +413,7 @@ if(BUILD_TESTING)
             tools/haptic-live/main.cpp
             src/dualsense/Apex6AudioHapticPipeline.cpp
             src/dualsense/Apex6AudioTranslator.cpp
+            src/dualsense/Apex6EffectVoices.cpp
             src/dualsense/Apex6EventRecognizer.cpp
             src/dualsense/Apex6RecognizedHaptics.cpp
             src/platform/windows/WindowsProcessAudioCapture.cpp

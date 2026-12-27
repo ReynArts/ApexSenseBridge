@@ -14,6 +14,8 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr std::array<std::uint8_t, 4> kMagic{'A', 'S', 'B', 'E'};
 constexpr std::uint32_t kSingleVersion = 1;
 constexpr std::uint32_t kRhythmVersion = 2;
+constexpr std::uint32_t kEffectVersion = 3;
+constexpr std::uint32_t kSecondActionVersion = 4;
 constexpr std::uint32_t kMaximumWidth = 512;
 constexpr float kLogOffset = 0.001F;
 constexpr double kWaveformFullScale = 32767.0;
@@ -110,22 +112,38 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     };
     if (bytes.size() < kSmallestHeader + sizeof(std::uint32_t) ||
         !std::equal(kMagic.begin(), kMagic.end(), bytes.begin()) ||
-        (word(4) != kSingleVersion && word(4) != kRhythmVersion)) {
+        word(4) < kSingleVersion || word(4) > kSecondActionVersion) {
         error = "this is not a sound recognition model";
         return false;
     }
-    const bool rhythmic = word(4) == kRhythmVersion;
-    const std::size_t header = kSmallestHeader + (rhythmic ? sizeof(std::uint32_t) : 0);
+    const bool secondAction = word(4) >= kSecondActionVersion;
+    const bool effects = word(4) >= kEffectVersion;
+    const bool rhythmic = word(4) >= kRhythmVersion;
+    const std::size_t named = (rhythmic ? 1 : 0) + (effects ? kApex6EffectCount : 0) + (secondAction ? 1 : 0);
+    const std::size_t header = kSmallestHeader + named * sizeof(std::uint32_t);
+    if (bytes.size() < header) {
+        error = "the sound recognition model is truncated";
+        return false;
+    }
     const std::size_t inputs = word(8);
     const std::size_t projection = word(12);
     const std::size_t hidden = word(16);
     const std::size_t outputs = word(20);
     const std::size_t rhythmOutput = rhythmic ? word(kSmallestHeader) : outputs;
+    std::array<std::size_t, kApex6EffectCount> effectOutputs{};
+    bool effectsFit = true;
+    for (std::size_t effect = 0; effects && effect < kApex6EffectCount; ++effect) {
+        effectOutputs[effect] = word(kSmallestHeader + (effect + 1) * sizeof(std::uint32_t));
+        effectsFit = effectsFit && effectOutputs[effect] + 1 < outputs;
+    }
+    const std::size_t secondActionOutput =
+        secondAction ? word(kSmallestHeader + (kApex6EffectCount + 1) * sizeof(std::uint32_t)) : outputs;
     const float mean = real(24);
     const float deviation = real(28);
     if (inputs != 2 * kMels || projection == 0 || projection > kMaximumWidth || hidden == 0 ||
         hidden > kMaximumWidth || outputs == 0 || outputs > kMaximumWidth ||
-        (rhythmic && rhythmOutput + 1 >= outputs) || !std::isfinite(mean) ||
+        (rhythmic && rhythmOutput + 1 >= outputs) || !effectsFit ||
+        (secondAction && secondActionOutput + 1 >= outputs) || !std::isfinite(mean) ||
         !std::isfinite(deviation) || deviation <= 0.0F) {
         error = "the sound recognition model has an unexpected shape";
         return false;
@@ -163,6 +181,9 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     hidden_ = hidden;
     outputs_ = outputs;
     rhythmOutput_ = rhythmOutput;
+    effectOutputs_ = effectOutputs;
+    hasEffects_ = effects;
+    secondActionOutput_ = secondActionOutput;
     mean_ = mean;
     deviation_ = deviation;
     projected_.assign(projection, 0.0F);
@@ -243,7 +264,8 @@ float Apex6EventRecognizer::score(std::size_t output) const {
 }
 
 void Apex6EventRecognizer::process(
-    const float* interleavedStereo, std::size_t frames, std::vector<float>& scores, std::vector<float>* rhythm) {
+    const float* interleavedStereo, std::size_t frames, std::vector<float>& scores, std::vector<float>* rhythm,
+    std::vector<Apex6EffectScores>* effects) {
     if (!loaded()) return;
     for (std::size_t frame = 0; frame < frames; ++frame) {
         const float value = (interleavedStereo[frame * 2] + interleavedStereo[frame * 2 + 1]) * 0.5F;
@@ -260,35 +282,27 @@ void Apex6EventRecognizer::process(
     for (; start + kWindow <= decimated_.size(); start += kHop) {
         analyse(decimated_.data() + start);
         advance();
-        scores.push_back(score(outputs_ - 1));
+        const float action = score(outputs_ - 1);
+        scores.push_back(secondActionOutput_ < outputs_ ? (std::max)(action, score(secondActionOutput_)) : action);
         if (rhythm && hasRhythm()) rhythm->push_back(score(rhythmOutput_));
+        if (effects && hasEffects_) {
+            auto& heard = effects->emplace_back();
+            for (std::size_t effect = 0; effect < kApex6EffectCount; ++effect) {
+                heard[effect] = score(effectOutputs_[effect]);
+            }
+        }
     }
     decimated_.erase(decimated_.begin(), decimated_.begin() + static_cast<std::ptrdiff_t>(start));
 }
 
-bool Apex6BeatDetector::add(double score) noexcept {
-    const double smooth = 0.25 * raw_[0] + 0.5 * raw_[1] + 0.25 * score;
-    raw_ = {raw_[1], score};
-    if (count_++ == 0) return false;
-    ++sinceBeat_;
-    const double earlier = smooth_[0];
-    smooth_ = {smooth_[1], smooth_[2], smooth};
-    if (smooth < threshold_ * 0.7 || (sinceBeat_ > 3 && earlier < threshold_ && smooth > earlier + 0.25)) armed_ = true;
-    if (!armed_ || smooth < threshold_ || sinceBeat_ < kSmallestGap) return false;
-    armed_ = false;
-    sinceBeat_ = 0;
-    return true;
-}
-
-void Apex6BeatDetector::reset() noexcept { *this = Apex6BeatDetector(threshold_); }
-
 Apex6EventGate::Apex6EventGate(const Apex6EventGateConfig& config)
-    : config_(config), detector_(std::clamp(config.rhythmScore, 0.01, 1.0)) {
+    : config_(config), detector_(std::clamp(config.rhythmScore, 0.01, 1.0)), voices_(config.effects) {
     const auto block = static_cast<double>(DualSenseFeedback{}.leftHapticSamples.size());
     config_.delayMs = (std::max)(config_.delayMs, 0.0);
     config_.floor = std::clamp(config_.floor, 0.0, 1.0);
     config_.highScore = (std::max)(config_.highScore, config_.lowScore + 0.001);
     config_.rhythmStrength = std::clamp(config_.rhythmStrength, 0.0, 1.0);
+    config_.effectStrength = std::clamp(config_.effectStrength, 0.0, 2.0);
     config_.rhythmFrequencyHz = std::clamp(config_.rhythmFrequencyHz, 20.0, 400.0);
     config_.rhythmDecayMs = std::clamp(config_.rhythmDecayMs, 2.0, 60.0);
     delayBlocks_ = static_cast<std::size_t>(std::ceil(config_.delayMs / block));
@@ -307,6 +321,8 @@ void Apex6EventGate::reset() {
     queue_.clear();
     scores_.clear();
     rhythmScores_.clear();
+    effectScores_.clear();
+    voices_.reset();
     queuedBlocks_ = 0;
     firstScore_ = 0;
     sample_ = 0;
@@ -333,10 +349,12 @@ double Apex6EventGate::beatsPerSecond() const noexcept {
     return sample_ == 0 ? 0.0 : 1000.0 * static_cast<double>(beats_) / static_cast<double>(sample_);
 }
 
-void Apex6EventGate::addScores(const std::vector<float>& scores, const std::vector<float>& rhythm) {
+void Apex6EventGate::addScores(const std::vector<float>& scores, const std::vector<float>& rhythm,
+                               const std::vector<Apex6EffectScores>& effects) {
     scores_.insert(scores_.end(), scores.begin(), scores.end());
     for (std::size_t index = 0; index < scores.size(); ++index) {
         rhythmScores_.push_back(index < rhythm.size() ? rhythm[index] : 0.0F);
+        effectScores_.push_back(index < effects.size() ? effects[index] : Apex6EffectScores{});
     }
 }
 
@@ -356,7 +374,7 @@ double Apex6EventGate::opening() const noexcept {
                           (config_.highScore - config_.lowScore), 0.0, 1.0);
 }
 
-void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
+std::array<double, 2> Apex6EventGate::loudness(const Pending& pending, std::size_t index) const {
     double left = 0.0;
     double right = 0.0;
     std::size_t count = 0;
@@ -382,8 +400,11 @@ void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
         listen(next, 0);
     }
     count += ahead;
-    left = std::sqrt(left / static_cast<double>(count));
-    right = std::sqrt(right / static_cast<double>(count));
+    return {std::sqrt(left / static_cast<double>(count)), std::sqrt(right / static_cast<double>(count))};
+}
+
+void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
+    const auto [left, right] = loudness(pending, index);
     const double level = (std::max)(left, right);
     if (level < kSmallestBeatLevel) return;
     const double strength = (std::min)(kLargestThump, kSmallestThump + kThumpPerLevel * level) *
@@ -411,8 +432,12 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
             current_ += (wanted - current_) * config_.smoothing;
             const auto heard = (std::min)(heardScores(), firstScore_ + rhythmScores_.size());
             for (; nextBeatScore_ < heard; ++nextBeatScore_) {
-                if (detector_.add(rhythmScores_[static_cast<std::size_t>(nextBeatScore_ - firstScore_)])) {
-                    startThump(pending, index);
+                const auto at = static_cast<std::size_t>(nextBeatScore_ - firstScore_);
+                const bool beat = detector_.add(rhythmScores_[at]);
+                if (beat) startThump(pending, index);
+                if (const auto effect = voices_.add(effectScores_[at], opening(), beat)) {
+                    const auto [effectLeft, effectRight] = loudness(pending, index);
+                    voices_.play(*effect, effectLeft, effectRight);
                 }
             }
             rhythmHistory_.push_back({pending.rhythm.leftHapticSamples[index] * kMotorFullScale / kWaveformFullScale,
@@ -426,12 +451,15 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 ++thump.age;
             }
             std::erase_if(thumps_, [](const Thump& thump) { return thump.age >= kThumpSamples; });
-            const auto mix = [&](std::int16_t action, double beat) {
-                const double value = static_cast<double>(action) * current_ + beat * (1.0 - current_);
+            const auto effect = voices_.next();
+            const double effectScale = config_.effectStrength * kWaveformFullScale / kMotorFullScale;
+            const auto mix = [&](std::int16_t action, double beat, double voice) {
+                const double value =
+                    static_cast<double>(action) * current_ + beat * (1.0 - current_) + voice * effectScale;
                 return static_cast<std::int16_t>(std::clamp(value, -kWaveformFullScale, kWaveformFullScale));
             };
-            left = mix(left, beatLeft);
-            right = mix(right, beatRight);
+            left = mix(left, beatLeft, effect[0]);
+            right = mix(right, beatRight, effect[1]);
             ++sample_;
         }
         const auto heard = heardScores();
@@ -439,6 +467,7 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
         while (scores_.size() > 1 && firstScore_ < keep && firstScore_ < nextBeatScore_) {
             scores_.pop_front();
             rhythmScores_.pop_front();
+            effectScores_.pop_front();
             ++firstScore_;
         }
     }

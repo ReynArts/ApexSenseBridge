@@ -5,12 +5,15 @@
 #include "dualsense/Apex6RecognizedHaptics.h"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -358,9 +361,244 @@ void testGateForwardsTheOtherMessages() {
     assert(awake == 5 && waveforms == 5);
 }
 
+constexpr std::uint32_t kEffectOutputs = 9;
+
+std::vector<std::uint8_t> effectModel(const std::array<float, kEffectOutputs>& biases, std::uint32_t lastEffect = 6,
+                                      std::optional<std::uint32_t> secondAction = std::nullopt) {
+    std::vector<std::uint8_t> bytes{'A', 'S', 'B', 'E'};
+    for (const std::uint32_t value : {secondAction ? 4U : 3U, 128U, static_cast<std::uint32_t>(kProjection),
+                                      static_cast<std::uint32_t>(kHidden), kEffectOutputs}) {
+        word(bytes, value);
+    }
+    real(bytes, -3.0F);
+    real(bytes, 2.0F);
+    word(bytes, 0);
+    for (std::uint32_t effect = 1; effect < 6; ++effect) word(bytes, effect);
+    word(bytes, lastEffect);
+    if (secondAction) word(bytes, *secondAction);
+    const std::size_t weights = kProjection * 128 + kProjection + 3 * kHidden * kProjection + 3 * kHidden * kHidden +
+                                6 * kHidden + kEffectOutputs * kHidden;
+    for (std::size_t index = 0; index < weights; ++index) real(bytes, 0.0F);
+    for (const float bias : biases) real(bytes, bias);
+    return bytes;
+}
+
+void testSecondActionOutputAlsoOpens() {
+    const auto sound = noise(4800);
+    const auto action = [&](float first, float second) {
+        Apex6EventRecognizer recognizer;
+        std::string error;
+        assert(recognizer.parse(effectModel({-9, -9, -9, -9, -9, -9, -9, second, first}, 6, 7), error));
+        assert(recognizer.hasRhythm() && recognizer.hasEffects());
+        std::vector<float> scores;
+        recognizer.process(sound.data(), 4800, scores);
+        assert(!scores.empty());
+        return scores[0];
+    };
+    assert(action(-9, -9) < 0.01F);
+    assert(action(9, -9) > 0.99F);
+    assert(action(-9, 9) > 0.99F);
+
+    Apex6EventRecognizer broken;
+    std::string error;
+    assert(!broken.parse(effectModel({}, 6, kEffectOutputs - 1), error));
+    auto cut = effectModel({}, 6, 7);
+    cut.resize(62);
+    assert(!broken.parse(cut, error));
+    auto unknown = effectModel({}, 6, 7);
+    unknown[4] = 5;
+    assert(!broken.parse(unknown, error));
+    assert(!broken.loaded());
+}
+
+void testReadsTheEffectOutputs() {
+    Apex6EventRecognizer recognizer;
+    std::string error;
+    assert(recognizer.parse(effectModel({-9, 9, -9, -9, -9, -9, 0, 5, -9}), error));
+    assert(recognizer.hasRhythm());
+    assert(recognizer.hasEffects());
+    std::vector<float> scores;
+    std::vector<float> rhythm;
+    std::vector<Apex6EffectScores> effects;
+    const auto sound = noise(4800);
+    recognizer.process(sound.data(), 4800, scores, &rhythm, &effects);
+    assert(!scores.empty() && scores.size() == effects.size() && scores.size() == rhythm.size());
+    assert(effects[0][0] > 0.99F && effects[0][1] < 0.01F && std::fabs(effects[0][5] - 0.5F) < 0.001F);
+    assert(scores[0] < 0.01F && rhythm[0] < 0.01F);
+
+    Apex6EventRecognizer broken;
+    assert(!broken.parse(effectModel({}, kEffectOutputs - 1), error));
+    auto cut = effectModel({});
+    cut.resize(40);
+    assert(!broken.parse(cut, error));
+    assert(!broken.loaded());
+    assert(recognizer.parse(rhythmModel(0.0F, 0.0F), error));
+    assert(!recognizer.hasEffects());
+}
+
+Apex6EffectScores only(Apex6Effect effect, float score = 1.0F) {
+    Apex6EffectScores scores{};
+    scores[static_cast<std::size_t>(effect)] = score;
+    return scores;
+}
+
+std::vector<Apex6Effect> heard(Apex6EffectVoices& voices, const Apex6EffectScores& scores, std::size_t loud,
+                               std::size_t quiet, double opening = 0.0, bool hooves = false) {
+    std::vector<Apex6Effect> effects;
+    for (std::size_t index = 0; index < loud + quiet; ++index) {
+        if (const auto effect = voices.add(index < loud ? scores : Apex6EffectScores{}, opening, hooves && index == 0)) {
+            effects.push_back(*effect);
+        }
+    }
+    return effects;
+}
+
+void testEachEffectPlaysOnce() {
+    for (const auto effect : {Apex6Effect::Clash, Apex6Effect::Strike, Apex6Effect::Swing, Apex6Effect::Shot,
+                              Apex6Effect::Step}) {
+        Apex6EffectVoices voices;
+        assert(heard(voices, {}, 0, 20).empty());
+        const auto effects = heard(voices, only(effect), 3, 20);
+        assert(effects.size() == 1 && effects[0] == effect);
+    }
+}
+
+void testActionHidesTheSmallEffects() {
+    for (const auto effect : {Apex6Effect::Strike, Apex6Effect::Swing, Apex6Effect::Shot, Apex6Effect::Step}) {
+        Apex6EffectVoices voices;
+        assert(heard(voices, {}, 0, 5).empty());
+        assert(heard(voices, only(effect), 3, 20, 1.0).empty());
+    }
+    Apex6EffectVoices voices;
+    assert(heard(voices, {}, 0, 5).empty());
+    assert(heard(voices, only(Apex6Effect::Clash), 3, 20, 0.9).size() == 1);
+    assert(heard(voices, only(Apex6Effect::Clash), 3, 20, 1.0).empty());
+}
+
+void testHoovesHideStepsStrikesAndShots() {
+    for (const auto effect : {Apex6Effect::Step, Apex6Effect::Strike, Apex6Effect::Shot}) {
+        Apex6EffectVoices voices;
+        assert(heard(voices, {}, 0, 5).empty());
+        assert(heard(voices, only(effect), 3, 20, 0.0, true).empty());
+        assert(heard(voices, {}, 0, 200).empty());
+        assert(heard(voices, only(effect), 3, 20).size() == 1);
+    }
+    Apex6EffectVoices voices;
+    assert(heard(voices, {}, 0, 5).empty());
+    assert(heard(voices, only(Apex6Effect::Clash), 3, 20, 0.0, true).size() == 1);
+}
+
+void testSwordFightsHaveNoEngine() {
+    for (const int clashes : {1, 2}) {
+        Apex6EffectVoices voices;
+        assert(heard(voices, {}, 0, 5).empty());
+        for (int clash = 0; clash < clashes; ++clash) {
+            assert(heard(voices, only(Apex6Effect::Clash), 3, 20).size() == 1);
+        }
+        for (int score = 0; score < 600; ++score) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
+        assert(voices.driving() == (clashes == 1));
+        for (int score = 0; score < 1000; ++score) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
+        assert(voices.driving());
+    }
+}
+
+double loudest(Apex6EffectVoices& voices, std::size_t samples, std::size_t side = 0) {
+    double highest = 0.0;
+    for (std::size_t index = 0; index < samples; ++index) highest = (std::max)(highest, std::fabs(voices.next()[side]));
+    return highest;
+}
+
+void testEffectsKeepTheirOrderOfStrength() {
+    std::array<double, 3> strength{};
+    const std::array<Apex6Effect, 3> order{Apex6Effect::Step, Apex6Effect::Swing, Apex6Effect::Clash};
+    for (std::size_t index = 0; index < order.size(); ++index) {
+        Apex6EffectVoices voices;
+        voices.play(order[index], 40.0, 40.0);
+        strength[index] = loudest(voices, 240);
+        assert(loudest(voices, 100) == 0.0);
+    }
+    assert(strength[0] >= 9.0 && strength[0] <= 17.5);
+    assert(strength[1] > strength[0] && strength[1] <= 34.5);
+    assert(strength[2] > 2.0 * strength[1] && strength[2] <= 105.5);
+}
+
+void testStepsAlternateBetweenTheGrips() {
+    Apex6EffectVoices voices;
+    for (int step = 0; step < 4; ++step) {
+        voices.play(Apex6Effect::Step, 10.0, 10.0);
+        double left = 0.0;
+        double right = 0.0;
+        for (int sample = 0; sample < 240; ++sample) {
+            const auto output = voices.next();
+            left = (std::max)(left, std::fabs(output[0]));
+            right = (std::max)(right, std::fabs(output[1]));
+        }
+        assert(step % 2 == 0 ? left > right : right > left);
+    }
+}
+
+void testEngineNeedsToLast() {
+    Apex6EffectVoices voices;
+    double brief = 0.0;
+    for (int score = 0; score < 100; ++score) {
+        assert(!voices.add(only(Apex6Effect::Engine), 0.0, false));
+        brief = (std::max)(brief, loudest(voices, 10));
+    }
+    assert(!voices.driving() && brief == 0.0);
+    for (int score = 0; score < 300; ++score) {
+        assert(!voices.add(only(Apex6Effect::Engine), 0.0, false));
+        (void)loudest(voices, 10);
+    }
+    assert(voices.driving());
+    const double running = loudest(voices, 100);
+    assert(running > 15.0 && running < 40.0);
+    assert(heard(voices, only(Apex6Effect::Step), 3, 0).empty());
+    for (int score = 0; score < 400; ++score) {
+        assert(!voices.add({}, 0.0, false));
+        (void)loudest(voices, 10);
+    }
+    assert(!voices.driving());
+    (void)loudest(voices, 1000);
+    assert(loudest(voices, 100) == 0.0);
+}
+
+void testEffectsReachTheGate() {
+    const auto run = [](double strength) {
+        Apex6EventGateConfig config;
+        config.delayMs = 104.0;
+        config.effectStrength = strength;
+        Apex6EventGate gate(config);
+        int highest = 0;
+        for (std::uint32_t index = 0; index < 125; ++index) {
+            std::vector<float> scores(index % 4 == 3 ? 2 : 1, 0.0F);
+            std::vector<Apex6EffectScores> effects(scores.size());
+            if (index == 40 || index == 41) effects[0] = only(Apex6Effect::Clash);
+            gate.addScores(scores, {}, effects);
+            const auto message = block(index, 3000);
+            gate.handle(message, [&](const DualSenseFeedback& feedback) {
+                for (const auto sample : feedback.leftHapticSamples) highest = (std::max)(highest, std::abs(static_cast<int>(sample)));
+            }, &message);
+        }
+        assert(gate.voices().played(Apex6Effect::Clash) == 1);
+        return highest;
+    };
+    assert(run(1.0) > 8000);
+    assert(run(0.0) == 0);
+}
+
 } // namespace
 
 int main() {
+    testReadsTheEffectOutputs();
+    testSecondActionOutputAlsoOpens();
+    testEachEffectPlaysOnce();
+    testActionHidesTheSmallEffects();
+    testHoovesHideStepsStrikesAndShots();
+    testEffectsKeepTheirOrderOfStrength();
+    testStepsAlternateBetweenTheGrips();
+    testEngineNeedsToLast();
+    testSwordFightsHaveNoEngine();
+    testEffectsReachTheGate();
     testRejectsBrokenModels();
     testScoresDoNotDependOnPacketSize();
     testScoreIsReadyInTimeForTheGate();

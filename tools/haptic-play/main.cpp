@@ -76,6 +76,7 @@ struct Options {
     bool force = false;
     std::string keyPath;
     std::string audioPath;
+    std::string stopFile;
     bool preview = false;
     unsigned audioLeadMs = 0;
 };
@@ -176,9 +177,9 @@ void beepCue(unsigned count) {
 }
 
 void usage() {
-    std::puts("usage: ApexSenseBridgeHapticPlay <label=stream.i8> <label=stream.i8> [...]\n"
+    std::puts("usage: ApexSenseBridgeHapticPlay <label=stream.i8> [...]\n"
               "         [--start <ms>] [--length <ms>] [--scale <percent>] [--gap <ms>] [--blind <key-file>] [--force]\n"
-              "         [--audio <pcm16.wav>] [--audio-lead <ms>] [--preview]\n"
+              "         [--audio <pcm16.wav>] [--audio-lead <ms>] [--stop-file <path>] [--preview]\n"
               "Plays interleaved L/R int8 streams (1 kHz, from the bench --dump) on the grips of an APEX 6 Pro.\n"
               "Each variant is announced by N beeps and by N short buzzes in the grips, the end by one long buzz.\n"
               "Variant N is announced by N beeps. With --blind the order is shuffled and the key written to the file.");
@@ -197,6 +198,7 @@ bool parse(int argc, char** argv, Options& options) {
             options.keyPath = argv[++index];
         } else if (argument == "--audio" && hasValue) options.audioPath = argv[++index];
         else if (argument == "--audio-lead" && hasValue) options.audioLeadMs = static_cast<unsigned>(std::atoi(argv[++index]));
+        else if (argument == "--stop-file" && hasValue) options.stopFile = argv[++index];
         else if (argument == "--preview") options.preview = true;
         else if (argument == "--force") options.force = true;
         else if (argument.find('=') != std::string::npos && argument.rfind("--", 0) != 0) {
@@ -204,7 +206,7 @@ bool parse(int argc, char** argv, Options& options) {
             options.inputs.emplace_back(argument.substr(0, split), argument.substr(split + 1));
         } else return false;
     }
-    return options.inputs.size() >= 2 && options.scalePercent >= 1 && options.scalePercent <= 400;
+    return !options.inputs.empty() && options.scalePercent >= 1 && options.scalePercent <= 400;
 }
 
 } // namespace
@@ -238,6 +240,15 @@ int main(int argc, char** argv) {
     }
 
     const asb::tools::ConsoleStop consoleStop;
+    std::jthread stopWatcher;
+    if (!options.stopFile.empty()) {
+        stopWatcher = std::jthread([path = options.stopFile](std::stop_token token) {
+            while (!token.stop_requested()) {
+                if (std::ifstream(path).good()) gStop.store(true);
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+        });
+    }
     timeBeginPeriod(1);
     const auto writer = asb::tools::runningPadWriter();
     if (!writer.empty() && !options.force) {
@@ -287,6 +298,8 @@ int main(int argc, char** argv) {
         player.cue(static_cast<unsigned>(position + 1));
         player.silence(700);
         if (!options.audioPath.empty()) {
+            std::puts("sound");
+            std::fflush(stdout);
             PlaySoundA(options.audioPath.c_str(), nullptr, SND_FILENAME | SND_ASYNC);
             player.silence(options.audioLeadMs);
         }
