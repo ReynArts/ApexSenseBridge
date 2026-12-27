@@ -1238,53 +1238,90 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::Apex4GyroValidation apex4GyroValidation;
     std::string asyncWriteError;
 
-    enum class LossOutcome { Resumed, Stopped, GaveUp };
+    enum class LossOutcome { Resumed, Stopped, ModelChanged, GaveUp };
+    enum class AttachOutcome { Waiting, Attached, ModelChanged };
     const bool reattachSupported =
         options.reattachWindow.count() > 0 && device->identity().has_value();
     const bool singleControllerSession = candidateSelection.candidates <= 1;
+    const bool modelChangeDetectionAllowed =
+        singleControllerSession && !options.deviceIndex && !options.devicePath;
     std::optional<asb::flydigi::Apex5Identity> lastIdentity = device->identity();
+    std::string modelChangeDescription;
+    std::string sessionStoppedMessage = "Bridge stopped and controller state restored.";
     asb::cli::PhysicalReattachBudget reattachBudget;
     unsigned int physicalReattaches = 0;
     std::chrono::milliseconds physicalLostTotal{0};
     bool physicalAbsent = false;
 
-    const auto attachReturningController = [&](const asb::HidDeviceInfo& lostInterface,
-                                               std::string& attachError) -> bool {
+    const auto attachReturningController =
+        [&](const asb::HidDeviceInfo& lostInterface, std::string& attachError) -> AttachOutcome {
         std::string findError;
         const auto candidates = asb::flydigi::Apex5Device::findCandidates(findError);
         const auto selected = asb::cli::selectReturningController(
             lostInterface, candidates, singleControllerSession && !apex6Pro);
         if (!selected) {
-            attachError = findError.empty() ? "the controller is not visible yet" : findError;
-            return false;
+            std::string replacementError;
+            if (modelChangeDetectionAllowed && lastIdentity) {
+                const auto replacements =
+                    asb::cli::differentModelReattachCandidates(lostInterface, candidates);
+                for (const auto index : replacements) {
+                    std::string probeError;
+                    auto probe = asb::flydigi::Apex5Device::open(candidates[index], probeError);
+                    if (!probe) {
+                        replacementError = probeError;
+                        continue;
+                    }
+                    if (!probe->verifyIdentity(probeError, stopRequested)) {
+                        replacementError = probeError;
+                        continue;
+                    }
+                    const auto& returned = *probe->identity();
+                    if (!asb::cli::differentIdentityModelFamily(
+                            lastIdentity->isApex4(), lastIdentity->isApex5(),
+                            lastIdentity->isApex6(), returned.isApex4(),
+                            returned.isApex5(), returned.isApex6())) {
+                        replacementError =
+                            "the returning controller does not match the original Apex model";
+                        continue;
+                    }
+                    modelChangeDescription = returned.describe();
+                    return AttachOutcome::ModelChanged;
+                }
+            }
+            attachError = !replacementError.empty()
+                ? replacementError
+                : (findError.empty() ? "the controller is not visible yet" : findError);
+            return AttachOutcome::Waiting;
         }
         const auto& candidate = candidates[*selected];
         if (apex6Pro && !lostInterface.serial.empty() && !candidate.serial.empty() &&
             lostInterface.serial != candidate.serial) {
             attachError = "the returning controller has a different serial number";
-            return false;
+            return AttachOutcome::Waiting;
         }
-        if (!device->reopen(candidate, attachError)) return false;
+        if (!device->reopen(candidate, attachError)) return AttachOutcome::Waiting;
         if (!device->verifyIdentity(attachError, stopRequested)) {
             device->closeTransport();
-            return false;
+            return AttachOutcome::Waiting;
         }
         const auto& returned = *device->identity();
+        if (lastIdentity &&
+            asb::cli::differentIdentityModelFamily(
+                lastIdentity->isApex4(), lastIdentity->isApex5(),
+                lastIdentity->isApex6(), returned.isApex4(), returned.isApex5(),
+                returned.isApex6())) {
+            modelChangeDescription = returned.describe();
+            device->closeTransport();
+            return AttachOutcome::ModelChanged;
+        }
         if (apex6Pro && (!lastIdentity || !returned.isApex6() ||
                          returned.deviceType() != lastIdentity->deviceType() ||
                          !returned.supportsRealtimeHaptics())) {
             attachError = "the returning device does not match the original Apex 6 haptics model";
             device->closeTransport();
-            return false;
+            return AttachOutcome::Waiting;
         }
-        if (lastIdentity &&
-            !asb::cli::sameControllerFamily(lastIdentity->isApex4(), lastIdentity->isApex5(),
-                                            returned.isApex4(), returned.isApex5())) {
-            attachError = "a different APEX model answered on the returning interface";
-            device->closeTransport();
-            return false;
-        }
-        return true;
+        return AttachOutcome::Attached;
     };
 
     unsigned int isolationRefreshFailures = 0;
@@ -1516,7 +1553,11 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
             if (now >= nextScan) {
                 std::string attachError;
-                bool attached = attachReturningController(lostInterface, attachError);
+                const auto attachOutcome = attachReturningController(lostInterface, attachError);
+                if (attachOutcome == AttachOutcome::ModelChanged) {
+                    return LossOutcome::ModelChanged;
+                }
+                bool attached = attachOutcome == AttachOutcome::Attached;
                 std::string bringUpError;
                 bool fatal = false;
                 asb::dualsense::DualSenseInputState fresh{};
@@ -1587,6 +1628,18 @@ int commandBridgeTriggers(int argc, char** argv) {
         const auto outcome = reattachSupported
             ? resumeAfterPhysicalLoss(cause, failureMessage)
             : LossOutcome::GaveUp;
+        if (outcome == LossOutcome::ModelChanged) {
+            if (sessionControl) sessionControl->markInterrupted(
+                asb::platform::SessionInterruption::ModelChanged);
+            sessionStoppedMessage =
+                "Physical APEX model changed from " +
+                (lastIdentity ? lastIdentity->describe()
+                              : std::string("the original controller")) +
+                " to " + modelChangeDescription +
+                "; the bridge stops so that it can start again with the new controller.";
+            std::cout << sessionStoppedMessage << std::endl;
+            return outcome;
+        }
         if (outcome != LossOutcome::GaveUp) return outcome;
         inputProxyFailed = true;
         if (sessionControl) sessionControl->markInterrupted(
@@ -2628,7 +2681,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     if (sessionControl &&
         !sessionControl->publish(asb::platform::SessionPhase::Stopped, 0,
-                                 "Bridge stopped and controller state restored.", error)) {
+                                 sessionStoppedMessage, error)) {
         std::cerr << "Bridge session completion status failed: " << error << '\n';
         return 13;
     }

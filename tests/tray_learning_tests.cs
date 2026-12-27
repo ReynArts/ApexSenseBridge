@@ -107,6 +107,7 @@ internal static class TrayLearningTests
             TestControllerLostLocalization();
             TestControllerLostIsNotAFailure();
             TestControllerLostOnExternalSession();
+            TestModelChangeRestart();
             TestRecoveryCancelledDuringStartup();
             TestRecoveryGameLifetimeTracking();
             TestStartRetryPolicy();
@@ -2408,6 +2409,18 @@ internal static class TrayLearningTests
                 view.WriteArray(16, runtimeMessage, 0, runtimeMessage.Length);
                 return runtimeCode;
             }
+            var modelChange = Environment.GetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE");
+            if (!string.IsNullOrEmpty(modelChange) && !stop.WaitOne(900))
+            {
+                progress.Write(8, 31u);
+                progress.Write(12, 5u);
+                var message = Encoding.UTF8.GetBytes(modelChange);
+                view.Write(6, (ushort)4);
+                view.Write(8, 0);
+                view.Write(12, (uint)message.Length);
+                view.WriteArray(16, message, 0, message.Length);
+                return 0;
+            }
             if (Array.IndexOf(args, "--disconnect") >= 0 && !stop.WaitOne(900))
             {
                 progress.Write(12, 1u);
@@ -3335,6 +3348,56 @@ internal static class TrayLearningTests
                 }
             }
             finally { Environment.SetEnvironmentVariable("ASB_TEST_LOSS_EVENT", null); }
+        }
+    }
+
+    private static void TestModelChangeRestart()
+    {
+        var executable = Assembly.GetExecutingAssembly().Location;
+        const string reason = "Physical APEX model changed (test).";
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE", reason);
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.ModelChangeTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            string stoppedReason = null, error;
+            int errors = 0, exitCode;
+            manager.SessionError += value => Interlocked.Increment(ref errors);
+            manager.SessionStopped += value => Volatile.Write(ref stoppedReason, value);
+            Assert(manager.StartSession("Manual bridge", "standard", new TraySettings(), 2, out error),
+                "The fake model-change session did not start: " + error);
+            WaitUntil(() => Volatile.Read(ref stoppedReason) != null, TimeSpan.FromSeconds(5), "The model-change stop was not observed.");
+            Assert(stoppedReason == reason && manager.StateName == "Stopped" && manager.LastReason == null && errors == 0,
+                "A model change was reported as a failure.");
+            Assert(!manager.Recovery.Pending && !manager.AutomaticActivationBlocked && manager.TakeControllerLoss() == null,
+                "A model change offered crash recovery or blocked automatic activation.");
+            string unexpected;
+            Assert(!manager.TryTakeUnexpectedExit(out exitCode, out unexpected), "A model change counted as a failed game session.");
+            var request = manager.TakeModelChange();
+            Assert(request != null && request.ModelChanged && request.Title == "Manual bridge" &&
+                   request.Profile == "standard" && request.ApexSlot == 2, "The session could not start again with the new model.");
+            Assert(manager.TakeModelChange() == null, "The model change was handled twice.");
+
+            var settings = new TraySettings { ForcedProfile = "standard" };
+            bool ready = false;
+            int starts = 0, failures = 0;
+            using (var waiter = new BridgeControllerWaiter(settings, () => false, () => false, () => ready,
+                (BridgeRequest value, out int code) => { starts++; code = 0; return true; }, null, () => failures++))
+            {
+                Assert(waiter.TryArm(request), "The new controller needs the wait option to be used.");
+                Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting, "The bridge did not wait for the new controller.");
+                ready = true;
+                Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Started && starts == 1, "The bridge did not start with the new controller.");
+                ready = false;
+                waiter.TryArm(request);
+                for (int step = 1; step < BridgeControllerWaiter.ModelChangeSteps; step++) waiter.Step();
+                Assert(waiter.IsWaiting && waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 &&
+                       settings.ForcedProfile == "none", "The wait for the new controller never ends.");
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_MODEL_CHANGE", null);
+            manager.Dispose();
         }
     }
 

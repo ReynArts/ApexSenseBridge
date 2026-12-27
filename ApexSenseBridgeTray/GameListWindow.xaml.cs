@@ -3779,7 +3779,7 @@ namespace ApexSenseBridgeTray
             bool waiting = IsWaitingForController();
             settings.ManualBridgeWaitForever = !settings.ManualBridgeWaitForever;
             settings.Save();
-            if (waiting && settings.ForcedProfile == "standard") ToggleManualBridge();
+            if (waiting && !settings.ManualBridgeWaitForever && settings.ForcedProfile == "standard") ToggleManualBridge();
             UpdateSettingsView();
         }
 

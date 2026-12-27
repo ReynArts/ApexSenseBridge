@@ -9,11 +9,13 @@ namespace ApexSenseBridgeTray.Services
         public string Title { get; set; }
         public string Profile { get; set; }
         public int ApexSlot { get; set; }
+        public bool ModelChanged { get; set; }
     }
 
     internal sealed class BridgeControllerWaiter : IDisposable
     {
         internal enum StepResult { Idle, Waiting, Started, Failed, Cancelled }
+        internal const int ModelChangeSteps = 10;
         internal delegate bool SessionStarter(BridgeRequest request, out int exitCode);
 
         private readonly TraySettings settings;
@@ -27,6 +29,7 @@ namespace ApexSenseBridgeTray.Services
         private readonly Timer timer;
         private BridgeRequest pending;
         private int attempts;
+        private int steps;
         private bool disposed;
 
         public BridgeControllerWaiter(TraySettings settings, Func<bool> sessionActive, Func<bool> sessionOccupied,
@@ -54,12 +57,13 @@ namespace ApexSenseBridgeTray.Services
 
         public bool TryArm(BridgeRequest request)
         {
-            if (request == null || !Wanted()) return false;
+            if (request == null || !Wanted(request)) return false;
             lock (gate)
             {
                 if (disposed) return false;
                 pending = request;
                 attempts = 0;
+                steps = 0;
                 timer.Change(DelayAfter(0), Timeout.Infinite);
             }
             RaiseChanged();
@@ -91,29 +95,40 @@ namespace ApexSenseBridgeTray.Services
         internal StepResult Step()
         {
             BridgeRequest request;
-            lock (gate) request = pending;
+            bool last;
+            lock (gate)
+            {
+                request = pending;
+                last = ++steps >= ModelChangeSteps && !settings.ManualBridgeWaitForever;
+            }
             if (request == null) return StepResult.Idle;
-            if (!Wanted() || sessionActive()) return Finish(request, StepResult.Cancelled);
-            if (sessionOccupied() || !controllerReady()) return StepResult.Waiting;
+            if (!Wanted(request) || sessionActive()) return Finish(request, StepResult.Cancelled);
+            if (sessionOccupied()) return StepResult.Waiting;
+            if (!controllerReady()) return last ? Fail(request) : StepResult.Waiting;
             if (!IsPending(request)) return StepResult.Cancelled;
-            if (!Wanted() || sessionActive()) return Finish(request, StepResult.Cancelled);
+            if (!Wanted(request) || sessionActive()) return Finish(request, StepResult.Cancelled);
             if (sessionOccupied()) return StepResult.Waiting;
 
             int exitCode;
             if (startSession(request, out exitCode)) return Finish(request, StepResult.Started);
             if (!IsPending(request)) return StepResult.Cancelled;
-            if (!Wanted()) return Finish(request, StepResult.Cancelled);
-            if (exitCode == StartRetryPolicy.IdentityCheckFailedExitCode || sessionActive() || sessionOccupied())
-                return StepResult.Waiting;
+            if (!Wanted(request)) return Finish(request, StepResult.Cancelled);
+            if (sessionActive() || sessionOccupied()) return StepResult.Waiting;
+            if (exitCode == StartRetryPolicy.IdentityCheckFailedExitCode && !last) return StepResult.Waiting;
+            return Fail(request);
+        }
+
+        private StepResult Fail(BridgeRequest request)
+        {
             settings.ForcedProfile = "none";
             Finish(request, StepResult.Failed);
             if (failed != null) failed();
             return StepResult.Failed;
         }
 
-        private bool Wanted()
+        private bool Wanted(BridgeRequest request)
         {
-            return settings.ManualBridgeWaitForever &&
+            return (settings.ManualBridgeWaitForever || request.ModelChanged) &&
                    string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
         }
 

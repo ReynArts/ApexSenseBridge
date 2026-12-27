@@ -24,6 +24,7 @@ namespace ApexSenseBridge.Common
         private const ushort ProtocolVersion = 1;
         private const int StatusSize = 512;
         internal const uint PhysicalLostStage = 16;
+        internal const uint ModelChangedInterruption = 5;
 
         private readonly Action<string> logInfo;
         private readonly Action<string> logError;

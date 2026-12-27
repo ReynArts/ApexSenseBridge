@@ -78,6 +78,7 @@ namespace ApexSenseBridgeTray.Services
         private string activeControllerKey;
         private string manualModeGame;
         private string appliedTuningTitle;
+        private BridgeRequest modelChangeRequest;
         private bool stopAfterStart;
         private string lastReason;
         private bool failed;
@@ -100,6 +101,16 @@ namespace ApexSenseBridgeTray.Services
         public void UpdateRecoveryController(bool available) { lock (syncLock) recovery.ControllerDetected(available); }
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
         internal void RefreshState() { StateChanged?.Invoke(); }
+
+        internal BridgeRequest TakeModelChange()
+        {
+            lock (syncLock)
+            {
+                var request = modelChangeRequest;
+                modelChangeRequest = null;
+                return request;
+            }
+        }
 
         internal BridgeRequest TakeControllerLoss()
         {
@@ -231,7 +242,12 @@ namespace ApexSenseBridgeTray.Services
             if (string.IsNullOrWhiteSpace(lastReason) || status.Phase == SessionPhase.Ready || status.Phase == SessionPhase.Stopping)
                 lastReason = "Loc_ErrEngineUnexpectedExit";
             exitReason = lastReason;
-            unexpectedExit = true;
+            bool modelChanged = status.Interruption == BridgeSession.ModelChangedInterruption;
+            modelChangeRequest = modelChanged
+                ? new BridgeRequest { Title = activeGameTitle, Profile = activeProfileName, ApexSlot = activeApexSlot, ModelChanged = true }
+                : null;
+            if (modelChanged && !failed) lastReason = null;
+            unexpectedExit = !modelChanged;
             unexpectedExitCode = status.ExitCode;
             if (!recovery.Offer(activeGameTitle, activeProfileName, activeApexSlot, status.Interruption, status.Stages)) recovery.Clear();
             activeSession.Dispose();
@@ -467,6 +483,7 @@ namespace ApexSenseBridgeTray.Services
                 lastReason = null;
                 failed = false;
                 unexpectedExit = false;
+                modelChangeRequest = null;
                 controllerLost = false;
                 controller = null;
                 activeProfileName = profileName;
@@ -588,6 +605,7 @@ namespace ApexSenseBridgeTray.Services
                     controllerSwitchCancelled = true;
                 recovery.Clear();
                 unexpectedExit = false;
+                modelChangeRequest = null;
                 if (isStarting && activeSession == null) stopAfterStart = true;
                 if (activeSession == null) return;
                 sessionToStop = activeSession;

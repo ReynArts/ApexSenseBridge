@@ -48,6 +48,15 @@
   applies when the controller stays away too long during a session. The wait ends when
   continuous activation is turned off, or if the start fails for another reason. **Not yet
   checked with a controller.**
+- **Swap one APEX model for another during a session**
+  ([#141](https://github.com/ReynArts/ApexSenseBridge/pull/141) by flippo2kk). When the
+  controller in use disappears and another APEX model takes its place, the bridge no longer
+  waits for the old one. It stops cleanly, and the Tray starts it again for the new model,
+  with the same game and profile, even when its window is closed. The virtual DualSense
+  disappears for a few seconds, so some games may need a restart. A session started by
+  Playnite stops and must be started again. When several controllers were connected at the
+  start, the bridge keeps waiting for the chosen one. **Not yet checked with two
+  controllers.**
 
 ## 1.2.1
 

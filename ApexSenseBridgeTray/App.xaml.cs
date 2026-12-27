@@ -439,9 +439,20 @@ namespace ApexSenseBridgeTray
 
         private bool WaitAfterControllerLoss()
         {
-            if (!settings.ManualBridgeWaitForever || settings.ForcedProfile != "standard") return false;
-            var request = sessionManager.TakeControllerLoss();
-            return request != null && controllerWaiter.TryArm(request);
+            if (settings.ForcedProfile != "standard") return false;
+            var request = sessionManager.TakeModelChange() ??
+                (settings.ManualBridgeWaitForever ? sessionManager.TakeControllerLoss() : null);
+            return request != null && controllerWaiter.TryArm(request) && !request.ModelChanged;
+        }
+
+        private void NotifyControllerNotFound()
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (settings.EnableNotifications && notifyIcon != null)
+                    notifyIcon.ShowBalloonTip(4000, LocalizationManager.Get("Loc_NotificationWarning"),
+                        LocalizationManager.Get("Loc_ErrNoApexHid"), ToolTipIcon.Warning);
+            }));
         }
 
         private Func<bool> CreateControllerProbe()
@@ -465,12 +476,14 @@ namespace ApexSenseBridgeTray
                 () => sessionManager.IsBusy || sessionManager.AutomaticActivationBlocked || sessionManager.HasExternalSession,
                 CreateControllerProbe(),
                 (BridgeRequest request, out int exitCode) => sessionManager.StartSession(
-                    request.Title, request.Profile, settings, request.ApexSlot, IsWaitingAnnouncement, out error, out exitCode),
+                    request.Title, request.Profile, settings, request.ApexSlot,
+                    (code, reason) => code == StartRetryPolicy.IdentityCheckFailedExitCode, out error, out exitCode),
                 sessionManager.RefreshState,
                 () =>
                 {
                     AppLog.WriteLine("tray_detection.log",
                         "The bridge could not start after the controller came back (" + error + "). Automatic detection resumes.");
+                    if (!settings.ManualBridgeWaitForever) NotifyControllerNotFound();
                     monitorService.ForceCheck();
                 });
         }
