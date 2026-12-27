@@ -11,6 +11,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -129,6 +130,20 @@ namespace ApexSenseBridgeTray
             controllerDetection.ControllersChanged += OnDetectionControllersChanged;
             controllerDetection.StatusChanged += OnDetectionStatusChanged;
             UpdateControllerStatus("disconnected");
+            batteryRefreshTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMinutes(15)
+            };
+            batteryRefreshTimer.Tick += (s, e) => { if (IsActive) RefreshHeaderBattery(false); };
+            Activated += (s, e) =>
+            {
+                if (batteryRefreshTimer != null) batteryRefreshTimer.Start();
+                RefreshHeaderBattery(false);
+            };
+            Deactivated += (s, e) =>
+            {
+                if (batteryRefreshTimer != null) batteryRefreshTimer.Stop();
+            };
             statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); };
             UpdateClock();
             IsVisibleChanged += (s, e) => UpdateStatusTimer();
@@ -1252,16 +1267,172 @@ namespace ApexSenseBridgeTray
         #region Dashboard View
 
         private string lastControllerStatus = "disconnected";
+        private System.Windows.Threading.DispatcherTimer batteryRefreshTimer;
+        private int headerBatteryRefreshGeneration;
+        private bool headerBatteryReadInFlight;
+        private bool headerBatteryShown;
+        private int headerBatteryPercent;
+        private bool headerBatteryCharging;
+        private int headerBatteryChargingStatus;
+        private DateTime lastHeaderBatteryRefreshUtc = DateTime.MinValue;
+
+        private void ClearHeaderBattery()
+        {
+            Interlocked.Increment(ref headerBatteryRefreshGeneration);
+            headerBatteryReadInFlight = false;
+            headerBatteryShown = false;
+            try
+            {
+                if (TxtHeaderBattery != null)
+                {
+                    TxtHeaderBattery.Text = "—";
+                    TxtHeaderBattery.Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xA4, 0xC3));
+                }
+                if (FillHeaderBattery != null) FillHeaderBattery.Width = 0;
+                if (IconHeaderBatteryCharging != null) IconHeaderBatteryCharging.Visibility = Visibility.Collapsed;
+                if (BtnHeaderBattery != null)
+                    BtnHeaderBattery.ToolTip = LocalizationManager.Get("Loc_HeaderBatteryHint");
+            }
+            catch { }
+        }
+
+        private void UpdateHeaderBatteryTooltip()
+        {
+            if (BtnHeaderBattery == null) return;
+            if (!headerBatteryShown)
+            {
+                BtnHeaderBattery.ToolTip = LocalizationManager.Get("Loc_HeaderBatteryHint");
+                return;
+            }
+            string key = headerBatteryChargingStatus == 2
+                ? "Loc_HeaderBatteryFullTooltip"
+                : headerBatteryCharging
+                    ? "Loc_HeaderBatteryChargingTooltip"
+                    : "Loc_HeaderBatteryTooltip";
+            BtnHeaderBattery.ToolTip = LocalizationManager.Format(key, headerBatteryPercent);
+        }
+
+        private void ApplyHeaderBattery(ControllerBatteryInfo info)
+        {
+            if (TxtHeaderBattery == null || FillHeaderBattery == null || BtnHeaderBattery == null) return;
+            if (info == null || !info.Known)
+            {
+                ClearHeaderBattery();
+                if (BtnHeaderBattery != null)
+                    BtnHeaderBattery.ToolTip = LocalizationManager.Get("Loc_HeaderBatteryUnavailableTooltip");
+                return;
+            }
+
+            headerBatteryShown = true;
+            headerBatteryPercent = info.Percent;
+            headerBatteryCharging = info.Charging;
+            headerBatteryChargingStatus = info.ChargingStatus;
+            TxtHeaderBattery.Text = info.Percent.ToString(CultureInfo.InvariantCulture) + "%";
+
+            double fillWidth = 14.0 * info.Percent / 100.0;
+            if (info.Percent > 0 && fillWidth < 1.5) fillWidth = 1.5;
+            FillHeaderBattery.Width = fillWidth;
+
+            Color fillColor;
+            if (info.Charging) fillColor = Color.FromRgb(0x7D, 0xB7, 0xFF);
+            else if (info.Percent <= 15) fillColor = Color.FromRgb(0xF8, 0x71, 0x71);
+            else if (info.Percent <= 35) fillColor = Color.FromRgb(0xFB, 0xBF, 0x24);
+            else fillColor = Color.FromRgb(0x7C, 0xE3, 0xA3);
+            FillHeaderBattery.Background = new SolidColorBrush(fillColor);
+            TxtHeaderBattery.Foreground = new SolidColorBrush(
+                info.Percent <= 15 && !info.Charging
+                    ? Color.FromRgb(0xFC, 0xA5, 0xA5)
+                    : Color.FromRgb(0xDC, 0xE8, 0xFF));
+            if (IconHeaderBatteryCharging != null)
+                IconHeaderBatteryCharging.Visibility = info.Charging ? Visibility.Visible : Visibility.Collapsed;
+            UpdateHeaderBatteryTooltip();
+        }
+
+        private void OnHeaderBatteryClick(object sender, RoutedEventArgs e)
+        {
+            // Manual refresh: always allowed while the window is active, even
+            // if a recent automatic read happened less than two seconds ago.
+            RefreshHeaderBattery(true);
+        }
+
+        private static bool IsHeaderFirmwareSupportedStatus(string status)
+        {
+            // APEX 5 and APEX 6 Pro both report a main firmware version and
+            // battery/charging state through firmware-info.
+            return string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void RefreshHeaderBattery(bool force)
+        {
+            // Battery is read ONLY while the main window is active/in focus:
+            // on activation, from the 15-minute active-only timer, when an
+            // APEX 5 / APEX 6 Pro appears, or when the user clicks the battery pill.
+            if (!IsActive) return;
+            if (!IsHeaderFirmwareSupportedStatus(lastControllerStatus)) return;
+            DateTime now = DateTime.UtcNow;
+            if (headerBatteryReadInFlight && !force) return;
+            if (!force && (now - lastHeaderBatteryRefreshUtc).TotalSeconds < 2) return;
+            lastHeaderBatteryRefreshUtc = now;
+            int generation = Interlocked.Increment(ref headerBatteryRefreshGeneration);
+            headerBatteryReadInFlight = true;
+            if (force && BtnHeaderBattery != null)
+            {
+                try { BtnHeaderBattery.ToolTip = LocalizationManager.Get("Loc_HeaderBatteryRefreshing"); } catch { }
+            }
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                ControllerBatteryInfo info = null;
+                try { info = new FirmwareUpdateService().ReadBattery(); } catch { }
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (generation != Volatile.Read(ref headerBatteryRefreshGeneration)) return;
+                        headerBatteryReadInFlight = false;
+                        if (!IsHeaderFirmwareSupportedStatus(lastControllerStatus)) return;
+                        if (info != null)
+                        {
+                            ApplyHeaderBattery(info);
+                        }
+                        else if (!headerBatteryShown && BtnHeaderBattery != null)
+                        {
+                            try { BtnHeaderBattery.ToolTip = LocalizationManager.Get("Loc_HeaderBatteryUnavailableTooltip"); } catch { }
+                        }
+                        else
+                        {
+                            UpdateHeaderBatteryTooltip();
+                        }
+                    }));
+                }
+                catch { }
+            });
+        }
 
         private void UpdateControllerStatus(string status)
         {
             if (string.IsNullOrWhiteSpace(status)) status = "disconnected";
+            bool headerWasSupported = IsHeaderFirmwareSupportedStatus(lastControllerStatus);
+            bool headerSameModel = string.Equals(lastControllerStatus, status, StringComparison.OrdinalIgnoreCase);
             lastControllerStatus = status;
 
             bool isApex4 = string.Equals(status, "apex4", StringComparison.OrdinalIgnoreCase);
             bool isApex5 = string.Equals(status, "apex5", StringComparison.OrdinalIgnoreCase);
             bool isApex6 = string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase);
             bool isConnected = isApex4 || isApex5 || isApex6;
+            if (isApex5 || isApex6)
+            {
+                bool modelChanged = !headerWasSupported || !headerSameModel;
+                if (modelChanged)
+                {
+                    ClearHeaderBattery();
+                }
+                if (IsActive) RefreshHeaderBattery(modelChanged);
+            }
+            else
+            {
+                ClearHeaderBattery();
+            }
             sessionManager?.UpdateRecoveryController(isConnected);
             UpdateSettingsView();
             UpdateApexProfileSelector();
@@ -4001,6 +4172,8 @@ namespace ApexSenseBridgeTray
         {
             windowClosed = true;
             statusTimer.Stop();
+            if (batteryRefreshTimer != null) batteryRefreshTimer.Stop();
+            Interlocked.Increment(ref headerBatteryRefreshGeneration);
             CompositionTarget.Rendering -= OnShelfScrollFrame;
             shelfScrollTarget = null;
             ClearAllNavHighlights();

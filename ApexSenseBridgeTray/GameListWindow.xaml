@@ -117,6 +117,37 @@
                                 </Border>
                             </Button>
 
+                            <Button x:Name="BtnHeaderBattery" Style="{StaticResource HeaderControllerButton}"
+                                    Margin="0,0,14,0" VerticalAlignment="Center" Click="OnHeaderBatteryClick"
+                                    ToolTip="{DynamicResource Loc_HeaderBatteryHint}" Focusable="False"
+                                    AutomationProperties.Name="{DynamicResource Loc_HeaderBatteryTitle}">
+                                <Border x:Name="BadgeHeaderBattery" CornerRadius="17" Height="34"
+                                        Background="#14FFFFFF" Padding="12,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,7,0">
+                                            <Grid Width="20" Height="12" VerticalAlignment="Center">
+                                                <Border CornerRadius="3" BorderBrush="#B8C4DA"
+                                                        BorderThickness="1.3" Background="#0AFFFFFF"/>
+                                                <Border x:Name="FillHeaderBattery" Height="7" CornerRadius="1.5"
+                                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                        Margin="2,0,0,0" Width="0" Background="#7CE3A3"/>
+                                                <Path x:Name="IconHeaderBatteryCharging" Width="10" Height="12"
+                                                      Stretch="Uniform" Fill="#FFFFFF" Stroke="#000000"
+                                                      StrokeThickness="0.625" StrokeLineJoin="Round"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      Visibility="Collapsed"
+                                                      Data="M 13,1 L 4,13 L 10,13 L 8,23 L 20,9 L 13,9 Z"/>
+                                            </Grid>
+                                            <Border Width="2" Height="5" CornerRadius="0,1,1,0" Background="#B8C4DA"
+                                                    VerticalAlignment="Center" Margin="1,0,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxtHeaderBattery" Text="—" FontSize="12"
+                                                   FontWeight="SemiBold" Foreground="#DCE8FF" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Button>
+
                             <TextBlock x:Name="TxtClock" FontSize="15" Foreground="{DynamicResource TextPrimary}"
                                        VerticalAlignment="Center" Margin="0,0,14,0"/>
 
