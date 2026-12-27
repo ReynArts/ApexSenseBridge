@@ -574,7 +574,7 @@
   "Loc_StickTouchpadMode_center": "双摇杆",
   "Loc_StickTouchpadMode_split": "每个摇杆一半",
   "Loc_StickTouchpadButton": "按住的按键",
-  "Loc_StickTouchpadHint": "APEX 6 Pro：按住所选按键并推动摇杆，即可触摸 DualSense 触摸板的任意位置；按下摇杆即可点击。选择“右摇杆”时，左摇杆仍可移动角色。下次桥接会话生效。",
+  "Loc_StickTouchpadHint": "APEX 5 / 6 Pro：按住所选按键并推动摇杆，即可触摸 DualSense 触摸板的任意位置；按下摇杆即可点击。选择“右摇杆”时，左摇杆仍可移动角色。下次桥接会话生效。",
   "Loc_SectionAudioRouting": "音频路由",
   "Loc_SpeakerAudioRouting": "扬声器音频路由",
   "Loc_EnableAudioRouting": "启用音频路由",

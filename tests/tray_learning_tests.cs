@@ -1851,6 +1851,10 @@ internal static class TrayLearningTests
                TraySettings.NextChoice("split", TraySettings.StickTouchpadModes) == "off" &&
                TraySettings.NextChoice("off", TraySettings.StickTouchpadModes) == "right",
             "Stick touchpad choices are not normalized or cycled correctly.");
+        Assert(TraySettings.NormalizeChoice("TURBO", TraySettings.StickTouchpadButtonsFor("apex5")) == "FN" &&
+               TraySettings.NextChoice("M4", TraySettings.StickTouchpadButtonsFor("apex5")) == "FN" &&
+               TraySettings.NormalizeChoice("TURBO", TraySettings.StickTouchpadButtonsFor("apex6")) == "TURBO",
+            "The APEX 5 offers TURBO, which it cannot hold.");
         Assert(!BridgeArguments.Build("none", true, 12, false, 0, stickTouchpadMode: "off", stickTouchpadButton: "FN")
                    .Contains("--touchpad-stick"), "A disabled stick touchpad still reached the engine.");
         Assert(BridgeArguments.Build("none", true, 12, false, 0, stickTouchpadMode: "right", stickTouchpadButton: "LM")

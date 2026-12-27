@@ -574,7 +574,7 @@
   "Loc_StickTouchpadMode_center": "양쪽 스틱",
   "Loc_StickTouchpadMode_split": "스틱마다 절반",
   "Loc_StickTouchpadButton": "누르고 있을 버튼",
-  "Loc_StickTouchpadHint": "APEX 6 Pro: 선택한 버튼을 누른 채 스틱을 움직이면 DualSense 터치패드의 원하는 위치를 터치합니다. 스틱을 누르면 클릭합니다. \"오른쪽 스틱\"에서는 왼쪽 스틱으로 계속 이동할 수 있습니다. 다음 브리지 세션부터 적용됩니다.",
+  "Loc_StickTouchpadHint": "APEX 5 / 6 Pro: 선택한 버튼을 누른 채 스틱을 움직이면 DualSense 터치패드의 원하는 위치를 터치합니다. 스틱을 누르면 클릭합니다. \"오른쪽 스틱\"에서는 왼쪽 스틱으로 계속 이동할 수 있습니다. 다음 브리지 세션부터 적용됩니다.",
   "Loc_SectionAudioRouting": "오디오 라우팅",
   "Loc_SpeakerAudioRouting": "스피커 오디오 라우팅",
   "Loc_EnableAudioRouting": "오디오 라우팅 사용",

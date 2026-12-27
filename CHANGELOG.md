@@ -69,6 +69,11 @@
   only when that exact file runs, never for another program with a similar name. Added
   games have the same settings as the others, can be edited or deleted, and survive the
   updates of the online list. **Not yet checked with a real game.**
+- **Touchpad with a stick on the APEX 5**
+  ([#135](https://github.com/ReynArts/ApexSenseBridge/pull/135) by flippo2kk). Hold FN,
+  LM, RM or M1 to M4 and move a stick to touch the DualSense touchpad, as on the APEX 6
+  Pro. TURBO is not offered, because the APEX 5 does not report it as held. **Not yet
+  checked with an APEX 5.**
 - **Held gamepad buttons.** A button still held when a Tray dialog opens or closes no
   longer triggers an action in the next window.
 

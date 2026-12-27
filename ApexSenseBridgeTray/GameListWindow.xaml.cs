@@ -3496,12 +3496,13 @@ namespace ApexSenseBridgeTray
 
         private void UpdateStickTouchpadView()
         {
-            bool available = lastControllerStatus == "apex6";
+            bool available = lastControllerStatus == "apex5" || lastControllerStatus == "apex6";
             string mode = TraySettings.NormalizeChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes);
             TileStickTouchpadMode.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
             TileStickTouchpadButton.Visibility = available && mode != "off" ? Visibility.Visible : Visibility.Collapsed;
             TxtStickTouchpadMode.Text = LocalizationManager.Get("Loc_StickTouchpadMode_" + mode);
-            TxtStickTouchpadButton.Text = TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons);
+            TxtStickTouchpadButton.Text = TraySettings.NormalizeChoice(settings.StickTouchpadButton,
+                TraySettings.StickTouchpadButtonsFor(lastControllerStatus));
         }
 
         private void OnStickTouchpadModeClick(object sender, MouseButtonEventArgs e)
@@ -3513,7 +3514,8 @@ namespace ApexSenseBridgeTray
 
         private void OnStickTouchpadButtonClick(object sender, MouseButtonEventArgs e)
         {
-            settings.StickTouchpadButton = TraySettings.NextChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons);
+            settings.StickTouchpadButton = TraySettings.NextChoice(settings.StickTouchpadButton,
+                TraySettings.StickTouchpadButtonsFor(lastControllerStatus));
             settings.Save();
             UpdateStickTouchpadView();
         }

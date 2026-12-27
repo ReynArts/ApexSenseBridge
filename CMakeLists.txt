@@ -169,6 +169,7 @@ if(BUILD_TESTING)
     add_test(NAME trigger_position_markers COMMAND ApexSenseBridgeTriggerPositionMarkersTests)
     add_executable(ApexSenseBridgeTests
         tests/test_protocol.cpp
+        src/dualsense/TouchpadStickMapper.cpp
         src/flydigi/Apex4Input.cpp
         src/flydigi/Apex4Protocol.cpp
         src/flydigi/Apex5Input.cpp

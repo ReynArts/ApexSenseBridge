@@ -574,7 +574,7 @@
   "Loc_StickTouchpadMode_center": "Both sticks",
   "Loc_StickTouchpadMode_split": "One half per stick",
   "Loc_StickTouchpadButton": "Button to hold",
-  "Loc_StickTouchpadHint": "APEX 6 Pro: hold the chosen button and move the stick to touch the DualSense touchpad anywhere; press the stick to click it. With \"Right stick\", the left stick keeps moving your character. Applies to the next bridge session.",
+  "Loc_StickTouchpadHint": "APEX 5 / 6 Pro: hold the chosen button and move the stick to touch the DualSense touchpad anywhere; press the stick to click it. With \"Right stick\", the left stick keeps moving your character. Applies to the next bridge session.",
   "Loc_SectionAudioRouting": "Audio routing",
   "Loc_SpeakerAudioRouting": "Speaker audio routing",
   "Loc_EnableAudioRouting": "Enable audio routing",
