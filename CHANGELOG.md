@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.0
+
+*In preparation, not released yet.*
+
+### Added
+
+- **Start with Windows, from the Tray settings**
+  ([#132](https://github.com/ReynArts/ApexSenseBridge/pull/132) by
+  flippo2kk). Until now this could only be chosen in the installer. The switch uses the
+  same startup entry as the installer and shows its real state, including when the entry
+  is disabled in the Windows Task Manager. It also works with the portable version, and
+  repairs the entry if the folder was moved. A silent update keeps the choice made in the
+  Tray.
+- **Activate the bridge at launch**
+  ([#132](https://github.com/ReynArts/ApexSenseBridge/pull/132) by
+  flippo2kk). When the Tray starts, it waits for a controller, then turns on **Force
+  continuous activation**. Games are still detected during the wait, and turning
+  continuous activation on or off by hand ends it. Off by default. **Not yet checked with
+  a controller.**
+
 ## 1.2.1
 
 ### Highlights

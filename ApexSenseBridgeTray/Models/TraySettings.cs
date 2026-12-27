@@ -63,9 +63,6 @@ namespace ApexSenseBridgeTray.Models
         public bool TriggerOnHapticFeedback { get; set; }
         public bool HideRecentGames { get; set; }
         public bool EnableNotifications { get; set; }
-        // Keep a per-user HKCU Run entry that starts the Tray in the notification area.
-        public bool LaunchAtStartup { get; set; }
-        // Enable forced manual activation automatically when the Tray starts.
         public bool StartBridgeAtStartup { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }
@@ -206,7 +203,6 @@ namespace ApexSenseBridgeTray.Models
             TriggerOnAdaptiveTriggers = true;
             TriggerOnHapticFeedback = true;
             EnableNotifications = true;
-            LaunchAtStartup = false;
             StartBridgeAtStartup = false;
             EnableRumble = true;
             SyncLightbar = false;

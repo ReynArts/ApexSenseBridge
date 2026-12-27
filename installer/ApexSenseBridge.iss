@@ -3,6 +3,7 @@
 #define AppPublisher "ApexSenseBridge contributors"
 #define AppReleaseLabel "1.2.1"
 #define AppId "{{5F8B1901-93E1-41E2-96B4-F1B278A5A630}"
+#define AppIdPascal "{5F8B1901-93E1-41E2-96B4-F1B278A5A630}"
 #define ExtensionId "ApexSenseBridge_e41b1737-6753-4b59-bc65-4fdd6a7df7f4"
 ; Inno sections require "{{" to encode a literal opening brace, whereas
 ; Pascal Script strings use the registry key verbatim. Keep both forms so the
@@ -152,7 +153,9 @@ Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: string; ValueName: 
 Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: dword; ValueName: "OwnsHidHide"; ValueData: "{code:HidHideOwnership}"; Flags: uninsdeletevalue
 Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: string; ValueName: "CertificatesInstalled"; ValueData: "none (upstream packages use signed drivers)"; Flags: uninsdeletevalue
 Root: HKLM64; Subkey: "SOFTWARE\ApexSenseBridge"; ValueType: string; ValueName: "StatisticsOptOut"; ValueData: "{code:StatisticsOptOutToken}"; Flags: uninsdeletevalue; Tasks: not anonymousstats
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ApexSenseBridgeTray"; ValueType: string; ValueData: """{app}\ApexSenseBridgeTray.exe"""; Flags: uninsdeletevalue; Tasks: startwithwindows
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ApexSenseBridgeTray"; ValueType: string; ValueData: """{app}\ApexSenseBridgeTray.exe"""; Flags: uninsdeletevalue; Tasks: startwithwindows; Check: ShouldWriteStartupEntry
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ApexSenseBridgeTray"; ValueType: none; Flags: deletevalue; Tasks: not startwithwindows; Check: not WizardSilent
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "ApexSenseBridgeTray"; ValueType: none; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\RunOnce"; ValueName: "!ApexSenseBridgeRestoreControllerVisibility"; Flags: uninsdeletevalue
 
 [Icons]
@@ -198,6 +201,8 @@ var
   DeleteUserDataApproved: Boolean;
   UsbipVersionBefore: String;
   HidHideVersionBefore: String;
+  UpgradesPreviousInstall: Boolean;
+  StartupTaskSynchronized: Boolean;
 
 function UsbipUninstallKey: String;
 begin
@@ -242,10 +247,35 @@ begin
   Result := CompareText(Version, '{#UsbipVersion}') = 0;
 end;
 
+function HasStartupEntry: Boolean;
+begin
+  Result := RegValueExists(HKCU,
+    'Software\Microsoft\Windows\CurrentVersion\Run', 'ApexSenseBridgeTray');
+end;
+
+function ShouldWriteStartupEntry: Boolean;
+begin
+  Result := (not WizardSilent) or (not UpgradesPreviousInstall) or HasStartupEntry;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID <> wpSelectTasks) or StartupTaskSynchronized or
+     WizardSilent or (not UpgradesPreviousInstall) then
+    Exit;
+  StartupTaskSynchronized := True;
+  if HasStartupEntry then
+    WizardSelectTasks('startwithwindows')
+  else
+    WizardSelectTasks('!startwithwindows');
+end;
+
 function InitializeSetup: Boolean;
 var
   PreviousOwnership: Cardinal;
 begin
+  UpgradesPreviousInstall := RegKeyExists(HKLM64,
+    'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{#AppIdPascal}_is1');
   UsbipUninstallEntryPresent := RegKeyExists(HKLM64, UsbipUninstallKey);
   UsbipUdeServicePresent := RegKeyExists(
     HKLM, 'SYSTEM\CurrentControlSet\Services\usbip2_ude');

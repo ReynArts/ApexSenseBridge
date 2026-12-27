@@ -33,6 +33,8 @@
     <Compile Include="update_package_tests.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\SessionRecoveryState.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\StartRetryPolicy.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\StartupBridgeActivator.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\StartupRegistrationService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\EngineSessionManager.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\WidgetControlServer.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\WidgetControlService.cs" />

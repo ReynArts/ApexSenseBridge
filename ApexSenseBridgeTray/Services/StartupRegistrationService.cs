@@ -1,64 +1,67 @@
-﻿using Microsoft.Win32;
+using Microsoft.Win32;
 using System;
 using System.IO;
 using System.Reflection;
 
 namespace ApexSenseBridgeTray.Services
 {
-    /// <summary>
-    /// Per-user Windows startup registration. The Tray is launched without
-    /// arguments: it starts in the notification area and does not open the
-    /// dashboard unless the user clicks it.
-    /// </summary>
     internal static class StartupRegistrationService
     {
+        internal const string ValueName = "ApexSenseBridgeTray";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        internal const string ValueName = "ApexSenseBridge";
+        private const string ApprovedKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
-        public static string CurrentTrayExecutable()
+        public static bool IsEnabled()
         {
-            try
-            {
-                string location = Assembly.GetExecutingAssembly().Location;
-                return string.IsNullOrWhiteSpace(location) ? string.Empty : Path.GetFullPath(location);
-            }
-            catch
-            {
-                return string.Empty;
-            }
-        }
-
-        internal static string QuotePath(string path)
-        {
-            return "\"" + path + "\"";
+            return IsEnabled(RunKeyPath, ApprovedKeyPath);
         }
 
         public static bool TrySetEnabled(bool enabled, out string error)
         {
+            return TrySetEnabled(enabled, CurrentTrayExecutable(), RunKeyPath, ApprovedKeyPath, out error);
+        }
+
+        public static void RepairMovedExecutable()
+        {
+            RepairMovedExecutable(CurrentTrayExecutable(), RunKeyPath);
+        }
+
+        internal static bool IsEnabled(string runKeyPath, string approvedKeyPath)
+        {
+            try
+            {
+                using (var run = Registry.CurrentUser.OpenSubKey(runKeyPath, false))
+                {
+                    if (run == null || string.IsNullOrWhiteSpace(run.GetValue(ValueName) as string)) return false;
+                }
+                using (var approved = Registry.CurrentUser.OpenSubKey(approvedKeyPath, false))
+                {
+                    var state = approved == null ? null : approved.GetValue(ValueName) as byte[];
+                    return state == null || state.Length == 0 || (state[0] & 1) == 0;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        internal static bool TrySetEnabled(bool enabled, string executable, string runKeyPath,
+            string approvedKeyPath, out string error)
+        {
             error = null;
             try
             {
-                string executable = CurrentTrayExecutable();
                 if (enabled && string.IsNullOrWhiteSpace(executable))
+                    throw new FileNotFoundException("ApexSenseBridgeTray.exe");
+                using (var run = Registry.CurrentUser.CreateSubKey(runKeyPath))
                 {
-                    error = "The Tray executable path is unavailable.";
-                    return false;
+                    if (enabled) run.SetValue(ValueName, "\"" + executable + "\"", RegistryValueKind.String);
+                    else run.DeleteValue(ValueName, false);
                 }
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKeyPath))
+                using (var approved = Registry.CurrentUser.OpenSubKey(approvedKeyPath, true))
                 {
-                    if (key == null)
-                    {
-                        error = "The current-user Run key is unavailable.";
-                        return false;
-                    }
-                    if (enabled)
-                    {
-                        key.SetValue(ValueName, QuotePath(executable), RegistryValueKind.String);
-                    }
-                    else if (key.GetValue(ValueName) != null)
-                    {
-                        key.DeleteValue(ValueName, false);
-                    }
+                    if (approved != null) approved.DeleteValue(ValueName, false);
                 }
                 return true;
             }
@@ -69,36 +72,32 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        public static bool IsEnabled()
+        internal static void RepairMovedExecutable(string executable, string runKeyPath)
         {
             try
             {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false))
+                if (string.IsNullOrWhiteSpace(executable)) return;
+                using (var run = Registry.CurrentUser.OpenSubKey(runKeyPath, true))
                 {
-                    return key != null && key.GetValue(ValueName) != null;
+                    var command = run == null ? null : run.GetValue(ValueName) as string;
+                    if (string.IsNullOrWhiteSpace(command) || File.Exists(command.Trim().Trim('"'))) return;
+                    run.SetValue(ValueName, "\"" + executable + "\"", RegistryValueKind.String);
                 }
             }
             catch
             {
-                return false;
             }
         }
 
-        /// <summary>
-        /// Keep the registry entry in sync with the saved preference. Called on
-        /// startup so moving the portable folder updates the path; a disabled
-        /// preference removes a stale entry. Failures are ignored: settings and
-        /// registry are best-effort here and the toggle reports write errors.
-        /// </summary>
-        public static void Reconcile(bool enabled)
+        private static string CurrentTrayExecutable()
         {
             try
             {
-                string ignored;
-                TrySetEnabled(enabled, out ignored);
+                return Path.GetFullPath(Assembly.GetExecutingAssembly().Location);
             }
             catch
             {
+                return string.Empty;
             }
         }
     }

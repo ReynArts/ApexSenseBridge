@@ -62,6 +62,8 @@ internal static class TrayLearningTests
             TestOnboardProfileSelectorLock();
             TestManualBridgeModeIsNotPersisted();
             TestTrayStartupOptions();
+            TestStartupRegistration();
+            TestStartupBridgeActivator();
             TestSharedBridgeArguments();
             TestControllerCalibrations();
             TestLiveTuningResolution();
@@ -1049,6 +1051,102 @@ internal static class TrayLearningTests
         restarted.ResetTransientState();
         Assert(restarted.ForcedProfile == "none",
             "--force-always-on survived a restart without the argument.");
+    }
+
+    private static void TestStartupRegistration()
+    {
+        string root = @"Software\ApexSenseBridge.Tests." + Guid.NewGuid().ToString("N");
+        string run = root + @"\Run";
+        string approved = root + @"\Approved";
+        string name = StartupRegistrationService.ValueName;
+        string existing = System.Reflection.Assembly.GetExecutingAssembly().Location;
+        string error;
+        Assert(name == "ApexSenseBridgeTray", "The startup entry no longer matches the one written by the installer.");
+        try
+        {
+            Assert(!StartupRegistrationService.IsEnabled(run, approved), "A missing startup entry was reported as enabled.");
+            StartupRegistrationService.RepairMovedExecutable(existing, run);
+            Assert(!StartupRegistrationService.IsEnabled(run, approved), "The repair created a startup entry the user never asked for.");
+            Assert(StartupRegistrationService.TrySetEnabled(true, existing, run, approved, out error) && error == null &&
+                   StartupRegistrationService.IsEnabled(run, approved), "The startup entry was not created.");
+
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(approved))
+                key.SetValue(name, new byte[] { 3, 0, 0, 0 }, Microsoft.Win32.RegistryValueKind.Binary);
+            Assert(!StartupRegistrationService.IsEnabled(run, approved), "An entry disabled in Task Manager was reported as enabled.");
+            Assert(StartupRegistrationService.TrySetEnabled(true, existing, run, approved, out error) &&
+                   StartupRegistrationService.IsEnabled(run, approved), "Turning the option on did not clear the Task Manager block.");
+
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(run))
+            {
+                StartupRegistrationService.RepairMovedExecutable(@"C:\other\ApexSenseBridgeTray.exe", run);
+                Assert((string)key.GetValue(name) == "\"" + existing + "\"", "The repair replaced a valid startup entry.");
+                key.SetValue(name, "\"" + existing + ".missing.exe\"");
+                StartupRegistrationService.RepairMovedExecutable(existing, run);
+                Assert((string)key.GetValue(name) == "\"" + existing + "\"", "A moved Tray kept a dead startup entry.");
+            }
+            Assert(StartupRegistrationService.TrySetEnabled(false, existing, run, approved, out error) &&
+                   !StartupRegistrationService.IsEnabled(run, approved), "The startup entry was not removed.");
+            Assert(StartupRegistrationService.TrySetEnabled(false, existing, run, approved, out error),
+                "Removing an absent startup entry failed.");
+            Assert(!StartupRegistrationService.TrySetEnabled(true, string.Empty, run, approved, out error) &&
+                   !string.IsNullOrEmpty(error), "A startup entry without an executable was accepted.");
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(root, false);
+        }
+    }
+
+    private static void TestStartupBridgeActivator()
+    {
+        bool occupied = false, ready = false, accepts = true;
+        int scans = 0, starts = 0, failures = 0;
+        string profileDuringStart = null;
+        var settings = new TraySettings { StartBridgeAtStartup = true };
+        Func<StartupBridgeActivator> create = () => new StartupBridgeActivator(settings, () => occupied,
+            () => { scans++; return ready; },
+            () => { starts++; profileDuringStart = settings.ForcedProfile; return accepts; }, () => failures++);
+
+        Assert(!new TraySettings().StartBridgeAtStartup, "The bridge starts at launch by default.");
+        var activator = create();
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Waiting && starts == 0 && settings.ForcedProfile == "none",
+            "Waiting for a controller suspended automatic game detection.");
+        occupied = true;
+        ready = true;
+        int scansBefore = scans;
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Waiting && scans == scansBefore && starts == 0,
+            "The controller was queried during another session.");
+        occupied = false;
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Started && starts == 1 &&
+               profileDuringStart == "standard" && settings.ForcedProfile == "standard",
+            "The bridge did not start in manual mode once the controller was ready.");
+        settings.ForcedProfile = "none";
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Cancelled && starts == 1,
+            "The bridge was started again after the user stopped it.");
+
+        accepts = false;
+        activator = create();
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Failed && failures == 1 && settings.ForcedProfile == "none",
+            "A failed start did not give automatic detection back.");
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Cancelled && starts == 2, "A failed start was repeated.");
+
+        activator = new StartupBridgeActivator(settings, () => occupied, () => true,
+            () => { occupied = true; return false; }, () => failures++);
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Waiting && failures == 1 && settings.ForcedProfile == "none",
+            "A game session that started first was reported as a failure.");
+        occupied = false;
+
+        settings.ForcedProfile = "standard";
+        Assert(create().Step() == StartupBridgeActivator.StepResult.Cancelled, "The wait continued after the user took over.");
+        settings.ForcedProfile = "none";
+        settings.StartBridgeAtStartup = false;
+        Assert(create().Step() == StartupBridgeActivator.StepResult.Cancelled, "Turning the option off did not end the wait.");
+        settings.StartBridgeAtStartup = true;
+        activator = create();
+        activator.Dispose();
+        Assert(activator.Step() == StartupBridgeActivator.StepResult.Cancelled && starts == 2, "A cancelled wait started the bridge.");
+        Assert(StartupBridgeActivator.DelayAfter(1) == 2000 && StartupBridgeActivator.DelayAfter(6) == 5000 &&
+               StartupBridgeActivator.DelayAfter(18) == 15000, "The wait does not slow down.");
     }
 
     private static void TestSharedBridgeArguments()

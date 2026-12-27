@@ -1034,9 +1034,8 @@
                                                 MouseLeftButtonDown="OnSettingAutostartToggled" ToolTip="{DynamicResource Loc_AutostartHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingAutostart" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingAutostart" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingAutostart" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 12,3 L 12,11 M 6.5,6.5 A 8,8 0 1 0 17.5,6.5"
@@ -1049,9 +1048,8 @@
                                                 MouseLeftButtonDown="OnSettingStartBridgeToggled" ToolTip="{DynamicResource Loc_StartBridgeAtStartupHint}">
                                             <DockPanel>
                                                 <Border x:Name="BadgeSettingStartBridge" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
-                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
-                                                        BorderThickness="1.5" VerticalAlignment="Center">
-                                                    <Ellipse x:Name="DotSettingStartBridge" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                        Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingStartBridge" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
                                                              Fill="{DynamicResource TextMuted}"/>
                                                 </Border>
                                                 <Path DockPanel.Dock="Left" Data="M 13,2 L 4,14 L 11,14 L 10,22 L 20,9 L 13,9 Z"

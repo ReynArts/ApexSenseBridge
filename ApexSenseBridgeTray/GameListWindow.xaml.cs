@@ -1740,6 +1740,7 @@ namespace ApexSenseBridgeTray
         {
             if (settings == null) return;
             bool enable = settings.ForcedProfile != "standard";
+            (Application.Current as App)?.CancelStartupBridge();
             monitorService?.CancelPreparedLaunch();
 
             if (enable)
@@ -3211,7 +3212,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingRecentGames, DotSettingRecentGames, !settings.HideRecentGames);
-            UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
+            UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, StartupRegistrationService.IsEnabled());
             UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
@@ -3689,8 +3690,7 @@ namespace ApexSenseBridgeTray
 
         private void OnSettingAutostartToggled(object sender, MouseButtonEventArgs e)
         {
-            if (settings == null) return;
-            bool wanted = !settings.LaunchAtStartup;
+            bool wanted = !StartupRegistrationService.IsEnabled();
             string error;
             if (!StartupRegistrationService.TrySetEnabled(wanted, out error))
             {
@@ -3700,8 +3700,6 @@ namespace ApexSenseBridgeTray
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            settings.LaunchAtStartup = wanted;
-            settings.Save();
             UpdateSettingsView();
         }
 

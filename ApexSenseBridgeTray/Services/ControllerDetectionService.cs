@@ -63,6 +63,12 @@ namespace ApexSenseBridgeTray.Services
         public ControllerDetectionService() : this(ReadCandidate, index => DetectModel(index),
             () => BridgeSession.ReadActiveSession(), EngineSessionManager.IsExternalSessionActive, true) { }
 
+        internal static ControllerDetectionService CreateOnDemand()
+        {
+            return new ControllerDetectionService(ReadCandidate, index => DetectModel(index),
+                () => BridgeSession.ReadActiveSession(), EngineSessionManager.IsExternalSessionActive, false);
+        }
+
         internal ControllerDetectionService(CandidateReader candidateReader, Func<string> modelReader,
             Func<BridgeSession.SessionInfo> activeSessionReader, Func<bool> ownerProbe, bool startTimer)
             : this(candidateReader, index => modelReader(), activeSessionReader, ownerProbe, startTimer) { }
@@ -463,13 +469,6 @@ namespace ApexSenseBridgeTray.Services
             if (exitCode == 2) return "disconnected";
             if (exitCode != 0) return "unavailable";
             return ParseCandidate(output, out candidate);
-        }
-
-        internal static int ReadConnectedControllerCount()
-        {
-            string candidate;
-            ReadCandidate(out candidate);
-            return CountCandidates(candidate);
         }
 
         internal static string ParseCandidate(string output, out string candidate)
