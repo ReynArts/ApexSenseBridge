@@ -503,6 +503,8 @@ private:
               resolve(library_, "RemoveDualSenseDevice", removeDualSenseDevice_, error))) {
             return false;
         }
+        // Microphone injection is optional so ASB can still use an older
+        // libVIIPER that only provides the controller and haptics extension.
         setMicrophoneAudio_ = reinterpret_cast<SetDualSenseASBMicrophoneAudioFn>(
             GetProcAddress(library_, "SetDualSenseASBMicrophoneAudio"));
         getMicrophoneActive_ = reinterpret_cast<GetDualSenseASBMicrophoneActiveFn>(
