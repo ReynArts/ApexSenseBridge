@@ -62,6 +62,7 @@ namespace ApexSenseBridgeTray.Models
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
         public string SeasonalTheme { get; set; } = "Auto";
+        public bool HideRecentGames { get; set; }
         public bool EnableNotifications { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }

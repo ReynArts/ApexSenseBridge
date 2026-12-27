@@ -309,6 +309,26 @@ int main() {
         result = staleVendor.observe(pinnedMapped, triggerState(255, 90), noMotionSample,
                                      vendor(255, 255, at), at + 400ms);
         assert(result && result->l2 == 0 && result->r2 == 90);
+        setParkedTrigger(ParkedTrigger::None);
+        result = staleVendor.observe(pinnedMapped, triggerState(255, 90), noMotionSample,
+                                     vendor(255, 255, at), at + 440ms);
+        assert(result && result->l2 == 0 && result->r2 == 90);
+        result = staleVendor.observe(pinnedMapped, triggerState(255, 90), noMotionSample,
+                                     vendor(255, 255, at), at + 490ms);
+        assert(result && result->l2 == 255 && result->r2 == 90);
+
+        setParkedTrigger(ParkedTrigger::Left);
+        Apex6InputFusion withoutVendor(250ms);
+        result = withoutVendor.observe(pinnedMapped, triggerState(255, 90), noMotionSample,
+                                       std::nullopt, at + 1ms);
+        assert(result && result->l2 == 0 && result->r2 == 90);
+        assert(withoutVendor.triggerStats().parkedReports == 0);
+
+        Apex6InputFusion publisher(250ms);
+        (void)publisher.observe(pinnedMapped, triggerState(0, 0), noMotionSample,
+                                vendor(0, 0, at + 600ms), at + 601ms);
+        assert(asb::flydigi::apex6::vendorTriggersLive(at + 850ms));
+        assert(!asb::flydigi::apex6::vendorTriggersLive(at + 851ms));
 
         Apex6InputFusion lingering(250ms);
         result = lingering.observe(pinnedMapped, triggerState(255, 0), noMotionSample,
