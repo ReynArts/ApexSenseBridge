@@ -18,12 +18,12 @@
                 <Setter Property="Margin" Value="0,0,0,12"/>
                 <Setter Property="Cursor" Value="Hand"/>
             </Style>
-            <Style x:Key="PickerChip" TargetType="Border">
-                <Setter Property="Width" Value="42"/>
-                <Setter Property="Height" Value="42"/>
-                <Setter Property="CornerRadius" Value="21"/>
-                <Setter Property="Background" Value="#1FFFFFFF"/>
-                <Setter Property="Margin" Value="0,0,14,0"/>
+            <Style x:Key="PickerPhoto" TargetType="Image">
+                <Setter Property="Width" Value="68"/>
+                <Setter Property="Height" Value="46"/>
+                <Setter Property="Stretch" Value="Uniform"/>
+                <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
+                <Setter Property="Margin" Value="0,0,16,0"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
             <Style x:Key="PickerName" TargetType="TextBlock">
@@ -57,9 +57,6 @@
 
             <DockPanel Margin="0,0,0,20">
                 <Button DockPanel.Dock="Right" Content="&#x2715;" Style="{StaticResource WindowCloseBtn}" Click="OnCloseClick" VerticalAlignment="Top"/>
-                <Border Style="{StaticResource IconBubble}" Width="40" Height="40" CornerRadius="20" Margin="0,0,14,0" Background="#331E6FE8">
-                    <Path Style="{StaticResource ControllerIconPath}" Stroke="White"/>
-                </Border>
                 <TextBlock Text="{DynamicResource Loc_ControllerPickerTitle}" FontSize="19" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center"/>
             </DockPanel>
 
