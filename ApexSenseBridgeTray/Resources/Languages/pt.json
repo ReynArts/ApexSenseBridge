@@ -68,6 +68,8 @@
   "Loc_Hide": "Ocultar",
   "Loc_Cancel": "Cancelar",
   "Loc_Warning": "Aviso",
+  "Loc_TrayRestartFailed": "Não foi possível reiniciar o ApexSenseBridge:",
+  "Loc_TrayRestart": "Reiniciar",
   "Loc_TrayStatusStandby": "ApexSenseBridge: Em espera",
   "Loc_TrayStatusActive": "ApexSenseBridge: {0}",
   "Loc_TrayTooltipStandby": "ApexSenseBridge - Em espera",

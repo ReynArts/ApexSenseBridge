@@ -68,6 +68,8 @@
   "Loc_Hide": "隐藏",
   "Loc_Cancel": "取消",
   "Loc_Warning": "警告",
+  "Loc_TrayRestartFailed": "无法重新启动 ApexSenseBridge：",
+  "Loc_TrayRestart": "重新启动",
   "Loc_TrayStatusStandby": "ApexSenseBridge: 待机中",
   "Loc_TrayStatusActive": "ApexSenseBridge: {0}",
   "Loc_TrayTooltipStandby": "ApexSenseBridge - 待机中",

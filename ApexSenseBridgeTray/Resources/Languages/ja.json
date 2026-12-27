@@ -68,6 +68,8 @@
   "Loc_Hide": "非表示",
   "Loc_Cancel": "キャンセル",
   "Loc_Warning": "警告",
+  "Loc_TrayRestartFailed": "ApexSenseBridgeを再起動できませんでした:",
+  "Loc_TrayRestart": "再起動",
   "Loc_TrayStatusStandby": "ApexSenseBridge: スタンバイ",
   "Loc_TrayStatusActive": "ApexSenseBridge: {0}",
   "Loc_TrayTooltipStandby": "ApexSenseBridge - スタンバイ",

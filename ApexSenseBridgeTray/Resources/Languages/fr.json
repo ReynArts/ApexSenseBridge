@@ -68,6 +68,8 @@
   "Loc_Hide": "Masquer",
   "Loc_Cancel": "Annuler",
   "Loc_Warning": "Avertissement",
+  "Loc_TrayRestartFailed": "Impossible de redémarrer ApexSenseBridge :",
+  "Loc_TrayRestart": "Redémarrer",
   "Loc_TrayStatusStandby": "ApexSenseBridge : En veille",
   "Loc_TrayStatusActive": "ApexSenseBridge : {0}",
   "Loc_TrayTooltipStandby": "ApexSenseBridge - En veille",
