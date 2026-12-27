@@ -16,11 +16,6 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/ApexSenseBridgeTray;component/Themes/ConsoleTheme.xaml"/>
-                <ResourceDictionary>
-                    <SolidColorBrush x:Key="SettingsSurface" Color="#D0101B32"/>
-                    <SolidColorBrush x:Key="SettingsAccent" Color="#93CFFF"/>
-                    <SolidColorBrush x:Key="SettingsOutline" Color="#24A7C6FF"/>
-                </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
 
             <Style x:Key="CaptionButton" TargetType="Button" BasedOn="{StaticResource WindowCloseBtn}">
@@ -76,7 +71,6 @@
         <Border.Style>
             <Style TargetType="Border" BasedOn="{StaticResource ConsoleWindowFrameFlat}">
                 <Style.Triggers>
-                    <!-- Windows places the resize frame outside the work area when maximized. -->
                     <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
                         <Setter Property="Padding" Value="8"/>
                         <Setter Property="BorderThickness" Value="0"/>

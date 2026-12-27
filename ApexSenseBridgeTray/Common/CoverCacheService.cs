@@ -153,8 +153,6 @@ namespace ApexSenseBridgeTray.Common
                 PendingDownloads.Remove(url);
             }
 
-            // A shelf can be hidden or a row scrolled away during the download.
-            // Check demand on the UI thread before allocating a decoded bitmap.
             waiting.RemoveAll(request => request.IsWanted != null && !request.IsWanted());
             if (waiting.Count == 0) return;
             var image = data != null ? LoadBitmapFromBytes(data) : null;

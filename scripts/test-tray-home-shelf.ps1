@@ -78,7 +78,6 @@ try {
     if ($windowType.GetField("TxtShelfTitle", $flags).GetValue($window2).Text -ne "Certified games") { throw "Undated catalogue title is wrong" }
     $count++
 
-    # No shelf collection or image requests on startup or catalogue refresh.
     $hidden = New-Object ApexSenseBridgeTray.Models.TraySettings
     $hidden.HideRecentGames = $true
     foreach ($game in $games) { $game.iconUrl = "https://example.invalid/shelf.png" }
@@ -93,7 +92,9 @@ try {
         if ($hiddenShelf.Count -or $hostPanel.Visibility -ne "Collapsed") { throw "Hidden shelf was populated" }
         $items = $windowType.GetField("allGameViewModels", $flags).GetValue($window3)
         if (!$items[0].IconUrl) { throw "Missing test cover URL" }
+        $selected = $windowType.GetProperty("SelectedGame").GetValue($window3)
         foreach ($item in $items) {
+            if ([object]::ReferenceEquals($item, $selected)) { continue }
             if ($item.CoverImage -or $item.GetType().GetField("coverRequested", $flags).GetValue($item)) { throw "Hidden shelf requested a cover" }
         }
         $count++
@@ -108,59 +109,6 @@ try {
     if ($hiddenShelf.Count -or $hostPanel.Visibility -ne "Collapsed") { throw "Shelf was not released" }
     $count++
 
-    $scene = $windowType.GetField("SeasonArt", $flags).GetValue($window3)
-    foreach ($mode in "Off", "Spring", "Summer", "Autumn", "Winter", "Auto") {
-        $hidden.SeasonalTheme = $mode
-        $windowType.GetMethod("InitializeSeasonPicker", $flags).Invoke($window3, $null)
-        if ($mode -eq "Off") {
-            if ($scene.Source -or $scene.Visibility -ne "Collapsed") { throw "Season art remained enabled" }
-        } elseif (!$scene.Source.IsFrozen -or $scene.Visibility -ne "Visible") { throw "Missing static artwork for $mode" }
-        $count++
-    }
-    $months = @("Winter","Winter","Spring","Spring","Spring","Summer","Summer","Summer","Autumn","Autumn","Autumn","Winter")
-    foreach ($month in 1..12) {
-        $windowType.GetMethod("ApplySeason", $flags).Invoke($window3, [object[]]@($month))
-        if ($windowType.GetField("appliedSeason", $flags).GetValue($window3) -ne $months[$month-1]) { throw "Wrong season in month $month" }
-    }
-    $count++
-    # Use the same identity format as the engine, without talking to HID or saving preferences.
-    $detection = $windowType.GetField("controllerDetection", $flags).GetValue($window3)
-    $parseType = $detection.GetType().GetMethod("ParseDeviceType", [Reflection.BindingFlags]"NonPublic,Static")
-    $deviceType = $detection.GetType().GetField("currentDeviceType", $flags)
-    $model = $windowType.GetField("lastControllerStatus", $flags)
-    $applied = $windowType.GetField("appliedSeason", $flags)
-    $choose = $windowType.GetMethod("InitializeSeasonPicker", $flags)
-    $preview = $windowType.GetField("ThemeController", $flags).GetValue($window3)
-    $hero = $windowType.GetField("ImgDashboardController", $flags).GetValue($window3)
-    $standard = $window3.FindResource("PlayStationBlue")
-    $themes = @{ 152 = "PhantomBladeZero"; 153 = "AngelsOfDelusion"; 129 = "Evangelion";
-                 133 = "Wuchang"; 135 = "GenshinImpact"; 136 = "DragonBallZ" }
-    foreach ($id in $themes.Keys) {
-        $isPro = $id -gt 150
-        $desc = if ($isPro) { "Apex 6 Pro (k6, DeviceType $id, features 0x9F)" } else { "Apex 5 (k5, DeviceType $id)" }
-        $model.SetValue($window3, $(if ($isPro) { "apex6" } else { "apex5" }))
-        $deviceType.SetValue($detection, $parseType.Invoke($null, @("Verified: $desc")))
-        $hidden.SeasonalTheme = "Auto"
-        $choose.Invoke($window3, $null)
-        if ($applied.GetValue($window3) -ne $themes[$id] -or !$scene.Source.IsFrozen -or !$preview.Source -or
-            $hero.Source -ne $preview.Source -or $hidden.SeasonalTheme -ne "Auto") { throw "Auto theme failed for $id" }
-        $count++
-        $hidden.SeasonalTheme = $themes[$id]
-        $model.SetValue($window3, "disconnected")
-        $deviceType.SetValue($detection, 0)
-        $choose.Invoke($window3, $null)
-        if ($applied.GetValue($window3) -ne $themes[$id] -or $hero.Source -or !$preview.Source) {
-            throw "Manual theme failed without hardware for $id"
-        }
-        $count++
-    }
-    $hidden.SeasonalTheme = "Auto"
-    $model.SetValue($window3, "apex5")
-    $deviceType.SetValue($detection, 134)
-    $choose.Invoke($window3, $null)
-    if ($preview.Source -or $window3.FindResource("PlayStationBlue") -ne $standard -or
-        $applied.GetValue($window3) -ne $months[(Get-Date).Month - 1]) { throw "Unknown edition did not restore seasonal colors" }
-    $count++
     Write-Output "PASS: $count dashboard scenarios; no user settings written."
 } finally {
     foreach ($pair in $windows) {

@@ -61,10 +61,6 @@ namespace ApexSenseBridgeTray
                 args.Handled = true;
             };
 
-            // "Перезапустить" in the tray menu starts a fresh instance with
-            // --restart-wait <old pid>. Wait for the old process to release the
-            // single-instance mutex and all HID helpers before this instance
-            // starts its own services.
             int restartWaitPid;
             if (TryGetRestartWaitPid(e.Args, out restartWaitPid))
             {
@@ -620,7 +616,6 @@ namespace ApexSenseBridgeTray
             }
             catch
             {
-                // Already exited or inaccessible: proceed to acquire the mutex.
             }
             Thread.Sleep(250);
         }
@@ -644,8 +639,6 @@ namespace ApexSenseBridgeTray
                 bool dashboardWasOpen = false;
                 try { dashboardWasOpen = dashboardWindow != null && dashboardWindow.IsVisible; } catch { }
                 if (dashboardWasOpen) arguments += " --show";
-                // A manual bridge is restarted too; auto-detected sessions
-                // follow the usual startup settings of the new instance.
                 if (sessionManager != null && sessionManager.IsSessionActive && settings.ForcedProfile == "standard") arguments += " --force-always-on";
 
                 Process.Start(new ProcessStartInfo(exe, arguments)

@@ -1766,7 +1766,7 @@ namespace ApexSenseBridgeTray
                     {
                         settings.ForcedProfile = "none";
                         settings.Save();
-                        MessageBox.Show(error, "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        MessageBox.Show(this, SessionErrorMessage.Localize(error), "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
                     }
                 }
             }
