@@ -14,6 +14,70 @@ namespace ApexSenseBridgeTray.Common
         [DllImport("user32.dll", SetLastError = true)]
         public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct WindowBounds
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MonitorDetails
+        {
+            public int Size;
+            public WindowBounds Monitor;
+            public WindowBounds WorkArea;
+            public uint Flags;
+        }
+
+        private const uint MONITOR_DEFAULTTONEAREST = 2;
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetWindowRect(IntPtr hWnd, out WindowBounds bounds);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetMonitorInfoW(IntPtr monitor, ref MonitorDetails details);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassNameW(IntPtr hWnd, StringBuilder name, int capacity);
+
+        internal static bool IsFullScreenGameWindow(uint processId)
+        {
+            var window = GetForegroundWindow();
+            uint owner;
+            if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out owner) == 0 || owner != processId || IsZoomed(window)) return false;
+            var name = new StringBuilder(256);
+            GetClassNameW(window, name, name.Capacity);
+            WindowBounds bounds;
+            var details = new MonitorDetails { Size = Marshal.SizeOf(typeof(MonitorDetails)) };
+            return !IsBrowserWindow(name.ToString()) && GetWindowRect(window, out bounds) &&
+                GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), ref details) &&
+                Covers(bounds, details.Monitor);
+        }
+
+        internal static bool IsBrowserWindow(string className)
+        {
+            return className.StartsWith("Chrome_WidgetWin", StringComparison.Ordinal) ||
+                className.StartsWith("Mozilla", StringComparison.Ordinal);
+        }
+
+        internal static bool Covers(WindowBounds window, WindowBounds monitor)
+        {
+            return window.Left <= monitor.Left && window.Top <= monitor.Top &&
+                window.Right >= monitor.Right && window.Bottom >= monitor.Bottom;
+        }
+
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 

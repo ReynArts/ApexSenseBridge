@@ -2167,7 +2167,7 @@ internal static class TrayLearningTests
                 Assert(monitor.SelectGameAudioProcess(out game) == 1001u && game == "Alpha Game",
                     "A detected game was not followed while the bridge is forced on.");
                 monitor.processMemorySource = id => id == 2001u ? 1000 : 0;
-                monitor.installedGames = new InstalledGameDetector(path => path == @"C:\Fake\Emulator.exe");
+                monitor.installedGames = new InstalledGameDetector(path => path == @"C:\Fake\Emulator.exe", null, path => false, id => false);
                 check.Invoke(monitor, new object[] { 2001u, "Browser.exe", @"C:\Fake\Browser.exe", 0L, null, "foreground", true });
                 check.Invoke(monitor, new object[] { 2001u, "Emulator.exe", @"C:\Fake\Emulator.exe", 0L, null, "poll", true });
                 check.Invoke(monitor, new object[] { 2001u, "Emulator.exe", @"C:\Fake\Emulator.exe", 0L, null, "foreground", false });
@@ -2192,22 +2192,39 @@ internal static class TrayLearningTests
         var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         int lookups = 0;
         bool known = false;
-        var detector = new InstalledGameDetector(path => { lookups++; return known; }, () => now);
+        string file = null;
+        uint screen = 0;
+        int screens = 0;
+        var detector = new InstalledGameDetector(path => { lookups++; return known; }, () => now, path => path == file, id => { screens++; return screen == id; });
         string title;
-        Assert(detector.TryGetTitle(@"D:\Lib\steamapps\common\Some Game\bin\x64\game.exe", out title) && title == "Some Game" &&
-            detector.TryGetTitle(@"C:\XboxGames\Other Game\Content\game.exe", out title) && title == "Other Game" && lookups == 0,
+        Assert(detector.TryGetTitle(@"D:\Lib\steamapps\common\Some Game\bin\x64\game.exe", 7, out title) && title == "Some Game" &&
+            detector.TryGetTitle(@"C:\XboxGames\Other Game\Content\game.exe", 7, out title) && title == "Other Game" && lookups == 0,
             "A game in a store folder was not recognized.");
-        Assert(!detector.TryGetTitle(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\tool.exe", out title) &&
-            !detector.TryGetTitle(@"C:\steamapps\common\wallpaper_engine\ui.exe", out title) && lookups == 0,
+        Assert(!detector.TryGetTitle(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\tool.exe", 7, out title) &&
+            !detector.TryGetTitle(@"C:\steamapps\common\wallpaper_engine\ui.exe", 7, out title) && lookups == 0,
             "A store tool was taken for a game.");
-        Assert(!detector.TryGetTitle(null, out title) && !detector.TryGetTitle("game.exe", out title) && lookups == 0,
+        Assert(!detector.TryGetTitle(null, 7, out title) && !detector.TryGetTitle("game.exe", 7, out title) && lookups == 0,
             "A program without a path was taken for a game.");
-        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && lookups == 1, "An ordinary program was taken for a game.");
+        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", 7, out title) && lookups == 1, "An ordinary program was taken for a game.");
         known = true;
-        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && lookups == 1, "A rejected program was looked up again at once.");
+        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", 7, out title) && lookups == 1, "A rejected program was looked up again at once.");
         now = now.AddSeconds(11);
-        Assert(detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && title == "emulator" && lookups == 2,
+        Assert(detector.TryGetTitle(@"C:\Tools\emulator.exe", 7, out title) && title == "emulator" && lookups == 2,
             "A game registered by Windows after its start was not recognized.");
+        known = false;
+        file = @"C:\Portable\SDL3.dll";
+        Assert(detector.TryGetTitle(@"C:\Portable\port.exe", 7, out title) && title == "port", "A game next to its game libraries was not recognized.");
+        screen = 8;
+        Assert(!detector.TryGetTitle(@"C:\Tools\first.exe", 7, out title) && detector.TryGetTitle(@"C:\Tools\second.exe", 8, out title),
+            "Only the full screen program should have been recognized.");
+        screens = 0;
+        Assert(!detector.TryGetTitle(@"C:\Tools\VLC.exe", 8, out title) && screens == 0, "A video player was taken for a game.");
+        var monitor = new NativeMethods.WindowBounds { Right = 1920, Bottom = 1080 };
+        Assert(NativeMethods.Covers(new NativeMethods.WindowBounds { Right = 1920, Bottom = 1080 }, monitor) &&
+            !NativeMethods.Covers(new NativeMethods.WindowBounds { Right = 1920, Bottom = 1040 }, monitor),
+            "A window above the taskbar was taken for a full screen one.");
+        Assert(NativeMethods.IsBrowserWindow("Chrome_WidgetWin_1") && NativeMethods.IsBrowserWindow("MozillaWindowClass") &&
+            !NativeMethods.IsBrowserWindow("Longshot"), "A browser was not told apart from a game.");
     }
 
     private static void TestStickTouchpadSettings()

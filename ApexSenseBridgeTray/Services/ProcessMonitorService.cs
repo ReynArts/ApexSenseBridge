@@ -607,7 +607,7 @@ namespace ApexSenseBridgeTray.Services
             else if (passiveLearning && detectionSource == "foreground")
             {
                 string title;
-                if (installedGames.TryGetTitle(exePath, out title)) gameAudio.ObserveForcedBridgeGame(pid, title);
+                if (installedGames.TryGetTitle(exePath, pid, out title)) gameAudio.ObserveForcedBridgeGame(pid, title);
             }
         }
 

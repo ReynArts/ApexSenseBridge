@@ -511,8 +511,9 @@ into grip vibration. Nothing is recorded or sent.
   everywhere, and the **Customize** options of a game change it for that game.
 - For a game missing from the list, turn on **Force continuous activation** with
   automatic game detection, or use **Add a game**. The Tray follows an unlisted game once
-  it is in front, when Windows knows it as a game or when it is in a Steam, Epic Games,
-  GOG, EA, Ubisoft, Rockstar Games or Xbox game folder.
+  it is in front, when Windows knows it as a game, when it is in a store's game folder,
+  when it comes with common game libraries, or when it is full screen. Browsers and common
+  video players are left out.
 - **Strength** goes from 0 to 200%.
 - **Delay** matches the vibration with what you hear. Select **Test**: a hit repeats
   on your speakers and in the grips, and you move the slider until both land
