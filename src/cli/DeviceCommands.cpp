@@ -7,6 +7,7 @@
 #include "diagnostics/Apex4GyroCapture.h"
 #include "diagnostics/HidDiagnostics.h"
 #include "dualsense/DualSenseFirmware.h"
+#include "dualsense/DualSenseInput.h"
 #include "dualsense/VirtualDualSense.h"
 #include "dualsense/AdaptiveTriggerBridge.h"
 #include "dualsense/AdaptiveTriggerTranslation.h"
@@ -53,6 +54,8 @@
 
 namespace asb::cli {
 namespace {
+
+constexpr double kAccelCountsPerGravity = asb::dualsense::kAccelCountsPerG;
 
 std::string dpadDescription(std::uint8_t dpad) {
     dpad &= 0x0F;
@@ -820,11 +823,19 @@ int runApex6TestTrigger(asb::flydigi::Apex5Device& device,
         bridge.handle(feedback);
     }
 
+    asb::ApexMotionDiagnosticGuard motionRouting(device);
     std::unique_ptr<asb::platform::PhysicalInputSource> input;
     std::string inputError;
     if (!forceSweep) {
+        std::string motionError;
+        if (!motionRouting.enable(motionError)) {
+            std::cout << "Real trigger positions unavailable (" << motionError
+                      << "); a one-trigger effect may be felt on both triggers.\n";
+        }
         input = asb::platform::openPhysicalInputSource(device.info(), std::nullopt, inputError);
     }
+    device.setApex6ParkingEnabled(
+        input && input->backendName().find("vendor") != std::string_view::npos);
     if (!bridge.start(error)) {
         std::cerr << "Could not start the Apex 6 trigger test: " << error << '\n';
         return 4;
@@ -2246,9 +2257,9 @@ int commandTestGyro(int argc, char** argv) {
             maxGyroZ = (std::max)(maxGyroZ, state.gyroZ);
 
             if (stream) {
-                const double ax = state.accelX / 10000.0;
-                const double ay = state.accelY / 10000.0;
-                const double az = state.accelZ / 10000.0;
+                const double ax = state.accelX / kAccelCountsPerGravity;
+                const double ay = state.accelY / kAccelCountsPerGravity;
+                const double az = state.accelZ / kAccelCountsPerGravity;
                 const auto tilt = asb::motionTilt(ax, ay, az);
                 const double pitchDeg = tilt.pitchDegrees;
                 const double rollDeg = tilt.rollDegrees;
@@ -2281,9 +2292,9 @@ int commandTestGyro(int argc, char** argv) {
         return 0;
     }
 
-    const double ax = lastState.accelX / 10000.0;
-    const double ay = lastState.accelY / 10000.0;
-    const double az = lastState.accelZ / 10000.0;
+    const double ax = lastState.accelX / kAccelCountsPerGravity;
+    const double ay = lastState.accelY / kAccelCountsPerGravity;
+    const double az = lastState.accelZ / kAccelCountsPerGravity;
     const auto tilt = asb::motionTilt(ax, ay, az);
     const double pitchDeg = tilt.pitchDegrees;
     const double rollDeg = tilt.rollDegrees;
@@ -2332,7 +2343,7 @@ int commandTestGyro(int argc, char** argv) {
                   << " fallback_used=" << (motionStats.triggerSources.fallbackUsed ? "yes" : "no") << '\n'
                   << "Motion detected: " << (motionDetected ? "YES" : "NO (still)") << '\n'
                   << "Latest Gyro (deg/s units): X=" << lastState.gyroX << " Y=" << lastState.gyroY << " Z=" << lastState.gyroZ << '\n'
-                  << "Latest Accel (10000=1G):   X=" << lastState.accelX << " Y=" << lastState.accelY << " Z=" << lastState.accelZ << '\n'
+                  << "Latest Accel (8192=1G):   X=" << lastState.accelX << " Y=" << lastState.accelY << " Z=" << lastState.accelZ << '\n'
                   << "Orientation: Pitch=" << static_cast<int>(pitchDeg) << " deg  Roll=" << static_cast<int>(rollDeg) << " deg\n";
     }
 
