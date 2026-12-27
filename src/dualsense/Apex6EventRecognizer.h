@@ -129,6 +129,7 @@ private:
 
     void release(Pending pending, const Sink& sink);
     void startThump(const Pending& pending, std::size_t index);
+    [[nodiscard]] bool followsGallop() noexcept;
     [[nodiscard]] std::array<double, 2> loudness(const Pending& pending, std::size_t index) const;
     [[nodiscard]] std::uint64_t heardScores() const noexcept;
     [[nodiscard]] double opening() const noexcept;
@@ -146,8 +147,12 @@ private:
     std::uint64_t activeSamples_ = 0;
     std::uint64_t openSamples_ = 0;
     std::uint64_t nextBeatScore_ = 0;
+    std::array<std::uint64_t, 4> beatBefore_{};
+    std::uint64_t lastStep_ = 0;
+    bool expressive_ = false;
     std::uint64_t beats_ = 0;
     double current_ = 0.0;
+    double blast_ = 0.0;
     Apex6BeatDetector detector_;
     std::array<double, kThumpSamples> thumpShape_{};
     std::vector<Thump> thumps_;

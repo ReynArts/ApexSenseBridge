@@ -15,6 +15,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -488,6 +489,41 @@ void testHoovesHideStepsStrikesAndShots() {
     assert(heard(voices, only(Apex6Effect::Clash), 3, 20, 0.0, true).size() == 1);
 }
 
+void testFaintStepsCountOnlyWhileWalking() {
+    for (const bool walking : {false, true}) {
+        Apex6EffectVoices voices;
+        assert(heard(voices, {}, 0, 5).empty());
+        if (walking) {
+            assert(heard(voices, only(Apex6Effect::Step), 3, 25).size() == 1);
+            assert(heard(voices, only(Apex6Effect::Step), 3, 25).size() == 1);
+        }
+        assert(heard(voices, only(Apex6Effect::Step, 0.25F), 3, 25).size() == (walking ? 1U : 0U));
+        assert(heard(voices, only(Apex6Effect::Step, 0.05F), 3, 25).empty());
+        assert(heard(voices, {}, 0, 250).empty());
+        assert(heard(voices, only(Apex6Effect::Step, 0.25F), 3, 25).empty());
+    }
+}
+
+void testRumbleAfterABangIsAnExplosion() {
+    const auto last = [](double bang, float before, float after) {
+        Apex6EffectVoices voices;
+        for (int score = 0; score < 200; ++score) (void)voices.add(only(Apex6Effect::Engine, before), 0.0, false);
+        for (int score = 0; score < 10; ++score) (void)voices.add(only(Apex6Effect::Engine, before), bang, false);
+        int open = 0;
+        for (int score = 0; score < 120; ++score) {
+            (void)voices.add(only(Apex6Effect::Engine, after), 0.0, false);
+            if (voices.blasting()) ++open;
+        }
+        for (int score = 0; score < 5; ++score) (void)voices.add({}, 0.0, false);
+        assert(!voices.blasting());
+        return open;
+    };
+    assert(last(0.6, 0.1F, 0.8F) > 100);
+    assert(last(0.2, 0.1F, 0.8F) == 0);
+    assert(last(0.6, 0.1F, 0.3F) == 0);
+    assert(last(0.6, 0.7F, 0.8F) == 0);
+}
+
 void testSwordFightsHaveNoEngine() {
     for (const int clashes : {1, 2}) {
         Apex6EffectVoices voices;
@@ -517,7 +553,7 @@ void testEffectsKeepTheirOrderOfStrength() {
         strength[index] = loudest(voices, 240);
         assert(loudest(voices, 100) == 0.0);
     }
-    assert(strength[0] >= 9.0 && strength[0] <= 17.5);
+    assert(strength[0] >= 11.0 && strength[0] <= 21.5);
     assert(strength[1] > strength[0] && strength[1] <= 34.5);
     assert(strength[2] > 2.0 * strength[1] && strength[2] <= 105.5);
 }
@@ -586,6 +622,34 @@ void testEffectsReachTheGate() {
     assert(run(0.0) == 0);
 }
 
+void testLonelyBeatsAreSteps() {
+    const auto run = [](std::uint32_t gap, bool expressive) {
+        Apex6EventGateConfig config;
+        config.delayMs = 104.0;
+        Apex6EventGate gate(config);
+        std::uint32_t score = 0;
+        for (std::uint32_t index = 0; index < 1250; ++index) {
+            std::vector<float> scores(index % 4 == 3 ? 2 : 1, 0.0F);
+            std::vector<float> rhythm(scores.size(), 0.0F);
+            for (auto& value : rhythm) {
+                value = score % gap < 3 && score > 20 ? 1.0F : 0.0F;
+                ++score;
+            }
+            gate.addScores(scores, rhythm, expressive ? std::vector<Apex6EffectScores>(scores.size())
+                                                      : std::vector<Apex6EffectScores>{});
+            const auto message = block(index, 3000);
+            gate.handle(message, {}, &message);
+        }
+        return std::pair{gate.beatsPerSecond(), gate.voices().played(Apex6Effect::Step)};
+    };
+    const auto [walkBeats, walkSteps] = run(200, true);
+    assert(walkBeats == 0.0 && walkSteps >= 4);
+    const auto [rideBeats, rideSteps] = run(25, true);
+    assert(rideBeats > 3.0 && rideSteps <= 4);
+    const auto [olderBeats, olderSteps] = run(200, false);
+    assert(olderBeats > 0.4 && olderSteps == 0);
+}
+
 } // namespace
 
 int main() {
@@ -598,7 +662,10 @@ int main() {
     testStepsAlternateBetweenTheGrips();
     testEngineNeedsToLast();
     testSwordFightsHaveNoEngine();
+    testFaintStepsCountOnlyWhileWalking();
+    testRumbleAfterABangIsAnExplosion();
     testEffectsReachTheGate();
+    testLonelyBeatsAreSteps();
     testRejectsBrokenModels();
     testScoresDoNotDependOnPacketSize();
     testScoreIsReadyInTimeForTheGate();
