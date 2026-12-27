@@ -225,7 +225,8 @@ std::vector<std::wstring> buildChildArguments(
         }
         if (twoControllers) {
             if (value == "--audio-routing" || value == "--microphone-routing" ||
-                value == "--dock-profile-sync" || value == "--sync-lightbar") {
+                value == "--dock-profile-sync" || value == "--dock-sync-standby" ||
+                value == "--sync-lightbar") {
                 continue;
             }
             if (value == "--audio-output" || value == "--audio-gain" ||
