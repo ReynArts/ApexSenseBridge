@@ -151,6 +151,7 @@
     <Compile Include="Services\DiagnosticReportService.cs" />
     <Compile Include="Common\DockPaths.cs" />
     <Compile Include="Services\DockProfileSyncService.cs" />
+    <Compile Include="Services\DockWebRecovery.cs" />
     <Compile Include="Services\DockPresetStore.cs" />
     <Compile Include="Services\DockColorTools.cs" />
     <Compile Include="Services\DockAnimationImporter.cs" />

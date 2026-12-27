@@ -134,6 +134,16 @@ namespace ApexSenseBridgeTray.Services
         private readonly string stopFile = Path.Combine(
             DockPaths.DataDirectory, "dock_profile_sync.stop");
         private readonly Timer restartTimer;
+        private readonly Timer restoreTimer;
+        private readonly Timer webRecoveryTimer;
+        private int webRecoveryRunning;
+        private Process restoreProcess;
+        private int restorePercent = -1;
+        internal int RestorePercent { get { return Volatile.Read(ref restorePercent); } }
+        private static readonly string DisabledPath = Path.Combine(
+            DockPaths.DataDirectory, "dock_profile_sync.disabled");
+        internal static readonly string NeedsPresetPath = Path.Combine(
+            DockPaths.DataDirectory, "dock_profile_sync.needs_preset");
         private Process process;
         private bool enabled;
         private bool stopping;
@@ -146,6 +156,10 @@ namespace ApexSenseBridgeTray.Services
         {
             restartTimer = new Timer(_ => EnsureRunning(), null,
                                      Timeout.Infinite, Timeout.Infinite);
+            restoreTimer = new Timer(_ => RestoreIfPending(), null,
+                                     Timeout.Infinite, Timeout.Infinite);
+            webRecoveryTimer = new Timer(_ => RefreshWebRecovery(), null,
+                                         Timeout.Infinite, Timeout.Infinite);
         }
 
         public void Apply(bool value)
@@ -153,10 +167,27 @@ namespace ApexSenseBridgeTray.Services
             lock (sync)
             {
                 if (disposed) return;
+                // The in-game worker outlives the idle helper and must also stop
+                // writing before we can safely restore the dock.
+                try
+                {
+                    Directory.CreateDirectory(DockPaths.DataDirectory);
+                    if (value) File.Delete(DisabledPath);
+                    else File.WriteAllText(DisabledPath, "disabled");
+                    File.Delete(NeedsPresetPath);
+                }
+                catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_detection.log", "[DockProfileSync] " + ex.Message); } catch { }
+                    value = false;
+                }
                 enabled = value;
                 loggedStartFailure = false;
                 if (enabled)
                 {
+                    Volatile.Write(ref restorePercent, -1);
+                    webRecoveryTimer.Change(0, 10000);
+                    restoreTimer.Change(Timeout.Infinite, Timeout.Infinite);
                     if (!bridgeSuspended && !firmwareSuspended)
                     {
                         StartLocked();
@@ -165,8 +196,126 @@ namespace ApexSenseBridgeTray.Services
                 }
                 else
                 {
+                    webRecoveryTimer.Change(Timeout.Infinite, Timeout.Infinite);
                     restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
-                    StopLocked();
+                    StopLocked(finishUpload: true);
+                    // Retry after unplugging or restarting, without blocking the UI.
+                    restoreTimer.Change(300, 10000);
+                }
+            }
+        }
+
+        private void RefreshWebRecovery()
+        {
+            if (Interlocked.Exchange(ref webRecoveryRunning, 1) != 0) return;
+            try { DockWebRecovery.Refresh(DockPaths.DataDirectory); }
+            catch (Exception ex)
+            {
+                try { AppLog.WriteLine("tray_detection.log", "[DockWebRecovery] " + ex.Message); } catch { }
+            }
+            finally { Interlocked.Exchange(ref webRecoveryRunning, 0); }
+        }
+
+        // Same custom lighting format as buildChargingDockLightingBlob. Freeze
+        // the chosen frames so a later preset reorder cannot select another GIF.
+        internal static void SaveRestorePreset(DockPreset preset)
+        {
+            var path = Path.Combine(DockPaths.DataDirectory, "dock_fallback.bin");
+            if (preset == null) { File.Delete(path); return; }
+            Directory.CreateDirectory(DockPaths.DataDirectory);
+            using (var output = new BinaryWriter(File.Create(path + ".tmp")))
+            {
+                output.Write((byte)preset.Frames.Count);
+                output.Write((byte)Math.Max(1, Math.Min(255, (preset.FrameDelayMs + 10) / 20)));
+                output.Write((byte)preset.Brightness);
+                output.Write(new byte[] { 3, 0, 0 });
+                foreach (var frame in preset.Frames) output.Write(frame.Rgb);
+            }
+            if (File.Exists(path)) File.Replace(path + ".tmp", path, null);
+            else File.Move(path + ".tmp", path);
+        }
+
+        internal static bool HasPendingRestore()
+        {
+            try
+            {
+                return Directory.GetFiles(DockPaths.DataDirectory, "dock_restore_*.bin").Length != 0;
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        private void RestoreIfPending()
+        {
+            lock (sync)
+            {
+                if (disposed || enabled || firmwareSuspended) return;
+                try
+                {
+                    if (restoreProcess != null)
+                    {
+                        if (!restoreProcess.HasExited) return;
+                        restoreProcess.Dispose();
+                        restoreProcess = null;
+                        Volatile.Write(ref restorePercent, -1);
+                    }
+                    if (process != null && process.HasExited) DisposeProcessLocked();
+                    if (!HasPendingRestore())
+                    {
+                        restoreTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                        return;
+                    }
+                    if (File.Exists(DockPaths.DockEditorPausePath)) return;
+                    var engine = InstallLocator.ResolveHelper("ApexSenseBridgeDock.exe");
+                    if (string.IsNullOrEmpty(engine) || !File.Exists(engine)) return;
+                    var worker = new Process
+                    {
+                        StartInfo = new ProcessStartInfo(engine, "dock-profile-sync --restore")
+                        {
+                            UseShellExecute = false, CreateNoWindow = true,
+                            WindowStyle = ProcessWindowStyle.Hidden,
+                            WorkingDirectory = Path.GetDirectoryName(engine),
+                            RedirectStandardOutput = true
+                        },
+                        EnableRaisingEvents = true
+                    };
+                    worker.OutputDataReceived += (sender, args) =>
+                    {
+                        const string prefix = "restore-progress ";
+                        if (args.Data == null || !args.Data.StartsWith(prefix, StringComparison.Ordinal) ||
+                            !int.TryParse(args.Data.Substring(prefix.Length), out int percent) ||
+                            percent < -1 || percent > 100) return;
+                        lock (sync)
+                        {
+                            if (!disposed && !enabled && ReferenceEquals(worker, restoreProcess))
+                                Volatile.Write(ref restorePercent, percent);
+                        }
+                    };
+                    worker.Exited += (sender, args) =>
+                    {
+                        lock (sync)
+                        {
+                            if (!disposed && ReferenceEquals(worker, restoreProcess) && worker.ExitCode != 0)
+                                Volatile.Write(ref restorePercent, -1);
+                        }
+                    };
+                    restoreProcess = worker;
+                    Volatile.Write(ref restorePercent, -1);
+                    try
+                    {
+                        if (!worker.Start()) throw new InvalidOperationException("Dock restore helper could not start.");
+                        worker.BeginOutputReadLine();
+                    }
+                    catch
+                    {
+                        restoreProcess = null;
+                        worker.Dispose();
+                        throw;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try { AppLog.WriteLine("tray_detection.log", "[DockProfileSync] " + ex.Message); } catch { }
                 }
             }
         }
@@ -234,7 +383,7 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private void StopLocked()
+        private void StopLocked(bool finishUpload = false)
         {
             if (stopping) return;
             stopping = true;
@@ -251,6 +400,9 @@ namespace ApexSenseBridgeTray.Services
                     File.WriteAllText(stopFile, "stop");
                 }
                 catch { }
+                // Large animations can take several seconds. The restore worker
+                // waits on the same lighting mutex until the last packet is sent.
+                if (finishUpload && !process.WaitForExit(150)) return;
                 if (!process.WaitForExit(2000))
                 {
                     try { process.Kill(); } catch { }
@@ -368,6 +520,9 @@ namespace ApexSenseBridgeTray.Services
                 restartTimer.Change(Timeout.Infinite, Timeout.Infinite);
                 StopLocked();
                 restartTimer.Dispose();
+                restoreTimer.Dispose();
+                webRecoveryTimer.Dispose();
+                if (restoreProcess != null) restoreProcess.Dispose();
             }
         }
     }

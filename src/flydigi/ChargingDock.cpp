@@ -382,8 +382,8 @@ bool ChargingDock::isOpen() const noexcept {
     return impl_ && impl_->handle != INVALID_HANDLE_VALUE;
 }
 
-bool ChargingDock::readConfig(std::uint8_t& mode, std::uint8_t& brightness,
-                              std::string& error) {
+bool ChargingDock::query(std::uint8_t command, std::vector<std::uint8_t>& payload,
+                         std::string& error) {
     if (!isOpen()) {
         error = "The charging dock is not open.";
         return false;
@@ -391,9 +391,9 @@ bool ChargingDock::readConfig(std::uint8_t& mode, std::uint8_t& brightness,
     std::array<std::uint8_t, kDockReportBytes> report{};
     report[1] = 0x5A;
     report[2] = 0xA5;
-    report[3] = 20;
+    report[3] = command;
     report[4] = 2;
-    report[3 + 2] = static_cast<std::uint8_t>(20 + 2); // checksum of command + length
+    report[5] = static_cast<std::uint8_t>(command + 2);
     if (!writeDockReport(impl_->handle, impl_->ioEvent, report.data(),
                          report.size(), error)) {
         return false;
@@ -408,10 +408,12 @@ bool ChargingDock::readConfig(std::uint8_t& mode, std::uint8_t& brightness,
                             reply, error)) {
             return false;
         }
-        if (reply.size() >= 9 && reply[0] == 0x5A && reply[1] == 0xA5 &&
-            reply[2] == 20) {
-            mode = reply[4];
-            brightness = reply[5];
+        if (reply.size() >= 5 && reply[0] == 0x5A && reply[1] == 0xA5 &&
+            reply[2] == command && reply[3] >= 2 && reply.size() >= 3u + reply[3]) {
+            std::uint8_t checksum = 0;
+            for (std::size_t i = 2; i < 2u + reply[3]; ++i) checksum += reply[i];
+            if (checksum != reply[2 + reply[3]]) continue;
+            payload.assign(reply.begin() + 4, reply.begin() + 2 + reply[3]);
             return true;
         }
     }
@@ -429,7 +431,7 @@ bool ChargingDock::open(std::string& error) {
 void ChargingDock::close() noexcept {}
 bool ChargingDock::isOpen() const noexcept { return false; }
 
-bool ChargingDock::readConfig(std::uint8_t&, std::uint8_t&, std::string& error) {
+bool ChargingDock::query(std::uint8_t, std::vector<std::uint8_t>&, std::string& error) {
     error = "The Flydigi Charging Dock 2 Pro is supported on Windows only.";
     return false;
 }
@@ -439,16 +441,25 @@ bool ChargingDock::readConfig(std::uint8_t&, std::uint8_t&, std::string& error) 
 bool ChargingDock::uploadFrames(const std::vector<ChargingDockRgb>& frames,
                                 std::uint8_t brightness, std::uint8_t period,
                                 std::string& error) {
+    if (frames.empty() || frames.size() > 255) {
+        error = "The charging dock animation must have between 1 and 255 frames.";
+        return false;
+    }
+    return uploadLighting(buildChargingDockLightingBlob(frames, brightness, period), error);
+}
+
+bool ChargingDock::uploadLighting(const std::vector<std::uint8_t>& blob, std::string& error,
+                                  const UploadProgress& progress) {
 #ifdef _WIN32
     if (!isOpen()) {
         error = "The charging dock is not open.";
         return false;
     }
-    if (frames.empty() || frames.size() > 255) {
-        error = "The charging dock animation must have between 1 and 255 frames.";
+    if (blob.size() < 6 || !blob[0] || blob[2] > 100 || blob[3] > 9 || blob[5] > 18 ||
+        blob.size() != 6u + 3u * blob[5] + sizeof(ChargingDockRgb) * blob[0]) {
+        error = "Invalid dock lighting data.";
         return false;
     }
-    const auto blob = buildChargingDockLightingBlob(frames, brightness, period);
     constexpr std::size_t kPackBytes = 50;
     const std::size_t total = (blob.size() + kPackBytes - 1) / kPackBytes;
     if (total == 0 || total > 0xFFFF) {
@@ -484,8 +495,18 @@ bool ChargingDock::uploadFrames(const std::vector<ChargingDockRgb>& frames,
                                 reply, commandError)) {
                 return false;
             }
-            if (reply.size() >= 3 && reply[0] == 0x5A && reply[1] == 0xA5 &&
+            if (reply.size() >= 5 && reply[0] == 0x5A && reply[1] == 0xA5 &&
                 reply[2] == command) {
+                if (command == 97 && !dockUploadStartAccepted(reply)) {
+                    commandError = "Dock rejected lighting upload.";
+                    return false;
+                }
+                if (command == 98 && (reply.size() < 10 || reply[3] != 7 ||
+                    !std::equal(payload.begin(), payload.begin() + 4, reply.begin() + 4) ||
+                    reply[8] != 0)) {
+                    commandError = "Dock rejected lighting packet.";
+                    return false;
+                }
                 return true;
             }
         }
@@ -501,6 +522,8 @@ bool ChargingDock::uploadFrames(const std::vector<ChargingDockRgb>& frames,
     };
     std::vector<std::uint8_t> reply;
     if (!sendCommand(97, startPayload, 32, 1000, reply, error)) return false;
+    int lastPercent = 0;
+    if (progress) progress(lastPercent);
     for (std::size_t index = 0; index < total; ++index) {
         const auto begin = index * kPackBytes;
         const auto end = std::min(blob.size(), begin + kPackBytes);
@@ -524,12 +547,16 @@ bool ChargingDock::uploadFrames(const std::vector<ChargingDockRgb>& frames,
                     std::to_string(index + 1) + " of " + std::to_string(total) + ".";
             return false;
         }
+        const int percent = static_cast<int>((index + 1) * 100 / total);
+        if (progress && percent != lastPercent) {
+            lastPercent = percent;
+            progress(percent);
+        }
     }
     return true;
 #else
-    (void)frames;
-    (void)brightness;
-    (void)period;
+    (void)blob;
+    (void)progress;
     error = "The Flydigi Charging Dock 2 Pro is supported on Windows only.";
     return false;
 #endif

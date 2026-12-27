@@ -6,10 +6,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -207,6 +209,50 @@ namespace ApexSenseBridgeTray
             Height = Math.Min(designHeight, work.Height - 16);
             MinWidth = Math.Min(Width, designWidth * 0.75);
             MinHeight = Math.Min(Height, designHeight * 0.75);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct NativePoint
+        {
+            public int X, Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MinMaxInfo
+        {
+            public NativePoint Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize;
+        }
+
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+            var source = PresentationSource.FromVisual(this) as HwndSource;
+            if (source != null) source.AddHook(ApplyMaximizedWorkArea);
+        }
+
+        private IntPtr ApplyMaximizedWorkArea(IntPtr hwnd, int message, IntPtr wParam,
+                                             IntPtr lParam, ref bool handled)
+        {
+            const int WM_GETMINMAXINFO = 0x0024;
+            if (message != WM_GETMINMAXINFO || lParam == IntPtr.Zero) return IntPtr.Zero;
+
+            var monitor = System.Windows.Forms.Screen.FromHandle(hwnd);
+            var work = monitor.WorkingArea;
+            var bounds = monitor.Bounds;
+            var info = (MinMaxInfo)Marshal.PtrToStructure(lParam, typeof(MinMaxInfo));
+            info.MaxPosition = new NativePoint { X = work.Left - bounds.Left, Y = work.Top - bounds.Top };
+            info.MaxSize = new NativePoint { X = work.Width, Y = work.Height };
+            // Handling this message also takes over the native minimum tracking size.
+            var source = HwndSource.FromHwnd(hwnd);
+            if (source != null && source.CompositionTarget != null)
+            {
+                var dpi = source.CompositionTarget.TransformToDevice;
+                info.MinTrackSize.X = Math.Max(info.MinTrackSize.X, (int)Math.Ceiling(MinWidth * dpi.M11));
+                info.MinTrackSize.Y = Math.Max(info.MinTrackSize.Y, (int)Math.Ceiling(MinHeight * dpi.M22));
+            }
+            Marshal.StructureToPtr(info, lParam, false);
+            handled = true;
+            return IntPtr.Zero;
         }
 
         private static string L(string key, string fallback)

@@ -617,7 +617,7 @@ namespace ApexSenseBridgeTray.Services
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             return arguments +
-                (settings == null || settings.DockProfileSyncEnabled ? " --dock-profile-sync" : string.Empty) +
+                (settings != null && settings.DockProfileSyncEnabled ? " --dock-profile-sync" : " --dock-sync-standby") +
                 (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);

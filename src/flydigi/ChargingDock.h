@@ -2,7 +2,9 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -51,14 +53,33 @@ using ChargingDockRgb = std::array<std::uint8_t, kChargingDockLedCount * 3>;
     std::uint8_t brightness = kChargingDockProfileBrightness,
     std::uint8_t period = 1);
 
+// CD2 firmware can acknowledge command 0x61 with no payload (length 2,
+// sometimes padded before the checksum) or with one zero status byte.
+inline bool dockUploadStartAccepted(std::span<const std::uint8_t> reply) noexcept {
+    if (reply.size() < 5 || reply[0] != 0x5A || reply[1] != 0xA5 || reply[2] != 0x61)
+        return false;
+    if (reply[3] == 2)
+        return reply[4] == 0x63 || (reply.size() >= 6 && reply[4] == 0 && reply[5] == 0x63);
+    return reply.size() >= 6 && reply[3] == 3 && reply[4] == 0 && reply[5] == 0x64;
+}
+
+struct DockLightingTransport {
+    using UploadProgress = std::function<void(int)>;
+    virtual ~DockLightingTransport() = default;
+    virtual bool query(std::uint8_t command, std::vector<std::uint8_t>& payload,
+                       std::string& error) = 0;
+    virtual bool uploadLighting(const std::vector<std::uint8_t>& blob, std::string& error,
+                                const UploadProgress& progress = {}) = 0;
+};
+
 // Direct vendor-HID transport for the CD2 dock. The dock exposes a single HID
 // interface with 64-byte reports and no report IDs; packets use the Flydigi
 // 5A A5 framing. The handle is opened shared so Space Station may keep the dock
 // open at the same time.
-class ChargingDock {
+class ChargingDock : public DockLightingTransport {
 public:
     ChargingDock();
-    ~ChargingDock();
+    ~ChargingDock() override;
     ChargingDock(ChargingDock&&) noexcept;
     ChargingDock& operator=(ChargingDock&&) noexcept;
     ChargingDock(const ChargingDock&) = delete;
@@ -78,8 +99,12 @@ public:
                                     std::uint8_t brightness,
                                     std::uint8_t period,
                                     std::string& error);
-    [[nodiscard]] bool readConfig(std::uint8_t& mode, std::uint8_t& brightness,
-                                  std::string& error);
+    // CD2 queries 1 (device details), 4 (UID) and 20 (lighting configuration).
+    [[nodiscard]] bool query(std::uint8_t command, std::vector<std::uint8_t>& payload,
+                             std::string& error) override;
+    [[nodiscard]] bool uploadLighting(const std::vector<std::uint8_t>& blob,
+                                      std::string& error,
+                                      const UploadProgress& progress = {}) override;
 
 private:
     struct Impl;

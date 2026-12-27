@@ -463,7 +463,7 @@ try {
             Assert ($matrix.Width -gt $previousWidth -and
                 [Math]::Abs($matrix.Width / $matrix.Height - $canvas.Width / $canvas.Height) -lt 0.001) "matrix distorted or failed to scale"
             $previousWidth = $matrix.Width
-            foreach ($name in @("BtnClose", "BtnMaximize", "BtnSave", "BtnGradient", "BtnInsertOff")) {
+            foreach ($name in @("BtnClose", "BtnMaximize", "BtnSave", "BtnPreview", "BtnGradient", "BtnInsertOff")) {
                 $control = Get-Field $name
                 $bounds = $control.TransformToAncestor($root).TransformBounds([Windows.Rect]::new($control.RenderSize))
                 Assert ($bounds.Width -gt 0 -and $bounds.Right -le $width -and $bounds.Bottom -le $height) "$name outside resized editor"

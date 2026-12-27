@@ -64,6 +64,9 @@ int main() {
     assert(defaults.options.touchpadStickMode == StickMode::Off);
     assert(defaults.options.zoneEmulation);
     assert(!defaults.options.dockProfileSync);
+    assert(!defaults.options.dockSyncStandby);
+    const auto standby = parse({"3", "--dock-sync-standby"});
+    assert(standby.options.dockSyncStandby && !standby.options.dockProfileSync);
     assert(defaults.options.lightbarBrightnessPercent == 100);
 
     const auto complete = parse({

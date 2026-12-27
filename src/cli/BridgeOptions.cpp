@@ -144,6 +144,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             options.syncLightbar = true;
         } else if (value == "--dock-profile-sync") {
             options.dockProfileSync = true;
+        } else if (value == "--dock-sync-standby") {
+            options.dockSyncStandby = true;
         } else if (value == "--lightbar-brightness") {
             if (++i >= argc) {
                 error = "--lightbar-brightness requires an integer percentage from 0 to 100.";

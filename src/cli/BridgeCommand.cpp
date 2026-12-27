@@ -4,6 +4,7 @@
 #include "cli/BridgeTelemetry.h"
 #include "cli/CommandSupport.h"
 #include "cli/DockProfileSync.h"
+#include "flydigi/DockLighting.h"
 #include "core/ApexMotionDiagnosticGuard.h"
 #include "core/ApexProfileRestoreGuard.h"
 #include "core/Apex4GyroValidation.h"
@@ -1203,12 +1204,15 @@ int commandBridgeTriggers(int argc, char** argv) {
                       : "")
               << (options.duration ? "Bridge running...\n" : "Bridge running; press Ctrl+C to stop cleanly.\n");
     std::optional<asb::cli::BridgeDockProfileSync> dockProfileSync;
-    if (options.dockProfileSync && device && device->identity() &&
+    // A Tray session can enable sync mid-game. While the disabled marker
+    // exists the worker waits without opening the dock or polling profiles.
+    if ((options.dockProfileSync || (options.dockSyncStandby && asb::flydigi::dockSyncDisabled())) &&
+        device && device->identity() &&
         device->identity()->supportsProfileSlots()) {
         dockProfileSync.emplace(*device);
         dockProfileSync->start();
-        std::cout << "Dock profile sync enabled: the active onboard profile is shown "
-                     "on a connected Flydigi Charging Dock 2 Pro.\n";
+        if (options.dockProfileSync)
+            std::cout << "Dock profile sync enabled for Flydigi Charging Dock 2 Pro.\n";
     }
     const auto started = initializedAt;
     bool disconnected = false;

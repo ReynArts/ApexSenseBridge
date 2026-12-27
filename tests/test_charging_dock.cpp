@@ -3,6 +3,7 @@
 #endif
 
 #include "flydigi/ChargingDock.h"
+#include "flydigi/DockLighting.h"
 #include "flydigi/DockPresets.h"
 
 #include <algorithm>
@@ -11,12 +12,129 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
 
 namespace {
+
+using namespace asb::flydigi;
+
+void testDockEffects() {
+    // ACK captured from CD2 model 0, plus status-bearing and unpadded forms.
+    assert(dockUploadStartAccepted(DockBytes{0x5a,0xa5,0x61,2,0,0x63,0,0}));
+    assert(dockUploadStartAccepted(DockBytes{0x5a,0xa5,0x61,2,0x63}));
+    assert(dockUploadStartAccepted(DockBytes{0x5a,0xa5,0x61,3,0,0x64}));
+    assert(!dockUploadStartAccepted(DockBytes{0x5a,0xa5,0x61,3,1,0x65}));
+    assert(!dockUploadStartAccepted(DockBytes{0x5a,0xa5,0x61,2,0}));
+    for (std::uint8_t mode : std::array<std::uint8_t, 8>{0, 1, 4, 5, 6, 7, 8, 9}) {
+        DockBytes config{mode, 72, 9, 2, 2, 255, 0, 0, 0, 255, 0};
+        auto blob = renderDockEffect(config);
+        assert(!blob.empty() && blob[0] >= 1 && blob[1] == 9 && blob[2] == 72 && blob[3] == mode);
+        assert(std::equal(config.begin() + 3, config.end(), blob.begin() + 4));
+        assert(blob.size() == 12 + blob[0] * sizeof(ChargingDockRgb));
+        if (mode == 0) assert(std::all_of(blob.begin() + 12, blob.end(), [](auto c){ return c == 0; }));
+        if (mode == 5) assert(blob[12] == 255 && blob[12 + blob[0] / 2 * 486] == 0);
+    }
+    assert(renderDockEffect(DockBytes{3, 60, 5, 0, 0}).empty());
+    assert(renderDockEffect(DockBytes{4, 60, 5, 0, 2, 1}).empty());
+    // A default mapping with one frame, a red first pixel and 161 black ones.
+    DockBytes mapping{58, 0xcc, 2, 8, 2, 58, 0xc7, 2, 18, 3, 8, 255, 1};
+    for (int i = 1; i < 162; ++i) mapping.insert(mapping.end(), {18, 0});
+    const DockBytes config{2, 95, 4, 0, 0};
+    auto blob = readDockMapping(mapping, config);
+    assert(blob.size() == 492 && blob[0] == 1 && blob[6] == 255 && blob[9] == 0);
+    mapping.pop_back();
+    assert(readDockMapping(mapping, config).empty());
+}
+
+#ifdef _WIN32
+struct TestDock : DockLightingTransport {
+    DockBytes config{8, 42, 9, 1, 0};
+    DockBytes last;
+    bool fail = false;
+    bool query(std::uint8_t cmd, DockBytes& out, std::string&) override {
+        if (cmd == 4) out.assign(15, 0xab);
+        else if (cmd == 20) out = config;
+        else return false;
+        return true;
+    }
+    bool uploadLighting(const DockBytes& bytes, std::string&,
+                        const UploadProgress& progress = {}) override {
+        if (fail) return false;
+        if (progress) progress(0);
+        last = bytes;
+        config = {bytes[3], bytes[2], bytes[1], bytes[4], bytes[5]};
+        if (progress) progress(100);
+        return true;
+    }
+};
+
+void testDockRestore() {
+    namespace fs = std::filesystem;
+    const auto temp = fs::temp_directory_path() /
+        ("asb-dock-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    assert(fs::create_directory(temp));
+    assert(_wputenv_s(L"LOCALAPPDATA", temp.c_str()) == 0);
+    auto path = defaultDockPresetsPath().parent_path();
+    assert(path == temp / "ApexSenseBridge");
+    const auto disabled = path / "dock_profile_sync.disabled";
+    TestDock dock;
+    std::string error;
+    auto original = renderDockEffect(dock.config);
+    auto first = buildChargingDockLightingBlob(renderChargingDockProfileDigit(1), 35, 3);
+    auto next = buildChargingDockLightingBlob(renderChargingDockProfileDigit(2), 80, 5);
+    dock.fail = true;
+    assert(!showDockLighting(dock, first, false, error));
+    std::ofstream(disabled).put('1');
+    dock.fail = false;
+    assert(restoreDockLighting(dock, error) && dock.last == original);
+    fs::remove(disabled);
+    assert(showDockLighting(dock, first, false, error));
+    assert(showDockLighting(dock, next, true, error));
+    assert(restoreDockLighting(dock, error) && dock.last == next);
+    std::ofstream(disabled).put('1');
+    assert(!showDockLighting(dock, first, false, error));
+    dock.fail = true;
+    assert(!restoreDockLighting(dock, error));
+    dock.fail = false;
+    assert(restoreDockLighting(dock, error) && dock.last == original);
+    fs::remove(disabled);
+    assert(showDockLighting(dock, first, false, error));
+    dock.config = {6, 70, 5, 0, 0};
+    std::ofstream(disabled).put('1');
+    assert(restoreDockLighting(dock, error) && dock.config[0] == 6);
+    fs::remove(disabled);
+    dock.config = {3, 60, 5, 0, 0};
+    assert(!showDockLighting(dock, first, false, error));
+    const auto web = path / ("dock_web_" + std::string("ababababababababababababab") + ".bin");
+    const auto animation = buildChargingDockLightingBlob(
+        std::vector<ChargingDockRgb>{renderChargingDockProfileDigit(3), renderChargingDockProfileDigit(4)}, 60, 5);
+    std::ofstream(web, std::ios::binary)
+        .write(reinterpret_cast<const char*>(animation.data()), animation.size());
+    assert(showDockLighting(dock, first, false, error));
+    std::ofstream(disabled).put('1');
+    std::vector<int> progress;
+    assert(restoreDockLighting(dock, error, [&](int percent) { progress.push_back(percent); }) &&
+           dock.last == animation);
+    assert((progress == std::vector<int>{0, 100}));
+    fs::remove(disabled);
+    fs::last_write_time(web, fs::file_time_type::clock::now() - std::chrono::minutes(2));
+    assert(!showDockLighting(dock, first, false, error));
+    fs::remove(web);
+    std::ofstream(path / "dock_fallback.bin", std::ios::binary)
+        .write(reinterpret_cast<const char*>(next.data()), next.size());
+    assert(showDockLighting(dock, first, false, error));
+    std::ofstream(disabled).put('1');
+    assert(restoreDockLighting(dock, error) && dock.last == next);
+    fs::remove(disabled);
+    fs::remove(path / "dock_fallback.bin");
+    fs::remove(path);
+    fs::remove(temp);
+}
+#endif
 
 int litLedCount(const asb::flydigi::ChargingDockRgb& rgb) {
     int count = 0;
@@ -34,6 +152,10 @@ int litLedCount(const asb::flydigi::ChargingDockRgb& rgb) {
 
 int main() {
     using namespace asb::flydigi;
+    testDockEffects();
+#ifdef _WIN32
+    testDockRestore();
+#endif
 
     int rowTotal = 0;
     for (const int length : kChargingDockRowLengths) rowTotal += length;

@@ -54,6 +54,7 @@ add_library(asb_core STATIC
     src/flydigi/Apex6Lighting.cpp
     src/flydigi/Apex6Protocol.cpp
     src/flydigi/ChargingDock.cpp
+    src/flydigi/DockLighting.cpp
     src/flydigi/DockPresets.cpp
     src/flydigi/Apex5Device.cpp
 )
@@ -240,6 +241,7 @@ if(BUILD_TESTING)
     add_executable(ApexSenseBridgeChargingDockTests
         tests/test_charging_dock.cpp
         src/flydigi/ChargingDock.cpp
+        src/flydigi/DockLighting.cpp
         src/flydigi/DockPresets.cpp
     )
     target_include_directories(ApexSenseBridgeChargingDockTests PRIVATE src)

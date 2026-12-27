@@ -3,6 +3,7 @@
 #include "cli/CommandSupport.h"
 #include "flydigi/Apex5Device.h"
 #include "flydigi/ChargingDock.h"
+#include "flydigi/DockLighting.h"
 #include "flydigi/DockPresets.h"
 
 #include <algorithm>
@@ -458,6 +459,13 @@ SpaceStationLogEvents pollSpaceStationLog(SpaceStationLogWatch& watch) {
     return events;
 }
 
+bool showPreset(asb::flydigi::ChargingDock& dock, const asb::flydigi::DockPreset& preset,
+                bool preview, std::string& error) {
+    return asb::flydigi::showDockLighting(dock,
+        asb::flydigi::buildChargingDockLightingBlob(preset.frames, preset.brightness,
+            asb::flydigi::dockPresetPeriod(preset.frameDelayMs)), preview, error);
+}
+
 int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stopFile,
                            int pollIntervalMs) {
     appendDockLog("helper started (owner_pid=" + std::to_string(ownerProcessId) +
@@ -555,7 +563,8 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         bool uploaded = false;
         if (presetIndex < 0) {
             const asb::flydigi::ChargingDockRgb blank{};
-            uploaded = dock.uploadFrames({blank}, 1, 1, uploadError);
+            uploaded = asb::flydigi::showDockLighting(dock,
+                asb::flydigi::buildChargingDockLightingBlob(blank, 1, 1), false, uploadError);
             if (uploaded) {
                 shownSlot = slot;
                 shownPresetSignature = signature;
@@ -566,9 +575,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
         } else {
             const auto& preset =
                 presets.presets[static_cast<std::size_t>(presetIndex)];
-            uploaded = dock.uploadFrames(
-                preset.frames, preset.brightness,
-                asb::flydigi::dockPresetPeriod(preset.frameDelayMs), uploadError);
+            uploaded = showPreset(dock, preset, false, uploadError);
             if (uploaded) {
                 shownSlot = slot;
                 shownPresetSignature = signature;
@@ -583,7 +590,7 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
             }
         }
         if (uploaded) loggedOffFallback = false;
-        if (!uploaded) {
+        if (!uploaded && !uploadError.empty()) {
             appendDockLog("dock upload failed: " + uploadError);
             dock.close();
             shownSlot = -1;
@@ -804,6 +811,19 @@ int runDockProfileSyncLoop(std::uint32_t ownerProcessId, const std::string& stop
 
 int commandDockProfileSync(int argc, char** argv) {
     installConsoleHandler();
+    if (argc == 3 && std::string_view(argv[2]) == "--restore") {
+        asb::flydigi::ChargingDock dock;
+        std::string error;
+        const auto reportProgress = [](int percent) {
+            std::cout << "restore-progress " << percent << std::endl;
+        };
+        if (!dock.open(error) || !asb::flydigi::restoreDockLighting(dock, error, reportProgress)) {
+            reportProgress(-1);
+            appendDockLog("Restore pending: " + error);
+            return 1;
+        }
+        return 0;
+    }
     std::uint32_t ownerProcessId = 0;
     std::string stopFile;
     int pollIntervalMs = 1000;
@@ -887,9 +907,7 @@ int commandDockShowPreset(int argc, char** argv) {
         std::cerr << error << '\n';
         return 1;
     }
-    if (!dock.uploadFrames(preset.frames, preset.brightness,
-                           asb::flydigi::dockPresetPeriod(preset.frameDelayMs),
-                           error)) {
+    if (!showPreset(dock, preset, true, error)) {
         std::cerr << "Dock upload failed: " << error << '\n';
         return 1;
     }
@@ -990,7 +1008,8 @@ struct BridgeDockProfileSync::Impl {
             bool uploaded = false;
             if (presetIndex < 0) {
                 const asb::flydigi::ChargingDockRgb blank{};
-                uploaded = dock.uploadFrames({blank}, 1, 1, uploadError);
+                uploaded = asb::flydigi::showDockLighting(dock,
+                    asb::flydigi::buildChargingDockLightingBlob(blank, 1, 1), false, uploadError);
                 if (uploaded) {
                     shownSlot = slot;
                     shownPresetSignature = signature;
@@ -1001,9 +1020,7 @@ struct BridgeDockProfileSync::Impl {
             } else {
                 const auto& preset =
                     presets.presets[static_cast<std::size_t>(presetIndex)];
-                uploaded = dock.uploadFrames(
-                    preset.frames, preset.brightness,
-                    asb::flydigi::dockPresetPeriod(preset.frameDelayMs), uploadError);
+                uploaded = showPreset(dock, preset, false, uploadError);
                 if (uploaded) {
                     shownSlot = slot;
                     shownPresetSignature = signature;
@@ -1018,7 +1035,7 @@ struct BridgeDockProfileSync::Impl {
                 }
             }
             if (uploaded) loggedOffFallback = false;
-            if (!uploaded) {
+            if (!uploaded && !uploadError.empty()) {
                 appendDockLog("bridge: dock upload failed: " + uploadError);
                 dock.close();
                 shownSlot = -1;
@@ -1026,6 +1043,14 @@ struct BridgeDockProfileSync::Impl {
             }
         };
         while (!shouldStop()) {
+            if (asb::flydigi::dockSyncDisabled()) {
+                dock.close();
+                shownSlot = -1;
+                activeSlot = -1;
+                shownPresetSignature.clear();
+                sleepUnlessStopped(500, shouldStop);
+                continue;
+            }
             // The preset editor owns the dock while it is open. Pause the
             // in-bridge profile sync just like the helper does; otherwise its
             // 4 s loop can overwrite a preview or re-upload the active preset
