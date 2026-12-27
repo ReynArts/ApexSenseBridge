@@ -25,8 +25,7 @@ shelf, translated bridge errors and readable audio tooltips.
 - **Restart from the notification area**
   ([#146](https://github.com/ReynArts/ApexSenseBridge/pull/146) by
   flippo2kk). The Tray icon's menu has a new **Restart** entry. It reopens the window
-  if it was open, and starts a manual bridge again if one was running. **Not yet tried
-  in a real session.**
+  if it was open, and starts a manual bridge again if one was running.
 - **The home shelf can be hidden**
   ([#144](https://github.com/ReynArts/ApexSenseBridge/pull/144) by
   flippo2kk). Turn off **Recent games** in the settings to remove the row of games
@@ -69,14 +68,15 @@ shelf, translated bridge errors and readable audio tooltips.
   The test did not use the method above, so on firmware 9.0.7.6 and later a
   one-trigger vibration was felt on both triggers, although games were already
   correct. `test-trigger --sweep` does not read the controller and still behaves
-  as before. **Not yet felt on a controller.**
+  as before. Checked on an APEX 6 Pro.
 - **APEX 6 Pro: one lost reply at start no longer leaves the session without gyro.**
   The bridge asked the controller only once for its motion stream. If that reply was
   lost, the session went on without gyroscope or accelerometer until it ended or the
   controller reconnected (seen for two hours by funyhao0930 on a build based on
   1.1.0). The bridge now tries up to three times, except when another application
-  owns the controller. Checked with a simulated controller; **not yet tried on a real
-  one**.
+  owns the controller. Repeated starts and a
+  power cycle work on an APEX 6 Pro; the lost reply itself was only checked with a
+  simulated controller.
 - **All models: the accelerometer has the right scale.** The virtual DualSense
   announces 8192 units per g, but the bridge sent 10,000, so a game that uses this
   calibration read gravity as 1.22 g. It now reads 1 g. The gyroscope is unchanged.
@@ -95,7 +95,8 @@ shelf, translated bridge errors and readable audio tooltips.
   speaker**, or reuses the previous one after a quick restart. The bridge keeps
   looking for it during the session, and checks that the speaker is on the virtual
   USB bus, so a real DualSense with the same name is never picked. The delay of the
-  sound is unchanged (about 30 ms of buffer). **Not yet checked in a session.**
+  sound is unchanged (about 30 ms of buffer). Checked with quick restarts on
+  an APEX 6 Pro.
 
 ### Issues and pull requests in this release
 
