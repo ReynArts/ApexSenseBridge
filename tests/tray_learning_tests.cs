@@ -84,6 +84,11 @@ internal static class TrayLearningTests
             TestSessionTuningClientProtocol();
             TestAudioRoutingSettings();
             TestStickTouchpadSettings();
+            TestAudioHapticsSettings();
+            TestAudioHapticsTuning();
+            TestAudioHapticsTest();
+            TestAudioHapticsTexts();
+            TestGameAudioProcess();
             TestWidgetControlService();
             TestWidgetControlServer();
             TestWidgetPackageLocator();
@@ -1543,6 +1548,221 @@ internal static class TrayLearningTests
         Assert(!withoutSettings.Contains("--apex6-rate"), "A session without settings passed a rate.");
         Assert(disabled.Replace(" --apex6-rate 1000", string.Empty) == enabled,
             "Only the rate may differ between enabled and disabled session launches.");
+    }
+
+    private static void TestAudioHapticsSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(!settings.AudioHapticsEnabled && settings.AudioHapticsStrengthPercent == 100 &&
+            settings.AudioHapticsDelayMs == 104 && settings.AudioHapticsHoovesPercent == 80 &&
+            settings.AudioHapticsKeepGameVibration && !settings.IsAudioHapticsEnabled("alpha"),
+            "Older settings did not get the sound haptics defaults, or turned the feature on.");
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<TraySettings, string, string> launch = (value, game) =>
+            (string)builder.Invoke(null, new object[] { "standard", value, 0, game });
+        Assert(!launch(settings, "Alpha").Contains("--audio-haptics") && !launch(null, "Alpha").Contains("--audio-haptics"),
+            "A session asked for sound haptics while they are off.");
+
+        settings.SetGameAudioHaptics("alpha", "Alpha", true);
+        Assert(settings.IsAudioHapticsEnabled("ALPHA") && settings.IsAudioHapticsEnabled("Alpha") &&
+            !settings.IsAudioHapticsEnabled("Beta") && !settings.IsAudioHapticsEnabled(null),
+            "The per-game choice did not apply to its game only.");
+        Assert(launch(settings, "Alpha").Contains(
+                " --audio-haptics --audio-haptics-strength 100 --audio-haptics-delay 104 --audio-haptics-hooves 80") &&
+            !launch(settings, "Alpha").Contains("--audio-haptics-replace-vibration") &&
+            !launch(settings, "Beta").Contains("--audio-haptics"),
+            "The session launch did not follow the per-game choice.");
+        settings.AudioHapticsEnabled = true;
+        settings.AudioHapticsKeepGameVibration = false;
+        settings.SetGameAudioHaptics("alpha", "Alpha", false);
+        Assert(!launch(settings, "Alpha").Contains("--audio-haptics") &&
+            launch(settings, "Beta").Contains("--audio-haptics-replace-vibration"),
+            "A game could not be excluded from sound haptics.");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.AudioHapticsEnabled && !restored.AudioHapticsKeepGameVibration &&
+            restored.GetGameAudioHaptics("alpha") == false, "The sound haptics settings did not survive serialization.");
+        restored.SetGameAudioHaptics("alpha", "Alpha", null);
+        Assert(restored.GetGameAudioHaptics("alpha") == null && restored.AudioHapticsGames.Count == 0 &&
+            restored.IsAudioHapticsEnabled("alpha"), "Clearing the per-game choice did not restore the default.");
+        restored.AudioHapticsStrengthPercent = 900;
+        restored.AudioHapticsDelayMs = -5;
+        restored.AudioHapticsHoovesPercent = 101;
+        restored.NormalizeAudioHaptics();
+        Assert(restored.AudioHapticsStrengthPercent == 200 && restored.AudioHapticsDelayMs == 40 &&
+            restored.AudioHapticsHoovesPercent == 100, "Out-of-range sound haptics settings were kept.");
+    }
+
+    private static void TestAudioHapticsTuning()
+    {
+        var settings = new TraySettings { AudioHapticsEnabled = true, AudioHapticsDelayMs = 200 };
+        settings.SetGameAudioHaptics("alpha", "Alpha", false);
+        var change = settings.BuildLiveTuning("Beta", "apex6");
+        Assert(change.AudioHaptics == true && change.AudioHapticsDelayMs == 200u && change.AudioHapticsStrengthPercent == 100u &&
+            change.AudioHapticsHoovesPercent == 80u && change.AudioHapticsKeepGameVibration == true &&
+            change.AudioHapticsProcessId == null, "Live tuning dropped the sound haptics settings.");
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").AudioHaptics == false &&
+            settings.BuildLiveTuning("Beta", "apex5").AudioHaptics == null,
+            "Live tuning ignored the per-game choice, or reached a controller without sound haptics.");
+
+        var token = Guid.NewGuid().ToString("N");
+        using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(SessionTuningClient.MappingName(token), 128))
+        using (var view = mapping.CreateViewAccessor(0, 128))
+        {
+            view.Write(0, 0x54425341u);
+            view.Write(4, 1u);
+            for (var offset = 88; offset < 112; offset += 4) view.Write(offset, 0xFFFFFFFFu);
+            using (var client = SessionTuningClient.Open(token))
+            {
+                Assert(client.Submit(new SessionTuningChange { AudioHaptics = true, AudioHapticsProcessId = 4321 }) &&
+                    view.ReadUInt32(88) == 1u && view.ReadUInt32(92) == 4321u && view.ReadUInt32(96) == 0xFFFFFFFFu,
+                    "The game process did not reach the engine layout.");
+                Assert(client.Submit(change) && view.ReadUInt32(92) == 4321u && view.ReadUInt32(96) == 100u &&
+                    view.ReadUInt32(100) == 200u && view.ReadUInt32(104) == 80u && view.ReadUInt32(108) == 1u,
+                    "A later settings change lost the game process.");
+                view.Write(76, 6u);
+                view.Write(80, 0x102u);
+                view.Write(84, 4321u);
+                view.Write(40, 2u);
+                var applied = client.ReadApplied();
+                Assert(applied.AudioHapticsSupported && applied.AudioHaptics == AudioHapticsState.Listening &&
+                    applied.AudioHapticsProcessId == 4321u, "The sound haptics state was not read back.");
+                view.Write(80, 0u);
+                Assert(!client.ReadApplied().AudioHapticsSupported, "An older engine was reported as supporting sound haptics.");
+            }
+        }
+        var manager = new EngineSessionManager();
+        try
+        {
+            Assert(!manager.SetGameProcess(4321, "Alpha", settings) && manager.ReadLiveState() == null &&
+                manager.AudioHapticsGameTitle == null, "Sound haptics were tuned without a session.");
+        }
+        finally { manager.Dispose(); }
+    }
+
+    private static void TestAudioHapticsTest()
+    {
+        var sound = AudioHapticsTest.BuildSound();
+        int frames = AudioHapticsTest.SampleRate * AudioHapticsTest.BeatMilliseconds / 1000;
+        int start = AudioHapticsTest.SampleRate * AudioHapticsTest.BeatOffsetMilliseconds / 1000;
+        Assert(sound.Length == 44 + frames * 4 && BitConverter.ToInt32(sound, 40) == frames * 4 &&
+            BitConverter.ToInt32(sound, 24) == AudioHapticsTest.SampleRate, "The test sound header does not match its content.");
+        int peak = 0;
+        for (int frame = 0; frame < frames; frame++)
+        {
+            int sample = Math.Abs((int)BitConverter.ToInt16(sound, 44 + frame * 4));
+            if (frame < start || frame > frames - 480) Assert(sample < 40, "The test sound is not silent between two hits.");
+            if (frame >= start && frame < start + 480) peak = Math.Max(peak, sample);
+        }
+        Assert(peak > 16000, "The test hit has no clear attack.");
+
+        var settings = new TraySettings { AudioHapticsDelayMs = 200, AudioHapticsStrengthPercent = 150, Apex6Rate2kHz = false };
+        Assert(AudioHapticsTest.BuildValues(settings) == "200 150" &&
+            AudioHapticsTest.BuildArguments(settings, 4321, " 1") ==
+            "test-audio-haptics 1 --pid 4321 --delay 200 --strength 150 --vibration-strength 100 --apex6-rate 1000",
+            "The sound test did not receive the current settings.");
+        using (var test = new AudioHapticsTest(null))
+        {
+            test.Update(settings);
+            Assert(!test.Running && test.Poll(settings) == null, "A stopped sound test reported something.");
+        }
+        var manager = new EngineSessionManager();
+        try
+        {
+            Assert(!manager.BeginAudioHapticsTest(4321, settings), "A sound test started through a missing session.");
+            manager.EndAudioHapticsTest(settings);
+        }
+        finally { manager.Dispose(); }
+    }
+
+    private static void TestAudioHapticsTexts()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var directory = Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        var keys = new HashSet<string>();
+        Assert(AudioHapticsText.StatusKey(false, true, null) == null, "A disabled feature showed a status.");
+        keys.Add(AudioHapticsText.StatusKey(true, false, null));
+        keys.Add(AudioHapticsText.StatusKey(true, true, null));
+        keys.Add(AudioHapticsText.StatusKey(true, true, new SessionTuningState()));
+        foreach (AudioHapticsState state in Enum.GetValues(typeof(AudioHapticsState)))
+            keys.Add(AudioHapticsText.StatusKey(true, true, new SessionTuningState { AudioHapticsSupported = true, AudioHaptics = state }));
+        Assert(keys.Count == 8, "Two sound haptics states share a message.");
+        bool? choice = null;
+        for (var step = 0; step < 3; step++)
+        {
+            keys.Add(AudioHapticsText.GameChoiceKey(choice, step == 0));
+            choice = AudioHapticsText.NextGameChoice(choice);
+        }
+        keys.Add(AudioHapticsText.GameChoiceKey(null, false));
+        Assert(choice == null && keys.Count == 12, "The per-game choice does not cycle through its three values.");
+        var windowText = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml"), Encoding.UTF8) +
+            File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "GameListWindow.xaml.cs"), Encoding.UTF8);
+        foreach (System.Text.RegularExpressions.Match match in
+            System.Text.RegularExpressions.Regex.Matches(windowText, "Loc_AudioHaptics[A-Za-z]+")) keys.Add(match.Value);
+        Dictionary<string, object> english = null;
+        foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
+        {
+            var entries = serializer.Deserialize<Dictionary<string, object>>(
+                File.ReadAllText(Path.Combine(directory, language + ".json"), Encoding.UTF8));
+            if (english == null) english = entries;
+            foreach (var key in keys)
+            {
+                object text;
+                Assert(entries.TryGetValue(key, out text) && !string.IsNullOrWhiteSpace(text as string), language + " has no " + key + ".");
+            }
+            Assert(((string)entries["Loc_AudioHapticsIntro"]).Contains("APEX 6 Pro") &&
+                ((string)entries["Loc_AudioHapticsMilliseconds"]).Contains("{0}"), language + " lost a product name or a value.");
+            Assert(language == "en" || (string)entries["Loc_AudioHapticsIntro"] != (string)english["Loc_AudioHapticsIntro"],
+                language + " reuses the English sound haptics text.");
+        }
+    }
+
+    private static void TestGameAudioProcess()
+    {
+        var memory = new Dictionary<uint, long> { { 10, 300 }, { 20, 100 } };
+        Func<uint, long> read = id => { long value; return memory.TryGetValue(id, out value) ? value : 0; };
+        var audio = new GameAudioProcess();
+        Assert(audio.Select(new uint[0], read) == 0 && audio.Select(new uint[] { 0, 99 }, read) == 0,
+            "A missing process was selected.");
+        Assert(audio.Select(new uint[] { 10, 20 }, read) == 10, "The launcher was preferred to the game.");
+        memory[20] = 500;
+        Assert(audio.Select(new uint[] { 10, 20 }, read) == 10, "The selection flickers between similar processes.");
+        memory[20] = 4000;
+        Assert(audio.Select(new uint[] { 10, 20 }, read) == 20, "The game was not preferred once it grew.");
+        memory.Remove(20);
+        Assert(audio.Select(new uint[] { 10, 20 }, read) == 10, "The selection stayed on a closed process.");
+
+        string game;
+        audio.ObserveForcedBridgeGame(10, "Alpha");
+        audio.ObserveForcedBridgeGame(0, "Beta");
+        Assert(audio.SelectForcedBridgeGame(read, out game) == 10 && game == "Alpha", "A game was not followed with a forced bridge.");
+        memory.Clear();
+        Assert(audio.SelectForcedBridgeGame(read, out game) == 0 && game == null, "A closed game was still followed.");
+
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+        var settings = new TraySettings { ForcedProfile = "standard" };
+        settings.SetGameExecutable("alphagame", @"C:\Fake\Alpha.exe");
+        var manager = new EngineSessionManager(() => null, "Local\\ASB.AudioTest." + Guid.NewGuid().ToString("N"), () => false);
+        using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+        {
+            try
+            {
+                monitor.processMemorySource = id => id == 1001u || id == 1002u ? 1000 : 0;
+                var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var check = typeof(ProcessMonitorService).GetMethod("CheckCandidateProcess", flags);
+                Assert(monitor.SelectGameAudioProcess(out game) == 0 && game == null, "A game was followed before it started.");
+                check.Invoke(monitor, new object[] { 1001u, "Alpha.exe", @"C:\Fake\Alpha.exe", 0L, null, "test", true });
+                Assert(monitor.SelectGameAudioProcess(out game) == 1001u && game == "Alpha Game",
+                    "A detected game was not followed while the bridge is forced on.");
+                settings.ForcedProfile = "none";
+                Assert(monitor.SelectGameAudioProcess(out game) == 0 && game == null, "A game stayed followed after leaving the forced bridge.");
+                var tracker = (GameProcessSessionTracker)typeof(ProcessMonitorService).GetField("processSession", flags).GetValue(monitor);
+                tracker.Start(new SupportedGame { Title = "Alpha Game", Normalized = "alphagame" }, 1002, @"C:\Fake\Alpha.exe");
+                Assert(monitor.SelectGameAudioProcess(out game) == 1002u && game == "Alpha Game", "The detected game was not followed.");
+            }
+            finally { manager.Dispose(); }
+        }
     }
 
     private static void TestStickTouchpadSettings()

@@ -269,9 +269,105 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        private int gameProcessEngine;
+        private uint gameProcessId;
+        private string gameProcessTitle;
+
         public bool ApplyLiveTuning(TraySettings settings)
         {
             if (settings == null) return false;
+            return UseTuningClient((client, applied, engine, sessionGame) =>
+            {
+                var model = applied.ControllerModel == 6 ? "apex6" : applied.ControllerModel == 4 ? "apex4" : "apex5";
+                var change = settings.BuildLiveTuning(sessionGame, model);
+                if (change == null) return false;
+                if (model == "apex6") settings.AddAudioHaptics(change, AudioHapticsGame(engine, sessionGame));
+                if (audioHapticsTest) change.AudioHaptics = true;
+                return client.Submit(change);
+            });
+        }
+
+        private volatile bool audioHapticsTest;
+
+        internal bool BeginAudioHapticsTest(uint processId, TraySettings settings)
+        {
+            audioHapticsTest = true;
+            var started = UseTuningClient((client, applied, engine, sessionGame) =>
+            {
+                if (!applied.AudioHapticsSupported) return false;
+                var change = new SessionTuningChange { AudioHapticsProcessId = processId };
+                settings.AddAudioHaptics(change, null);
+                change.AudioHaptics = true;
+                return client.Submit(change);
+            });
+            if (!started) audioHapticsTest = false;
+            return started;
+        }
+
+        internal void EndAudioHapticsTest(TraySettings settings)
+        {
+            if (!audioHapticsTest) return;
+            audioHapticsTest = false;
+            UseTuningClient((client, applied, engine, sessionGame) =>
+            {
+                uint processId;
+                lock (syncLock) processId = gameProcessEngine == engine ? gameProcessId : 0;
+                var change = new SessionTuningChange { AudioHapticsProcessId = processId };
+                if (settings != null) settings.AddAudioHaptics(change, AudioHapticsGame(engine, sessionGame));
+                return client.Submit(change);
+            });
+        }
+
+        public bool SetGameProcess(uint processId, string game, TraySettings settings)
+        {
+            if (settings == null || audioHapticsTest) return false;
+            return UseTuningClient((client, applied, engine, sessionGame) =>
+            {
+                lock (syncLock)
+                {
+                    if (gameProcessEngine == engine && gameProcessId == processId && gameProcessTitle == game) return true;
+                }
+                if (applied.AudioHapticsSupported)
+                {
+                    var change = new SessionTuningChange { AudioHapticsProcessId = processId };
+                    settings.AddAudioHaptics(change, game ?? sessionGame);
+                    if (!client.Submit(change)) return false;
+                }
+                lock (syncLock)
+                {
+                    gameProcessEngine = engine;
+                    gameProcessId = processId;
+                    gameProcessTitle = game;
+                }
+                return true;
+            });
+        }
+
+        internal SessionTuningState ReadLiveState()
+        {
+            SessionTuningState state = null;
+            UseTuningClient((client, applied, engine, sessionGame) => { state = applied; return true; });
+            return state;
+        }
+
+        internal string AudioHapticsGameTitle
+        {
+            get
+            {
+                lock (syncLock)
+                {
+                    return activeSession == null ? null : AudioHapticsGame(activeSession.ProcessId, activeGameTitle);
+                }
+            }
+        }
+
+        private string AudioHapticsGame(int engine, string sessionGame)
+        {
+            lock (syncLock) return gameProcessEngine == engine && gameProcessTitle != null ? gameProcessTitle : sessionGame;
+        }
+
+        private bool UseTuningClient(Func<SessionTuningClient, SessionTuningState, int, string, bool> action)
+        {
             int processId;
             string gameTitle;
             lock (syncLock)
@@ -283,16 +379,13 @@ namespace ApexSenseBridgeTray.Services
             if (processId == 0) return false;
             try
             {
-                var discovered = BridgeSession.ReadActiveSession();
+                var discovered = BridgeSession.ReadActiveSession(sessionDiscoveryName);
                 if (discovered == null || discovered.EngineProcessId != processId) return false;
                 using (var client = SessionTuningClient.Open(discovered.Token))
                 {
                     if (client == null) return false;
                     var applied = client.ReadApplied();
-                    if (applied == null) return false;
-                    var model = applied.ControllerModel == 6 ? "apex6" : applied.ControllerModel == 4 ? "apex4" : "apex5";
-                    var change = settings.BuildLiveTuning(gameTitle, model);
-                    return change != null && client.Submit(change);
+                    return applied != null && action(client, applied, processId, gameTitle);
                 }
             }
             catch
@@ -601,7 +694,13 @@ namespace ApexSenseBridgeTray.Services
                 stickTouchpadMode: settings != null
                     ? TraySettings.NormalizeChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes) : null,
                 stickTouchpadButton: settings != null
-                    ? TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons) : null);
+                    ? TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons) : null,
+                audioHaptics: settings != null && settings.IsAudioHapticsEnabled(gameTitle),
+                audioHapticsStrengthPercent: settings != null ? settings.AudioHapticsStrengthPercent : 100,
+                audioHapticsDelayMs: settings != null ? settings.AudioHapticsDelayMs : TraySettings.AudioHapticsDefaultDelayMs,
+                audioHapticsHoovesPercent: settings != null
+                    ? settings.AudioHapticsHoovesPercent : TraySettings.AudioHapticsDefaultHoovesPercent,
+                audioHapticsKeepGameVibration: settings == null || settings.AudioHapticsKeepGameVibration);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             return arguments + (settings != null

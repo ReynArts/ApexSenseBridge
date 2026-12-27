@@ -46,6 +46,9 @@ namespace ApexSenseBridgeTray.Services
         private DateTime nextProcessSweepUtc;
         private DateTime nextForegroundCheckUtc;
         private DateTime nextPreparedLaunchCheckUtc;
+        private DateTime nextGameAudioCheckUtc;
+        private readonly GameAudioProcess gameAudio = new GameAudioProcess();
+        internal Func<uint, long> processMemorySource = GameAudioProcess.WorkingSet;
 
         public event Action<SupportedGame, string> GameDetected;
         public event Action<string> GameExited;
@@ -259,6 +262,12 @@ namespace ApexSenseBridgeTray.Services
                     if (TryEndPreparedLaunch(DateTime.UtcNow)) return;
                 }
 
+                if (DateTime.UtcNow >= nextGameAudioCheckUtc)
+                {
+                    nextGameAudioCheckUtc = DateTime.UtcNow.AddSeconds(1);
+                    if (sessionManager.IsSessionActive && !sessionManager.IsBusy) FollowGameAudio();
+                }
+
                 if (settings == null || !settings.AutoDetectGames)
                 {
                     if (!IsManualBridgeMode() && sessionManager.AutomaticActivationBlocked)
@@ -315,6 +324,36 @@ namespace ApexSenseBridgeTray.Services
             {
                 Interlocked.Exchange(ref isPolling, 0);
             }
+        }
+
+        private void FollowGameAudio()
+        {
+            string game;
+            var processId = SelectGameAudioProcess(out game);
+            sessionManager.SetGameProcess(processId, game, settings);
+        }
+
+        internal uint SelectGameAudioProcess(out string game)
+        {
+            uint[] processIds;
+            bool forced = IsManualBridgeMode();
+            lock (sessionStateLock)
+            {
+                if (forced)
+                {
+                    processIds = preparedLaunch.GetProcessIds();
+                    game = processIds.Length > 0 ? preparedLaunch.SessionTitle : null;
+                }
+                else
+                {
+                    processIds = processSession.GetProcessIds();
+                    game = processSession.HasSession ? processSession.ActiveGame.Title : null;
+                }
+            }
+            if (!forced) gameAudio.ClearForcedBridgeGames();
+            return forced && processIds.Length == 0
+                ? gameAudio.SelectForcedBridgeGame(processMemorySource, out game)
+                : gameAudio.Select(processIds, processMemorySource);
         }
 
         private bool ScanRunningProcesses(bool passiveLearning = false)
@@ -515,6 +554,7 @@ namespace ApexSenseBridgeTray.Services
                 {
                     if (passiveLearning)
                     {
+                        gameAudio.ObserveForcedBridgeGame(pid, matchedGame.Title);
                         HandlePassiveLearningDetected(
                             matchedGame, pid, exePath, matchedBy, detectionSource);
                     }

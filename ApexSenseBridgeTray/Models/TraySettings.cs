@@ -73,6 +73,12 @@ namespace ApexSenseBridgeTray.Models
         public int VibrationStrengthPercent { get; set; }
         public string StickTouchpadMode { get; set; }
         public string StickTouchpadButton { get; set; }
+        public bool AudioHapticsEnabled { get; set; }
+        public int AudioHapticsStrengthPercent { get; set; }
+        public int AudioHapticsDelayMs { get; set; }
+        public int AudioHapticsHoovesPercent { get; set; }
+        public bool AudioHapticsKeepGameVibration { get; set; }
+        public Dictionary<string, bool> AudioHapticsGames { get; set; }
         public bool SpeakerAudioRoutingEnabled { get; set; }
         public string SpeakerAudioOutputDeviceId { get; set; }
         public int SpeakerAudioGainPercent { get; set; }
@@ -190,11 +196,71 @@ namespace ApexSenseBridgeTray.Models
             int trigger = tuning != null ? tuning.TriggerStrengthPercent : calibration.TriggerStrengthPercent;
             int vibration = tuning != null ? tuning.VibrationStrengthPercent : calibration.VibrationStrengthPercent;
             vibration = Math.Min(MaxVibrationPercent(model), vibration);
-            return new SessionTuningChange
+            var change = new SessionTuningChange
             {
                 TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(MaxTriggerPercent(model), trigger)),
                 VibrationStrengthPercent = (uint)Math.Max(0, vibration)
             };
+            if (model == "apex6") AddAudioHaptics(change, gameTitle);
+            return change;
+        }
+
+        internal const int AudioHapticsDefaultDelayMs = 104;
+        internal const int AudioHapticsMinimumDelayMs = 40;
+        internal const int AudioHapticsMaximumDelayMs = 304;
+        internal const int AudioHapticsDefaultHoovesPercent = 80;
+
+        internal void AddAudioHaptics(SessionTuningChange change, string gameTitle)
+        {
+            NormalizeAudioHaptics();
+            change.AudioHaptics = IsAudioHapticsEnabled(gameTitle);
+            change.AudioHapticsStrengthPercent = (uint)AudioHapticsStrengthPercent;
+            change.AudioHapticsDelayMs = (uint)AudioHapticsDelayMs;
+            change.AudioHapticsHoovesPercent = (uint)AudioHapticsHoovesPercent;
+            change.AudioHapticsKeepGameVibration = AudioHapticsKeepGameVibration;
+        }
+
+        internal void NormalizeAudioHaptics()
+        {
+            AudioHapticsStrengthPercent = Math.Max(0, Math.Min(200, AudioHapticsStrengthPercent));
+            AudioHapticsDelayMs = Math.Max(AudioHapticsMinimumDelayMs, Math.Min(AudioHapticsMaximumDelayMs, AudioHapticsDelayMs));
+            AudioHapticsHoovesPercent = Math.Max(0, Math.Min(100, AudioHapticsHoovesPercent));
+        }
+
+        public bool? GetGameAudioHaptics(string normalizedOrTitle)
+        {
+            if (string.IsNullOrWhiteSpace(normalizedOrTitle)) return null;
+            lock (this)
+            {
+                if (AudioHapticsGames == null) return null;
+                foreach (var item in AudioHapticsGames)
+                {
+                    if (string.Equals(item.Key, normalizedOrTitle.Trim(), StringComparison.OrdinalIgnoreCase)) return item.Value;
+                }
+                return null;
+            }
+        }
+
+        public bool IsAudioHapticsEnabled(string normalizedOrTitle)
+        {
+            return GetGameAudioHaptics(normalizedOrTitle) ?? AudioHapticsEnabled;
+        }
+
+        public void SetGameAudioHaptics(string normalized, string title, bool? enabled)
+        {
+            lock (this)
+            {
+                var games = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                if (AudioHapticsGames != null)
+                    foreach (var item in AudioHapticsGames) games[item.Key] = item.Value;
+                foreach (var key in new[] { normalized, title })
+                {
+                    if (string.IsNullOrWhiteSpace(key)) continue;
+                    if (enabled.HasValue) games[key.Trim()] = enabled.Value;
+                    else games.Remove(key.Trim());
+                }
+                AudioHapticsGames = games;
+            }
         }
 
         public TraySettings()
@@ -213,6 +279,12 @@ namespace ApexSenseBridgeTray.Models
             VibrationStrengthPercent = 100;
             StickTouchpadMode = StickTouchpadModes[0];
             StickTouchpadButton = StickTouchpadButtons[0];
+            AudioHapticsEnabled = false;
+            AudioHapticsStrengthPercent = 100;
+            AudioHapticsDelayMs = AudioHapticsDefaultDelayMs;
+            AudioHapticsHoovesPercent = AudioHapticsDefaultHoovesPercent;
+            AudioHapticsKeepGameVibration = true;
+            AudioHapticsGames = new Dictionary<string, bool>();
             SpeakerAudioRoutingEnabled = false;
             SpeakerAudioOutputDeviceId = string.Empty;
             SpeakerAudioGainPercent = 100;
@@ -573,6 +645,8 @@ namespace ApexSenseBridgeTray.Models
                             settings.ApexProfileSlots = new Dictionary<string, int>();
                         }
                         if (settings.GameTunings == null) settings.GameTunings = new Dictionary<string, GameTuning>();
+                        if (settings.AudioHapticsGames == null) settings.AudioHapticsGames = new Dictionary<string, bool>();
+                        settings.NormalizeAudioHaptics();
                         return settings;
                     }
                 }

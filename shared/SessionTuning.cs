@@ -13,6 +13,22 @@ namespace ApexSenseBridge.Common
         public bool? TriggerEffectsOff { get; set; }
         public uint? TouchpadProfile { get; set; }
         public uint? ApexProfileSlot { get; set; }
+        public bool? AudioHaptics { get; set; }
+        public uint? AudioHapticsProcessId { get; set; }
+        public uint? AudioHapticsStrengthPercent { get; set; }
+        public uint? AudioHapticsDelayMs { get; set; }
+        public uint? AudioHapticsHoovesPercent { get; set; }
+        public bool? AudioHapticsKeepGameVibration { get; set; }
+    }
+
+    internal enum AudioHapticsState
+    {
+        Off = 0,
+        WaitingForGame = 1,
+        Listening = 2,
+        GameHaptics = 3,
+        Failed = 4,
+        ModelMissing = 5
     }
 
     internal sealed class SessionTuningState
@@ -26,6 +42,9 @@ namespace ApexSenseBridge.Common
         public uint? ApexProfileSlot { get; set; }
         public uint SampleRateHz { get; set; }
         public uint ControllerModel { get; set; }
+        public bool AudioHapticsSupported { get; set; }
+        public AudioHapticsState AudioHaptics { get; set; }
+        public uint AudioHapticsProcessId { get; set; }
     }
 
     internal sealed class SessionTuningClient : IDisposable
@@ -37,6 +56,8 @@ namespace ApexSenseBridge.Common
         private const int BlockSize = 128;
         private const int RequestOffset = 8;
         private const int AppliedOffset = 40;
+        private const int AudioOffset = 88;
+        private const uint AudioSupported = 0x100u;
         private const int WriterTimeoutMilliseconds = 250;
         private const int ReadAttempts = 8;
 
@@ -106,6 +127,13 @@ namespace ApexSenseBridge.Common
                     view.Write(RequestOffset + 16, FlagValue(change.TriggerEffectsOff));
                     view.Write(RequestOffset + 20, change.TouchpadProfile ?? Keep);
                     view.Write(RequestOffset + 24, change.ApexProfileSlot ?? Keep);
+                    WriteAudio(0, change.AudioHaptics.HasValue ? FlagValue(change.AudioHaptics) : (uint?)null);
+                    WriteAudio(4, change.AudioHapticsProcessId);
+                    WriteAudio(8, change.AudioHapticsStrengthPercent);
+                    WriteAudio(12, change.AudioHapticsDelayMs);
+                    WriteAudio(16, change.AudioHapticsHoovesPercent);
+                    WriteAudio(20, change.AudioHapticsKeepGameVibration.HasValue
+                        ? FlagValue(change.AudioHapticsKeepGameVibration) : (uint?)null);
                     Thread.MemoryBarrier();
                     view.Write(RequestOffset, odd + 1u);
                     return true;
@@ -131,8 +159,12 @@ namespace ApexSenseBridge.Common
                     TriggerEffectsOff = view.ReadUInt32(AppliedOffset + 20) == 1u,
                     TouchpadProfile = view.ReadUInt32(AppliedOffset + 24),
                     SampleRateHz = view.ReadUInt32(AppliedOffset + 32),
-                    ControllerModel = view.ReadUInt32(AppliedOffset + 36)
+                    ControllerModel = view.ReadUInt32(AppliedOffset + 36),
+                    AudioHapticsProcessId = view.ReadUInt32(AppliedOffset + 44)
                 };
+                var audio = view.ReadUInt32(AppliedOffset + 40);
+                state.AudioHapticsSupported = (audio & AudioSupported) != 0u;
+                state.AudioHaptics = (AudioHapticsState)(audio & 0xFFu);
                 var slot = view.ReadUInt32(AppliedOffset + 28);
                 state.ApexProfileSlot = slot == NoSlot ? (uint?)null : slot;
                 Thread.MemoryBarrier();
@@ -148,6 +180,11 @@ namespace ApexSenseBridge.Common
             disposed = true;
             view.Dispose();
             mapping.Dispose();
+        }
+
+        private void WriteAudio(int offset, uint? value)
+        {
+            if (value.HasValue) view.Write(AudioOffset + offset, value.Value);
         }
 
         private static uint FlagValue(bool? value)

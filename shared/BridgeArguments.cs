@@ -25,7 +25,12 @@ namespace ApexSenseBridge.Common
             bool microphoneAudioRouting = false,
             string microphoneAudioDeviceId = null,
             string stickTouchpadMode = null,
-            string stickTouchpadButton = null)
+            string stickTouchpadButton = null,
+            bool audioHaptics = false,
+            int audioHapticsStrengthPercent = 100,
+            int audioHapticsDelayMs = 104,
+            int audioHapticsHoovesPercent = 80,
+            bool audioHapticsKeepGameVibration = true)
         {
             var arguments = new List<string>
             {
@@ -107,6 +112,18 @@ namespace ApexSenseBridge.Common
                     arguments.Add("--microphone-device");
                     arguments.Add(microphoneDeviceId);
                 }
+            }
+
+            if (audioHaptics)
+            {
+                arguments.Add("--audio-haptics");
+                arguments.Add("--audio-haptics-strength");
+                arguments.Add(Math.Max(0, Math.Min(200, audioHapticsStrengthPercent)).ToString(CultureInfo.InvariantCulture));
+                arguments.Add("--audio-haptics-delay");
+                arguments.Add(Math.Max(0, Math.Min(400, audioHapticsDelayMs)).ToString(CultureInfo.InvariantCulture));
+                arguments.Add("--audio-haptics-hooves");
+                arguments.Add(Math.Max(0, Math.Min(100, audioHapticsHoovesPercent)).ToString(CultureInfo.InvariantCulture));
+                if (!audioHapticsKeepGameVibration) arguments.Add("--audio-haptics-replace-vibration");
             }
 
             if (apexProfileSlot >= 1 && apexProfileSlot <= 4)

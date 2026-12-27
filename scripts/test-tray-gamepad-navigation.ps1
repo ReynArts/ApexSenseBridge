@@ -32,21 +32,37 @@ try {
     $windowType.GetField("gamepadNav", $flags).GetValue($window).Stop()
     $count = 0
 
-    # Only the identified model's capabilities are reachable with the D-pad.
+    foreach ($model in @("apex5", "apex6")) { $settings.GetControllerCalibration($model).SyncLightbar = $true }
+    $common = "NavSettingsGeneral,NavSettingsController"
     $expected = @{
-        "apex4" = "RowTriggerStrength,RowVibrationStrength,RowGyroStrength,RowGyroYawStrength,RowVibrationThreshold,RowGripVibrations"
-        "apex5" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingZoneEmulation,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGripVibrations"
-        "apex6" = "TileSettingApex6Rate2kHz,RowTriggerStrength,RowVibrationStrength,RowGripVibrations"
+        "apex4" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGyroStrength,RowGyroYawStrength"
+        "apex5" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,TileSettingZoneEmulation,TileSettingSyncLightbar,RowLightbarBrightness"
+        "apex6" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,TileSettingApex6Rate2kHz,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode"
         "disconnected" = ""
     }
+    (Get-Control "NavSettingsController").IsChecked = $true
     foreach ($status in @("apex4", "apex5", "apex6", "disconnected")) {
         Call "UpdateControllerStatus" @($status)
         $names = Get-Names (Call "GetSettingsCol1Items" @($true))
-        if ($names -ne $expected[$status]) { throw "Controller column for ${status}: $names" }
+        if ($names -ne $expected[$status]) { throw "Controller page for ${status}: $names" }
+        $sound = if ($status -eq "apex6") { ",NavSettingsSound" } else { "" }
+        $names = Get-Names (Call "GetSettingsCol0Items" @($true))
+        if ($names -ne "$common$sound,NavSettingsAudio,NavSettingsHelp") { throw "Settings menu for ${status}: $names" }
         $count++
     }
 
-    # Without a controller the focus falls back to the general column.
+    Call "UpdateControllerStatus" @("apex6")
+    (Get-Control "NavSettingsSound").IsChecked = $true
+    if ((Get-Names (Call "GetSettingsCol1Items" @($true))) -ne "TileAudioHaptics") { throw "Sound haptics options are shown while it is off" }
+    $settings.AudioHapticsEnabled = $true
+    Call "UpdateSettingsView"
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
+    if ($names -ne "TileAudioHaptics,RowAudioHapticsStrength,RowAudioHapticsDelay,TileAudioHapticsKeepVibration") { throw "Sound haptics page: $names" }
+    Call "UpdateControllerStatus" @("disconnected")
+    if ((Get-Control "NavSettingsController").IsChecked -ne $true -or (Get-Control "PageSettingsSound").Visibility -eq "Visible") { throw "The sound page stayed open without its controller" }
+    $settings.AudioHapticsEnabled = $false
+    $count++
+
     Call "SetSettingsNav" @([int]1, [int]0)
     if ($windowType.GetField("settingsCol", $flags).GetValue($window) -ne 0) { throw "Focus stayed on an empty column" }
     $count++
@@ -74,9 +90,18 @@ try {
     # Disabling detection removes its criteria from the D-pad path.
     $settings.AutoDetectGames = $false
     Call "UpdateSettingsView"
-    $names = Get-Names (Call "GetSettingsCol0Items" @($true))
+    Call "SetSettingsNav" @([int]0, [int]0)
+    if ((Get-Control "PageSettingsGeneral").Visibility -ne "Visible" -or (Get-Control "PageSettingsController").Visibility -eq "Visible") { throw "The menu did not switch the page" }
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
     if ($names -match "TileSettingAdaptive|TileSettingHaptic") { throw "Disabled criteria are navigable: $names" }
-    if ($names -notmatch "BtnOpenControllerTest" -or $names -notmatch "BtnCheckUpdates") { throw "Missing general actions: $names" }
+    if ($names -notmatch "TileSettingAutoDetect" -or $names -notmatch "TileSettingLanguage") { throw "Missing general settings: $names" }
+    Call "ActivateCurrentItem"
+    if ($windowType.GetField("settingsCol", $flags).GetValue($window) -ne 1) { throw "Select did not enter the page" }
+    Call "OnGamepadAction" @([Enum]::Parse($windowType.Assembly.GetType("ApexSenseBridgeTray.Common.GamepadButtonAction"), "Back"))
+    if ($windowType.GetField("settingsCol", $flags).GetValue($window) -ne 0) { throw "Back did not return to the menu" }
+    Call "SetSettingsNav" @([int]0, [int]((Call "GetSettingsCol0Items" @($true)).Length - 1))
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
+    if ($names -ne "BtnOpenControllerTest,BtnPreparedLaunch,BtnReportBug,BtnCheckUpdates") { throw "Missing help actions: $names" }
     $count++
 
     # Home row 0: action tiles, replaced by recovery buttons when a session awaits a decision.

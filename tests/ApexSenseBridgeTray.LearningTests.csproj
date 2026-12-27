@@ -87,6 +87,15 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\ExecutableLearningService.cs">
       <Link>Production\ExecutableLearningService.cs</Link>
     </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\AudioHapticsTest.cs">
+      <Link>Production\AudioHapticsTest.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\AudioHapticsText.cs">
+      <Link>Production\AudioHapticsText.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\GameAudioProcess.cs">
+      <Link>Production\GameAudioProcess.cs</Link>
+    </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\GameProcessSessionTracker.cs">
       <Link>Production\GameProcessSessionTracker.cs</Link>
     </Compile>

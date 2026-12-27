@@ -207,6 +207,13 @@ namespace ApexSenseBridgeTray.Services
             get { return processes.Count; }
         }
 
+        public uint[] GetProcessIds()
+        {
+            var result = new uint[processes.Count];
+            processes.Keys.CopyTo(result, 0);
+            return result;
+        }
+
         public void Begin(string executablePath, string sessionTitle, uint processId, DateTime nowUtc)
         {
             if (string.IsNullOrWhiteSpace(executablePath)) throw new ArgumentNullException("executablePath");
