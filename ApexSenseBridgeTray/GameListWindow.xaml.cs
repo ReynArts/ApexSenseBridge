@@ -3206,6 +3206,18 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
+            UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
+            UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
+            if (TileSettingDualRumbleMirror != null)
+            {
+                TileSettingDualRumbleMirror.IsEnabled = settings.DualBridgeEnabled;
+                TileSettingDualRumbleMirror.Opacity = settings.DualBridgeEnabled ? 1.0 : 0.45;
+            }
+            if (TxtDualRumbleMirrorHint != null)
+            {
+                TxtDualRumbleMirrorHint.IsEnabled = settings.DualBridgeEnabled;
+                TxtDualRumbleMirrorHint.Opacity = settings.DualBridgeEnabled ? 1.0 : 0.45;
+            }
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
@@ -3674,6 +3686,22 @@ namespace ApexSenseBridgeTray
         {
             if (settings == null) return;
             settings.SetSendVersionStats(!settings.SendVersionStats);
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingDualBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualBridgeEnabled = !settings.DualBridgeEnabled;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingDualRumbleMirrorToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualRumbleMirrorEnabled = !settings.DualRumbleMirrorEnabled;
             settings.Save();
             UpdateSettingsView();
         }

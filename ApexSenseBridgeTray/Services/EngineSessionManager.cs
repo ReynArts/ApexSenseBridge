@@ -408,11 +408,11 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 var args = BuildArguments(profileName, settings, apexProfileSlot, gameTitle) +
-                    ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
+                    (settings != null && settings.DualBridgeEnabled ? string.Empty : ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null));
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
-                    settings != null ? settings.InitializationTimeoutSeconds : 20);
+                    settings != null ? settings.InitializationTimeoutSeconds : 20) + (settings != null && settings.DualBridgeEnabled ? 45 : 0);
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -586,6 +586,19 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        // bridge-dual accepts the same option surface as bridge-triggers (the
+        // engine strips options that cannot be shared by two children). Only the
+        // command token changes; no single-controller selection is appended in
+        // dual mode because the supervisor selects both controllers itself.
+        internal static string SelectBridgeCommand(string arguments, bool dualBridge)
+        {
+            if (!dualBridge || string.IsNullOrEmpty(arguments)) return arguments;
+            const string singleCommand = "bridge-triggers";
+            if (arguments == singleCommand) return "bridge-dual";
+            if (arguments.StartsWith(singleCommand + " ", StringComparison.Ordinal))
+                return "bridge-dual" + arguments.Substring(singleCommand.Length);
+            return arguments;
+        }
         private static string BuildArguments(string profileName, TraySettings settings,
                                              int apexProfileSlot, string gameTitle)
         {
@@ -604,6 +617,8 @@ namespace ApexSenseBridgeTray.Services
                     ? TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons) : null);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
+            arguments = SelectBridgeCommand(arguments, settings != null && settings.DualBridgeEnabled);
+            if (settings != null && settings.DualBridgeEnabled && !settings.DualRumbleMirrorEnabled) arguments += " --no-rumble-mirror";
             return arguments + (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);

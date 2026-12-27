@@ -8,6 +8,7 @@ int commandDiagnose(int argc, char** argv);
 int commandInputStatus(int argc, char** argv);
 int commandAudioDevices(int argc, char** argv);
 int commandBridgeTriggers(int argc, char** argv);
+int commandDualBridge(int argc, char** argv);
 int commandList();
 int commandDryRun();
 int commandIdentify(int argc, char** argv);

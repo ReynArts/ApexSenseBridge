@@ -48,4 +48,21 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
     return 1;
 }
 
+struct TemporaryDualControllerIsolation::Impl {};
+
+TemporaryDualControllerIsolation::TemporaryDualControllerIsolation()
+    : impl_(std::make_unique<Impl>()) {}
+TemporaryDualControllerIsolation::~TemporaryDualControllerIsolation() = default;
+
+bool TemporaryDualControllerIsolation::activate(
+    const std::vector<HidDeviceInfo>&, std::string& error,
+    const std::function<bool()>&) {
+    error = "Dual-controller isolation is only available on Windows.";
+    return false;
+}
+
+bool TemporaryDualControllerIsolation::restore(std::string&) noexcept { return true; }
+bool TemporaryDualControllerIsolation::active() const noexcept { return false; }
+bool TemporaryDualControllerIsolation::recoverPending(std::string&) noexcept { return true; }
+
 } // namespace asb::platform
