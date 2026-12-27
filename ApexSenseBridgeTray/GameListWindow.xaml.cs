@@ -125,7 +125,10 @@ namespace ApexSenseBridgeTray
             PopulateAudioDeviceCombos();
             UpdateSettingsView();
 
-            controllerDetection = new ControllerDetectionService();
+            controllerDetection = new ControllerDetectionService
+            {
+                Paused = () => sessionManager != null && sessionManager.FirmwareUpdateRunning
+            };
             controllerDetection.Select(settings != null ? settings.SelectedControllerKey : null);
             controllerDetection.ControllersChanged += OnDetectionControllersChanged;
             controllerDetection.StatusChanged += OnDetectionStatusChanged;
@@ -1611,7 +1614,7 @@ namespace ApexSenseBridgeTray
                     PnlSessionChips.ToolTip = details;
                 }
                 if (hintErrorBrush == null) hintErrorBrush = TxtDashboardHint.Foreground;
-                TxtDashboardHint.Foreground = waitingText != null ? (Brush)FindResource("TextSecondary") : hintErrorBrush;
+                TxtDashboardHint.Foreground = waitingText != null || reason == EngineSessionManager.FirmwareUpdateReason ? (Brush)FindResource("TextSecondary") : hintErrorBrush;
                 TxtDashboardHint.Text = hintText ?? string.Empty;
                 TxtDashboardHint.Visibility = hintText != null ? Visibility.Visible : Visibility.Collapsed;
                 TxtDashboardHint.ToolTip = readable != null ? details + "\n" + LocalizationManager.Get("Loc_SessionReason") + " " + readable : waitingText;

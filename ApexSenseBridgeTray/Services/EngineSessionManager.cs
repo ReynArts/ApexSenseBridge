@@ -75,6 +75,7 @@ namespace ApexSenseBridgeTray.Services
         private bool isStopping;
         private bool switchingController;
         private bool controllerSwitchCancelled;
+        private bool firmwareUpdateRunning;
         private string activeControllerKey;
         private string manualModeGame;
         private string appliedTuningTitle;
@@ -96,11 +97,41 @@ namespace ApexSenseBridgeTray.Services
         private readonly Func<bool> externalSessionProbe;
         private readonly string sessionDiscoveryName;
         public SessionRecoveryState Recovery { get { lock (syncLock) return recovery.Snapshot(); } }
-        public bool AutomaticActivationBlocked { get { lock (syncLock) return switchingController || recovery.BlocksAutomaticActivation; } }
+        public bool AutomaticActivationBlocked { get { lock (syncLock) return switchingController || firmwareUpdateRunning || recovery.BlocksAutomaticActivation; } }
+        public bool FirmwareUpdateRunning { get { lock (syncLock) return firmwareUpdateRunning; } }
         public string ActiveControllerKey { get { lock (syncLock) return activeControllerKey; } }
         public void UpdateRecoveryController(bool available) { lock (syncLock) recovery.ControllerDetected(available); }
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
         internal void RefreshState() { StateChanged?.Invoke(); }
+
+        internal const string FirmwareUpdateReason = "Loc_FirmwareUpdatePaused";
+
+        internal BridgeRequest PauseForFirmwareUpdate()
+        {
+            BridgeRequest request = null;
+            lock (syncLock)
+            {
+                firmwareUpdateRunning = true;
+                if (activeSession != null || isStarting)
+                    request = new BridgeRequest { Title = activeGameTitle, Profile = activeProfileName, ApexSlot = activeApexSlot };
+                else if (recovery.Pending && recovery.Owner == "Tray")
+                    request = new BridgeRequest { Title = recovery.Game, Profile = recovery.Profile, ApexSlot = recovery.ApexSlot };
+                if (request != null) request.ModelChanged = true;
+            }
+            StopSession(FirmwareUpdateReason);
+            StateChanged?.Invoke();
+            return request;
+        }
+
+        internal void ResumeAfterFirmwareUpdate()
+        {
+            lock (syncLock)
+            {
+                firmwareUpdateRunning = false;
+                if (lastReason == FirmwareUpdateReason) lastReason = null;
+            }
+            StateChanged?.Invoke();
+        }
 
         internal BridgeRequest TakeModelChange()
         {
@@ -466,6 +497,7 @@ namespace ApexSenseBridgeTray.Services
 
             lock (syncLock)
             {
+                if (firmwareUpdateRunning) { error = FirmwareUpdateReason; return false; }
                 if (switchKey != null && controllerSwitchCancelled)
                 { error = "Loc_ErrStartCancelled"; return false; }
                 if (activeSession != null || isStarting || isStopping || (switchingController && switchKey == null))

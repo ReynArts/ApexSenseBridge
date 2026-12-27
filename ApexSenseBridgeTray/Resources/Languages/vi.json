@@ -293,6 +293,7 @@
   "Loc_ErrEngineMissing": "Không tìm thấy ApexSenseBridge.exe. Cài đặt hoặc sửa chữa ApexSenseBridge.",
   "Loc_ErrBridgeStartFailed": "Không thể khởi động cầu nối.",
   "Loc_ErrStartCancelled": "Quá trình khởi động đã bị hủy.",
+  "Loc_FirmwareUpdatePaused": "Đang cập nhật firmware Flydigi. Cầu nối sẽ dùng lại được khi cập nhật xong.",
   "Loc_ErrStopNotConfirmed": "Không thể xác nhận rằng động cơ đã dừng.",
   "Loc_ManualBridgeDisabled": "Cầu nối thủ công bị vô hiệu hóa.",
   "Loc_ErrBridgeStartupInterrupted": "Quá trình khởi động cầu nối bị gián đoạn. Hãy thử lại.",

@@ -75,6 +75,8 @@ internal static class TrayLearningTests
             TestStartupRegistration();
             TestStartupBridgeActivator();
             TestBridgeControllerWaiter();
+            TestFirmwareUpdateGuard();
+            TestFirmwareUpdatePause();
             TestSharedBridgeArguments();
             TestControllerCalibrations();
             TestLiveTuningResolution();
@@ -1474,6 +1476,105 @@ internal static class TrayLearningTests
                    !manager.AutomaticActivationBlocked, "The lost session could not be started again.");
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestFirmwareUpdateGuard()
+    {
+        Assert(FirmwareUpdateGuard.IsFirmwareTool("firmwareconsole") && FirmwareUpdateGuard.IsFirmwareTool("BurnTool") &&
+               FirmwareUpdateGuard.IsFirmwareTool("hid_boot_command"), "A Flydigi firmware tool was not recognized.");
+        Assert(!FirmwareUpdateGuard.IsFirmwareTool("SpaceStationService") && !FirmwareUpdateGuard.IsFirmwareTool("Flydigi Space Station") &&
+               !FirmwareUpdateGuard.IsFirmwareTool("FirmwareConsoleViewer") && !FirmwareUpdateGuard.IsFirmwareTool(null),
+            "Another program was taken for a firmware update.");
+
+        var now = TimeSpan.Zero;
+        int starts = 0, ends = 0, reads = 0;
+        uint[] ids = { 0, 4, 10 };
+        var names = new Dictionary<uint, string> { { 4, "System" }, { 10, "SpaceStationService" } };
+        using (var guard = new FirmwareUpdateGuard(() => ids,
+            id => { reads++; string name; return names.TryGetValue(id, out name) ? name : null; },
+            () => now, () => starts++, () => ends++))
+        {
+            guard.Check();
+            guard.Check();
+            Assert(starts == 0 && ends == 0 && reads == 2, "Space Station alone paused the bridge, or known processes were read again.");
+            names[20] = "FirmwareConsole";
+            ids = new uint[] { 4, 10, 20 };
+            guard.Check();
+            now = TimeSpan.FromMinutes(5);
+            guard.Check();
+            Assert(starts == 1 && ends == 0 && reads == 3, "The firmware update did not pause the bridge once.");
+            ids = new uint[] { 4, 10 };
+            now += TimeSpan.FromSeconds(29);
+            guard.Check();
+            names[20] = "FirmwareConsole";
+            ids = new uint[] { 4, 10, 20 };
+            now += TimeSpan.FromSeconds(5);
+            guard.Check();
+            Assert(starts == 1 && ends == 0 && reads == 4, "The bridge came back between two parts of one update.");
+            ids = new uint[0];
+            now += TimeSpan.FromMinutes(1);
+            guard.Check();
+            Assert(ends == 0, "A failed process list ended the pause.");
+            ids = new uint[] { 4, 10, 20 };
+            guard.Check();
+            names[20] = "notepad";
+            ids = new uint[] { 4, 10 };
+            now += TimeSpan.FromSeconds(29);
+            guard.Check();
+            Assert(ends == 0, "The pause ended too early.");
+            ids = new uint[] { 4, 10, 20 };
+            now += TimeSpan.FromSeconds(1);
+            guard.Check();
+            guard.Check();
+            Assert(starts == 1 && ends == 1, "The pause did not end once after the update.");
+        }
+    }
+
+    private static void TestFirmwareUpdatePause()
+    {
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var discovery = "Local\\ASB.FirmwareTest." + Guid.NewGuid().ToString("N");
+        var manager = new EngineSessionManager(() => executable, discovery, () => false);
+        var settings = new TraySettings { ForcedProfile = "standard" };
+        string error;
+        int scans = 0;
+        var detector = new ControllerDetectionService((out string candidate) => { scans++; candidate = null; return "disconnected"; },
+            () => "unavailable", () => null, () => false, false);
+        detector.Paused = () => manager.FirmwareUpdateRunning;
+        try
+        {
+            Assert(manager.PauseForFirmwareUpdate() == null && manager.AutomaticActivationBlocked, "An update without a bridge did not block starts.");
+            manager.ResumeAfterFirmwareUpdate();
+            Assert(!manager.AutomaticActivationBlocked, "Starts stayed blocked after the update.");
+
+            Assert(manager.StartSession("Alpha", "standard", settings, 2, out error), "The bridge did not start: " + error);
+            var paused = manager.PauseForFirmwareUpdate();
+            Assert(!manager.IsSessionActive && !manager.IsBusy && manager.AutomaticActivationBlocked &&
+                   manager.LastReason == EngineSessionManager.FirmwareUpdateReason, "The bridge was not paused, or the home page does not say why.");
+            Assert(paused != null && paused.Title == "Alpha" && paused.Profile == "standard" && paused.ApexSlot == 2 && paused.ModelChanged,
+                "The paused bridge cannot be started again.");
+            Assert(!manager.StartSession("Beta", "standard", settings, out error) && error == EngineSessionManager.FirmwareUpdateReason,
+                "A bridge started during the update, or the refusal is not explained.");
+            detector.Scan(null);
+            Assert(scans == 0, "The controller was read during the update.");
+
+            manager.ResumeAfterFirmwareUpdate();
+            detector.Scan(null);
+            Assert(scans > 0 && manager.LastReason == null && !manager.AutomaticActivationBlocked, "The pause left something blocked.");
+            using (var waiter = new BridgeControllerWaiter(settings, () => manager.IsSessionActive, () => manager.IsBusy || manager.AutomaticActivationBlocked,
+                () => true, (BridgeRequest value, out int exitCode) => manager.StartSession(value.Title, value.Profile, settings, value.ApexSlot, out error, out exitCode),
+                null, null))
+            {
+                Assert(waiter.TryArm(paused) && waiter.Step() == BridgeControllerWaiter.StepResult.Started &&
+                       manager.ActiveGameTitle == "Alpha" && manager.ActiveProfile == "standard / APEX 2", "The bridge did not come back after the update.");
+            }
+        }
+        finally
+        {
+            manager.StopSession("Firmware test stopped");
+            detector.Dispose();
+            manager.Dispose();
+        }
     }
 
     private static void TestSharedBridgeArguments()

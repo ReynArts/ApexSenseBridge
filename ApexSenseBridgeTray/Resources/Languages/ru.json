@@ -293,6 +293,7 @@
   "Loc_ErrEngineMissing": "ApexSenseBridge.exe не найден. Установите или восстановите ApexSenseBridge.",
   "Loc_ErrBridgeStartFailed": "Не удалось запустить мост.",
   "Loc_ErrStartCancelled": "Запуск отменён.",
+  "Loc_FirmwareUpdatePaused": "Идёт обновление прошивки Flydigi. Мост снова станет доступен после его завершения.",
   "Loc_ErrStopNotConfirmed": "Не удалось подтвердить остановку движка.",
   "Loc_ManualBridgeDisabled": "Ручной мост выключен.",
   "Loc_ErrBridgeStartupInterrupted": "Запуск моста был прерван. Попробуйте ещё раз.",

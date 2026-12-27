@@ -293,6 +293,7 @@
   "Loc_ErrEngineMissing": "ApexSenseBridge.exeが見つかりませんでした。 ApexSenseBridge をインストールまたは修復します。",
   "Loc_ErrBridgeStartFailed": "ブリッジを起動できませんでした。",
   "Loc_ErrStartCancelled": "起動が中止されました。",
+  "Loc_FirmwareUpdatePaused": "Flydigi のファームウェアを更新中です。完了するとブリッジを再び使用できます。",
   "Loc_ErrStopNotConfirmed": "エンジンの停止が確認できませんでした。",
   "Loc_ManualBridgeDisabled": "手動ブリッジが無効になりました。",
   "Loc_ErrBridgeStartupInterrupted": "ブリッジの起動が中断されました。もう一度やり直してください。",

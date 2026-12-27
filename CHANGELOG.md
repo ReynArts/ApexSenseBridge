@@ -74,6 +74,12 @@
   LM, RM or M1 to M4 and move a stick to touch the DualSense touchpad, as on the APEX 6
   Pro. TURBO is not offered, because the APEX 5 does not report it as held. **Not yet
   checked with an APEX 5.**
+- **The bridge steps aside during a Flydigi firmware update**
+  ([#153](https://github.com/ReynArts/ApexSenseBridge/pull/153), idea by flippo2kk). When
+  Flydigi's update tool starts, the Tray stops its bridge and no longer reads the
+  controller. About 30 seconds after the update, the bridge comes back. Opening Space
+  Station alone changes nothing. A bridge started by Playnite is not stopped. **Not yet
+  checked with a real update.**
 - **Held gamepad buttons.** A button still held when a Tray dialog opens or closes no
   longer triggers an action in the next window.
 

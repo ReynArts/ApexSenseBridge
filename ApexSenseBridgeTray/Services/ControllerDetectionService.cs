@@ -70,6 +70,7 @@ namespace ApexSenseBridgeTray.Services
         public event Action ControllersChanged;
         public event Action BatteryChanged;
 
+        internal Func<bool> Paused { get; set; }
         public int CandidateCount { get { return Volatile.Read(ref candidateCount); } }
 
         public ControllerBattery Battery { get { lock (gate) return battery; } }
@@ -158,7 +159,7 @@ namespace ApexSenseBridgeTray.Services
 
         internal void Scan(object state)
         {
-            if (Volatile.Read(ref disposed) != 0) return;
+            if (Volatile.Read(ref disposed) != 0 || (Paused != null && Paused())) return;
             if (Interlocked.Exchange(ref scanRunning, 1) != 0) return;
             try
             {

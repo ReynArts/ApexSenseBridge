@@ -293,6 +293,7 @@
   "Loc_ErrEngineMissing": "未找到 ApexSenseBridge.exe。安装或修复 ApexSenseBridge。",
   "Loc_ErrBridgeStartFailed": "无法启动桥接。",
   "Loc_ErrStartCancelled": "启动已取消。",
+  "Loc_FirmwareUpdatePaused": "正在更新 Flydigi 固件。更新完成后即可再次使用桥接。",
   "Loc_ErrStopNotConfirmed": "无法确认发动机是否已停止。",
   "Loc_ManualBridgeDisabled": "手动桥接已禁用。",
   "Loc_ErrBridgeStartupInterrupted": "桥接启动被中断。再试一次。",
