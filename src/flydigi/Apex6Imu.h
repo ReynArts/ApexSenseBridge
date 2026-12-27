@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dualsense/DualSenseInput.h"
 #include "flydigi/Apex6Protocol.h"
 
 #include <array>
@@ -69,8 +70,8 @@ struct MotionCalibration {
     std::array<std::int8_t, 3> accelSign{1, 1, -1};
     std::int32_t gyroNumerator = 1;
     std::int32_t gyroDenominator = 1;
-    std::int32_t accelNumerator = 1051;
-    std::int32_t accelDenominator = 500;
+    std::int32_t accelNumerator = dualsense::kAccelCountsPerG;
+    std::int32_t accelDenominator = 4757;
 };
 
 inline constexpr MotionCalibration kDefaultMotionCalibration{};
@@ -78,19 +79,13 @@ inline constexpr std::uint16_t kFirmwareReordersGyro = 0x9076;
 
 [[nodiscard]] constexpr MotionCalibration calibrationFor(
     std::uint8_t deviceType, std::uint16_t firmwareMain) noexcept {
-    if (deviceType == kCustomEditionDeviceType) {
-        MotionCalibration calibration = kDefaultMotionCalibration;
-        calibration.gyroSource = {0, 2, 1};
-        calibration.gyroSign = {1, -1, -1};
-        return calibration;
+    if (firmwareMain == 0 || firmwareMain >= kFirmwareReordersGyro) {
+        return kDefaultMotionCalibration;
     }
-    if (firmwareMain != 0 && firmwareMain < kFirmwareReordersGyro) {
-        MotionCalibration calibration = kDefaultMotionCalibration;
-        calibration.gyroSource = {1, 0, 2};
-        calibration.gyroSign = {1, -1, -1};
-        return calibration;
-    }
-    return kDefaultMotionCalibration;
+    MotionCalibration calibration = kDefaultMotionCalibration;
+    if (deviceType != kCustomEditionDeviceType) calibration.gyroSource = {1, 0, 2};
+    calibration.gyroSign = {1, -1, -1};
+    return calibration;
 }
 
 enum class OperatorParse {
