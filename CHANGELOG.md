@@ -89,6 +89,11 @@
   enters it, and B goes back.
 - **The options of a game are grouped** under its **Customize** button.
 
+### Fixed
+
+- The same controller identification error could be notified again when the bridge stopped
+  very quickly.
+
 ## 1.2.1
 
 ### Highlights

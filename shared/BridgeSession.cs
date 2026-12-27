@@ -474,6 +474,7 @@ namespace ApexSenseBridge.Common
                 if (process.HasExited)
                 {
                     var finalStatus = ReadStatus();
+                    if (progressChanged != null) progressChanged(finalStatus);
                     if (finalStatus.Phase == SessionPhase.Failed && !string.IsNullOrWhiteSpace(finalStatus.Message))
                     {
                         error = finalStatus.Message;
