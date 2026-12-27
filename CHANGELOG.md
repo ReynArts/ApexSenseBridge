@@ -13,6 +13,36 @@ stay silent for a whole session. The last two are based on work by flippo2kk
 It also retries the start of the APEX 6 Pro motion stream, and corrects the
 accelerometer scale on **all models**.
 
+The **Tray** also gains five interface improvements, all contributed by flippo2kk:
+a window you can resize and maximize, a restart command, an option to hide the home
+shelf, translated bridge errors and readable audio tooltips.
+
+### Added
+
+- **The Tray window can be resized and maximized**
+  ([#147](https://github.com/ReynArts/ApexSenseBridge/pull/147) by
+  flippo2kk). Drag its edges, or use the new maximize button in the title bar.
+- **Restart from the notification area**
+  ([#146](https://github.com/ReynArts/ApexSenseBridge/pull/146) by
+  flippo2kk). The Tray icon's menu has a new **Restart** entry. It reopens the window
+  if it was open, and starts a manual bridge again if one was running. **Not yet tried
+  in a real session.**
+- **The home shelf can be hidden**
+  ([#144](https://github.com/ReynArts/ApexSenseBridge/pull/144) by
+  flippo2kk). Turn off **Recent games** in the settings to remove the row of games
+  from the home page. The shelf stays visible by default.
+
+### Changed
+
+- **Bridge start and recovery errors are translated**
+  ([#154](https://github.com/ReynArts/ApexSenseBridge/pull/154) by
+  flippo2kk). Messages such as a missing controller, several connected controllers or
+  a failed isolation were in English only; they now follow the language of the Tray.
+- **Audio routing explanations are now tooltips**
+  ([#133](https://github.com/ReynArts/ApexSenseBridge/pull/133) by
+  flippo2kk). They appear when you point at a setting, which makes the card shorter,
+  and long tooltips wrap over several lines.
+
 ### Fixes
 
 - **APEX 6 Pro `0x99` editions: turning left no longer aims right.** In 1.2.0 the
@@ -72,6 +102,11 @@ accelerometer scale on **all models**.
 **Pull requests**
 
 - [#150](https://github.com/ReynArts/ApexSenseBridge/pull/150) by flippo2kk: sound speed and virtual speaker discovery, integrated in part
+- [#133](https://github.com/ReynArts/ApexSenseBridge/pull/133) by flippo2kk: readable audio settings tooltips
+- [#144](https://github.com/ReynArts/ApexSenseBridge/pull/144) by flippo2kk: option to hide the home shelf
+- [#146](https://github.com/ReynArts/ApexSenseBridge/pull/146) by flippo2kk: restart from the notification area
+- [#147](https://github.com/ReynArts/ApexSenseBridge/pull/147) by flippo2kk: resizable and maximizable window
+- [#154](https://github.com/ReynArts/ApexSenseBridge/pull/154) by flippo2kk: translated bridge start and recovery errors
 
 ## 1.2.0
 
