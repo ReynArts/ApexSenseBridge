@@ -16,6 +16,7 @@ namespace ApexSenseBridgeTray.Services
         private const string SpaceStationProxyUnverifiedMarker = "Space Station virtual gamepad unverified: ";
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
+        private const int ManualBridgeReconnectAllowanceSeconds = 45;
         private static readonly Regex ExecutableInParentheses =
             new Regex(@"\(([^()\s]+\.exe)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -420,8 +421,15 @@ namespace ApexSenseBridgeTray.Services
                     ControllerSelection.DeviceIndexArgument(settings != null ? settings.SelectedControllerKey : null);
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
+                // Forced manual sessions reconnect the physical controller before
+                // creating the virtual DualSense and again when stopping. A UAC
+                // prompt or a slow USB port reconnect can add delay, so keep the
+                // startup watchdog clear of that window.
+                bool manualBridge = settings != null &&
+                    string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
-                    settings != null ? settings.InitializationTimeoutSeconds : 20);
+                    settings != null ? settings.InitializationTimeoutSeconds : 20) +
+                    (manualBridge ? ManualBridgeReconnectAllowanceSeconds : 0);
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -616,7 +624,16 @@ namespace ApexSenseBridgeTray.Services
                     ? TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons) : null);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
-            return arguments + (settings != null
+            // A manual bridge is commonly started after the game already opened
+            // the physical controller. Let the engine release those handles once
+            // isolation is active; the auto-game path starts before the game and
+            // does not need the elevated reconnect.
+            var releasePhysicalController = settings != null &&
+                string.Equals(settings.ForcedProfile, "standard", StringComparison.OrdinalIgnoreCase);
+            return arguments +
+                (releasePhysicalController ? " --release-physical-controller" : string.Empty) +
+                (releasePhysicalController ? " --defer-physical-controller-stop" : string.Empty) +
+                (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);
         }
