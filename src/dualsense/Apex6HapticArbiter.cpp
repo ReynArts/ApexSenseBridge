@@ -12,14 +12,19 @@ bool isWaveform(const DualSenseFeedback& feedback) noexcept {
            feedback.kind == FeedbackKind::AudioHapticWaveform2k;
 }
 
-bool reachesPeak(const DualSenseFeedback& feedback, int peak) noexcept {
-    const auto loud = [peak](std::int16_t sample) { return std::abs(static_cast<int>(sample)) >= peak; };
+int waveformPeak(const DualSenseFeedback& feedback) noexcept {
+    int peak = 0;
+    const auto measure = [&peak](const auto& samples) {
+        for (const auto sample : samples) peak = (std::max)(peak, std::abs(static_cast<int>(sample)));
+    };
     if (feedback.kind == FeedbackKind::AudioHapticWaveform2k) {
-        return std::any_of(feedback.leftHapticSamples2k.begin(), feedback.leftHapticSamples2k.end(), loud) ||
-               std::any_of(feedback.rightHapticSamples2k.begin(), feedback.rightHapticSamples2k.end(), loud);
+        measure(feedback.leftHapticSamples2k);
+        measure(feedback.rightHapticSamples2k);
+    } else {
+        measure(feedback.leftHapticSamples);
+        measure(feedback.rightHapticSamples);
     }
-    return std::any_of(feedback.leftHapticSamples.begin(), feedback.leftHapticSamples.end(), loud) ||
-           std::any_of(feedback.rightHapticSamples.begin(), feedback.rightHapticSamples.end(), loud);
+    return peak;
 }
 
 } // namespace
@@ -42,8 +47,12 @@ std::uint32_t Apex6HapticArbiter::nativeSequence(std::uint32_t sequence) {
     return output;
 }
 
+bool Apex6HapticArbiter::gameOwns(Clock::time_point now) const noexcept {
+    return gameOwnsHaptics_ && gameHeardAt_ && now - *gameHeardAt_ < kGameHapticSilence;
+}
+
 bool Apex6HapticArbiter::replacesRumble(Clock::time_point now) const noexcept {
-    return translating_ && !gameOwnsHaptics_ && !(holdUntil_ && now < *holdUntil_) &&
+    return translating_ && !gameOwns(now) && !(holdUntil_ && now < *holdUntil_) &&
            translatedAt_ && now - *translatedAt_ < kTranslatedTimeout;
 }
 
@@ -82,14 +91,23 @@ void Apex6HapticArbiter::native(const DualSenseFeedback& feedback, Clock::time_p
         sink_(still);
         return;
     }
-    if (translating_ && !gameOwnsHaptics_) {
-        if (reachesPeak(feedback, kGameHapticPeak)) {
-            holdUntil_ = now + kGameHapticHold;
+    const int peak = waveformPeak(feedback);
+    if (peak >= kGameHapticPeak && (translating_ || gameOwns(now))) {
+        if (!gameOwns(now)) {
+            if (gameOwnsHaptics_ || !gameHeardAt_ || now - *gameHeardAt_ >= kGameHapticGap) {
+                gameBlocks_ = 0;
+                gameHapticPeak_ = 0;
+            }
             gameOwnsHaptics_ = ++gameBlocks_ >= kGameHapticBlocks;
-            settleRumble(now);
         }
+        gameHapticPeak_ = (std::max)(gameHapticPeak_, peak);
+        gameHeardAt_ = now;
+        holdUntil_ = now + kGameHapticHold;
+        settleRumble(now);
+    }
+    if (translating_ && !gameOwns(now)) {
         const bool held = holdUntil_ && now < *holdUntil_;
-        if (!gameOwnsHaptics_ && !held && translatorHeard) {
+        if (!held && translatorHeard) {
             if (!lastNative_ || feedback.audioSequence - *lastNative_ < 0x80000000U) {
                 lastNative_ = feedback.audioSequence;
             }
@@ -108,7 +126,7 @@ void Apex6HapticArbiter::native(const DualSenseFeedback& feedback, Clock::time_p
 
 void Apex6HapticArbiter::translated(const DualSenseFeedback& feedback, Clock::time_point now) {
     std::lock_guard lock(mutex_);
-    if (!translating_ || gameOwnsHaptics_ || (holdUntil_ && now < *holdUntil_)) {
+    if (!translating_ || gameOwns(now) || (holdUntil_ && now < *holdUntil_)) {
         settleRumble(now);
         return;
     }
@@ -129,6 +147,8 @@ void Apex6HapticArbiter::beginTranslation() {
     translating_ = true;
     gameOwnsHaptics_ = false;
     gameBlocks_ = 0;
+    gameHapticPeak_ = 0;
+    gameHeardAt_.reset();
     holdUntil_.reset();
     translatedAt_.reset();
 }
@@ -144,9 +164,14 @@ void Apex6HapticArbiter::refresh(Clock::time_point now) {
     settleRumble(now);
 }
 
-bool Apex6HapticArbiter::gameOwnsHaptics() const {
+bool Apex6HapticArbiter::gameOwnsHaptics(Clock::time_point now) const {
     std::lock_guard lock(mutex_);
-    return gameOwnsHaptics_;
+    return gameOwns(now);
+}
+
+int Apex6HapticArbiter::gameHapticPeak() const {
+    std::lock_guard lock(mutex_);
+    return gameHapticPeak_;
 }
 
 } // namespace asb::dualsense

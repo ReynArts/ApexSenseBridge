@@ -173,7 +173,10 @@ void Apex6AudioHapticSession::run() {
         if (source && arbiter_.gameOwnsHaptics()) {
             yieldedProcess = capturedProcess;
             release();
-            if (log_) log_("the game plays its own haptics; the translation of its sound is paused");
+            if (log_) {
+                log_("the game plays its own haptics (peak " + std::to_string(arbiter_.gameHapticPeak()) +
+                     " of 32767); the translation of its sound is paused");
+            }
         }
         if (source && !source->running()) {
             const bool exited = source->processExited();
@@ -197,8 +200,11 @@ void Apex6AudioHapticSession::run() {
         }
         finishedProcess = 0;
         if (wanted.processId == yieldedProcess) {
-            setState(Apex6AudioHapticState::GameHaptics, wanted.processId);
-            continue;
+            if (arbiter_.gameOwnsHaptics()) {
+                setState(Apex6AudioHapticState::GameHaptics, wanted.processId);
+                continue;
+            }
+            if (log_) log_("the game has stopped playing its own haptics; the translation resumes");
         }
         yieldedProcess = 0;
         if (std::chrono::steady_clock::now() < retryAt) continue;
