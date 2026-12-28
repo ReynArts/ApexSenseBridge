@@ -2,6 +2,12 @@
 
 Next steps and ideas. No dates and no commitment: items under "To explore" are experiments and may be dropped.
 
+## Done in 1.2.2
+
+- APEX 5 with the USB cable: spaced commands, and a held trigger survives a silence of about a second (issue #80). Not yet checked on a controller.
+- APEX 5 frozen over the receiver: restart of the controller's output (issue #116). Cause unknown, not yet checked on a controller.
+- Longer wait for Windows when a controller comes back (issue #156), and a more realistic touchpad click in Alan Wake 2 (issue #160).
+
 ## Done in 1.2.1
 
 - APEX 6 Pro corrections reported in issue #131: gyroscope direction of the `0x99` editions on recent firmware, no false trigger pull without the motion stream, and a one-trigger test in the diagnostic center.

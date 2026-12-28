@@ -116,6 +116,19 @@ input path; do not test USB filter removal on a development workstation.
 - Battery level, speaker, microphone and touchpad tests; stick touchpad on an APEX 5.
 - HidHide already active in another application; a real Flydigi firmware update.
 
+## Hardware checks for 1.2.2
+
+- APEX 5, USB cable, Horizon Zero Dawn Remastered (issue #80): hold the bow drawn for ten
+  seconds, several times; it stays drawn and `physical_reattach_count` stays at 0.
+- APEX 5, USB cable: trigger effects and vibration feel the same as in 1.2.1, and
+  `apex_feedback_writer=async` appears in `tray_bridge.log`.
+- APEX 5, receiver: switch the controller off and on during a game; the bridge reattaches.
+- APEX 5, receiver, controller frozen (issue #116): look for `Apex 5 controller output
+  restart sent` in the log, and whether input comes back without a power cycle.
+- After such a restart, stop the bridge: buttons and sticks still work without it.
+- Alan Wake 2 (issue #160): View opens the Mind Place at the first press, a hold opens the map.
+- APEX 6 Pro, diagnostic center: during an RT vibration test, the LT gauge stays at 0 %.
+
 ## Hardware checks for 1.2.1
 
 - APEX 6 Pro, firmware 9.0.7.6 or later: in the diagnostic center, a vibration on RT is
