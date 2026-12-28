@@ -305,6 +305,20 @@ namespace ApexSenseBridgeTray.Services
             return result;
         }
 
+        internal static void HideParkedTrigger(ref DualSenseVisualState state, string testedSide)
+        {
+            if (testedSide == "lt" && state.RightTrigger == 255)
+            {
+                state.RightTrigger = 0;
+                state.R2Btn = false;
+            }
+            else if (testedSide == "rt" && state.LeftTrigger == 255)
+            {
+                state.LeftTrigger = 0;
+                state.L2Btn = false;
+            }
+        }
+
         public Task<bool> TestTriggerAsync(string side, string mode, int level, int seconds)
         {
             if (IsBridgeSessionActive())
