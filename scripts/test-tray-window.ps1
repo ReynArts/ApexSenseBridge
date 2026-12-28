@@ -95,9 +95,13 @@ try {
         foreach ($sample in @(@(0x250, "Loc_HeaderBattery", 80), @(0x314, "Loc_HeaderBatteryCharging", 20))) {
             $showBattery.Invoke($window, @($readBattery.Invoke($null, @([uint32]$sample[0]))))
             $expectedText = [ApexSenseBridgeTray.Common.LocalizationManager]::Get($sample[1]).Replace("{0}", [string]$sample[2])
-            if ($batteryChip.Visibility -ne [Windows.Visibility]::Visible -or (& $field "TxtHeaderBattery").Text -ne $expectedText) {
+            if ($batteryChip.Visibility -ne [Windows.Visibility]::Visible -or $batteryChip.ToolTip -ne $expectedText -or
+                (& $field "TxtHeaderBattery").Text -ne "$($sample[2]) %") {
                 throw "The battery chip did not show '$expectedText'."
             }
+            if ([Math]::Abs((& $field "BarHeaderBattery").Width - 0.23 * $sample[2]) -gt 0.01) { throw "The battery icon does not match the level." }
+            $boltVisible = (& $field "IconHeaderBatteryCharging").Visibility -eq [Windows.Visibility]::Visible
+            if ($boltVisible -ne ($sample[1] -eq "Loc_HeaderBatteryCharging")) { throw "The charging bolt does not match the charging state." }
         }
         $showBattery.Invoke($window, @($null))
         if ($batteryChip.Visibility -ne [Windows.Visibility]::Collapsed) { throw "The battery chip stayed visible for an unknown level." }

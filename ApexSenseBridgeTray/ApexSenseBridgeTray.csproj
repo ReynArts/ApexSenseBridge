@@ -136,6 +136,7 @@
     </Compile>
     <Compile Include="Models\LearnedExecutableBinding.cs" />
     <Compile Include="Models\AudioDeviceOption.cs" />
+    <Compile Include="Models\SettingChoice.cs" />
     <Compile Include="Models\SupportedGame.cs" />
     <Compile Include="Models\TraySettings.cs" />
     <Compile Include="Services\CloudGameListService.cs" />

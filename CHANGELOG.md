@@ -73,8 +73,8 @@
   controllers.**
 - **Battery level in the top bar**
   ([#151](https://github.com/ReynArts/ApexSenseBridge/pull/151) by flippo2kk). The Tray
-  shows the battery level of the selected APEX 5 or APEX 6 Pro, and whether it is
-  charging. During a session the running bridge provides the level, so the Tray never
+  shows a battery icon and the percentage of the selected APEX 5 or APEX 6 Pro. The icon
+  turns green with a bolt while charging, and red at 20 % or less. During a session the running bridge provides the level, so the Tray never
   opens the controller while a game uses it. The APEX 4 reports no level, so nothing is
   shown for it. **Not yet checked with a controller.**
 - **Add a game missing from the list**
@@ -86,7 +86,8 @@
 - **Touchpad with a stick on the APEX 5**
   ([#135](https://github.com/ReynArts/ApexSenseBridge/pull/135) by flippo2kk). Hold FN,
   LM, RM or M1 to M4 and move a stick to touch the DualSense touchpad, as on the APEX 6
-  Pro. TURBO is not offered, because the APEX 5 does not report it as held. **Not yet
+  Pro. TURBO is not offered, because the APEX 5 does not report it as held. On both
+  controllers, the stick and the button are now chosen in drop-down lists. **Not yet
   checked with an APEX 5.**
 - **The bridge steps aside during a Flydigi firmware update**
   ([#153](https://github.com/ReynArts/ApexSenseBridge/pull/153), idea by flippo2kk). When

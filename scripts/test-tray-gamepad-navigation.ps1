@@ -36,7 +36,7 @@ try {
     $common = "NavSettingsGeneral,NavSettingsController"
     $expected = @{
         "apex4" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGyroStrength,RowGyroYawStrength"
-        "apex5" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,TileSettingZoneEmulation,TileSettingSyncLightbar,RowLightbarBrightness"
+        "apex5" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,TileSettingZoneEmulation,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode"
         "apex6" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,TileSettingApex6Rate2kHz,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode"
         "disconnected" = ""
     }
@@ -50,6 +50,12 @@ try {
         if ($names -ne "$common$sound,NavSettingsAudio,NavSettingsHelp") { throw "Settings menu for ${status}: $names" }
         $count++
     }
+
+    foreach ($case in @(@("apex5", 7), @("apex6", 8))) {
+        Call "UpdateControllerStatus" @($case[0])
+        if ((Get-Control "CmbStickTouchpadMode").Items.Count -ne 4 -or (Get-Control "CmbStickTouchpadButton").Items.Count -ne $case[1]) { throw "Wrong stick touchpad choices for $($case[0])" }
+    }
+    $count++
 
     Call "UpdateControllerStatus" @("apex6")
     (Get-Control "NavSettingsSound").IsChecked = $true

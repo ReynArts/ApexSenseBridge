@@ -2235,12 +2235,9 @@ internal static class TrayLearningTests
             "The stick touchpad is not off with the FN button by default.");
         Assert(TraySettings.NormalizeChoice("RIGHT", TraySettings.StickTouchpadModes) == "right" &&
                TraySettings.NormalizeChoice("junk --stop", TraySettings.StickTouchpadModes) == "off" &&
-               TraySettings.NormalizeChoice(null, TraySettings.StickTouchpadButtons) == "FN" &&
-               TraySettings.NextChoice("split", TraySettings.StickTouchpadModes) == "off" &&
-               TraySettings.NextChoice("off", TraySettings.StickTouchpadModes) == "right",
-            "Stick touchpad choices are not normalized or cycled correctly.");
+               TraySettings.NormalizeChoice(null, TraySettings.StickTouchpadButtons) == "FN",
+            "Stick touchpad choices are not normalized correctly.");
         Assert(TraySettings.NormalizeChoice("TURBO", TraySettings.StickTouchpadButtonsFor("apex5")) == "FN" &&
-               TraySettings.NextChoice("M4", TraySettings.StickTouchpadButtonsFor("apex5")) == "FN" &&
                TraySettings.NormalizeChoice("TURBO", TraySettings.StickTouchpadButtonsFor("apex6")) == "TURBO",
             "The APEX 5 offers TURBO, which it cannot hold.");
         Assert(!BridgeArguments.Build("none", true, 12, false, 0, stickTouchpadMode: "off", stickTouchpadButton: "FN")

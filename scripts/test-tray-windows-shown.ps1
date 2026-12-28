@@ -79,6 +79,25 @@ try {
             }
             $scenarios++
         }
+        # Stick touchpad list: Select opens, down previews, Back restores the choice, so nothing is saved.
+        $call = { param($name, $arguments) $windowType.GetMethod($name, $flags).Invoke($target, [object[]]$arguments) }
+        $combo = $windowType.GetField("CmbStickTouchpadMode", $flags).GetValue($target)
+        & $call "UpdateControllerStatus" @("apex6")
+        & $call "SetCurrentTab" @([int]3)
+        $windowType.GetField("NavSettingsController", $flags).GetValue($target).IsChecked = $true
+        Pump
+        $names = @($windowType.GetMethod("GetSettingsCol1Items", $flags).Invoke($target, @($true)) | ForEach-Object { $_.Name })
+        & $call "SetSettingsNav" @([int]1, [int][Array]::IndexOf($names, "TileStickTouchpadMode"))
+        & $call "ActivateCurrentItem" @()
+        Pump 5
+        if (-not $combo.IsDropDownOpen) { throw "Select did not open the stick touchpad list." }
+        & $call "OnGamepadDown" @()
+        if ($combo.SelectedIndex -ne 1 -or $settings.StickTouchpadMode -ne "off") { throw "Down did not preview the next choice." }
+        & $call "OnGamepadAction" @([Enum]::Parse($windowType.Assembly.GetType("ApexSenseBridgeTray.Common.GamepadButtonAction"), "Back"))
+        Pump 5
+        if ($combo.IsDropDownOpen -or $combo.SelectedIndex -ne 0 -or $settings.StickTouchpadMode -ne "off") { throw "Back did not restore the stick touchpad choice." }
+        if ($windowType.GetField("settingsCol", $flags).GetValue($target) -ne 1) { throw "Back left the page while a list was open." }
+        $scenarios++
     } elseif ($Window -eq "language") {
         $target = New-Object ApexSenseBridgeTray.LanguagePickerWindow -ArgumentList @("fr")
         Show-OffScreen $target

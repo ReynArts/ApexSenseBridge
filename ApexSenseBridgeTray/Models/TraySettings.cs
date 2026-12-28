@@ -492,11 +492,6 @@ namespace ApexSenseBridgeTray.Models
                 string.Equals(choice, (value ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)) ?? choices[0];
         }
 
-        internal static string NextChoice(string value, string[] choices)
-        {
-            return choices[(Array.IndexOf(choices, NormalizeChoice(value, choices)) + 1) % choices.Length];
-        }
-
         public void SetSendVersionStats(bool enabled)
         {
             lock (this)
