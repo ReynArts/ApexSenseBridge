@@ -1314,7 +1314,7 @@ std::optional<AsyncWritePolicy> Apex5Device::asyncWritePolicy() const noexcept {
         return AsyncWritePolicy{(std::min)(apex4Pacer_.rumbleSpacing(), kApex4TriggerWriteSpacing),
                                 std::chrono::milliseconds(0), true};
     }
-    if (identity_->isApex5() && !identity_->isWired()) {
+    if (identity_->isApex5()) {
         return AsyncWritePolicy{std::chrono::milliseconds(10), std::chrono::milliseconds(30)};
     }
     return std::nullopt;

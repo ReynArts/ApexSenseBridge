@@ -25,6 +25,11 @@ public:
         return observedAt - lastFreshStateAt_ >= maximumSilence_;
     }
 
+    [[nodiscard]] bool expired(Clock::duration tolerance,
+                               Clock::time_point observedAt) const noexcept {
+        return observedAt - lastFreshStateAt_ >= maximumSilence_ + tolerance;
+    }
+
 private:
     Clock::duration maximumSilence_;
     Clock::time_point lastFreshStateAt_;

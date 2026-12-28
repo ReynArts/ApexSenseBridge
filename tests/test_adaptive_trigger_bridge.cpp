@@ -461,7 +461,7 @@ void testWriterSelection() {
     for (const auto& entry : {Case{true, false, true, "2.4 GHz receiver"},
                               Case{true, true, true, "wired"},
                               Case{false, false, true, "2.4 GHz receiver"},
-                              Case{false, true, false, "wired"}}) {
+                              Case{false, true, true, "wired"}}) {
         auto* transport = new FakeTransport(entry.apex4, entry.wired);
         flydigi::Apex5Device device{flydigi::TransportPtr(transport)};
         std::string error;
@@ -486,22 +486,26 @@ void testWriterSelection() {
     }
 }
 
-void testApex5WiredStaysSynchronous() {
+void testApex5WiredSpacesWrites() {
     using namespace asb;
     auto* transport = new FakeTransport(false, true);
     flydigi::Apex5Device device{flydigi::TransportPtr(transport)};
     std::string error;
     assert(device.verifyIdentity(error));
     assert(device.startAsyncWrites(error));
-    assert(!device.asyncWritesRunning());
+    assert(device.asyncWritesRunning());
     assert(device.queueTriggerRaw({TriggerSide::Right, TriggerMode::Race, {25, 40}}, error));
-    assert(transport->writes.size() == 1);
-    assert(transport->writes.back()[3] == flydigi::kCmdSetForceTrigger);
     assert(device.queueRumble(10, 20, error));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (device.asyncWriteStats().writes < 2 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    device.stopAsyncWrites();
     assert(transport->writes.size() == 2);
+    assert(transport->writes.front()[3] == flydigi::kCmdSetForceTrigger);
     assert(transport->writes.back()[3] == flydigi::kCmdSetRumble);
     assert(transport->writes.back()[5] == 10 && transport->writes.back()[6] == 20);
-    assert(device.asyncWriteStats().writes == 0);
+    assert(transport->writeTimes[1] - transport->writeTimes[0] >= std::chrono::milliseconds(25));
     assert(device.triggerWriteStats().writes == 1);
     assert(device.rumbleWriteStats().writes == 1);
 }
@@ -1386,7 +1390,7 @@ int main() {
     testLiveStrengthReappliesArmedEffect(true);
     testAsyncCoalescing();
     testWriterSelection();
-    testApex5WiredStaysSynchronous();
+    testApex5WiredSpacesWrites();
     testApex5ReceiverPrioritizesTriggers();
     testApex5WriteTelemetry();
 }

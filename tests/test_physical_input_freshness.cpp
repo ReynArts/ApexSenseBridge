@@ -19,6 +19,8 @@ int main() {
     watchdog.observeFreshState(started + 750ms);
     assert(!watchdog.expired(started + 1749ms));
     assert(watchdog.expired(started + 1750ms));
+    assert(!watchdog.expired(600ms, started + 2349ms));
+    assert(watchdog.expired(600ms, started + 2350ms));
 
     using Independent = asb::platform::IndependentTriggerStreamFreshness;
     Independent triggers;

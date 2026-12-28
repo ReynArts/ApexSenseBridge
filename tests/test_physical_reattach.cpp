@@ -48,6 +48,60 @@ void testBudgetAllowsSixLossesPerWindow() {
     assert(budget.allows(start + 11min));
 }
 
+void testShortSilenceKeepsTheBudget() {
+    using asb::cli::PhysicalLossCause;
+    PhysicalReattachBudget budget;
+    const auto start = std::chrono::steady_clock::now();
+    for (int index = 0; index < 20; ++index) {
+        const auto at = start + std::chrono::seconds(index);
+        assert(budget.allows(at));
+        budget.record(at);
+        budget.forgiveLatest();
+    }
+    assert(budget.recent(start + 20s) == 0);
+    budget.record(start + 21s);
+    budget.record(start + 22s);
+    budget.forgiveLatest();
+    assert(budget.recent(start + 23s) == 1);
+    assert(asb::cli::isShortSilence(PhysicalLossCause::InputStale, 263ms));
+    assert(!asb::cli::isShortSilence(PhysicalLossCause::InputStale, 2000ms));
+    assert(!asb::cli::isShortSilence(PhysicalLossCause::InputDisconnected, 263ms));
+}
+
+void testIsolationRefreshWaitsForWindows() {
+    asb::cli::IsolationRefreshGrace grace;
+    const auto start = std::chrono::steady_clock::now();
+    assert(!grace.exhausted(start));
+    assert(!grace.exhausted(start + 29s));
+    assert(grace.exhausted(start + 30s));
+    grace.reset();
+    assert(!grace.exhausted(start + 31s));
+}
+
+void testOutputRestartOnlyForAFrozenMappedStream() {
+    asb::cli::ControllerOutputRestartBudget budget;
+    assert(!budget.take(5, 100));
+    assert(!budget.take(0, 0));
+    assert(budget.take(0, 100));
+    assert(budget.take(0, 100));
+    assert(!budget.take(0, 100));
+    budget.reset();
+    assert(budget.take(0, 100));
+}
+
+void testHoldDuringSilenceKeepsTriggers() {
+    asb::dualsense::DualSenseInputState state{};
+    const asb::dualsense::DualSenseInputState neutral{};
+    state.lx = 0;
+    state.ry = 255;
+    state.r2 = 255;
+    state.buttons = asb::dualsense::button::kR2;
+    state.gyroY = 1200;
+    const auto held = asb::cli::holdDuringSilence(state);
+    assert(held.r2 == 255 && held.buttons == asb::dualsense::button::kR2);
+    assert(held.lx == neutral.lx && held.ry == neutral.ry && held.gyroY == 0);
+}
+
 void testSamePathWins() {
     const auto original = makeInterface(L"\\\\?\\HID#VID_37D7&PID_2501&MI_02#A");
     const std::vector<HidDeviceInfo> candidates{
@@ -162,6 +216,10 @@ void testLossCauseNames() {
 
 int main() {
     testBudgetAllowsSixLossesPerWindow();
+    testShortSilenceKeepsTheBudget();
+    testIsolationRefreshWaitsForWindows();
+    testOutputRestartOnlyForAFrozenMappedStream();
+    testHoldDuringSilenceKeepsTriggers();
     testSamePathWins();
     testSerialAndContainerFallbacks();
     testSingleModelFallbackNeedsASingleController();
