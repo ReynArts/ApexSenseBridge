@@ -115,6 +115,7 @@ add_executable(ApexSenseBridge
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/AudioHapticTestCommand.cpp
     src/cli/BridgeCommand.cpp
+    src/cli/DualBridgeCommand.cpp
     ${ASB_RC_FILE}
 )
 target_link_libraries(ApexSenseBridge PRIVATE asb_core)
@@ -664,6 +665,15 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeDeviceOpenRetryTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME device_open_retry COMMAND ApexSenseBridgeDeviceOpenRetryTests)
+
+    add_executable(ApexSenseBridgeDualBridgeTests tests/test_dual_bridge.cpp)
+    target_link_libraries(ApexSenseBridgeDualBridgeTests PRIVATE asb_core)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeDualBridgeTests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(ApexSenseBridgeDualBridgeTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME dual_bridge COMMAND ApexSenseBridgeDualBridgeTests)
 
     add_executable(ApexSenseBridgePhysicalReattachTests tests/test_physical_reattach.cpp)
     target_include_directories(ApexSenseBridgePhysicalReattachTests PRIVATE src)

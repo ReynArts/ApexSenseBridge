@@ -83,6 +83,12 @@ struct BridgeCommandOptions {
     std::optional<unsigned int> xinputIndex;
     std::optional<std::string> sessionToken;
     std::optional<std::uint32_t> sessionOwnerProcessId;
+    bool parallelChild = false;
+    std::filesystem::path stopFile;
+    std::optional<std::uint32_t> parentProcessId;
+    std::string virtualIdentity;
+    std::string rumbleMirrorName;
+    int rumbleMirrorSlot = -1;
     std::optional<std::uint8_t> apexProfileSlot;
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.

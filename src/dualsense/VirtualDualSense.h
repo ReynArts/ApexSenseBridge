@@ -21,6 +21,7 @@ enum class VirtualDualSenseBackend {
 struct VirtualDualSenseOptions {
     std::filesystem::path viiperExecutable;
     std::filesystem::path viiperLibrary;
+    std::string virtualIdentity;
     std::uint16_t apiPort = 3242;
     VirtualDualSenseBackend backend = VirtualDualSenseBackend::Auto;
     bool captureAudioHapticsWaveform = false;

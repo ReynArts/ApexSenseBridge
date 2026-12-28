@@ -736,6 +736,19 @@ void Apex6HapticBridge::setDiagnosticGrips(
     wakeLocked();
 }
 
+void Apex6HapticBridge::setMirroredRumble(
+    std::uint8_t left, std::uint8_t right) noexcept {
+    if (!routeGrips_) return;
+    std::lock_guard lock(stateMutex_);
+    if (mirroredLow_ == left && mirroredHigh_ == right) return;
+    mirroredLow_ = left;
+    mirroredHigh_ = right;
+    if (left != 0 || right != 0) {
+        mirroredRumbleUpdates_.fetch_add(1, std::memory_order_relaxed);
+    }
+    wakeLocked();
+}
+
 void Apex6HapticBridge::setDualPolicy(Apex6DualPolicy policy) noexcept {
     std::lock_guard lock(stateMutex_);
     dualPolicy_ = policy;
@@ -796,7 +809,7 @@ bool Apex6HapticBridge::tryEnterIdle(Clock::time_point now) noexcept {
                               now - lastAudioEnvelopeAt_ < kAudioEnvelopeTimeout;
     const bool quiet = leftTrigger_.type == Apex6TriggerType::Off &&
                        rightTrigger_.type == Apex6TriggerType::Off &&
-                       rumbleLow_ == 0 && rumbleHigh_ == 0 && !envelopeLive &&
+                       rumbleLow_ == 0 && rumbleHigh_ == 0 && mirroredLow_ == 0 && mirroredHigh_ == 0 && !envelopeLive &&
                        std::all_of(waveformQueue_.begin(), waveformQueue_.end(),
                                    [](const WaveformBlock& block) {
                                        return !anyNonZero(block.left) && !anyNonZero(block.right);
@@ -874,8 +887,8 @@ Apex6HapticBridge::WideBlock Apex6HapticBridge::renderBlock(
             now - lastAudioEnvelopeAt_ < kAudioEnvelopeTimeout) {
             envelope = audioEnvelope_;
         }
-        rumbleLow = rumbleLow_;
-        rumbleHigh = rumbleHigh_;
+        rumbleLow = (std::max)(rumbleLow_, mirroredLow_);
+        rumbleHigh = (std::max)(rumbleHigh_, mirroredHigh_);
         diagnosticGripCarrier = diagnosticGripCarrier_;
         textured = rumbleStyle_ != Apex6RumbleStyle::Classic && !diagnosticGripCarrier;
         for (std::size_t index = 0; textured && index < count; ++index) {
@@ -1402,6 +1415,7 @@ Apex6HapticBridgeStats Apex6HapticBridge::stats() const noexcept {
     result.rumbleLeftPeak = rumbleLeftPeak_.load(std::memory_order_relaxed);
     result.rumbleRightPeak = rumbleRightPeak_.load(std::memory_order_relaxed);
     result.rumbleIgnoredReports = rumbleIgnoredReports_.load(std::memory_order_relaxed);
+    result.mirroredRumbleUpdates = mirroredRumbleUpdates_.load(std::memory_order_relaxed);
     result.lastIgnoredRumbleEnableBits =
         lastIgnoredRumbleEnableBits_.load(std::memory_order_relaxed);
     result.audioEnvelopeReports = audioEnvelopeReports_.load(std::memory_order_relaxed);

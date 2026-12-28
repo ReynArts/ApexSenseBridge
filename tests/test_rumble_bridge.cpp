@@ -159,6 +159,26 @@ private:
     std::deque<std::vector<std::uint8_t>> replies_;
 };
 
+void testMirroredRumble() {
+    using namespace asb::dualsense;
+    auto* transport = new FakeTransport();
+    asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    RumbleBridge bridge(device);
+    bridge.setMirroredRumble(60, 30);
+    assert(transport->writes.back()[5] == 60 && transport->writes.back()[6] == 30);
+    DualSenseFeedback feedback{};
+    feedback.enableBits1 = 0x01;
+    feedback.rumbleLeft = 42;
+    feedback.rumbleRight = 90;
+    bridge.handle(feedback);
+    bridge.setMirroredRumble(0, 0);
+    bridge.poll();
+    assert(transport->writes.back()[5] == 42 && transport->writes.back()[6] == 90);
+    assert(bridge.stats().mirroredUpdates == 1);
+}
+
 } // namespace
 
 void testRumbleGain() {
@@ -338,6 +358,7 @@ int main() {
     testWaveformFramesDoNotReachRumble();
     testThresholdAndTriggerIndependence();
     testLiveRumbleStrength();
+    testMirroredRumble();
     using namespace asb::dualsense;
 
     auto* transport = new FakeTransport();

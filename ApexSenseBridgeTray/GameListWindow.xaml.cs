@@ -537,6 +537,7 @@ namespace ApexSenseBridgeTray
                 TileSettingZoneEmulation, TileSettingApex6Rate2kHz,
                 TileSettingSyncLightbar, RowLightbarBrightness,
                 RowGyroStrength, RowGyroYawStrength, TileStickTouchpadMode, TileStickTouchpadButton,
+                TileSettingDualBridge, TileSettingDualRumbleMirror,
                 TileAudioHaptics, RowAudioHapticsStrength, RowAudioHapticsDelay, TileAudioHapticsKeepVibration,
                 TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
@@ -1181,6 +1182,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
+                else if (item == TileSettingDualBridge) OnSettingDualBridgeToggled(null, null);
+                else if (item == TileSettingDualRumbleMirror) OnSettingDualRumbleMirrorToggled(null, null);
                 else if (item == TileSettingLanguage) OpenLanguagePicker();
                 else if (item == RowGripVibrations) ToggleGripVibrations();
                 else if (item == TileStickTouchpadMode) OnStickTouchpadModeClick(null, null);
@@ -1421,7 +1424,7 @@ namespace ApexSenseBridgeTray
                 BtnHeaderController.Visibility = isConnected || hasChoice ? Visibility.Visible : Visibility.Collapsed;
                 BtnHeaderController.IsEnabled = hasChoice;
                 BtnHeaderController.ToolTip = !hasChoice ? null
-                    : BridgeInUse()
+                    : BridgedControllerKey() != null
                         ? LocalizationManager.Format("Loc_ControllerBridgedOneOfMany", shortLabel, connectedControllers)
                         : LocalizationManager.Get("Loc_ControllerPickerHint");
             }
@@ -3455,6 +3458,10 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingWaitController, DotSettingWaitController, settings.ManualBridgeWaitForever);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
+            UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
+            UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
+            CardControllerDual.Visibility = canEdit ? Visibility.Visible : Visibility.Collapsed;
+            TileSettingDualRumbleMirror.Visibility = settings.DualBridgeEnabled ? Visibility.Visible : Visibility.Collapsed;
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
@@ -4131,6 +4138,22 @@ namespace ApexSenseBridgeTray
         {
             if (settings == null) return;
             settings.SetSendVersionStats(!settings.SendVersionStats);
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingDualBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualBridgeEnabled = !settings.DualBridgeEnabled;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingDualRumbleMirrorToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualRumbleMirrorEnabled = !settings.DualRumbleMirrorEnabled;
             settings.Save();
             UpdateSettingsView();
         }

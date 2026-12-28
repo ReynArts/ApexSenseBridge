@@ -42,6 +42,16 @@
   headset. Some footsteps are missed, and voices can cause a light vibration. The model
   was trained in part on game sounds and gameplay videos; none of these files is in the
   repository or distributed. **Not yet checked in a running game.**
+- **Two controllers at the same time**
+  ([#148](https://github.com/ReynArts/ApexSenseBridge/pull/148) by flippo2kk). With two
+  APEX controllers connected and awake when the bridge starts, each one gets its own
+  virtual DualSense, for two-player games on one PC. The controller chosen in the Tray is
+  the first player. It is on by default; with a single controller nothing changes. If one
+  controller turns off, the other keeps playing, and the missing one comes back when it
+  reconnects the same way. When a game only vibrates the first controller, the second one
+  vibrates too; this can be turned off. With two controllers, these are not available:
+  audio routing, sound haptics, per-game onboard profiles, and changing settings while the
+  bridge runs. **Not yet checked with two controllers on this version.**
 - **Change controller while the bridge runs**
   ([#149](https://github.com/ReynArts/ApexSenseBridge/pull/149) by flippo2kk). With
   several APEX controllers connected, the controller picker now moves the running bridge to
