@@ -39,6 +39,26 @@ private:
     static constexpr std::size_t kBins = kTransform / 2 + 1;
     static constexpr std::size_t kMels = 64;
 
+    struct Span {
+        std::uint32_t first = 0;
+        std::uint32_t last = 0;
+    };
+
+    class Layer {
+    public:
+        void assign(const std::vector<float>& rowMajor, std::vector<float> bias, std::size_t inputs, std::size_t parts);
+        void multiply(const float* input, std::vector<float>& output);
+
+    private:
+        std::size_t inputs_ = 0;
+        std::size_t parts_ = 1;
+        std::vector<float> columns_;
+        std::vector<float> bias_;
+        std::vector<Span> spans_;
+        std::vector<std::uint32_t> active_;
+    };
+
+    void decimate();
     void analyse(const float* window);
     void advance();
     [[nodiscard]] float score(std::size_t output) const;
@@ -46,6 +66,7 @@ private:
     std::array<float, kTaps> taps_{};
     std::array<float, kWindow> hann_{};
     std::vector<float> melWeights_;
+    std::array<Span, kMels> melSpans_{};
     std::array<float, kTransform / 2> cosine_{};
     std::array<float, kTransform / 2> sine_{};
     std::array<float, kTransform> real_{};
@@ -55,6 +76,7 @@ private:
     bool hasPrevious_ = false;
 
     std::vector<float> input_;
+    std::array<std::vector<float>, kDecimation> phases_;
     std::vector<float> decimated_;
 
     std::size_t projection_ = 0;
@@ -66,18 +88,15 @@ private:
     bool hasEffects_ = false;
     float mean_ = 0.0F;
     float deviation_ = 1.0F;
-    std::vector<float> projectionWeights_;
-    std::vector<float> projectionBias_;
-    std::vector<float> inputWeights_;
-    std::vector<float> stateWeights_;
-    std::vector<float> inputBias_;
-    std::vector<float> stateBias_;
-    std::vector<float> outputWeights_;
-    std::vector<float> outputBias_;
+    Layer projectionLayer_;
+    Layer inputLayer_;
+    Layer stateLayer_;
+    Layer outputLayer_;
     std::vector<float> projected_;
     std::vector<float> state_;
     std::vector<float> fromInput_;
     std::vector<float> fromState_;
+    std::vector<float> answers_;
 };
 
 struct Apex6EventGateConfig {
@@ -130,6 +149,7 @@ private:
     void release(Pending pending, const Sink& sink);
     void startThump(const Pending& pending, std::size_t index);
     [[nodiscard]] bool followsGallop() noexcept;
+    void followCertainty(double open, double level) noexcept;
     [[nodiscard]] std::array<double, 2> loudness(const Pending& pending, std::size_t index) const;
     [[nodiscard]] std::uint64_t heardScores() const noexcept;
     [[nodiscard]] double opening() const noexcept;
@@ -148,11 +168,15 @@ private:
     std::uint64_t openSamples_ = 0;
     std::uint64_t nextBeatScore_ = 0;
     std::array<std::uint64_t, 4> beatBefore_{};
+    bool galloping_ = false;
     std::uint64_t lastStep_ = 0;
     bool expressive_ = false;
     std::uint64_t beats_ = 0;
     double current_ = 0.0;
     double blast_ = 0.0;
+    double strictLevel_ = 0.0;
+    std::uint64_t certainSamples_ = 0;
+    bool starved_ = false;
     Apex6BeatDetector detector_;
     std::array<double, kThumpSamples> thumpShape_{};
     std::vector<Thump> thumps_;

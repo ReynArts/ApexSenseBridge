@@ -16,6 +16,8 @@ constexpr std::uint32_t kSingleVersion = 1;
 constexpr std::uint32_t kRhythmVersion = 2;
 constexpr std::uint32_t kEffectVersion = 3;
 constexpr std::uint32_t kSecondActionVersion = 4;
+constexpr std::uint32_t kRainVersion = 5;
+constexpr std::size_t kFirstEffects = static_cast<std::size_t>(Apex6Effect::Rain);
 constexpr std::uint32_t kMaximumWidth = 512;
 constexpr float kLogOffset = 0.001F;
 constexpr double kWaveformFullScale = 32767.0;
@@ -25,8 +27,14 @@ constexpr double kSmallestThump = 18.0;
 constexpr double kThumpPerLevel = 2.2;
 constexpr double kLargestThump = 110.0;
 constexpr std::uint64_t kGallopScores = 200;
+constexpr std::uint64_t kGallopStart = 80;
 constexpr std::uint64_t kStepScores = 12;
 constexpr double kFaintBlast = 0.001;
+constexpr double kCertainOpening = 0.6;
+constexpr double kDoubtfulOpening = 0.3;
+constexpr double kStrictDecay = 0.99;
+constexpr std::uint64_t kCertainSamples = 100;
+constexpr std::size_t kColumnsAtOnce = 4;
 
 double melScale(double frequency) { return 1127.0 * std::log(1.0 + frequency / 700.0); }
 
@@ -37,17 +45,86 @@ double motorLevel(std::int16_t left, std::int16_t right) {
 
 float sigmoid(float value) { return 1.0F / (1.0F + std::exp(-value)); }
 
-void multiply(const std::vector<float>& weights, const float* input, std::size_t inputs,
-              const std::vector<float>& bias, std::vector<float>& output) {
-    for (std::size_t row = 0; row < output.size(); ++row) {
-        const float* line = weights.data() + row * inputs;
-        float sum = bias[row];
-        for (std::size_t column = 0; column < inputs; ++column) sum += line[column] * input[column];
-        output[row] = sum;
+void addColumns(float* __restrict output, const std::array<const float*, kColumnsAtOnce>& columns,
+                const std::array<float, kColumnsAtOnce>& scale, std::size_t first, std::size_t last) {
+    const float* __restrict a = columns[0];
+    const float* __restrict b = columns[1];
+    const float* __restrict c = columns[2];
+    const float* __restrict d = columns[3];
+    const float scaleA = scale[0];
+    const float scaleB = scale[1];
+    const float scaleC = scale[2];
+    const float scaleD = scale[3];
+    for (std::size_t row = first; row < last; ++row) {
+        output[row] = (((output[row] + a[row] * scaleA) + b[row] * scaleB) + c[row] * scaleC) + d[row] * scaleD;
     }
 }
 
+void addColumn(float* __restrict output, const float* __restrict column, float scale, std::size_t first,
+               std::size_t last) {
+    for (std::size_t row = first; row < last; ++row) output[row] += column[row] * scale;
+}
+
 } // namespace
+
+void Apex6EventRecognizer::Layer::assign(const std::vector<float>& rowMajor, std::vector<float> bias,
+                                         std::size_t inputs, std::size_t parts) {
+    const std::size_t outputs = bias.size();
+    const std::size_t rows = outputs / parts;
+    inputs_ = inputs;
+    parts_ = parts;
+    bias_ = std::move(bias);
+    columns_.resize(rowMajor.size());
+    spans_.assign(inputs * parts, Span{});
+    active_.reserve(inputs);
+    for (std::size_t column = 0; column < inputs; ++column) {
+        for (std::size_t row = 0; row < outputs; ++row) {
+            const float weight = rowMajor[row * inputs + column];
+            columns_[column * outputs + row] = weight;
+            if (weight == 0.0F) continue;
+            auto& span = spans_[column * parts + row / rows];
+            if (span.last == 0) span.first = static_cast<std::uint32_t>(row);
+            span.last = static_cast<std::uint32_t>(row + 1);
+        }
+    }
+}
+
+void Apex6EventRecognizer::Layer::multiply(const float* input, std::vector<float>& output) {
+    const std::size_t outputs = bias_.size();
+    std::copy(bias_.begin(), bias_.end(), output.begin());
+    active_.clear();
+    for (std::size_t column = 0; column < inputs_; ++column) {
+        if (input[column] != 0.0F) active_.push_back(static_cast<std::uint32_t>(column));
+    }
+    std::size_t next = 0;
+    for (; next + kColumnsAtOnce <= active_.size(); next += kColumnsAtOnce) {
+        std::array<const float*, kColumnsAtOnce> columns{};
+        std::array<float, kColumnsAtOnce> scale{};
+        for (std::size_t index = 0; index < kColumnsAtOnce; ++index) {
+            const std::size_t column = active_[next + index];
+            columns[index] = columns_.data() + column * outputs;
+            scale[index] = input[column];
+        }
+        for (std::size_t part = 0; part < parts_; ++part) {
+            std::uint32_t first = static_cast<std::uint32_t>(outputs);
+            std::uint32_t last = 0;
+            for (std::size_t index = 0; index < kColumnsAtOnce; ++index) {
+                const auto& span = spans_[active_[next + index] * parts_ + part];
+                if (span.last == 0) continue;
+                first = (std::min)(first, span.first);
+                last = (std::max)(last, span.last);
+            }
+            if (first < last) addColumns(output.data(), columns, scale, first, last);
+        }
+    }
+    for (; next < active_.size(); ++next) {
+        const std::size_t column = active_[next];
+        for (std::size_t part = 0; part < parts_; ++part) {
+            const auto& span = spans_[column * parts_ + part];
+            addColumn(output.data(), columns_.data() + column * outputs, input[column], span.first, span.last);
+        }
+    }
+}
 
 Apex6EventRecognizer::Apex6EventRecognizer() : melWeights_(kMels * kBins) {
     constexpr double kCutoff = 0.94 / 3.0;
@@ -78,6 +155,9 @@ Apex6EventRecognizer::Apex6EventRecognizer() : melWeights_(kMels * kBins) {
             const double position = melScale(static_cast<double>(bin) * 16000.0 / static_cast<double>(kTransform));
             const double weight = (std::min)((position - lower) / step, (lower + 2.0 * step - position) / step);
             melWeights_[band * kBins + bin] = static_cast<float>((std::max)(0.0, weight));
+            if (melWeights_[band * kBins + bin] == 0.0F) continue;
+            if (melSpans_[band].last == 0) melSpans_[band].first = static_cast<std::uint32_t>(bin);
+            melSpans_[band].last = static_cast<std::uint32_t>(bin + 1);
         }
     }
     reset();
@@ -115,14 +195,16 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     };
     if (bytes.size() < kSmallestHeader + sizeof(std::uint32_t) ||
         !std::equal(kMagic.begin(), kMagic.end(), bytes.begin()) ||
-        word(4) < kSingleVersion || word(4) > kSecondActionVersion) {
+        word(4) < kSingleVersion || word(4) > kRainVersion) {
         error = "this is not a sound recognition model";
         return false;
     }
+    const bool rain = word(4) >= kRainVersion;
     const bool secondAction = word(4) >= kSecondActionVersion;
     const bool effects = word(4) >= kEffectVersion;
     const bool rhythmic = word(4) >= kRhythmVersion;
-    const std::size_t named = (rhythmic ? 1 : 0) + (effects ? kApex6EffectCount : 0) + (secondAction ? 1 : 0);
+    const std::size_t named = (rhythmic ? 1 : 0) + (effects ? kFirstEffects : 0) + (secondAction ? 1 : 0) +
+                              (rain ? 1 : 0);
     const std::size_t header = kSmallestHeader + named * sizeof(std::uint32_t);
     if (bytes.size() < header) {
         error = "the sound recognition model is truncated";
@@ -134,13 +216,19 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     const std::size_t outputs = word(20);
     const std::size_t rhythmOutput = rhythmic ? word(kSmallestHeader) : outputs;
     std::array<std::size_t, kApex6EffectCount> effectOutputs{};
+    effectOutputs.fill(outputs);
     bool effectsFit = true;
-    for (std::size_t effect = 0; effects && effect < kApex6EffectCount; ++effect) {
+    for (std::size_t effect = 0; effects && effect < kFirstEffects; ++effect) {
         effectOutputs[effect] = word(kSmallestHeader + (effect + 1) * sizeof(std::uint32_t));
         effectsFit = effectsFit && effectOutputs[effect] + 1 < outputs;
     }
     const std::size_t secondActionOutput =
-        secondAction ? word(kSmallestHeader + (kApex6EffectCount + 1) * sizeof(std::uint32_t)) : outputs;
+        secondAction ? word(kSmallestHeader + (kFirstEffects + 1) * sizeof(std::uint32_t)) : outputs;
+    if (rain) {
+        const std::size_t rainOutput = word(kSmallestHeader + (kFirstEffects + 2) * sizeof(std::uint32_t));
+        effectOutputs[static_cast<std::size_t>(Apex6Effect::Rain)] = rainOutput;
+        effectsFit = effectsFit && rainOutput + 1 < outputs;
+    }
     const float mean = real(24);
     const float deviation = real(28);
     if (inputs != 2 * kMels || projection == 0 || projection > kMaximumWidth || hidden == 0 ||
@@ -172,14 +260,10 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
             }
         }
     }
-    projectionWeights_ = std::move(values[0]);
-    projectionBias_ = std::move(values[1]);
-    inputWeights_ = std::move(values[2]);
-    stateWeights_ = std::move(values[3]);
-    inputBias_ = std::move(values[4]);
-    stateBias_ = std::move(values[5]);
-    outputWeights_ = std::move(values[6]);
-    outputBias_ = std::move(values[7]);
+    projectionLayer_.assign(values[0], std::move(values[1]), inputs, 1);
+    inputLayer_.assign(values[2], std::move(values[4]), projection, 3);
+    stateLayer_.assign(values[3], std::move(values[5]), hidden, 3);
+    outputLayer_.assign(values[6], std::move(values[7]), hidden, 1);
     projection_ = projection;
     hidden_ = hidden;
     outputs_ = outputs;
@@ -193,8 +277,27 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     state_.assign(hidden, 0.0F);
     fromInput_.assign(3 * hidden, 0.0F);
     fromState_.assign(3 * hidden, 0.0F);
+    answers_.assign(outputs, 0.0F);
     reset();
     return true;
+}
+
+void Apex6EventRecognizer::decimate() {
+    if (input_.size() < kTaps) return;
+    const std::size_t made = (input_.size() - kTaps) / kDecimation + 1;
+    for (std::size_t phase = 0; phase < kDecimation; ++phase) {
+        phases_[phase].clear();
+        for (std::size_t index = phase; index < input_.size(); index += kDecimation) {
+            phases_[phase].push_back(input_[index]);
+        }
+    }
+    const std::size_t before = decimated_.size();
+    decimated_.resize(before + made, 0.0F);
+    for (std::size_t tap = 0; tap < kTaps; ++tap) {
+        addColumn(decimated_.data() + before, phases_[tap % kDecimation].data() + tap / kDecimation, taps_[tap], 0,
+                  made);
+    }
+    input_.erase(input_.begin(), input_.begin() + static_cast<std::ptrdiff_t>(made * kDecimation));
 }
 
 void Apex6EventRecognizer::analyse(const float* window) {
@@ -234,7 +337,9 @@ void Apex6EventRecognizer::analyse(const float* window) {
     for (std::size_t band = 0; band < kMels; ++band) {
         const float* weights = melWeights_.data() + band * kBins;
         float sum = 0.0F;
-        for (std::size_t bin = 0; bin < kBins; ++bin) sum += weights[bin] * magnitude[bin];
+        for (std::size_t bin = melSpans_[band].first; bin < melSpans_[band].last; ++bin) {
+            sum += weights[bin] * magnitude[bin];
+        }
         mel_[band] = (std::log(sum + kLogOffset) - mean_) / deviation_;
     }
 }
@@ -247,23 +352,21 @@ void Apex6EventRecognizer::advance() {
     }
     previousMel_ = mel_;
     hasPrevious_ = true;
-    multiply(projectionWeights_, features.data(), features.size(), projectionBias_, projected_);
+    projectionLayer_.multiply(features.data(), projected_);
     for (auto& value : projected_) value = (std::max)(value, 0.0F);
-    multiply(inputWeights_, projected_.data(), projection_, inputBias_, fromInput_);
-    multiply(stateWeights_, state_.data(), hidden_, stateBias_, fromState_);
+    inputLayer_.multiply(projected_.data(), fromInput_);
+    stateLayer_.multiply(state_.data(), fromState_);
     for (std::size_t unit = 0; unit < hidden_; ++unit) {
         const float resetGate = sigmoid(fromInput_[unit] + fromState_[unit]);
         const float updateGate = sigmoid(fromInput_[hidden_ + unit] + fromState_[hidden_ + unit]);
         const float candidate = std::tanh(fromInput_[2 * hidden_ + unit] + resetGate * fromState_[2 * hidden_ + unit]);
         state_[unit] = (1.0F - updateGate) * candidate + updateGate * state_[unit];
     }
+    outputLayer_.multiply(state_.data(), answers_);
 }
 
 float Apex6EventRecognizer::score(std::size_t output) const {
-    const float* weights = outputWeights_.data() + output * hidden_;
-    float sum = outputBias_[output];
-    for (std::size_t unit = 0; unit < hidden_; ++unit) sum += weights[unit] * state_[unit];
-    return sigmoid(sum);
+    return sigmoid(answers_[output]);
 }
 
 void Apex6EventRecognizer::process(
@@ -274,13 +377,7 @@ void Apex6EventRecognizer::process(
         const float value = (interleavedStereo[frame * 2] + interleavedStereo[frame * 2 + 1]) * 0.5F;
         input_.push_back(std::isfinite(value) ? value : 0.0F);
     }
-    std::size_t position = 0;
-    for (; position + kTaps <= input_.size(); position += kDecimation) {
-        float sum = 0.0F;
-        for (std::size_t tap = 0; tap < kTaps; ++tap) sum += taps_[tap] * input_[position + tap];
-        decimated_.push_back(sum);
-    }
-    input_.erase(input_.begin(), input_.begin() + static_cast<std::ptrdiff_t>((std::min)(position, input_.size())));
+    decimate();
     std::size_t start = 0;
     for (; start + kWindow <= decimated_.size(); start += kHop) {
         analyse(decimated_.data() + start);
@@ -291,7 +388,7 @@ void Apex6EventRecognizer::process(
         if (effects && hasEffects_) {
             auto& heard = effects->emplace_back();
             for (std::size_t effect = 0; effect < kApex6EffectCount; ++effect) {
-                heard[effect] = score(effectOutputs_[effect]);
+                if (effectOutputs_[effect] < outputs_) heard[effect] = score(effectOutputs_[effect]);
             }
         }
     }
@@ -334,11 +431,15 @@ void Apex6EventGate::reset() {
     openSamples_ = 0;
     nextBeatScore_ = 0;
     beatBefore_ = {};
+    galloping_ = false;
     lastStep_ = 0;
     expressive_ = false;
     beats_ = 0;
     current_ = 0.0;
     blast_ = 0.0;
+    strictLevel_ = 0.0;
+    certainSamples_ = 0;
+    starved_ = false;
     detector_.reset();
     thumps_.clear();
     rhythmHistory_.clear();
@@ -413,9 +514,17 @@ std::array<double, 2> Apex6EventGate::loudness(const Pending& pending, std::size
 
 bool Apex6EventGate::followsGallop() noexcept {
     const auto now = nextBeatScore_ + 1;
-    const bool gallop = beatBefore_[0] != 0 && now - beatBefore_[0] <= kGallopScores;
+    const auto span = beatBefore_[0] == 0 ? kGallopScores + 1 : now - beatBefore_[0];
+    galloping_ = span <= (galloping_ ? kGallopScores : kGallopStart);
     beatBefore_ = {beatBefore_[1], beatBefore_[2], beatBefore_[3], now};
-    return gallop;
+    return galloping_;
+}
+
+void Apex6EventGate::followCertainty(double open, double level) noexcept {
+    strictLevel_ = (std::max)(level, strictLevel_ * kStrictDecay);
+    certainSamples_ = open >= kCertainOpening ? certainSamples_ + 1 : 0;
+    starved_ = starved_ ? open >= kDoubtfulOpening
+                        : certainSamples_ >= kCertainSamples && strictLevel_ < config_.activeLevel;
 }
 
 void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
@@ -446,7 +555,8 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 ++quietSamples_;
             }
             current_ += (wanted - current_) * config_.smoothing;
-            blast_ += ((voices_.blasting() ? 1.0 : 0.0) - blast_) * config_.smoothing;
+            if (pending.rhythm.kind == FeedbackKind::AudioHapticWaveform) followCertainty(open, level);
+            blast_ += ((voices_.blasting() || starved_ ? 1.0 : 0.0) - blast_) * config_.smoothing;
             const auto heard = (std::min)(heardScores(), firstScore_ + rhythmScores_.size());
             for (; nextBeatScore_ < heard; ++nextBeatScore_) {
                 const auto at = static_cast<std::size_t>(nextBeatScore_ - firstScore_);

@@ -229,9 +229,51 @@ void testResetStartsOver() {
     assert(second.sequences.front() == first.sequences.back() + 1);
 }
 
+void testSharedListeningChangesNothing() {
+    Apex6AudioHapticConfig calm;
+    calm.translator.eventFocus = 2.0;
+    calm.translator.eventReleaseFocus = 1.2;
+    Apex6AudioHapticConfig sharp;
+    sharp.translator.eventFocus = 5.0;
+    sharp.translator.eventReleaseFocus = 2.0;
+    auto input = stereoTone(90.0, 0.3, 0.1, 0.6);
+    const auto bright = stereoTone(2200.0, 0.2, 0.5, 0.6);
+    for (std::size_t index = 0; index < input.size(); ++index) {
+        if (index / 9600 % 2 == 1) input[index] += bright[index];
+    }
+    input[1001] = std::numeric_limits<float>::quiet_NaN();
+    Apex6AudioHapticPipeline source(calm);
+    Apex6AudioHapticPipeline alone(sharp);
+    Apex6AudioHapticPipeline shared(sharp);
+    std::vector<std::int16_t> expected;
+    std::vector<std::int16_t> played;
+    const auto store = [](std::vector<std::int16_t>& output) {
+        return [&output](const DualSenseFeedback& feedback) {
+            output.push_back(static_cast<std::int16_t>(feedback.kind));
+            output.insert(output.end(), feedback.leftHapticSamples.begin(), feedback.leftHapticSamples.end());
+            output.insert(output.end(), feedback.rightHapticSamples.begin(), feedback.rightHapticSamples.end());
+        };
+    };
+    std::size_t chunk = 1;
+    for (std::size_t position = 0; position < input.size() / 2;) {
+        const std::size_t frames = (std::min)(chunk, input.size() / 2 - position);
+        source.process(input.data() + position * 2, frames, {});
+        alone.process(input.data() + position * 2, frames, store(expected));
+        shared.processLike(source, store(played));
+        position += frames;
+        chunk = chunk * 7 % 991;
+    }
+    assert(std::count_if(expected.begin(), expected.end(), [](std::int16_t value) { return value > 100; }) > 100);
+    assert(played == expected);
+    assert(shared.stats().inputFrames == alone.stats().inputFrames);
+    assert(shared.stats().replacedSamples == 1 && alone.stats().replacedSamples == 1);
+    assert(shared.stats().outputRms == alone.stats().outputRms);
+}
+
 } // namespace
 
 int main() {
+    testSharedListeningChangesNothing();
     testOneBlockPerEightMilliseconds();
     testPacketSizeDoesNotChangeTheOutput();
     testSilenceStaysSilentAndKeepsTheGain();
