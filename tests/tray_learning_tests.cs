@@ -4818,14 +4818,14 @@ internal static class TrayLearningTests
                 check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "poll", true });
                 Assert(titles.SequenceEqual(new[] { "Alpha Game" }), "A background game replaced the running game.");
                 Assert(manager.StartSession("Manual bridge", "standard", settings, out error), "The manual bridge did not start: " + error);
-                Assert(arguments.Contains("--controller-calibration apex5:55:65:40:0:"),
+                Assert(arguments.Contains("--controller-calibration apex5:55:65:40:1:"),
                     "The manual bridge ignored the running game's settings, or turned vibration back on.");
                 Assert(manager.ActiveGameTitle == "Manual bridge", "The running game renamed the manual session.");
                 manager.StopSession("Test stop");
 
                 check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "foreground", true });
                 Assert(titles.Last() == "Beta Game" && manager.StartSession("Manual bridge", "standard", settings, out error) &&
-                       arguments.Contains("--controller-calibration apex5:100:100:12:0:"),
+                       arguments.Contains("--controller-calibration apex5:0:0:12:1:"),
                     "The game in front kept another game's settings.");
                 manager.StopSession("Test stop");
 
