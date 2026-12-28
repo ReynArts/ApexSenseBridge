@@ -855,60 +855,48 @@ namespace ApexSenseBridgeTray
 
         private void ShowMainWindow()
         {
+            lock (windowLock)
+            {
+                if (isOpeningDashboard) return;
+                isOpeningDashboard = true;
+            }
             try
             {
-                lock (windowLock)
-                {
-                    if (isOpeningDashboard) return;
-
-                    if (dashboardWindow != null)
-                    {
-                        if (dashboardWindow.WindowState == WindowState.Minimized)
-                        {
-                            dashboardWindow.WindowState = WindowState.Normal;
-                        }
-                        dashboardWindow.Show();
-                        dashboardWindow.Activate();
-                        dashboardWindow.Focus();
-                        return;
-                    }
-
-                    isOpeningDashboard = true;
-                }
-
                 Dispatcher.Invoke(() =>
                 {
-                    lock (windowLock)
+                    if (dashboardWindow == null)
                     {
-                        if (dashboardWindow == null)
+                        var window = new GameListWindow(
+                            gameListService, settings, learningService,
+                            sessionManager, monitorService, updateChecker,
+                            initialTab: "dashboard");
+                        window.Closed += (s, e) =>
                         {
-                            dashboardWindow = new GameListWindow(
-                                gameListService, settings, learningService,
-                                sessionManager, monitorService, updateChecker,
-                                initialTab: "dashboard");
-
-                            dashboardWindow.Closed += (s, e) =>
+                            lock (windowLock)
                             {
-                                lock (windowLock)
-                                {
-                                    dashboardWindow = null;
-                                }
-                            };
-                        }
-
-                        if (dashboardWindow.WindowState == WindowState.Minimized)
-                        {
-                            dashboardWindow.WindowState = WindowState.Normal;
-                        }
-                        dashboardWindow.Show();
-                        dashboardWindow.Activate();
-                        dashboardWindow.Focus();
+                                if (ReferenceEquals(dashboardWindow, window)) dashboardWindow = null;
+                            }
+                        };
+                        lock (windowLock) { dashboardWindow = window; }
                     }
+
+                    var dashboard = dashboardWindow;
+                    if (dashboard.WindowState == WindowState.Minimized) dashboard.WindowState = WindowState.Normal;
+                    dashboard.Show();
+                    dashboard.Activate();
+                    dashboard.Focus();
                 });
             }
             catch (Exception ex)
             {
                 try { AppLog.WriteLine("tray_crash.log", "[ShowMainWindow] " + ex); } catch { }
+                GameListWindow failed;
+                lock (windowLock)
+                {
+                    failed = dashboardWindow;
+                    dashboardWindow = null;
+                }
+                try { if (failed != null) failed.Close(); } catch { }
             }
             finally
             {

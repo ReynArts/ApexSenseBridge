@@ -1,6 +1,6 @@
 param(
     [string]$TrayAssembly = (Join-Path (Split-Path -Parent $PSScriptRoot) "build-win\Release\ApexSenseBridgeTray.exe"),
-    [ValidateSet("", "main", "language", "diagnostic", "bugreport")]
+    [ValidateSet("", "main", "reopen", "language", "diagnostic", "bugreport")]
     [string]$Window = ""
 )
 
@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $TrayAssembly = (Resolve-Path -LiteralPath $TrayAssembly).Path
 if (-not $Window) {
-    foreach ($name in "main", "language", "diagnostic", "bugreport") {
+    foreach ($name in "main", "reopen", "language", "diagnostic", "bugreport") {
         & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath -TrayAssembly $TrayAssembly -Window $name
         if ($LASTEXITCODE -ne 0) { exit 1 }
     }
@@ -97,6 +97,31 @@ try {
         Pump 5
         if ($combo.IsDropDownOpen -or $combo.SelectedIndex -ne 0 -or $settings.StickTouchpadMode -ne "off") { throw "Back did not restore the stick touchpad choice." }
         if ($windowType.GetField("settingsCol", $flags).GetValue($target) -ne 1) { throw "Back left the page while a list was open." }
+        $scenarios++
+    } elseif ($Window -eq "reopen") {
+        $appType = [ApexSenseBridgeTray.App]
+        $show = $appType.GetMethod("ShowMainWindow", $flags)
+        $service = New-Object ApexSenseBridgeTray.Services.CloudGameListService
+        $manager = New-Object ApexSenseBridgeTray.Services.EngineSessionManager
+        $target = New-Object ApexSenseBridgeTray.GameListWindow -ArgumentList @($service, $settings, $null, $manager, $null, $null, "dashboard")
+        [ApexSenseBridgeTray.GameListWindow].GetField("controllerDetection", $flags).GetValue($target).Dispose()
+        $target.WindowStartupLocation = "Manual"; $target.Left = -5000; $target.Top = 0; $target.ShowActivated = $false
+        $appType.GetField("dashboardWindow", $flags).SetValue($app, $target)
+        $opening = $appType.GetField("isOpeningDashboard", $flags)
+        $seen = New-Object System.Collections.ArrayList
+        $target.add_IsVisibleChanged({
+            for ($click = 0; $click -lt 3; $click++) {
+                $show.Invoke($app, $null)
+                [void]$seen.Add([bool]$opening.GetValue($app))
+            }
+        })
+        $show.Invoke($app, $null)
+        Pump 15
+        if ($seen.Count -ne 3) { throw "The repeated clicks were not simulated ($($seen.Count))." }
+        if ($seen -contains $false) { throw "A repeated click released the opening guard." }
+        if ($opening.GetValue($app)) { throw "The opening guard was not released." }
+        if (-not $target.IsVisible) { throw "The window is not visible after repeated clicks." }
+        if (-not [object]::ReferenceEquals($appType.GetField("dashboardWindow", $flags).GetValue($app), $target)) { throw "The window was replaced." }
         $scenarios++
     } elseif ($Window -eq "language") {
         $target = New-Object ApexSenseBridgeTray.LanguagePickerWindow -ArgumentList @("fr")
