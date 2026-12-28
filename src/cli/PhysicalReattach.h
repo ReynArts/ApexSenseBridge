@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/DeviceInfo.h"
+#include "dualsense/DualSenseInput.h"
 #include "flydigi/Apex4Protocol.h"
 #include "flydigi/Apex5Protocol.h"
 #include "flydigi/Apex6Protocol.h"
@@ -20,6 +21,8 @@ namespace asb::cli {
 
 inline constexpr std::chrono::milliseconds kReattachPollInterval{500};
 inline constexpr std::chrono::milliseconds kReattachNeutralKeepalive{100};
+inline constexpr std::chrono::milliseconds kWiredApex5SilenceTolerance{600};
+inline constexpr std::chrono::milliseconds kShortSilence{2000};
 
 enum class PhysicalLossCause {
     InputDisconnected,
@@ -54,6 +57,11 @@ public:
         next_ = (next_ + 1) % kMaximumPerWindow;
     }
 
+    void forgiveLatest() noexcept {
+        next_ = (next_ + kMaximumPerWindow - 1) % kMaximumPerWindow;
+        losses_[next_].reset();
+    }
+
     [[nodiscard]] std::size_t recent(Clock::time_point now = Clock::now()) const noexcept {
         std::size_t count = 0;
         for (const auto& at : losses_) {
@@ -66,6 +74,56 @@ private:
     std::array<std::optional<Clock::time_point>, kMaximumPerWindow> losses_{};
     std::size_t next_ = 0;
 };
+
+class IsolationRefreshGrace {
+public:
+    using Clock = std::chrono::steady_clock;
+    static constexpr auto kMaximum = std::chrono::seconds(30);
+
+    [[nodiscard]] bool exhausted(Clock::time_point now = Clock::now()) noexcept {
+        if (!failingSince_) failingSince_ = now;
+        return now - *failingSince_ >= kMaximum;
+    }
+
+    void reset() noexcept { failingSince_.reset(); }
+
+private:
+    std::optional<Clock::time_point> failingSince_;
+};
+
+class ControllerOutputRestartBudget {
+public:
+    static constexpr unsigned int kMaximumPerLoss = 2;
+
+    [[nodiscard]] bool take(std::uint64_t mappedReports, std::uint64_t vendorStates) noexcept {
+        if (mappedReports != 0 || vendorStates == 0 || used_ >= kMaximumPerLoss) return false;
+        ++used_;
+        return true;
+    }
+
+    void reset() noexcept { used_ = 0; }
+
+private:
+    unsigned int used_ = 0;
+};
+
+[[nodiscard]] constexpr bool isShortSilence(PhysicalLossCause cause,
+                                            std::chrono::milliseconds lostFor) noexcept {
+    return cause == PhysicalLossCause::InputStale && lostFor < kShortSilence;
+}
+
+[[nodiscard]] inline dualsense::DualSenseInputState holdDuringSilence(
+    dualsense::DualSenseInputState state) noexcept {
+    const dualsense::DualSenseInputState neutral{};
+    state.lx = neutral.lx;
+    state.ly = neutral.ly;
+    state.rx = neutral.rx;
+    state.ry = neutral.ry;
+    state.gyroX = neutral.gyroX;
+    state.gyroY = neutral.gyroY;
+    state.gyroZ = neutral.gyroZ;
+    return state;
+}
 
 namespace detail {
 

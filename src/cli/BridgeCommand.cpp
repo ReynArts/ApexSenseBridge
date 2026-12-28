@@ -1581,8 +1581,8 @@ int commandBridgeTriggers(int argc, char** argv) {
         return AttachOutcome::Attached;
     };
 
-    unsigned int isolationRefreshFailures = 0;
-    constexpr unsigned int kMaximumIsolationRefreshFailures = 6;
+    asb::cli::IsolationRefreshGrace isolationRefreshGrace;
+    asb::cli::ControllerOutputRestartBudget outputRestartBudget;
     const auto bringUpReturnedController =
         [&](asb::dualsense::DualSenseInputState& fresh, std::string& bringUpError,
             bool& fatal) -> bool {
@@ -1591,10 +1591,10 @@ int commandBridgeTriggers(int argc, char** argv) {
         if (!options.parallelChild &&
             !physicalIsolation.refreshTargets(device->info(), isolationError)) {
             bringUpError = "controller isolation could not be refreshed: " + isolationError;
-            fatal = ++isolationRefreshFailures >= kMaximumIsolationRefreshFailures;
+            fatal = isolationRefreshGrace.exhausted();
             return false;
         }
-        isolationRefreshFailures = 0;
+        isolationRefreshGrace.reset();
         if (apex5) {
             std::optional<asb::flydigi::ProfileStatus> profile;
             std::optional<asb::flydigi::InputTransportStatus> transport;
@@ -1727,6 +1727,17 @@ int commandBridgeTriggers(int argc, char** argv) {
                     *inputSource, fresh, std::chrono::milliseconds(1000), triggerError) &&
                 !restartIndependentTriggerStream(fresh, triggerError)) {
                 bringUpError = triggerError;
+                if (inputSource) {
+                    const auto frozen = inputSource->stats();
+                    if (outputRestartBudget.take(frozen.mappedReports, frozen.vendorStates)) {
+                        std::string outputError;
+                        const bool restarted =
+                            device->setInputTransport(false, true, outputError) &&
+                            device->setInputTransport(true, true, outputError);
+                        std::cout << "Apex 5 controller output restart "
+                                  << (restarted ? "sent" : "failed: " + outputError) << std::endl;
+                    }
+                }
                 return false;
             }
         }
@@ -1751,6 +1762,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             return LossOutcome::GaveUp;
         }
         reattachBudget.record(lostAt);
+        isolationRefreshGrace.reset();
+        outputRestartBudget.reset();
         std::cout << "Physical APEX lost ("
                   << asb::cli::describePhysicalLossCause(cause)
                   << "); the virtual DualSense stays connected. Waiting up to "
@@ -1863,6 +1876,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     const auto lostFor = std::chrono::duration_cast<std::chrono::milliseconds>(
                         resumedAt - lostAt);
                     physicalLostTotal += lostFor;
+                    if (asb::cli::isShortSilence(cause, lostFor)) reattachBudget.forgiveLatest();
                     if (sessionControl) sessionControl->clearProgress(
                         asb::platform::SessionProgress::PhysicalLost);
                     std::cout << "Physical APEX reattached after " << lostFor.count()
@@ -2149,10 +2163,15 @@ int commandBridgeTriggers(int argc, char** argv) {
                             inputObservedAt - lastInputForwardedAt >= kInputKeepalive);
             if (!forwardInput) ++coalescedInputReports;
         } else if (inputStatus == asb::platform::PhysicalInputStatus::Timeout) {
-            if (inputSource->eventDriven() && inputFreshness.expired(inputObservedAt)) {
+            const bool silent = inputSource->eventDriven() && inputFreshness.expired(inputObservedAt);
+            const bool wiredApex5 = device->identity() && device->identity()->isApex5() &&
+                                    device->identity()->isWired();
+            const auto silenceTolerance = wiredApex5
+                ? asb::cli::kWiredApex5SilenceTolerance : std::chrono::milliseconds(0);
+            if (silent && inputFreshness.expired(silenceTolerance, inputObservedAt)) {
                 inputProxyError =
                     "The mandatory physical APEX input stream produced no fresh "
-                    "report for one second.";
+                    "report for more than one second.";
                 const auto outcome = handleLoss(
                     asb::cli::PhysicalLossCause::InputStale,
                     asb::platform::SessionInterruption::InputStreamLost, inputProxyError);
@@ -2163,7 +2182,8 @@ int commandBridgeTriggers(int argc, char** argv) {
                 break;
             }
             if (lastPhysicalInput) {
-                input = *lastPhysicalInput;
+                input = silent ? asb::cli::holdDuringSilence(*lastPhysicalInput)
+                               : *lastPhysicalInput;
                 if (options.touchpadProfile != asb::dualsense::TouchpadGestureProfile::None) {
                     touchpadGestureMapper.transform(input, inputObservedAt);
                 }
