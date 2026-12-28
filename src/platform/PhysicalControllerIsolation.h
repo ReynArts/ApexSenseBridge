@@ -25,6 +25,19 @@ struct ControllerRecoveryReport {
     std::string notice;
 };
 
+struct PhysicalControllerReleaseStatus {
+    bool helperStarted = false;
+    bool helperCompleted = false;
+    bool helperSucceeded = false;
+    bool stopRequested = false;
+    std::string error;
+};
+
+[[nodiscard]] bool restartPhysicalControllerInputs(std::wstring_view containerId,
+    std::string& error, const std::function<bool()>& stopRequested = {});
+[[nodiscard]] PhysicalControllerReleaseStatus requestPhysicalControllerRelease(
+    std::wstring_view containerId, const std::function<bool()>& stopRequested = {});
+
 // Temporarily hides only the selected APEX game-controller interfaces from
 // other processes. The bridge remains allowed to read them and restores the
 // complete HidHide configuration when it exits.

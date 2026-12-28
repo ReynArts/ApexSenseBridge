@@ -922,7 +922,8 @@ namespace ApexSenseBridgeTray.Services
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             arguments = SelectBridgeCommand(arguments, settings);
-            return arguments + (settings != null
+            return arguments + (settings == null || !settings.DualBridgeEnabled
+                ? " --release-physical-controller" : string.Empty) + (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);
         }

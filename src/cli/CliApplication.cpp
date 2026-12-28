@@ -214,6 +214,17 @@ int run(int argc, char** argv) {
         std::cout << "No active bridge remains; virtual input, controller visibility, and profile cleanup completed.\n";
         return 0;
     }
+    if (command == "release-physical-controller") {
+        if (argc != 4 || std::string_view(argv[2]) != "--container") return 2;
+        const std::string_view value = argv[3];
+        const std::wstring container(value.begin(), value.end());
+        std::string error;
+        if (!asb::platform::restartPhysicalControllerInputs(container, error)) {
+            std::cerr << "Physical controller reconnect failed: " << error << '\n';
+            return 1;
+        }
+        return 0;
+    }
     if (command == "hidhide-watchdog") {
         if (argc != 3 && argc != 4) return 1;
         try {

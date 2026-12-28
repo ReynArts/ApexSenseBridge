@@ -2049,7 +2049,8 @@ internal static class TrayLearningTests
         settings.DualBridgeEnabled = false;
         var single = build(settings);
         Assert(single.StartsWith("bridge-triggers ", StringComparison.Ordinal) && !single.Contains("--no-rumble-mirror") &&
-               "bridge-dual" + single.Substring("bridge-triggers".Length) == dual,
+               "bridge-dual" + single.Substring("bridge-triggers".Length)
+                   .Replace(" --release-physical-controller", string.Empty) == dual,
             "The dual bridge changed more than the engine command.");
         Assert(!serializer.Deserialize<TraySettings>(serializer.Serialize(settings)).DualBridgeEnabled,
             "The disabled dual bridge did not survive serialization.");
@@ -2626,12 +2627,14 @@ internal static class TrayLearningTests
             stored.HapticThresholdPercent == 40 && settings.GetGameTuning("Alpha") != null,
             "The per-game tuning was not stored under both the normalized name and the title.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Alpha" });
-        Assert(sessionArguments.Contains("--controller-calibration apex4:55:160:40:0:0:400:225") &&
-            sessionArguments.Contains("--controller-calibration apex5:55:160:40:0:1:100:100") &&
+        Assert(sessionArguments.Contains("--controller-calibration apex4:55:160:40:1:0:400:225") &&
+            sessionArguments.Contains("--controller-calibration apex5:55:160:40:1:1:100:100") &&
             sessionArguments.Contains("--controller-calibration apex6:55:100:0:1:0:100:100"),
             "The per-game tuning did not replace the three settings within each model's limits.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Beta" });
-        Assert(sessionArguments.EndsWith(arguments, StringComparison.Ordinal),
+        Assert(sessionArguments.Contains("--controller-calibration apex4:0:0:24:1:0:400:225:100") &&
+            sessionArguments.Contains("--controller-calibration apex5:0:0:24:1:1:100:100:40") &&
+            sessionArguments.Contains("--controller-calibration apex6:80:100:0:1:0:100:100:100"),
             "A per-game tuning leaked to another game.");
         restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(restored.GetGameTuning("alpha") != null && restored.GetGameTuning("alpha").HapticThresholdPercent == 40,
@@ -3191,6 +3194,8 @@ internal static class TrayLearningTests
         var settings = new TraySettings();
         var a5 = settings.GetControllerCalibration("apex5");
         var a6 = settings.GetControllerCalibration("apex6");
+        a5.EnableRumble = false;
+        a6.EnableRumble = false;
         a6.TriggerStrengthPercent = 70;
         a6.VibrationStrengthPercent = 55;
         a5.TriggerStrengthPercent = 80;
@@ -3198,8 +3203,8 @@ internal static class TrayLearningTests
         var change = settings.BuildLiveTuning("Alpha", "apex6");
         Assert(change != null && change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "Live tuning ignored the APEX 6 calibration.");
-        Assert(change.GripMute == null && change.TriggerEffectsOff == null && change.TouchpadProfile == null &&
-            change.ApexProfileSlot == null, "Live tuning changed fields the settings do not own.");
+        Assert(change.GripMute == true && change.TriggerEffectsOff == true && change.TouchpadProfile == null &&
+            change.ApexProfileSlot == null, "Disabled rumble must mute both channels.");
         change = settings.BuildLiveTuning("Alpha", "apex5");
         Assert(change.TriggerStrengthPercent == 80u && change.VibrationStrengthPercent == 150u,
             "Live tuning ignored the APEX 5 calibration.");
@@ -3218,6 +3223,14 @@ internal static class TrayLearningTests
         change = settings.BuildLiveTuning("Beta", "apex6");
         Assert(change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "A per-game override leaked to another game.");
+        Assert(change.GripMute == true && change.TriggerEffectsOff == true,
+            "A game without an override kept the previous game's rumble channels active.");
+        change = settings.BuildLiveTuning("Alpha", "apex6");
+        Assert(change.GripMute == false && change.TriggerEffectsOff == false,
+            "A game override did not enable its rumble channels.");
+        var unknownArguments = settings.BuildControllerCalibrationArguments();
+        Assert(unknownArguments.Contains("--controller-calibration apex6:0:0:0:1:"),
+            "An unidentified game must begin with silent rumble routing for later live tuning.");
         var manager = new EngineSessionManager();
         try
         {

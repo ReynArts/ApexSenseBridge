@@ -185,14 +185,33 @@ namespace ApexSenseBridgeTray.Models
                         vibration = Math.Min(MaxVibrationPercent(model), tuning.VibrationStrengthPercent);
                         if (model != "apex6") threshold = tuning.HapticThresholdPercent;
                     }
+                    bool gameEnablesRumble = tuning != null &&
+                        (tuning.TriggerStrengthPercent > 0 || tuning.VibrationStrengthPercent > 0);
+                    bool unknownGameRouting = tuning == null && !c.EnableRumble &&
+                        AnyGameTuningEnablesRumble();
+                    bool enableRumble = c.EnableRumble || gameEnablesRumble || unknownGameRouting;
+                    int initialTrigger = unknownGameRouting ? 0 : trigger;
+                    int initialVibration = unknownGameRouting ? 0 : vibration;
                     result.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                         " --controller-calibration {0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}",
-                        model, trigger, vibration,
-                        threshold, c.EnableRumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
+                        model, initialTrigger, initialVibration,
+                        threshold, enableRumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
                         c.GyroStrengthPercent, c.GyroYawStrengthPercent, c.LightbarBrightnessPercent);
                 }
                 return result.ToString();
             }
+        }
+
+        private bool AnyGameTuningEnablesRumble()
+        {
+            if (GameTunings == null) return false;
+            foreach (var tuning in GameTunings.Values)
+            {
+                if (tuning != null &&
+                    (tuning.TriggerStrengthPercent > 0 || tuning.VibrationStrengthPercent > 0))
+                    return true;
+            }
+            return false;
         }
 
         internal SessionTuningChange BuildLiveTuning(string gameTitle, string model)
@@ -206,7 +225,11 @@ namespace ApexSenseBridgeTray.Models
             var change = new SessionTuningChange
             {
                 TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(MaxTriggerPercent(model), trigger)),
-                VibrationStrengthPercent = (uint)Math.Max(0, vibration)
+                VibrationStrengthPercent = (uint)Math.Max(0, vibration),
+                TriggerEffectsOff = !(calibration.EnableRumble ||
+                    tuning != null && tuning.TriggerStrengthPercent > 0),
+                GripMute = !(calibration.EnableRumble ||
+                    tuning != null && tuning.VibrationStrengthPercent > 0)
             };
             if (model == "apex6") AddAudioHaptics(change, gameTitle);
             return change;

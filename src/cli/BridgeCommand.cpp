@@ -441,6 +441,73 @@ int commandBridgeTriggers(int argc, char** argv) {
                   << asb::flydigi::describeInputTransport(*originalInputTransport)
                   << std::endl;
     }
+    startup.enter("isolation");
+    const auto isolationStartedAt = std::chrono::steady_clock::now();
+    asb::platform::TemporaryPhysicalControllerIsolation physicalIsolation;
+    if (!options.parallelChild && !physicalIsolation.activate(
+            device->info(), options.sessionToken.value_or(""),
+            profileSwitchRequired ? std::optional<std::uint8_t>(originalProfile->slot) : std::nullopt,
+            error, stopRequested)) {
+        if (stopRequested()) return cancelStartup();
+        return failSession(11, "Temporary APEX isolation failed: " + error);
+    }
+    const auto isolationReadyAt = std::chrono::steady_clock::now();
+    if (sessionControl) sessionControl->markProgress(asb::platform::SessionProgress::IsolationVerified);
+
+    if (options.releasePhysicalController && !options.parallelChild) {
+        const auto selected = device->info();
+        const auto expectedIdentity = device->identity();
+        if (selected.containerId.empty())
+            return failSession(11, "The selected controller has no Windows container ID.");
+        startup.enter("physical-release");
+        const auto release = asb::platform::requestPhysicalControllerRelease(selected.containerId, stopRequested);
+        if (release.stopRequested) return cancelStartup();
+        if (!release.helperStarted || !release.helperSucceeded)
+            return failSession(11, "Physical controller reconnect failed: " + release.error);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+        bool reopened = false;
+        std::string lastError = "controller not visible";
+        while (std::chrono::steady_clock::now() < deadline && !stopRequested()) {
+            std::string findError;
+            const auto candidates = asb::flydigi::Apex5Device::findCandidates(findError);
+            const auto index = asb::cli::selectReturningController(
+                selected, candidates, candidateSelection.candidates <= 1 &&
+                !options.deviceIndex && !options.devicePath && !apex6Pro);
+            if (index) {
+                const auto& candidate = candidates[*index];
+                if (apex6Pro && !selected.serial.empty() && !candidate.serial.empty() &&
+                    selected.serial != candidate.serial) {
+                    lastError = "returning controller has a different serial number";
+                    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                    continue;
+                }
+                std::string ignored;
+                (void)physicalIsolation.refreshTargets(candidate, ignored);
+                if (device->reopen(candidate, lastError) &&
+                    device->verifyIdentity(lastError, stopRequested)) {
+                    const auto& returned = *device->identity();
+                    const bool sameFamily = !expectedIdentity ||
+                        asb::cli::sameControllerFamily(expectedIdentity->isApex4(),
+                            expectedIdentity->isApex5(), returned.isApex4(), returned.isApex5());
+                    const bool sameApex6 = !apex6Pro ||
+                        (expectedIdentity && returned.isApex6() &&
+                         returned.deviceType() == expectedIdentity->deviceType() &&
+                         returned.supportsRealtimeHaptics());
+                    if (sameFamily && sameApex6 &&
+                        physicalIsolation.refreshTargets(device->info(), lastError)) {
+                        reopened = true;
+                        break;
+                    }
+                }
+                device->closeTransport();
+            } else if (!findError.empty()) lastError = findError;
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        }
+        if (stopRequested()) return cancelStartup();
+        if (!reopened) return failSession(11, "Physical controller did not return after reconnect: " + lastError);
+        std::cout << "Physical controller reconnected before virtual controller startup." << std::endl;
+    }
+
     std::unique_ptr<asb::TriggerResetGuard> resetOnExit;
     if (stopRequested()) return cancelStartup();
     startup.enter("trigger-baseline");
@@ -631,6 +698,14 @@ int commandBridgeTriggers(int argc, char** argv) {
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
     backendOptions.virtualIdentity = options.virtualIdentity;
+    if (backendOptions.virtualIdentity.empty()) {
+        // Match Extended's stable identity for the same physical controller.
+        const auto& info = device->info();
+        backendOptions.virtualIdentity = "apex-" + hex16(info.vendorId) + "-" +
+                                         hex16(info.productId);
+        if (!info.serial.empty())
+            backendOptions.virtualIdentity += "-" + narrowAscii(info.serial);
+    }
     auto virtualDualSense = options.virtualXbox
         ? asb::dualsense::createVirtualXbox360(std::move(backendOptions))
         : asb::dualsense::createVirtualDualSense(std::move(backendOptions));
@@ -862,22 +937,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         virtualDualSense->close();
         return cancelStartup();
     }
-    startup.enter("isolation");
-    asb::platform::TemporaryPhysicalControllerIsolation physicalIsolation;
     if (sessionControl) sessionControl->markProgress(asb::platform::SessionProgress::VirtualReady);
-    if (!options.parallelChild && !physicalIsolation.activate(
-            device->info(), options.sessionToken.value_or(""),
-            profileSwitchRequired
-                ? std::optional<std::uint8_t>(originalProfile->slot)
-                : std::nullopt,
-            error, stopRequested)) {
-        virtualDualSense->close();
-        if (stopRequested()) return cancelStartup();
-        std::cerr << "Temporary APEX isolation failed: " << error << '\n';
-        return failSession(11, "Temporary APEX isolation failed: " + error);
-    }
-    const auto isolationReadyAt = std::chrono::steady_clock::now();
-    if (sessionControl) sessionControl->markProgress(asb::platform::SessionProgress::IsolationVerified);
 
     std::unique_ptr<asb::ApexProfileRestoreGuard> profileRestoreOnExit;
     const auto restoreTemporaryApexProfile =
@@ -1330,7 +1390,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             firmwareCheckedAt - virtualInputReadyAt).count();
     const auto isolationInitializationMilliseconds =
         std::chrono::duration_cast<std::chrono::milliseconds>(
-            isolationReadyAt - firmwareCheckedAt).count();
+            isolationReadyAt - isolationStartedAt).count();
     const auto processUsageStarted = processUsageSnapshot();
 
     std::cout << "APEX verified: " << device->identity()->describe()
@@ -1449,6 +1509,9 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::uint16_t previousVirtualTouchX = 0;
     std::uint16_t previousVirtualTouchY = 0;
     std::vector<std::uint8_t> virtualInputBuffer(64, 0);
+    std::array<std::uint8_t, 6> previousVirtualGyro{};
+    bool haveVirtualGyro = false;
+    std::uint64_t virtualGyroChanges = 0;
     ButtonHoldTracker mappedTouchpadHold;
     ButtonHoldTracker virtualTouchpadHold;
     asb::dualsense::TouchpadGestureMapper touchpadGestureMapper(
@@ -2222,6 +2285,13 @@ int commandBridgeTriggers(int argc, char** argv) {
             if (readStatus == asb::platform::HidReadStatus::Data &&
                 bytesRead >= 11 && virtualInputBuffer[0] == 0x01) {
                 ++virtualInputReports;
+                if (bytesRead >= 22) {
+                    std::array<std::uint8_t, 6> gyro{};
+                    std::copy_n(virtualInputBuffer.begin() + 16, gyro.size(), gyro.begin());
+                    if (haveVirtualGyro && gyro != previousVirtualGyro) ++virtualGyroChanges;
+                    previousVirtualGyro = gyro;
+                    haveVirtualGyro = true;
+                }
                 const auto hat = static_cast<std::uint8_t>(virtualInputBuffer[8] & 0x0F);
                 if (hat < 16) {
                     virtualSeenDpadHats = static_cast<std::uint16_t>(
@@ -2668,6 +2738,7 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "virtual_input_monitor="
               << (virtualInputMonitor ? "enabled" : "disabled") << '\n'
               << "virtual_input_reports=" << virtualInputReports << '\n'
+              << "virtual_gyro_changes=" << virtualGyroChanges << '\n'
               << "virtual_seen_face=0x" << std::hex << std::uppercase
               << static_cast<unsigned>(virtualSeenFace) << std::dec << '\n'
               << "virtual_seen_shoulders=0x" << std::hex << std::uppercase
@@ -2989,6 +3060,22 @@ int commandBridgeTriggers(int argc, char** argv) {
         constexpr std::string_view message = "The VIIPER feedback stream disconnected unexpectedly.";
         std::cerr << message << '\n';
         return failSession(7, message);
+    }
+    // Once HidHide has restored visibility, notify already-running games that
+    // the physical device has returned, as the Extended build does.
+    if (options.releasePhysicalController && isolationRestored && !physicalAbsent &&
+        !device->info().containerId.empty()) {
+        const auto containerId = device->info().containerId;
+        apex6MotionRouting.reset();
+        inputSource.reset();
+        device->closeTransport();
+        const auto release = asb::platform::requestPhysicalControllerRelease(containerId);
+        if (!release.helperStarted || !release.helperSucceeded) {
+            std::cerr << "Warning: physical controller reconnect on shutdown failed: "
+                      << release.error << '\n';
+        } else {
+            std::cout << "Physical controller reconnected for the running game." << std::endl;
+        }
     }
     if (sessionControl &&
         !sessionControl->publish(asb::platform::SessionPhase::Stopped, 0,

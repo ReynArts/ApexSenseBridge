@@ -770,6 +770,7 @@ public:
                 observedAt);
             if (fused) {
                 state = *fused;
+                activity_.observe(state, observedAt);
                 ++stats_.reports;
                 error.clear();
                 return PhysicalInputStatus::State;
@@ -798,6 +799,7 @@ public:
         result.mappedReports = mappedStats.reports;
         result.triggerSources = fusion_.triggerStats();
         result.triggerSourceSwitches = fusion_.triggerStats().fallbackSwitches;
+        result.activity = activity_.stats();
         if (motionStream_) motionStream_->addStats(result);
         return result;
     }
@@ -823,6 +825,7 @@ private:
     std::unique_ptr<XInputGamepad> xinputGamepad_;
     std::unique_ptr<Apex6MotionStream> motionStream_;
     Apex6InputFusion fusion_;
+    PhysicalInputActivityTracker activity_;
     PhysicalInputSourceStats stats_{};
 };
 

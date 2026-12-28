@@ -47,6 +47,7 @@ struct BridgeCommandOptions {
     unsigned int lightbarBrightnessPercent = 100;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
+    bool releasePhysicalController = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     asb::dualsense::TouchpadStickMode touchpadStickMode =
