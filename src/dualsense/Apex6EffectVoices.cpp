@@ -16,6 +16,11 @@ constexpr double kEngineLargest = 30.0;
 constexpr double kEngineRise = 0.012;
 constexpr double kEngineFall = 0.006;
 constexpr double kFarFoot = 0.45;
+constexpr double kSmallestDrop = 3.0;
+constexpr double kDropRange = 4.0;
+constexpr double kRainRise = 0.0015;
+constexpr double kRainFall = 0.006;
+constexpr std::uint32_t kRainSeed = 0x2F6E2B1U;
 
 struct Loudness {
     double base;
@@ -23,7 +28,7 @@ struct Loudness {
     double largest;
 };
 
-constexpr std::array<Loudness, kApex6EffectCount - 1> kLoudness{{
+constexpr std::array<Loudness, static_cast<std::size_t>(Apex6Effect::Engine)> kLoudness{{
     {34.0, 1.6, 105.0},
     {26.0, 1.8, 100.0},
     {14.0, 0.7, 34.0},
@@ -70,6 +75,7 @@ void Apex6BeatDetector::reset() noexcept { *this = Apex6BeatDetector(threshold_)
 Apex6EffectVoices::Apex6EffectVoices(const Apex6EffectVoicesConfig& config) : config_(config) {
     for (auto& strength : config_.strength) strength = std::clamp(strength, 0.0, 2.0);
     config_.engineScores = (std::max)(config_.engineScores, std::size_t{1});
+    config_.engineSureScores = std::clamp(config_.engineSureScores, std::size_t{1}, config_.engineScores);
     for (std::size_t effect = 0; effect < kShapes; ++effect) {
         detectors_[effect] = Apex6BeatDetector(std::clamp(config_.threshold[effect], 0.01, 1.0));
         double highest = 0.0;
@@ -79,6 +85,12 @@ Apex6EffectVoices::Apex6EffectVoices(const Apex6EffectVoicesConfig& config) : co
         }
         for (auto& value : shapes_[effect]) value /= highest;
     }
+    for (std::size_t index = 0; index < kDropSamples; ++index) {
+        const double time = static_cast<double>(index);
+        dropShape_[index] = std::sin(2.0 * kPi * 140.0 * (time + 1.0) / 1000.0) * std::exp(-time / 5.0);
+    }
+    const double tallest = *std::max_element(dropShape_.begin(), dropShape_.end());
+    for (auto& value : dropShape_) value /= tallest;
     reset();
 }
 
@@ -90,8 +102,7 @@ void Apex6EffectVoices::reset() {
     score_ = 0;
     lastHit_ = 0;
     lastHoof_ = 0;
-    lastClash_ = 0;
-    earlierClash_ = 0;
+    clashes_ = {};
     sureSteps_ = {};
     lastStep_ = 0;
     stepScores_ = {};
@@ -101,24 +112,50 @@ void Apex6EffectVoices::reset() {
     rumble_ = 0.0;
     bangInQuiet_ = false;
     engineSum_ = 0.0;
+    engineSureSum_ = 0.0;
     engineWanted_ = 0.0;
     engineLevel_ = 0.0;
     phase_ = 0.0;
     driving_ = false;
     leftFoot_ = false;
+    drops_ = {};
+    rain_ = 0.0;
+    rainWanted_ = 0.0;
+    rainLevel_ = 0.0;
+    random_ = kRainSeed;
+    raining_ = false;
 }
 
 void Apex6EffectVoices::followEngine(double score) noexcept {
     engine_.push_back(score);
     engineSum_ += score;
+    engineSureSum_ += score;
+    if (engine_.size() > config_.engineSureScores)
+        engineSureSum_ -= engine_[engine_.size() - 1 - config_.engineSureScores];
     if (engine_.size() > config_.engineScores) {
         engineSum_ -= engine_.front();
         engine_.pop_front();
     }
     const double mean = engineSum_ / static_cast<double>(config_.engineScores);
-    const bool fencing = earlierClash_ != 0 && score_ - earlierClash_ <= kFencingGap;
-    driving_ = !fencing && mean >= (driving_ ? config_.engineOffScore : config_.engineOnScore);
+    const bool fencing =
+        clashes_[0] != 0 && score_ - clashes_[0] <= kFencingGap && score_ - clashes_[3] <= kFencingPause;
+    const double sure = engineSureSum_ / static_cast<double>(config_.engineSureScores);
+    driving_ = !fencing && (driving_ ? mean >= config_.engineOffScore || sure >= config_.engineOffScore
+                                     : mean >= config_.engineOnScore || sure >= config_.engineSureScore);
     engineWanted_ = driving_ ? std::clamp((score - kQuietEngine) / kEngineRange, 0.0, 1.0) : 0.0;
+}
+
+void Apex6EffectVoices::followRain(double score, double opening) noexcept {
+    rain_ += (score - rain_) * kRainSmoothing;
+    raining_ = rain_ >= (raining_ ? config_.rainOffScore : config_.rainOnScore);
+    rainWanted_ = raining_ && !driving_ && blastStart_ == 0 && opening < config_.busyOpening ? 1.0 : 0.0;
+}
+
+double Apex6EffectVoices::chance() noexcept {
+    random_ ^= random_ << 13;
+    random_ ^= random_ >> 17;
+    random_ ^= random_ << 5;
+    return static_cast<double>(random_) / 4294967296.0;
 }
 
 bool Apex6EffectVoices::hearStep(double score, bool sure) noexcept {
@@ -167,13 +204,13 @@ std::optional<Apex6Effect> Apex6EffectVoices::add(const Apex6EffectScores& score
         heard[effect] = detectors_[effect].add(static_cast<double>(scores[effect])) && config_.strength[effect] > 0.0;
     }
     if (heard[static_cast<std::size_t>(Apex6Effect::Clash)]) {
-        earlierClash_ = lastClash_;
-        lastClash_ = score_;
+        clashes_ = {clashes_[1], clashes_[2], clashes_[3], score_};
     }
     followEngine(static_cast<double>(scores[static_cast<std::size_t>(Apex6Effect::Engine)]));
     const auto step = static_cast<std::size_t>(Apex6Effect::Step);
     heard[step] = hearStep(static_cast<double>(scores[step]), heard[step]) && config_.strength[step] > 0.0;
     followBlast(opening, static_cast<double>(scores[static_cast<std::size_t>(Apex6Effect::Engine)]));
+    followRain(static_cast<double>(scores[static_cast<std::size_t>(Apex6Effect::Rain)]), opening);
     const auto is = [&](Apex6Effect effect) { return heard[static_cast<std::size_t>(effect)]; };
     const bool busy = opening >= config_.busyOpening;
     const bool afterHit = lastHit_ != 0 && score_ - lastHit_ <= kHitGap;
@@ -225,6 +262,18 @@ std::array<double, 2> Apex6EffectVoices::next() noexcept {
         const double value = (std::sin(phase_) + 0.35 * std::sin(0.5 * phase_)) / 1.2 * amplitude;
         output[0] += value;
         output[1] += value;
+    }
+    rainLevel_ += (rainWanted_ - rainLevel_) * (rainWanted_ > rainLevel_ ? kRainRise : kRainFall);
+    if (rainLevel_ > 0.02) {
+        for (std::size_t side = 0; side < drops_.size(); ++side) {
+            auto& drop = drops_[side];
+            if (drop.age >= kDropSamples) {
+                if (chance() >= kRainDropChance) continue;
+                drop = {0, kSmallestDrop + kDropRange * chance()};
+            }
+            output[side] += drop.strength * dropShape_[drop.age++] * rainLevel_ *
+                            config_.strength[static_cast<std::size_t>(Apex6Effect::Rain)];
+        }
     }
     return output;
 }

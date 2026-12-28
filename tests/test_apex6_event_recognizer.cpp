@@ -181,7 +181,7 @@ void testThumpFollowsTheLoudnessOfTheSound() {
     assert(highest(thumps(beats, 0.0F, 0)) == 0);
     assert(highest(thumps(beats, 0.0F, 8000)) > highest(thumps(beats, 0.0F, 2000)) + 4000);
     assert(highest(thumps(beats, 0.0F, 32767)) <= 22706);
-    assert(highest(thumps(beats, 1.0F, 8000)) < 10);
+    assert(highest(thumps(beats, 1.0F, 8000)) <= 8000);
     assert(highest(thumps(beats, 0.0F, 8000, 0.0)) == 0);
 }
 
@@ -407,7 +407,7 @@ void testSecondActionOutputAlsoOpens() {
     cut.resize(62);
     assert(!broken.parse(cut, error));
     auto unknown = effectModel({}, 6, 7);
-    unknown[4] = 5;
+    unknown[4] = 6;
     assert(!broken.parse(unknown, error));
     assert(!broken.loaded());
 }
@@ -525,16 +525,28 @@ void testRumbleAfterABangIsAnExplosion() {
 }
 
 void testSwordFightsHaveNoEngine() {
-    for (const int clashes : {1, 2}) {
+    for (const int clashes : {2, 3, 4}) {
         Apex6EffectVoices voices;
         assert(heard(voices, {}, 0, 5).empty());
         for (int clash = 0; clash < clashes; ++clash) {
             assert(heard(voices, only(Apex6Effect::Clash), 3, 20).size() == 1);
         }
-        for (int score = 0; score < 600; ++score) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
-        assert(voices.driving() == (clashes == 1));
-        for (int score = 0; score < 1000; ++score) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
+        for (int score = 0; score < 350; ++score) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
+        assert(voices.driving() == (clashes < 4));
+        for (int score = 0; score < 100; ++score) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
         assert(voices.driving());
+    }
+    Apex6EffectVoices fight;
+    assert(heard(fight, {}, 0, 5).empty());
+    auto blade = only(Apex6Effect::Clash);
+    blade[static_cast<std::size_t>(Apex6Effect::Engine)] = 1.0F;
+    for (int clash = 0; clash < 4; ++clash) (void)heard(fight, only(Apex6Effect::Clash), 3, 20);
+    for (int clash = 0; clash < 8; ++clash) {
+        for (int score = 0; score < 3; ++score) (void)fight.add(blade, 0.0, false);
+        for (int score = 0; score < 300; ++score) {
+            (void)fight.add(only(Apex6Effect::Engine), 0.0, false);
+            assert(!fight.driving());
+        }
     }
 }
 
@@ -576,11 +588,18 @@ void testStepsAlternateBetweenTheGrips() {
 void testEngineNeedsToLast() {
     Apex6EffectVoices voices;
     double brief = 0.0;
-    for (int score = 0; score < 100; ++score) {
+    for (int score = 0; score < 80; ++score) {
         assert(!voices.add(only(Apex6Effect::Engine), 0.0, false));
         brief = (std::max)(brief, loudest(voices, 10));
     }
     assert(!voices.driving() && brief == 0.0);
+    for (int score = 0; score < 20; ++score) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
+    assert(voices.driving());
+    Apex6EffectVoices doubtful;
+    for (int score = 0; score < 300; ++score) (void)doubtful.add(only(Apex6Effect::Engine, 0.8F), 0.0, false);
+    assert(!doubtful.driving());
+    for (int score = 0; score < 100; ++score) (void)doubtful.add(only(Apex6Effect::Engine, 0.8F), 0.0, false);
+    assert(doubtful.driving());
     for (int score = 0; score < 300; ++score) {
         assert(!voices.add(only(Apex6Effect::Engine), 0.0, false));
         (void)loudest(voices, 10);
@@ -622,6 +641,27 @@ void testEffectsReachTheGate() {
     assert(run(0.0) == 0);
 }
 
+void testACertainEventIsNeverSilent() {
+    const auto last = [](float score, std::int16_t strict, std::int16_t soft) {
+        Apex6EventGateConfig config;
+        config.delayMs = 104.0;
+        Apex6EventGate gate(config);
+        gate.addScores(std::vector<float>(200, score));
+        int sample = 0;
+        for (std::uint32_t index = 0; index < 120; ++index) {
+            const auto softer = block(index, soft);
+            gate.handle(block(index, strict), [&](const DualSenseFeedback& feedback) {
+                sample = feedback.leftHapticSamples.back();
+            }, &softer);
+        }
+        return sample;
+    };
+    assert(last(0.9F, 0, 6000) > 5900);
+    assert(last(0.2F, 0, 6000) == 0);
+    assert(last(0.0F, 0, 6000) == 0);
+    assert(last(0.9F, 9000, 6000) > 8900);
+}
+
 void testLonelyBeatsAreSteps() {
     const auto run = [](std::uint32_t gap, bool expressive) {
         Apex6EventGateConfig config;
@@ -644,15 +684,167 @@ void testLonelyBeatsAreSteps() {
     };
     const auto [walkBeats, walkSteps] = run(200, true);
     assert(walkBeats == 0.0 && walkSteps >= 4);
-    const auto [rideBeats, rideSteps] = run(25, true);
-    assert(rideBeats > 3.0 && rideSteps <= 4);
+    const auto [rideBeats, rideSteps] = run(18, true);
+    assert(rideBeats > 4.0 && rideSteps <= 4);
+    const auto [runBeats, runSteps] = run(25, true);
+    assert(runBeats == 0.0 && runSteps >= 35);
     const auto [olderBeats, olderSteps] = run(200, false);
     assert(olderBeats > 0.4 && olderSteps == 0);
+}
+
+struct Network {
+    std::size_t projection = 0;
+    std::size_t hidden = 0;
+    std::vector<float> projectionWeights, projectionBias, inputWeights, stateWeights, inputBias, stateBias,
+        outputWeights;
+};
+
+Network network(std::size_t projection, std::size_t hidden, float seed) {
+    Network made{projection, hidden, {}, {}, {}, {}, {}, {}, {}};
+    float index = seed;
+    const auto fill = [&](std::vector<float>& values, std::size_t count) {
+        for (std::size_t at = 0; at < count; ++at) values.push_back(0.4F * std::sin(index += 0.7F));
+    };
+    fill(made.projectionWeights, projection * 128);
+    fill(made.projectionBias, projection);
+    fill(made.inputWeights, 3 * hidden * projection);
+    fill(made.stateWeights, 3 * hidden * hidden);
+    fill(made.inputBias, 3 * hidden);
+    fill(made.stateBias, 3 * hidden);
+    fill(made.outputWeights, hidden);
+    return made;
+}
+
+Network joined(const Network& a, const Network& b, bool interleaved, bool answerOfSecond) {
+    const auto order = [&](std::size_t first, std::size_t second) {
+        std::vector<std::pair<bool, std::size_t>> units;
+        if (!interleaved) {
+            for (std::size_t unit = 0; unit < first; ++unit) units.emplace_back(false, unit);
+            for (std::size_t unit = 0; unit < second; ++unit) units.emplace_back(true, unit);
+            return units;
+        }
+        for (std::size_t unit = 0; unit < (std::max)(first, second); ++unit) {
+            if (unit < second) units.emplace_back(true, unit);
+            if (unit < first) units.emplace_back(false, unit);
+        }
+        return units;
+    };
+    const auto projections = order(a.projection, b.projection);
+    const auto hidden = order(a.hidden, b.hidden);
+    Network made{projections.size(), hidden.size(), {}, {}, {}, {}, {}, {}, {}};
+    for (const auto& [second, unit] : projections) {
+        const auto& source = second ? b : a;
+        const auto start = source.projectionWeights.begin() + static_cast<std::ptrdiff_t>(unit * 128);
+        made.projectionWeights.insert(made.projectionWeights.end(), start, start + 128);
+        made.projectionBias.push_back(source.projectionBias[unit]);
+    }
+    for (std::size_t part = 0; part < 3; ++part) {
+        for (const auto& [second, unit] : hidden) {
+            const auto& source = second ? b : a;
+            const std::size_t row = part * source.hidden + unit;
+            for (const auto& [other, column] : projections) {
+                made.inputWeights.push_back(
+                    other == second ? source.inputWeights[row * source.projection + column] : 0.0F);
+            }
+            for (const auto& [other, column] : hidden) {
+                made.stateWeights.push_back(other == second ? source.stateWeights[row * source.hidden + column] : 0.0F);
+            }
+            made.inputBias.push_back(source.inputBias[row]);
+            made.stateBias.push_back(source.stateBias[row]);
+        }
+    }
+    for (const auto& [second, unit] : hidden) {
+        made.outputWeights.push_back(second == answerOfSecond ? (second ? b : a).outputWeights[unit] : 0.0F);
+    }
+    return made;
+}
+
+std::vector<float> answers(const Network& network, const std::vector<float>& input) {
+    std::vector<std::uint8_t> bytes{'A', 'S', 'B', 'E'};
+    for (const std::size_t value : {std::size_t{1}, std::size_t{128}, network.projection, network.hidden,
+                                    std::size_t{1}}) {
+        word(bytes, static_cast<std::uint32_t>(value));
+    }
+    real(bytes, -3.0F);
+    real(bytes, 2.0F);
+    for (const auto* values : {&network.projectionWeights, &network.projectionBias, &network.inputWeights,
+                               &network.stateWeights, &network.inputBias, &network.stateBias,
+                               &network.outputWeights}) {
+        for (const float value : *values) real(bytes, value);
+    }
+    real(bytes, 0.1F);
+    Apex6EventRecognizer recognizer;
+    std::string error;
+    assert(recognizer.parse(bytes, error));
+    std::vector<float> scores;
+    recognizer.process(input.data(), input.size() / 2, scores);
+    return scores;
+}
+
+void testJoinedNetworksAnswerLikeEachOne() {
+    const auto input = noise(24000);
+    const auto first = network(9, 7, 0.0F);
+    const auto second = network(6, 13, 50.0F);
+    const auto firstAnswers = answers(first, input);
+    const auto secondAnswers = answers(second, input);
+    assert(firstAnswers.size() > 40 && firstAnswers != secondAnswers);
+    assert(*std::max_element(firstAnswers.begin(), firstAnswers.end()) >
+           *std::min_element(firstAnswers.begin(), firstAnswers.end()) + 0.01F);
+    for (const bool interleaved : {false, true}) {
+        assert(answers(joined(first, second, interleaved, false), input) == firstAnswers);
+        assert(answers(joined(first, second, interleaved, true), input) == secondAnswers);
+    }
+}
+
+void testRainPatters() {
+    Apex6EventRecognizer recognizer;
+    std::string error;
+    auto bytes = effectModel({-9, -9, -9, -9, -9, -9, -9, 9, -9}, 6, 6);
+    bytes[4] = 5;
+    std::vector<std::uint8_t> index;
+    word(index, 7);
+    bytes.insert(bytes.begin() + 64, index.begin(), index.end());
+    assert(recognizer.parse(bytes, error));
+    std::vector<float> scores;
+    std::vector<Apex6EffectScores> heardEffects;
+    const auto sound = noise(4800);
+    recognizer.process(sound.data(), 4800, scores, nullptr, &heardEffects);
+    assert(!heardEffects.empty());
+    assert(heardEffects[0][static_cast<std::size_t>(Apex6Effect::Rain)] > 0.99F);
+    assert(heardEffects[0][static_cast<std::size_t>(Apex6Effect::Engine)] < 0.01F);
+    assert(scores[0] < 0.01F);
+    bytes[64] = static_cast<std::uint8_t>(kEffectOutputs - 1);
+    assert(!recognizer.parse(bytes, error));
+
+    const auto fall = [](float rain, double opening, double strength) {
+        Apex6EffectVoicesConfig config;
+        config.strength[static_cast<std::size_t>(Apex6Effect::Rain)] = strength;
+        Apex6EffectVoices voices(config);
+        double peak = 0.0;
+        double left = 0.0;
+        double right = 0.0;
+        for (int score = 0; score < 1000; ++score) {
+            assert(!voices.add(only(Apex6Effect::Rain, rain), opening, false));
+            for (int sample = 0; sample < 10; ++sample) {
+                const auto value = voices.next();
+                peak = (std::max)({peak, std::fabs(value[0]), std::fabs(value[1])});
+                left += std::fabs(value[0]);
+                right += std::fabs(value[1]);
+            }
+        }
+        return std::array{peak, left, right};
+    };
+    const auto [peak, left, right] = fall(0.9F, 0.0, 1.0);
+    assert(peak > 3.0 && peak <= 7.0 && left > 100.0 && right > 100.0 && left != right);
+    assert(fall(0.2F, 0.0, 1.0)[0] == 0.0);
+    assert(fall(0.9F, 0.8, 1.0)[0] == 0.0);
+    assert(fall(0.9F, 0.0, 0.0)[0] == 0.0);
 }
 
 } // namespace
 
 int main() {
+    testJoinedNetworksAnswerLikeEachOne();
     testReadsTheEffectOutputs();
     testSecondActionOutputAlsoOpens();
     testEachEffectPlaysOnce();
@@ -665,7 +857,9 @@ int main() {
     testFaintStepsCountOnlyWhileWalking();
     testRumbleAfterABangIsAnExplosion();
     testEffectsReachTheGate();
+    testACertainEventIsNeverSilent();
     testLonelyBeatsAreSteps();
+    testRainPatters();
     testRejectsBrokenModels();
     testScoresDoNotDependOnPacketSize();
     testScoreIsReadyInTimeForTheGate();

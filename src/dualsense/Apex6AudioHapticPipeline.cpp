@@ -120,6 +120,10 @@ void Apex6AudioHapticPipeline::emitBlock(const Sink& sink) {
 
 void Apex6AudioHapticPipeline::process(
     const float* interleavedStereo, std::size_t frames, const Sink& sink) {
+    leftMoments_.clear();
+    rightMoments_.clear();
+    lastFrames_ = 0;
+    lastReplaced_ = 0;
     if (!valid() || frames == 0) return;
     leftInput_.resize(frames);
     rightInput_.resize(frames);
@@ -128,18 +132,31 @@ void Apex6AudioHapticPipeline::process(
         float right = interleavedStereo[frame * 2 + 1];
         if (!std::isfinite(left)) {
             left = 0.0F;
-            ++stats_.replacedSamples;
+            ++lastReplaced_;
         }
         if (!std::isfinite(right)) {
             right = 0.0F;
-            ++stats_.replacedSamples;
+            ++lastReplaced_;
         }
         leftInput_[frame] = left;
         rightInput_[frame] = right;
     }
-    stats_.inputFrames += frames;
-    left_.render(leftInput_.data(), frames, leftPending_);
-    right_.render(rightInput_.data(), frames, rightPending_);
+    lastFrames_ = frames;
+    left_.analyse(leftInput_.data(), frames, leftMoments_);
+    right_.analyse(rightInput_.data(), frames, rightMoments_);
+    emitMoments(*this, sink);
+}
+
+void Apex6AudioHapticPipeline::processLike(const Apex6AudioHapticPipeline& source, const Sink& sink) {
+    if (!valid() || source.lastFrames_ == 0) return;
+    emitMoments(source, sink);
+}
+
+void Apex6AudioHapticPipeline::emitMoments(const Apex6AudioHapticPipeline& source, const Sink& sink) {
+    stats_.inputFrames += source.lastFrames_;
+    stats_.replacedSamples += source.lastReplaced_;
+    left_.render(source.leftMoments_, leftPending_);
+    right_.render(source.rightMoments_, rightPending_);
     while (leftPending_.size() >= kBlockSamples) {
         emitBlock(sink);
         leftPending_.erase(leftPending_.begin(), leftPending_.begin() + kBlockSamples);

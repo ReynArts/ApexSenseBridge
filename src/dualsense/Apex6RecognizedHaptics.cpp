@@ -50,7 +50,7 @@ void Apex6RecognizedHaptics::process(const float* interleavedStereo, std::size_t
     });
     std::size_t next = 0;
     bool awake = false;
-    action_.process(interleavedStereo, frames, [&](const DualSenseFeedback& feedback) {
+    action_.processLike(rhythm_, [&](const DualSenseFeedback& feedback) {
         if (feedback.kind != FeedbackKind::AudioHapticWaveform) {
             awake = true;
             gate_.handle(feedback, sink);
