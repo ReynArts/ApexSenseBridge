@@ -5609,6 +5609,19 @@ internal static class TrayLearningTests
             "padding on the release tag side should be ignored too");
         Assert(ReleaseSecurity.MatchesReleaseVersion("1.0.2", "1.0.2" + padding),
             "a padded expected version should match an exact product version");
+        Assert(ReleaseSecurity.MatchesReleaseVersion("1.3.0-beta.1" + padding, "v1.3.0-beta.1"),
+            "A pre-release setup was refused for its own release.");
+        Assert(ReleaseSecurity.MatchesReleaseVersion("1.3.0", "v1.3.0-beta.1"),
+            "A numeric package version was refused for its pre-release.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.3.0-beta.1", "1.3.0"),
+            "A pre-release setup was accepted as the final release.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.3.0-beta.1", "1.3.0-beta.2"),
+            "A pre-release setup was accepted for another pre-release.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.2.1-beta.1", "1.3.0-beta.1"),
+            "Another version was accepted because its label matched.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.3.0-", "1.3.0-") &&
+               !ReleaseSecurity.MatchesReleaseVersion("-beta.1", "-beta.1"),
+            "A malformed pre-release version was accepted.");
         Assert(!ReleaseSecurity.MatchesReleaseVersion("1.0.3" + padding, "1.0.2"),
             "a different patch version must be rejected");
         Assert(!ReleaseSecurity.MatchesReleaseVersion("1.1.2" + padding, "1.0.2"),
