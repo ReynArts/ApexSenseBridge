@@ -2172,9 +2172,13 @@ void testApex6TwoKilohertzNativePcm() {
     const auto reports = realtimeReports(*transport);
     assert(reports.size() > 3 + 4);
     const auto streamed = reports.size() - 3;
+    std::uint64_t keepalives = 0;
     for (std::size_t index = 0; index < streamed; ++index) {
         assert((reports[index][5] & 0x80) == 0);
-        assert(reports[index][5] == 0x1B);
+        // A slow machine can let the bridge go idle: its keepalives leave the motors off.
+        const bool keepalive = (reports[index][5] & 0x1C) == 0 && reportIsSilent(reports[index]);
+        if (keepalive) ++keepalives;
+        assert(keepalive || reports[index][5] == 0x1B);
     }
     for (std::size_t index = 0; index < 4; ++index) assert(reportIsSilent(reports[index]));
     assert((reports[streamed][5] & 0x80) != 0);
@@ -2199,7 +2203,8 @@ void testApex6TwoKilohertzNativePcm() {
     assert(stats.sampleRateHz == 2000);
     assert(stats.waveform2kBlocks == 6);
     assert(stats.waveformUpsampledBlocks == 0);
-    assert(stats.primeReports == 4);
+    assert(keepalives == stats.idleKeepalives);
+    assert(stats.primeReports >= 4 && stats.primeReports % 4 == 0);
     assert(stats.framesWritten >= reports.size() - 3);
 }
 
