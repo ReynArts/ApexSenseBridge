@@ -104,10 +104,19 @@ int main() {
     assert((input.buttons & button::kTouchpadClick) == 0 && !input.touch1Active);
     input = {};
     alan.transform(input, start + 100ms);
-    assert((input.buttons & button::kTouchpadClick) != 0);
+    assert((input.buttons & button::kTouchpadClick) == 0);
     assert(input.touch1Active && input.touch1X == 1600 && input.touch1Y == 540);
+    for (const auto elapsed : {148ms, 247ms}) {
+        input = {};
+        alan.transform(input, start + elapsed);
+        assert((input.buttons & button::kTouchpadClick) != 0);
+        assert(input.touch1Active && input.touch1X == 1600 && input.touch1Y == 540);
+    }
     input = {};
-    alan.transform(input, start + 140ms);
+    alan.transform(input, start + 248ms);
+    assert((input.buttons & button::kTouchpadClick) == 0 && input.touch1Active);
+    input = {};
+    alan.transform(input, start + 280ms);
     assert((input.buttons & button::kTouchpadClick) == 0 && !input.touch1Active);
     assert(alan.stats().replayedTaps == 1);
 
@@ -116,7 +125,12 @@ int main() {
     input.buttons = button::kTouchpadClick | button::kCross;
     alan.transform(input, alanHold);
     assert(input.buttons == button::kCross && !input.touch1Active);
-    for (const auto elapsed : {400ms, 900ms, 3000ms}) {
+    input = {};
+    input.buttons = button::kTouchpadClick;
+    alan.transform(input, alanHold + 400ms);
+    assert((input.buttons & button::kTouchpadClick) == 0);
+    assert(input.touch1Active && input.touch1X == 320 && input.touch1Y == 540);
+    for (const auto elapsed : {448ms, 900ms, 3000ms}) {
         input = {};
         input.buttons = button::kTouchpadClick;
         alan.transform(input, alanHold + elapsed);

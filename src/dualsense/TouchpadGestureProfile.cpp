@@ -342,9 +342,11 @@ void TouchpadGestureMapper::transformDeathStranding(DualSenseInputState& state) 
 
 void TouchpadGestureMapper::transformAlanWake(DualSenseInputState& state,
                                               Clock::time_point now) noexcept {
-    const auto emitClick = [&state](std::uint16_t x) {
-        state.buttons = static_cast<std::uint16_t>(
-            state.buttons | button::kTouchpadClick);
+    const auto emitTouch = [&state](std::uint16_t x, bool click) {
+        if (click) {
+            state.buttons = static_cast<std::uint16_t>(
+                state.buttons | button::kTouchpadClick);
+        }
         state.touch1X = x;
         state.touch1Y = kTouchCenterY;
         state.touch1Active = true;
@@ -366,16 +368,20 @@ void TouchpadGestureMapper::transformAlanWake(DualSenseInputState& state,
             hold.phase = HoldPhase::TapPulse;
             hold.started = now;
             ++stats_.replayedTaps;
-            emitClick(kTouchRightX);
+            emitTouch(kTouchRightX, false);
         } else if (now - hold.started >= kHoldThreshold) {
             hold.phase = HoldPhase::Held;
+            hold.started = now;
             ++stats_.replayedTaps;
-            emitClick(kTouchLeftX);
+            emitTouch(kTouchLeftX, false);
         }
         break;
     case HoldPhase::TapPulse:
-        if (now - hold.started < kTapPulseDuration) {
-            emitClick(kTouchRightX);
+        if (const auto elapsed = now - hold.started;
+            elapsed < kAlanWakeContactLead + kAlanWakeClickDuration + kAlanWakeContactTrail) {
+            emitTouch(kTouchRightX,
+                      elapsed >= kAlanWakeContactLead &&
+                          elapsed < kAlanWakeContactLead + kAlanWakeClickDuration);
         } else if (pressed) {
             hold.phase = HoldPhase::Pending;
             hold.started = now;
@@ -385,7 +391,7 @@ void TouchpadGestureMapper::transformAlanWake(DualSenseInputState& state,
         break;
     case HoldPhase::Held:
         if (pressed) {
-            emitClick(kTouchLeftX);
+            emitTouch(kTouchLeftX, now - hold.started >= kAlanWakeContactLead);
         } else {
             hold.phase = HoldPhase::Idle;
         }

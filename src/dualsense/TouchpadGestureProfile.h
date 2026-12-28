@@ -50,6 +50,9 @@ public:
     static constexpr auto kHoldThreshold = std::chrono::milliseconds(400);
     static constexpr auto kTapPulseDuration = std::chrono::milliseconds(32);
     static constexpr auto kSwipeDuration = std::chrono::milliseconds(180);
+    static constexpr auto kAlanWakeContactLead = std::chrono::milliseconds(48);
+    static constexpr auto kAlanWakeClickDuration = std::chrono::milliseconds(100);
+    static constexpr auto kAlanWakeContactTrail = std::chrono::milliseconds(32);
 
     enum class HoldSource {
         View,
