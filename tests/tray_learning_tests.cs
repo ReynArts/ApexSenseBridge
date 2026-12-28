@@ -89,6 +89,7 @@ internal static class TrayLearningTests
             TestControllerBatteryDetection();
             TestAudioRoutingSettings();
             TestStickTouchpadSettings();
+            TestDualBridgeSettings();
             TestAudioHapticsSettings();
             TestGamePadSettings();
             TestGamePadSwitch();
@@ -2030,6 +2031,29 @@ internal static class TrayLearningTests
             manager.StopSession("Pad test finished");
             manager.Dispose();
         }
+    }
+
+    private static void TestDualBridgeSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(settings.DualBridgeEnabled && settings.DualRumbleMirrorEnabled,
+            "Older settings did not get the dual bridge defaults.");
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<TraySettings, string> build = value => (string)builder.Invoke(null, new object[] { "standard", value, 2, "Alpha" });
+        var dual = build(settings);
+        Assert(dual.StartsWith("bridge-dual --touchpad-profile ", StringComparison.Ordinal) && !dual.Contains("--no-rumble-mirror"),
+            "The dual bridge is not used by default.");
+        settings.DualRumbleMirrorEnabled = false;
+        Assert(build(settings).Contains(" --no-rumble-mirror"), "The disabled shared vibration was not passed.");
+        settings.DualBridgeEnabled = false;
+        var single = build(settings);
+        Assert(single.StartsWith("bridge-triggers ", StringComparison.Ordinal) && !single.Contains("--no-rumble-mirror") &&
+               "bridge-dual" + single.Substring("bridge-triggers".Length) == dual,
+            "The dual bridge changed more than the engine command.");
+        Assert(!serializer.Deserialize<TraySettings>(serializer.Serialize(settings)).DualBridgeEnabled,
+            "The disabled dual bridge did not survive serialization.");
+        Assert(build(null).StartsWith("bridge-triggers ", StringComparison.Ordinal), "A session without settings used the dual bridge.");
     }
 
     private static void TestAudioHapticsSettings()

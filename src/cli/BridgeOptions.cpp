@@ -414,6 +414,55 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--session-owner-pid requires a non-zero Windows process ID.";
                 return false;
             }
+        } else if (value == "--no-rumble-mirror" && std::string_view(argv[1]) == "bridge-dual") {
+            continue;
+        } else if (value == "--parallel-child") {
+            options.parallelChild = true;
+        } else if (value == "--stop-file") {
+            if (++i >= argc) {
+                error = "--stop-file requires a path.";
+                return false;
+            }
+            options.stopFile = std::filesystem::path(argv[i]);
+            if (options.stopFile.empty()) {
+                error = "--stop-file requires a path.";
+                return false;
+            }
+        } else if (value == "--parent-pid") {
+            if (++i >= argc) {
+                error = "--parent-pid requires a process id.";
+                return false;
+            }
+            try {
+                std::size_t parsedCharacters = 0;
+                const auto parsed = std::stoul(argv[i], &parsedCharacters);
+                if (parsedCharacters != std::string_view(argv[i]).size() ||
+                    parsed == 0 || parsed > 0xFFFFFFFFUL) {
+                    throw std::out_of_range("parent-pid");
+                }
+                options.parentProcessId = static_cast<std::uint32_t>(parsed);
+            } catch (...) {
+                error = "--parent-pid requires a process id.";
+                return false;
+            }
+        } else if (value == "--virtual-identity") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--virtual-identity requires a non-empty value.";
+                return false;
+            }
+            options.virtualIdentity = argv[i];
+        } else if (value == "--rumble-mirror-name") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--rumble-mirror-name requires a non-empty value.";
+                return false;
+            }
+            options.rumbleMirrorName = argv[i];
+        } else if (value == "--rumble-mirror-slot") {
+            if (++i >= argc || (std::string_view(argv[i]) != "0" && std::string_view(argv[i]) != "1")) {
+                error = "--rumble-mirror-slot requires 0 or 1.";
+                return false;
+            }
+            options.rumbleMirrorSlot = std::string_view(argv[i]) == "1" ? 1 : 0;
         } else if (value == "--apex-profile") {
             if (++i >= argc) {
                 error = "--apex-profile requires a profile number from 1 to 4.";

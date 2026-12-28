@@ -95,6 +95,8 @@ void printUsage() {
         << "                  [--view-hold-swipe-up]\n"
         << "                  [--session-token 32HEX] [--session-owner-pid PID]\n"
         << "                               Route adaptive triggers and optional grip/audio haptics\n"
+        << "  bridge-dual [bridge-triggers options] [--no-rumble-mirror]\n"
+        << "                               Bridge two APEX controllers, or one when a single one answers\n"
         << "  test-rt [index]              Gentle RT FORCEADAPT test (~1.5 s)\n"
         << "  test-trigger [index] [--side lt|rt|both] [--mode resistance|weapon|vibration|bow|normal]\n"
         << "                       [--level 1..4] [--seconds N] [--sweep]\n"
@@ -254,6 +256,9 @@ int run(int argc, char** argv) {
     }
     if (command == "bridge-triggers") {
         return commandBridgeTriggers(argc, argv);
+    }
+    if (command == "bridge-dual") {
+        return commandDualBridge(argc, argv);
     }
     if (command == "test-rt") {
         return commandTestRt(argc, argv);

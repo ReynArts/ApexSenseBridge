@@ -35,9 +35,9 @@ try {
     foreach ($model in @("apex5", "apex6")) { $settings.GetControllerCalibration($model).SyncLightbar = $true }
     $common = "NavSettingsGeneral,NavSettingsController"
     $expected = @{
-        "apex4" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGyroStrength,RowGyroYawStrength"
-        "apex5" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,TileSettingZoneEmulation,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode"
-        "apex6" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,TileSettingApex6Rate2kHz,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode"
+        "apex4" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGyroStrength,RowGyroYawStrength,TileSettingDualBridge,TileSettingDualRumbleMirror"
+        "apex5" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,TileSettingZoneEmulation,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode,TileSettingDualBridge,TileSettingDualRumbleMirror"
+        "apex6" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,TileSettingApex6Rate2kHz,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode,TileSettingDualBridge,TileSettingDualRumbleMirror"
         "disconnected" = ""
     }
     (Get-Control "NavSettingsController").IsChecked = $true

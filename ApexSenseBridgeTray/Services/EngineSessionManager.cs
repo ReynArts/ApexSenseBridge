@@ -17,6 +17,7 @@ namespace ApexSenseBridgeTray.Services
         private const string SpaceStationProxyUnverifiedMarker = "Space Station virtual gamepad unverified: ";
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
+        private const int DualBridgeExtraSeconds = 45;
         private static readonly Regex ExecutableInParentheses =
             new Regex(@"\(([^()\s]+\.exe)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -693,15 +694,16 @@ namespace ApexSenseBridgeTray.Services
                     tuningTitle = TuningTitle(gameTitle, manualModeGame, settings);
                     xbox = settings != null && settings.UsesXboxPad(padGame ?? gameTitle);
                 }
-                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
-                    (switchKey != null
-                        ? ControllerSelection.ExplicitDeviceArgument(switchKey)
-                        : ControllerSelection.DevicePathArgument(settings != null ? settings.SelectedControllerKey : null)) +
+                var deviceArgument = switchKey != null
+                    ? ControllerSelection.ExplicitDeviceArgument(switchKey)
+                    : ControllerSelection.DevicePathArgument(settings != null ? settings.SelectedControllerKey : null);
+                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) + deviceArgument +
                     (xbox ? " --virtual-pad xbox" : string.Empty);
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
                     settings != null ? settings.InitializationTimeoutSeconds : 20);
+                if (deviceArgument.Length > 0 && settings != null && settings.DualBridgeEnabled) timeoutSec += DualBridgeExtraSeconds;
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -887,6 +889,14 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        internal static string SelectBridgeCommand(string arguments, TraySettings settings)
+        {
+            const string singleCommand = "bridge-triggers";
+            if (settings == null || !settings.DualBridgeEnabled || !arguments.StartsWith(singleCommand, StringComparison.Ordinal)) return arguments;
+            return "bridge-dual" + arguments.Substring(singleCommand.Length) +
+                (settings.DualRumbleMirrorEnabled ? string.Empty : " --no-rumble-mirror");
+        }
+
         private static string BuildArguments(string profileName, TraySettings settings,
                                              int apexProfileSlot, string gameTitle)
         {
@@ -911,6 +921,7 @@ namespace ApexSenseBridgeTray.Services
                 audioHapticsKeepGameVibration: settings == null || settings.AudioHapticsKeepGameVibration);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
+            arguments = SelectBridgeCommand(arguments, settings);
             return arguments + (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);

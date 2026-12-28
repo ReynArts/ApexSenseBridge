@@ -8,6 +8,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
@@ -30,6 +31,16 @@ struct USBServerConfig {
     std::uint64_t connectionTimeoutMilliseconds;
     std::uint64_t deviceHandlerConnectTimeoutMilliseconds;
     std::uint32_t writeBatchFlushIntervalMilliseconds;
+};
+
+struct DSMetaState {
+    const char* serialNumber;
+    const char* macAddress;
+    const char* board;
+    std::uint8_t batteryStatus;
+    double temperatureCelsius;
+    double batteryVoltage;
+    const char* shellColor;
 };
 
 using RawOutputCallback = void(__cdecl*)(std::uintptr_t,
@@ -82,6 +93,32 @@ std::string win32ErrorMessage(DWORD code) {
     std::ostringstream message;
     message << "Win32 error " << code;
     return message.str();
+}
+
+std::uint64_t virtualIdentityHash(const std::string& identity) {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const unsigned char byte : identity) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+std::string makeVirtualDualSenseSerial(const std::string& identity) {
+    char buffer[32]{};
+    std::snprintf(buffer, sizeof(buffer), "ASB%015llX",
+                  static_cast<unsigned long long>(virtualIdentityHash(identity) & 0x0FFFFFFFFFFFFFFFULL));
+    return buffer;
+}
+
+std::string makeVirtualDualSenseMac(const std::string& identity) {
+    const auto hash = virtualIdentityHash(identity);
+    char buffer[32]{};
+    std::snprintf(buffer, sizeof(buffer), "02:41:53:%02X:%02X:%02X",
+                  static_cast<unsigned>((hash >> 16) & 0xFF),
+                  static_cast<unsigned>((hash >> 8) & 0xFF),
+                  static_cast<unsigned>(hash & 0xFF));
+    return buffer;
 }
 
 template <typename Function>
@@ -161,6 +198,13 @@ public:
         }
         initializationBusUs_ = elapsedMicroseconds(busStartedAt);
 
+        const std::string virtualSerial =
+            makeVirtualDualSenseSerial(options_.virtualIdentity);
+        const std::string virtualMac =
+            makeVirtualDualSenseMac(options_.virtualIdentity);
+        DSMetaState meta{};
+        meta.serialNumber = virtualSerial.c_str();
+        meta.macAddress = virtualMac.c_str();
         const auto deviceStartedAt = std::chrono::steady_clock::now();
         if (!createDualSenseDevice_(serverHandle_,
                                     &deviceHandle_,
@@ -168,7 +212,7 @@ public:
                                     1,
                                     0,
                                     0,
-                                    nullptr) ||
+                                    options_.virtualIdentity.empty() ? nullptr : &meta) ||
             deviceHandle_ == 0) {
             error = "Integrated libVIIPER could not create or attach the virtual "
                     "DualSense. Verify the usbip-win2 UDE driver.";

@@ -59,6 +59,9 @@ namespace ApexSenseBridgeTray.Models
 
     public class TraySettings
     {
+        public bool DualBridgeEnabled { get; set; }
+        public bool DualRumbleMirrorEnabled { get; set; }
+
         public bool AutoDetectGames { get; set; }
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
@@ -307,6 +310,8 @@ namespace ApexSenseBridgeTray.Models
 
         public TraySettings()
         {
+            DualBridgeEnabled = true;
+            DualRumbleMirrorEnabled = true;
             AutoDetectGames = true;
             TriggerOnAdaptiveTriggers = true;
             TriggerOnHapticFeedback = true;

@@ -49,6 +49,14 @@ int main() {
     using namespace std::chrono_literals;
 
     const auto defaults = parse({});
+    {
+        char program[] = "ApexSenseBridge", dual[] = "bridge-dual", flag[] = "--no-rumble-mirror";
+        char* args[] = {program, dual, flag};
+        asb::cli::BridgeCommandOptions options{};
+        std::string error;
+        assert(asb::cli::parseBridgeOptions(3, args, options, error));
+        assert(!parse({"--no-rumble-mirror"}).succeeded);
+    }
     assert(defaults.succeeded);
     assert(defaults.error.empty());
     assert(!defaults.options.deviceIndex);
