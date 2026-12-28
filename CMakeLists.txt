@@ -53,6 +53,7 @@ add_library(asb_core STATIC
     src/platform/SessionControl.cpp
     src/platform/SessionTuning.cpp
     src/platform/XInputMapping.cpp
+    src/dualsense/XboxPadState.cpp
     src/flydigi/Apex4Input.cpp
     src/flydigi/Apex4Protocol.cpp
     src/flydigi/Apex4WritePacing.cpp
@@ -73,6 +74,7 @@ if(WIN32)
         src/platform/windows/WindowsAudioEndpointProtection.cpp
         src/platform/windows/WindowsAudioRouting.cpp
         src/platform/windows/WindowsLibViiperVirtualDualSense.cpp
+        src/platform/windows/WindowsLibViiperVirtualXbox360.cpp
         src/platform/windows/WindowsVirtualDualSense.cpp
         src/platform/windows/WindowsXInputGamepad.cpp
         src/platform/windows/WindowsPhysicalControllerIsolation.cpp
@@ -625,6 +627,20 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeTouchpadStickMapperTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME touchpad_stick_mapper COMMAND ApexSenseBridgeTouchpadStickMapperTests)
+
+    add_executable(ApexSenseBridgeXboxPadStateTests
+        tests/test_xbox_pad_state.cpp
+        src/dualsense/XboxPadState.cpp
+        src/dualsense/DualSenseFeedback.cpp
+        src/platform/XInputMapping.cpp
+    )
+    target_include_directories(ApexSenseBridgeXboxPadStateTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeXboxPadStateTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeXboxPadStateTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME xbox_pad_state COMMAND ApexSenseBridgeXboxPadStateTests)
 
     add_executable(ApexSenseBridgeBridgeOptionsTests
         tests/test_bridge_options.cpp

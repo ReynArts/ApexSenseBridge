@@ -826,6 +826,11 @@
                                                         <TextBlock x:Name="TxtGameAudioHaptics" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
                                                         <TextBlock Text="{DynamicResource Loc_AudioHapticsTitle}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
+                                                    <DockPanel x:Name="RowGamePad" Cursor="Hand" Background="Transparent" Margin="0,14,0,2"
+                                                               MouseLeftButtonDown="OnGamePadClick" ToolTip="{DynamicResource Loc_GamePadHint}">
+                                                        <TextBlock x:Name="TxtGamePad" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                        <TextBlock Text="{DynamicResource Loc_GamePadTitle}" Style="{StaticResource RowLabel}"/>
+                                                    </DockPanel>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>

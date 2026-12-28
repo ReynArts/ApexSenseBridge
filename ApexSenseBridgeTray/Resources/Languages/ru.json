@@ -609,6 +609,8 @@
   "Loc_AudioHapticsStateFailed": "Не удаётся прочитать звук игры. Повторная попытка.",
   "Loc_AudioHapticsStateModelMissing": "Нет звуковой модели. Переустановите ApexSenseBridge.",
   "Loc_AudioHapticsStateWaiting": "Ожидание игры.",
+  "Loc_GamePadTitle": "Виртуальный геймпад",
+  "Loc_GamePadHint": "Xbox: для игр без поддержки DualSense. Пока вы держите LT, гироскоп двигает правый стик.",
   "Loc_AudioHapticsGameHint": "Выберите, использовать ли для этой игры отдачу по её звуку. Нажмите, чтобы изменить.",
   "Loc_AudioHapticsGameOn": "Вкл.",
   "Loc_AudioHapticsGameOff": "Выкл.",

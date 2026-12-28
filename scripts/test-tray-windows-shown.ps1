@@ -63,6 +63,8 @@ try {
         $manager = New-Object ApexSenseBridgeTray.Services.EngineSessionManager
         $service = New-Object ApexSenseBridgeTray.Services.CloudGameListService
         [ApexSenseBridgeTray.Services.CloudGameListService].GetMethod("LoadEmbeddedDatabase", $flags).Invoke($service, $null)
+        if (-not $settings.SaveCustomGame($null, "Zz Added Game", "C:\Fake\Added\added.exe")) { throw "The added game was not prepared." }
+        $service.SetCustomGames($settings.GetCustomGameTitles())
         $target = New-Object ApexSenseBridgeTray.GameListWindow -ArgumentList @($service, $settings, $null, $manager, $null, $null, "dashboard")
         $windowType.GetField("controllerDetection", $flags).GetValue($target).Dispose()
         Show-OffScreen $target
@@ -79,6 +81,17 @@ try {
             }
             $scenarios++
         }
+        $windowType.GetMethod("SetCurrentTab", $flags).Invoke($target, @([int]1))
+        $pad = $windowType.GetField("RowGamePad", $flags).GetValue($target)
+        $shown = @{}
+        $games = $windowType.GetField("filteredGames", $flags).GetValue($target)
+        for ($index = 0; $index -lt $games.Count; $index++) {
+            if ($index -ne 3 -and -not $games[$index].IsCustom) { continue }
+            $windowType.GetMethod("SelectGame", $flags).Invoke($target, @([int]$index)); Pump 5
+            $shown[[bool]$games[$index].IsCustom] = "$($pad.Visibility)"
+        }
+        if ($shown[$false] -ne "Collapsed" -or $shown[$true] -ne "Visible") { throw "The virtual controller choice is not limited to added games ($($shown[$false]), $($shown[$true]))." }
+        $scenarios++
         # Stick touchpad list: Select opens, down previews, Back restores the choice, so nothing is saved.
         $call = { param($name, $arguments) $windowType.GetMethod($name, $flags).Invoke($target, [object[]]$arguments) }
         $combo = $windowType.GetField("CmbStickTouchpadMode", $flags).GetValue($target)

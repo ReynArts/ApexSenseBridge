@@ -111,6 +111,7 @@ namespace ApexSenseBridgeTray
                 gameListService.Initialize();
                 gameListService.SetCustomGames(settings.GetCustomGameTitles());
                 settings.IsSupportedGame = gameListService.IsSupportedGame;
+                settings.IsCertifiedGame = gameListService.IsCertifiedGame;
 
                 StartupDiagnostics.Mark("session-manager");
                 sessionManager = new EngineSessionManager();

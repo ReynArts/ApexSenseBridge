@@ -609,6 +609,8 @@
   "Loc_AudioHapticsStateFailed": "ゲームの音を読み取れません。再試行しています。",
   "Loc_AudioHapticsStateModelMissing": "音声モデルがありません。ApexSenseBridge を再インストールしてください。",
   "Loc_AudioHapticsStateWaiting": "ゲームを待っています。",
+  "Loc_GamePadTitle": "仮想コントローラー",
+  "Loc_GamePadHint": "Xbox:DualSense 非対応のゲーム向けです。LT を押している間、ジャイロで右スティックを動かします。",
   "Loc_AudioHapticsGameHint": "このゲームで音からのハプティクスを使うかどうかを選びます。クリックで切り替えます。",
   "Loc_AudioHapticsGameOn": "オン",
   "Loc_AudioHapticsGameOff": "オフ",

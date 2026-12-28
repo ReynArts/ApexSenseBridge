@@ -81,6 +81,7 @@ namespace ApexSenseBridgeTray.Models
         public int AudioHapticsHoovesPercent { get; set; }
         public bool AudioHapticsKeepGameVibration { get; set; }
         public Dictionary<string, bool> AudioHapticsGames { get; set; }
+        public List<string> XboxPadGames { get; set; }
         public bool SpeakerAudioRoutingEnabled { get; set; }
         public string SpeakerAudioOutputDeviceId { get; set; }
         public int SpeakerAudioGainPercent { get; set; }
@@ -250,6 +251,7 @@ namespace ApexSenseBridgeTray.Models
         }
 
         internal Func<string, bool> IsSupportedGame { get; set; }
+        internal Func<string, bool> IsCertifiedGame { get; set; }
 
         internal bool IsAudioHapticsDefault(string normalizedOrTitle)
         {
@@ -272,6 +274,34 @@ namespace ApexSenseBridgeTray.Models
                     else games.Remove(key.Trim());
                 }
                 AudioHapticsGames = games;
+            }
+        }
+
+        public bool UsesXboxPad(string normalizedOrTitle)
+        {
+            if (string.IsNullOrWhiteSpace(normalizedOrTitle)) return false;
+            lock (this)
+            {
+                return XboxPadGames != null && XboxPadGames.Exists(item =>
+                    string.Equals(item, normalizedOrTitle.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+                    FindCustomGame(GetCustomGameTitles(), normalizedOrTitle) >= 0 &&
+                    (IsCertifiedGame == null || !IsCertifiedGame(normalizedOrTitle));
+            }
+        }
+
+        public void SetGameXboxPad(string normalized, string title, bool xbox)
+        {
+            lock (this)
+            {
+                var games = XboxPadGames != null ? new List<string>(XboxPadGames) : new List<string>();
+                foreach (var key in new[] { normalized, title })
+                {
+                    if (string.IsNullOrWhiteSpace(key)) continue;
+                    var trimmed = key.Trim();
+                    games.RemoveAll(item => string.Equals(item, trimmed, StringComparison.OrdinalIgnoreCase));
+                    if (xbox) games.Add(trimmed);
+                }
+                XboxPadGames = games;
             }
         }
 
@@ -298,6 +328,7 @@ namespace ApexSenseBridgeTray.Models
             AudioHapticsHoovesPercent = AudioHapticsDefaultHoovesPercent;
             AudioHapticsKeepGameVibration = true;
             AudioHapticsGames = new Dictionary<string, bool>();
+            XboxPadGames = new List<string>();
             SpeakerAudioRoutingEnabled = false;
             SpeakerAudioOutputDeviceId = string.Empty;
             SpeakerAudioGainPercent = 100;
@@ -656,11 +687,15 @@ namespace ApexSenseBridgeTray.Models
                 else if (!string.Equals(previous, title, StringComparison.Ordinal))
                 {
                     var tuning = GetGameTuning(previousKey);
+                    var audioHaptics = GetGameAudioHaptics(previousKey);
+                    bool xboxPad = UsesXboxPad(previousKey);
                     int slot = GetApexProfileSlot(previousKey);
                     bool excluded = IsGameExcluded(previousKey);
                     ClearGameSettings(previousKey, previous);
                     titles[index] = title;
                     SetGameTuning(key, title, tuning);
+                    SetGameAudioHaptics(key, title, audioHaptics);
+                    SetGameXboxPad(key, title, xboxPad);
                     SetApexProfileSlot(key, slot);
                     SetGameExcludedAliases(key, title, excluded);
                 }
@@ -694,6 +729,8 @@ namespace ApexSenseBridgeTray.Models
         {
             SetGameExecutable(normalized, null);
             SetGameTuning(normalized, title, null);
+            SetGameAudioHaptics(normalized, title, null);
+            SetGameXboxPad(normalized, title, false);
             SetApexProfileSlot(normalized, 0);
             SetGameExcludedAliases(normalized, title, false);
             SetManualFixAllowed(normalized, false);
@@ -749,6 +786,7 @@ namespace ApexSenseBridgeTray.Models
                         }
                         if (settings.GameTunings == null) settings.GameTunings = new Dictionary<string, GameTuning>();
                         if (settings.AudioHapticsGames == null) settings.AudioHapticsGames = new Dictionary<string, bool>();
+                        if (settings.XboxPadGames == null) settings.XboxPadGames = new List<string>();
                         settings.NormalizeAudioHaptics();
                         return settings;
                     }

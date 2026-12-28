@@ -609,6 +609,8 @@
   "Loc_AudioHapticsStateFailed": "Không đọc được âm thanh trò chơi. Đang thử lại.",
   "Loc_AudioHapticsStateModelMissing": "Thiếu mô hình âm thanh. Hãy cài đặt lại ApexSenseBridge.",
   "Loc_AudioHapticsStateWaiting": "Đang chờ trò chơi.",
+  "Loc_GamePadTitle": "Tay cầm ảo",
+  "Loc_GamePadHint": "Xbox: cho trò chơi không hỗ trợ DualSense. Con quay hồi chuyển di chuyển cần phải khi bạn giữ LT.",
   "Loc_AudioHapticsGameHint": "Chọn xem trò chơi này có dùng phản hồi xúc giác từ âm thanh hay không. Nhấp để thay đổi.",
   "Loc_AudioHapticsGameOn": "Bật",
   "Loc_AudioHapticsGameOff": "Tắt",

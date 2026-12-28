@@ -111,6 +111,10 @@ int main() {
     assert(usage.find("--isolate-apex") == std::string_view::npos);
     assert(usage.find("--touchpad-stick-mode") != std::string_view::npos);
     assert(usage.find("--audio-routing") != std::string_view::npos);
+    assert(!parse({}).options.virtualXbox && !parse({"--virtual-pad", "dualsense"}).options.virtualXbox);
+    assert(parse({"--virtual-pad", "xbox"}).succeeded && parse({"--virtual-pad", "xbox"}).options.virtualXbox);
+    assert(!parse({"--virtual-pad"}).succeeded && !parse({"--virtual-pad", "ps5"}).succeeded);
+    assert(!parse({"--virtual-pad", "xbox", "--virtual-backend", "sidecar"}).succeeded);
     assert(parse({}).options.touchpadStickMode == StickMode::Off);
     assert(parse({}).options.touchpadStickButtons == asb::dualsense::kTouchpadStickButtonFn);
     assert(parse({"--touchpad-stick-mode", "right"}).options.touchpadStickMode == StickMode::RightStick);

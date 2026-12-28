@@ -82,6 +82,8 @@ void printUsage() {
         << "                  [--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID]\n"
         << "                  [--verify-virtual-input]\n"
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
+        << "                  [--virtual-pad dualsense|xbox]\n"
+        << "                  xbox = a virtual Xbox 360 controller for games without DualSense support; the gyro moves the right stick while LT is held. Default: dualsense.\n"
         << "                  [--touchpad-profile NAME]\n"
         << "                  [--touchpad-stick-mode off|right|center|split]\n"
         << "                  APEX 6: hold a chosen button and move a stick to touch the virtual touchpad, press R3 to click it. Off by default. right = right stick only; center = both sticks from the middle; split = one half per stick.\n"

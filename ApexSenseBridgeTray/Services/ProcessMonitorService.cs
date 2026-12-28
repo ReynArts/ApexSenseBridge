@@ -360,8 +360,14 @@ namespace ApexSenseBridgeTray.Services
         {
             string game;
             var processId = SelectGameAudioProcess(out game);
+            checksWithoutGame = processId != 0 ? 0 : checksWithoutGame + 1;
+            if ((processId != 0 || checksWithoutGame >= GameGoneChecks) &&
+                sessionManager.FollowGamePad(processId != 0 ? game : null, settings)) return;
             sessionManager.SetGameProcess(processId, game, settings);
         }
+
+        private const int GameGoneChecks = 10;
+        private int checksWithoutGame;
 
         internal uint SelectGameAudioProcess(out string game)
         {

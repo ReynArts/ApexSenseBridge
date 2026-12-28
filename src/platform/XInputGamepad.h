@@ -22,6 +22,7 @@ public:
     [[nodiscard]] virtual unsigned int index() const noexcept = 0;
 };
 
+void setVirtualXInputSlot(std::optional<unsigned int> slot) noexcept;
 std::vector<unsigned int> connectedXInputGamepads();
 std::unique_ptr<XInputGamepad> openXInputGamepad(
     std::optional<unsigned int> requestedIndex, std::string& error);

@@ -90,6 +90,8 @@ internal static class TrayLearningTests
             TestAudioRoutingSettings();
             TestStickTouchpadSettings();
             TestAudioHapticsSettings();
+            TestGamePadSettings();
+            TestGamePadSwitch();
             TestAudioHapticsTuning();
             TestAudioHapticsTest();
             TestAudioHapticsTexts();
@@ -1944,6 +1946,90 @@ internal static class TrayLearningTests
         Assert(!withoutSettings.Contains("--apex6-rate"), "A session without settings passed a rate.");
         Assert(disabled.Replace(" --apex6-rate 1000", string.Empty) == enabled,
             "Only the rate may differ between enabled and disabled session launches.");
+    }
+
+    private static void TestGamePadSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(!settings.UsesXboxPad("Alpha") && !settings.UsesXboxPad(null), "A game used the Xbox controller by default.");
+        var alphaKey = CloudGameListService.Normalize("Alpha Game");
+        settings.SetGameXboxPad(alphaKey, "Alpha Game", true);
+        Assert(!settings.UsesXboxPad("Alpha Game"), "A game that the user did not add used the Xbox controller.");
+        Assert(settings.SaveCustomGame(null, "Alpha Game", @"C:\Games\Alpha\alpha.exe"), "The game was not added.");
+        settings.SetGameXboxPad(alphaKey, "Alpha Game", true);
+        Assert(settings.UsesXboxPad(alphaKey) && settings.UsesXboxPad(" ALPHA game ") && !settings.UsesXboxPad("Beta") &&
+            settings.XboxPadGames.Count == 2, "The Xbox choice did not apply to its game only.");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.UsesXboxPad("Alpha Game"), "The Xbox choice was not saved.");
+        restored.IsCertifiedGame = name => true;
+        Assert(!restored.UsesXboxPad("Alpha Game"), "An added game that became certified kept the Xbox controller.");
+        restored.IsCertifiedGame = name => false;
+        Assert(restored.UsesXboxPad("Alpha Game"), "The Xbox choice was lost for an added game.");
+        restored.SetGameXboxPad(alphaKey, "Alpha Game", false);
+        Assert(!restored.UsesXboxPad("Alpha Game") && restored.XboxPadGames.Count == 0, "The Xbox choice could not be removed.");
+
+        var custom = new TraySettings();
+        const string path = @"C:\Games\Mine\mine.exe";
+        Assert(custom.SaveCustomGame(null, "Mine", path), "The custom game was not saved.");
+        var key = CloudGameListService.Normalize("Mine");
+        custom.SetGameXboxPad(key, "Mine", true);
+        custom.SetGameAudioHaptics(key, "Mine", false);
+        Assert(custom.SaveCustomGame("Mine", "Mine Two", path), "The custom game was not renamed.");
+        Assert(custom.UsesXboxPad("Mine Two") && !custom.UsesXboxPad("Mine") &&
+            custom.GetGameAudioHaptics("Mine Two") == false && !custom.GetGameAudioHaptics("Mine").HasValue,
+            "Renaming a game lost its controller or sound choice.");
+        Assert(custom.RemoveCustomGame("Mine Two") && custom.XboxPadGames.Count == 0 && custom.AudioHapticsGames.Count == 0,
+            "Removing a game kept its choices.");
+    }
+
+    private static void TestGamePadSwitch()
+    {
+        const string target = @"\\?\hid#vid_37d7&pid_2401&mi_02#8&cccc&0&0002#{4d1e55b2}";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.PadTest." + Guid.NewGuid().ToString("N"), () => false);
+        var settings = new TraySettings();
+        var starts = new List<string>();
+        manager.LogMessage += message =>
+        {
+            if (message.StartsWith("Starting bridge", StringComparison.Ordinal)) lock (starts) starts.Add(message);
+        };
+        Func<bool> lastIsXbox = () => { lock (starts) return starts[starts.Count - 1].Contains(" --virtual-pad xbox"); };
+        string error;
+        Assert(settings.SaveCustomGame(null, "Alpha", @"C:\Games\Alpha\alpha.exe"), "The game was not added.");
+        settings.SetGameXboxPad("alpha", "Alpha", true);
+        try
+        {
+            Assert(!manager.FollowGamePad("Alpha", settings), "The controller changed without a running bridge.");
+            Assert(manager.StartSession("Alpha", "standard", settings, 2, out error) && lastIsXbox() && manager.UsesXboxPad,
+                "A game set to Xbox did not start with that controller: " + error);
+            manager.StopSession("Next");
+
+            Assert(manager.StartSession("Manual", "standard", settings, 2, out error) && !lastIsXbox() && !manager.UsesXboxPad,
+                "The default session did not use the DualSense: " + error);
+            Assert(!manager.FollowGamePad("Alpha", settings), "The bridge restarted without a known controller.");
+            Assert(manager.SwitchController(target, settings, out error) && !lastIsXbox(), "The bridge did not move: " + error);
+            Assert(!manager.FollowGamePad("Beta", settings) && !manager.FollowGamePad(null, settings) && starts.Count == 3,
+                "The bridge restarted for a game that keeps the DualSense.");
+            Assert(manager.FollowGamePad("Alpha", settings) && lastIsXbox() && manager.UsesXboxPad && starts.Count == 4 &&
+                   manager.ActiveControllerKey == target && manager.ActiveGameTitle == "Manual" &&
+                   manager.ActiveProfile == "standard / APEX 2" && !manager.AutomaticActivationBlocked,
+                "The running game did not get its Xbox controller, or the session was lost.");
+            Assert(!manager.FollowGamePad("Alpha", settings) && starts.Count == 4, "The bridge restarted twice for one game.");
+            Assert(manager.SwitchController(target, settings, out error) && lastIsXbox(),
+                "Changing the physical controller lost the Xbox choice: " + error);
+            settings.SetGameXboxPad("alpha", "Alpha", false);
+            Assert(manager.FollowGamePad("Alpha", settings) && !lastIsXbox(), "The choice changed in the game was not applied.");
+            settings.SetGameXboxPad("alpha", "Alpha", true);
+            Assert(manager.FollowGamePad("Alpha", settings) && lastIsXbox(), "The Xbox controller did not come back.");
+            Assert(manager.FollowGamePad(null, settings) && !lastIsXbox() && !manager.UsesXboxPad,
+                "The DualSense did not come back after the game.");
+        }
+        finally
+        {
+            manager.StopSession("Pad test finished");
+            manager.Dispose();
+        }
     }
 
     private static void TestAudioHapticsSettings()

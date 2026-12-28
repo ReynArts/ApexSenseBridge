@@ -34,14 +34,23 @@
   sent. A game's rumble is blended with its sound: the rumble gives the moment and the
   force, the sound gives the texture, and both arrive together. It is on by default for
   games that are not in the supported list, and off for the others. Each game can be
-  changed separately, and a game that sends its own DualSense haptics keeps them. With
+  changed separately, and a game that sends its own DualSense haptics keeps them; the
+  sound haptics come back after 20 seconds without any. With
   **Force continuous activation**, the Tray finds an unlisted game when it is in front.
   There is a strength, a delay and a **Test** button that repeats a hit on the speakers
   and in the grips, so that both can be matched by feel. Sounds are recognized less well
   with a delay below about 100 ms, so the vibration can feel slightly late with a wired
   headset. Some footsteps are missed, and voices can cause a light vibration. The model
   was trained in part on game sounds and gameplay videos; none of these files is in the
-  repository or distributed. **Not yet checked in a running game.**
+  repository or distributed. **The sound part was tried in one game; the blend with a
+  game's rumble has not been checked in a running game yet.**
+- **Virtual Xbox controller, for one game at a time**. Some games outside the
+  supported list only vibrate with an Xbox controller. **Virtual controller** in the
+  **Customize** options of a game that you added (or `--virtual-pad xbox`) replaces the
+  virtual DualSense for that game, with rumble, and with the gyroscope on the right stick
+  while the left trigger is held. DualSense stays the default. Adaptive triggers,
+  touchpad, speaker and microphone do not exist on this controller. **Checked through
+  Windows only, not yet with a real controller or in a game.**
 - **Change controller while the bridge runs**
   ([#149](https://github.com/ReynArts/ApexSenseBridge/pull/149) by flippo2kk). With
   several APEX controllers connected, the controller picker now moves the running bridge to
@@ -108,6 +117,8 @@
 
 ### Fixes
 
+- **The Tray window opens after a double-click on its icon.** Repeated clicks while the
+  window was opening could show it twice, and the window then failed to open.
 - **The controller stays hidden when Windows signs you in with the bridge running**
   ([#152](https://github.com/ReynArts/ApexSenseBridge/pull/152), problem found by
   flippo2kk). The recovery that Windows runs at sign-in no longer undoes the isolation of

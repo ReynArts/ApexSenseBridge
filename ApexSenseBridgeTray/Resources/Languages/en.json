@@ -609,6 +609,8 @@
   "Loc_AudioHapticsStateFailed": "The game's sound cannot be read. Trying again.",
   "Loc_AudioHapticsStateModelMissing": "Sound model missing. Reinstall ApexSenseBridge.",
   "Loc_AudioHapticsStateWaiting": "Waiting for a game.",
+  "Loc_GamePadTitle": "Virtual controller",
+  "Loc_GamePadHint": "Xbox: for games without DualSense support. The gyro moves the right stick while you hold LT.",
   "Loc_AudioHapticsGameHint": "Choose whether this game uses haptics from its sound. Click to change.",
   "Loc_AudioHapticsGameOn": "On",
   "Loc_AudioHapticsGameOff": "Off",

@@ -69,5 +69,6 @@ public:
 };
 
 std::unique_ptr<VirtualDualSense> createVirtualDualSense(VirtualDualSenseOptions options = {});
+std::unique_ptr<VirtualDualSense> createVirtualXbox360(VirtualDualSenseOptions options = {});
 
 } // namespace asb::dualsense

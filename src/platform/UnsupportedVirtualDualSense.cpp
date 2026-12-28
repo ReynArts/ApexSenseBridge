@@ -28,4 +28,8 @@ std::unique_ptr<VirtualDualSense> createVirtualDualSense(VirtualDualSenseOptions
     return std::make_unique<UnsupportedVirtualDualSense>();
 }
 
+std::unique_ptr<VirtualDualSense> createVirtualXbox360(VirtualDualSenseOptions) {
+    return std::make_unique<UnsupportedVirtualDualSense>();
+}
+
 } // namespace asb::dualsense

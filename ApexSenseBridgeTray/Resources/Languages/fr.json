@@ -609,6 +609,8 @@
   "Loc_AudioHapticsStateFailed": "Son du jeu illisible, nouvel essai en cours.",
   "Loc_AudioHapticsStateModelMissing": "Modèle sonore absent. Réinstallez ApexSenseBridge.",
   "Loc_AudioHapticsStateWaiting": "En attente d'un jeu.",
+  "Loc_GamePadTitle": "Manette virtuelle",
+  "Loc_GamePadHint": "Xbox : pour les jeux qui ne gèrent pas la DualSense. Le gyroscope bouge le stick droit quand vous maintenez LT.",
   "Loc_AudioHapticsGameHint": "Choisissez si ce jeu utilise l'haptique d'après son audio. Cliquez pour changer.",
   "Loc_AudioHapticsGameOn": "Activé",
   "Loc_AudioHapticsGameOff": "Désactivé",

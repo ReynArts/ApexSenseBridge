@@ -6,6 +6,7 @@
 #include "platform/XInputMapping.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 
 namespace asb::platform {
@@ -16,6 +17,8 @@ static_assert(xinputButton::kStart == XINPUT_GAMEPAD_START);
 static_assert(xinputButton::kA == XINPUT_GAMEPAD_A);
 static_assert(xinputButton::kY == XINPUT_GAMEPAD_Y);
 static_assert(xinputButton::kTriggerThreshold == XINPUT_GAMEPAD_TRIGGER_THRESHOLD);
+
+std::atomic_int virtualSlot{-1};
 
 class WindowsXInputGamepad final : public XInputGamepad {
 public:
@@ -125,9 +128,14 @@ std::vector<unsigned int> matchingXInputGamepads(
 
 } // namespace
 
+void setVirtualXInputSlot(std::optional<unsigned int> slot) noexcept {
+    virtualSlot = slot ? static_cast<int>(*slot) : -1;
+}
+
 std::vector<unsigned int> connectedXInputGamepads() {
     std::vector<unsigned int> indices;
     for (unsigned int index = 0; index < XUSER_MAX_COUNT; ++index) {
+        if (static_cast<int>(index) == virtualSlot) continue;
         XINPUT_STATE state{};
         if (XInputGetState(index, &state) == ERROR_SUCCESS) indices.push_back(index);
     }

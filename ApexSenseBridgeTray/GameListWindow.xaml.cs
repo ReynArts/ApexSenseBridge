@@ -2619,7 +2619,10 @@ namespace ApexSenseBridgeTray
             if (PnlGameTuningSliders == null || settings == null || game == null) return;
             UpdateGameAudioHaptics(game);
             var tuning = settings.GetGameTuning(game.Normalized);
-            if (tuning == null && settings.GetGameAudioHaptics(game.Normalized).HasValue) tuning = GlobalGameTuning();
+            bool xboxPad = settings.UsesXboxPad(game.Normalized);
+            RowGamePad.Visibility = game.IsCustom ? Visibility.Visible : Visibility.Collapsed;
+            TxtGamePad.Text = xboxPad ? "Xbox" : "DualSense";
+            if (tuning == null && (xboxPad || settings.GetGameAudioHaptics(game.Normalized).HasValue)) tuning = GlobalGameTuning();
             updatingGameTuning = true;
             try
             {
@@ -2646,9 +2649,13 @@ namespace ApexSenseBridgeTray
             var game = SelectedGame;
             if (game == null || settings == null) return;
             bool hasCustom = settings.GetGameTuning(game.Normalized) != null ||
-                settings.GetGameAudioHaptics(game.Normalized).HasValue;
+                settings.GetGameAudioHaptics(game.Normalized).HasValue || settings.UsesXboxPad(game.Normalized);
             settings.SetGameTuning(game.Normalized, game.Title, hasCustom ? null : GlobalGameTuning());
-            if (hasCustom) settings.SetGameAudioHaptics(game.Normalized, game.Title, null);
+            if (hasCustom)
+            {
+                settings.SetGameAudioHaptics(game.Normalized, game.Title, null);
+                settings.SetGameXboxPad(game.Normalized, game.Title, false);
+            }
             settings.Save();
             ApplyLiveTuningToSession();
             UpdateGameTuningPanel();
@@ -3828,6 +3835,15 @@ namespace ApexSenseBridgeTray
             settings.Save();
             ApplyLiveTuningToSession();
             UpdateGameAudioHaptics(game);
+        }
+
+        private void OnGamePadClick(object sender, MouseButtonEventArgs e)
+        {
+            var game = SelectedGame;
+            if (game == null || settings == null || !game.IsCustom) return;
+            settings.SetGameXboxPad(game.Normalized, game.Title, !settings.UsesXboxPad(game.Normalized));
+            settings.Save();
+            UpdateGameTuningPanel();
         }
 
         private void UpdateAudioSettingsView()

@@ -609,6 +609,8 @@
   "Loc_AudioHapticsStateFailed": "No se puede leer el sonido del juego. Reintentando.",
   "Loc_AudioHapticsStateModelMissing": "Falta el modelo de sonido. Reinstala ApexSenseBridge.",
   "Loc_AudioHapticsStateWaiting": "Esperando un juego.",
+  "Loc_GamePadTitle": "Mando virtual",
+  "Loc_GamePadHint": "Xbox: para juegos sin compatibilidad con DualSense. El giroscopio mueve el stick derecho mientras mantienes LT.",
   "Loc_AudioHapticsGameHint": "Elige si este juego usa la háptica a partir de su sonido. Haz clic para cambiar.",
   "Loc_AudioHapticsGameOn": "Activado",
   "Loc_AudioHapticsGameOff": "Desactivado",

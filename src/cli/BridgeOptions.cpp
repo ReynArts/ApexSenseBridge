@@ -129,6 +129,13 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.virtualBackend = *backend;
+        } else if (value == "--virtual-pad") {
+            const std::string_view pad = ++i < argc ? argv[i] : "";
+            if (pad != "dualsense" && pad != "xbox") {
+                error = "--virtual-pad requires dualsense or xbox.";
+                return false;
+            }
+            options.virtualXbox = pad == "xbox";
         } else if (value == "--telemetry-json") {
             if (++i >= argc) {
                 error = "--telemetry-json requires a file path.";
@@ -460,6 +467,11 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             return false;
         }
     }
+    if (options.virtualXbox &&
+        options.virtualBackend == asb::dualsense::VirtualDualSenseBackend::Sidecar) {
+        error = "--virtual-pad xbox requires the integrated backend.";
+        return false;
+    }
     if (options.hapticThresholdExplicit && !options.routeRumble) {
         error = "--haptic-threshold requires --rumble.";
         return false;
@@ -503,6 +515,7 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
 std::string_view bridgeCommandUsage() noexcept {
     return "Usage: ApexSenseBridge bridge-triggers [index] [--seconds N] "
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
+           "[--virtual-pad dualsense|xbox] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
            "[--haptic-threshold 0..95] "

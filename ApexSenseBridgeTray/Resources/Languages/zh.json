@@ -609,6 +609,8 @@
   "Loc_AudioHapticsStateFailed": "无法读取游戏声音，正在重试。",
   "Loc_AudioHapticsStateModelMissing": "缺少声音模型。请重新安装 ApexSenseBridge。",
   "Loc_AudioHapticsStateWaiting": "正在等待游戏。",
+  "Loc_GamePadTitle": "虚拟手柄",
+  "Loc_GamePadHint": "Xbox:适用于不支持 DualSense 的游戏。按住 LT 时,陀螺仪控制右摇杆。",
   "Loc_AudioHapticsGameHint": "选择此游戏是否根据声音生成触觉。点击即可切换。",
   "Loc_AudioHapticsGameOn": "开启",
   "Loc_AudioHapticsGameOff": "关闭",

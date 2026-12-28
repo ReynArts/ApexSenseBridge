@@ -523,7 +523,22 @@ into grip vibration. Nothing is recorded or sent.
 - **Keep the game's own vibration** blends the game's rumble with its sound: the rumble
   gives the moment and the force, the sound gives the texture. The rumble then waits for
   the sound, about 100 ms by default. Turn it off to feel the sound haptics alone.
-- A game that sends its own DualSense haptics keeps them.
+- A game that sends its own DualSense haptics keeps them. The sound haptics come back
+  after 20 seconds without any.
+
+### Virtual Xbox Controller for One Game
+
+Some games outside the supported list only vibrate with an Xbox controller. Add the game
+with **Add a game**, open its **Customize** options and change **Virtual controller** from
+**DualSense** to **Xbox**. Games of the supported list always use the DualSense.
+
+- DualSense stays the default. The bridge goes back to it when the game closes.
+- Vibration, buttons, sticks and triggers work as on an Xbox controller. While you hold
+  the left trigger, the gyroscope moves the right stick.
+- An Xbox controller has no adaptive triggers, touchpad, speaker or microphone, so these
+  are off for that game.
+- The command-line equivalent is `--virtual-pad xbox`. The Playnite extension does not
+  offer this choice yet.
 
 ### Touchpad With a Stick (APEX 6 Pro)
 
