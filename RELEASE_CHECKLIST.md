@@ -7,7 +7,7 @@ input path; do not test USB filter removal on a development workstation.
 ## Self-signed release (until the SignPath production certificate is imported: 1.1.0 and 1.2.x)
 
 - Run the "Release ApexSenseBridge" workflow manually from `dev` with the tag
-  (for example `v1.2.1`). Manual runs always use the self-signed
+  (for example `v1.2.2`). Manual runs always use the self-signed
   `test-signing` policy. Run it once with "publish" unchecked, then again with
   "publish" checked to create the release.
 - The workflow creates the tag itself; a tag created that way does not start the
@@ -96,6 +96,19 @@ input path; do not test USB filter removal on a development workstation.
   show the statistics switch off, delete their installation ID and query GitHub
   directly. Switching it back on in the Tray survives the next start.
 - Uninstall removes the `StatisticsOptOut` value with the rest of the key.
+
+## Hardware checks for 1.2.2
+
+- APEX 5, USB cable, Horizon Zero Dawn Remastered (issue #80): hold the bow drawn for ten
+  seconds, several times; it stays drawn and `physical_reattach_count` stays at 0.
+- APEX 5, USB cable: trigger effects and vibration feel the same as in 1.2.1, and
+  `apex_feedback_writer=async` appears in `tray_bridge.log`.
+- APEX 5, receiver: switch the controller off and on during a game; the bridge reattaches.
+- APEX 5, receiver, controller frozen (issue #116): look for `Apex 5 controller output
+  restart sent` in the log, and whether input comes back without a power cycle.
+- After such a restart, stop the bridge: buttons and sticks still work without it.
+- Alan Wake 2 (issue #160): View opens the Mind Place at the first press, a hold opens the map.
+- APEX 6 Pro, diagnostic center: during an RT vibration test, the LT gauge stays at 0 %.
 
 ## Hardware checks for 1.2.1
 

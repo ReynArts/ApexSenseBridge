@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.2.2
+
+### Highlights
+
+1.2.2 is a corrective release, mostly for the **APEX 5**: triggers released during a
+trigger effect with the USB cable, bridges that stopped instead of waiting for the
+controller, and a new recovery attempt when the controller freezes over the receiver.
+It also changes the touchpad click in Alan Wake 2. **None of these fixes has been
+checked on a controller or in a game yet**; they come from the logs users sent and are
+covered by automated tests.
+
+### Changed
+
+- **APEX 5 with the USB cable: trigger and vibration commands are now spaced**, as they
+  already were over the 2.4 GHz receiver. They used to be sent back to back.
+
+### Fixes
+
+- **APEX 5 with the USB cable: a held trigger is no longer released by a short silence**
+  ([#80](https://github.com/ReynArts/ApexSenseBridge/issues/80), reported by lenfr1). In
+  Horizon Zero Dawn Remastered, the controller stopped sending input for about a second
+  around the bow's trigger effects. The bridge then released every control, so the bow
+  went back to rest. It now waits up to 1.6 seconds; after one second, sticks and gyro
+  go to neutral while triggers and buttons stay held. Why the controller goes silent is
+  not proven; the command spacing above is meant to avoid it.
+- **Short silences no longer stop the bridge.** Six silences in ten minutes ended the
+  session, even when the controller came back at once. Those that end in less than two
+  seconds are no longer counted.
+- **The bridge waits longer for Windows when the controller comes back**
+  ([#156](https://github.com/ReynArts/ApexSenseBridge/issues/156)). It gave up after about
+  three seconds if Windows had not yet published all of the controller's interfaces. It
+  now keeps trying for 30 seconds.
+- **APEX 5 frozen over the receiver: new recovery attempt**
+  ([#116](https://github.com/ReynArts/ApexSenseBridge/issues/116), reported by
+  Godspeed033). When the controller answers but no longer sends its buttons and sticks,
+  the bridge now restarts that output, at most twice per loss. The cause of the freeze is
+  not known; if this does not help, switching the controller off and on still does.
+- **Alan Wake 2: more realistic touchpad click**
+  ([#160](https://github.com/ReynArts/ApexSenseBridge/issues/160), reported by fahadmh). A
+  finger now touches the pad 48 ms before the click, and a short press of **View** clicks
+  for 100 ms instead of 32 ms. The game seemed to miss most of the shorter clicks.
+- **Diagnostic center: the other trigger no longer shows 100 %** during a one-trigger test
+  on the APEX 6 Pro ([#131](https://github.com/ReynArts/ApexSenseBridge/issues/131),
+  reported by funyhao0930).
+
 ## 1.2.1
 
 ### Highlights

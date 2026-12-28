@@ -1,4 +1,4 @@
-# ApexSenseBridge 1.2.1
+# ApexSenseBridge 1.2.2
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -7,6 +7,10 @@ Flydigi **APEX 4, APEX 5 and APEX 6 Pro** controllers through a virtual DualSens
 APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptics
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
+
+**1.2.2 is about the APEX 5**: triggers released while held with the USB cable, bridges
+that stopped instead of waiting for the controller, and a recovery attempt when it
+freezes over the receiver. See [What's new in 1.2.2](#whats-new-in-122).
 
 **1.2.1 fixes the APEX 6 Pro**: reversed left / right gyro aiming on the `0x99`
 editions with recent firmware, a rare false full trigger pull, and the trigger test
@@ -43,7 +47,7 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge 1.2.1](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[Download ApexSenseBridge 1.2.2](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -59,6 +63,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.2.2](#whats-new-in-122)
 - [What's new in 1.2.1](#whats-new-in-121)
 - [What's new in 1.2.0](#whats-new-in-120)
 - [What's new in 1.1.0](#whats-new-in-110)
@@ -78,6 +83,18 @@ content instead of being folded down. See
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in 1.2.2
+
+A corrective release built from the logs users sent. **None of these fixes has been checked on a controller or in a game yet.**
+
+- **APEX 5 with the USB cable:** a held trigger is no longer released when the controller goes silent for about a second, as in Horizon Zero Dawn Remastered ([#80](https://github.com/ReynArts/ApexSenseBridge/issues/80)).
+- **APEX 5 frozen over the receiver:** the bridge now tries to restart the controller's output. The cause of the freeze is not known ([#116](https://github.com/ReynArts/ApexSenseBridge/issues/116)).
+- **Fewer stopped bridges:** very short silences are no longer counted, and the bridge waits up to 30 seconds for Windows when the controller comes back ([#156](https://github.com/ReynArts/ApexSenseBridge/issues/156)).
+- **Alan Wake 2:** longer, more realistic touchpad click with **View** ([#160](https://github.com/ReynArts/ApexSenseBridge/issues/160)).
+- **Diagnostic center:** the other trigger no longer shows 100 % during a one-trigger test on the APEX 6 Pro ([#131](https://github.com/ReynArts/ApexSenseBridge/issues/131)).
 
 ---
 
