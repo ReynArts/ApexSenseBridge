@@ -123,6 +123,8 @@ namespace ApexSenseBridgeTray
             Close();
         }
 
+        private string testedTriggerSide;
+
         private void UpdateUnavailableInputHint()
         {
             if (unavailableInputSession.HasValue && ++unavailableInputTicks < 30) return;
@@ -140,6 +142,7 @@ namespace ApexSenseBridgeTray
             if (!IsVisible || WindowState == WindowState.Minimized) return;
 
             var state = testService.PollInputState();
+            ControllerTestService.HideParkedTrigger(ref state, testedTriggerSide);
 
             // Status badge
             if (lastConnected != state.Connected)
@@ -424,6 +427,7 @@ namespace ApexSenseBridgeTray
 
             TxtTestFeedback.Text = string.Format(LocalizationManager.Get("Loc_TestingTriggerStatus"), side.ToUpperInvariant(), mode, level);
             BtnApplyTrigger.IsEnabled = false;
+            testedTriggerSide = side;
 
             try
             {
@@ -436,6 +440,7 @@ namespace ApexSenseBridgeTray
             }
             finally
             {
+                testedTriggerSide = null;
                 BtnApplyTrigger.IsEnabled = true;
             }
         }

@@ -340,6 +340,14 @@ internal static class TrayLearningTests
         Assert(ControllerTestService.UnavailableInputMessageKey(true) == "Loc_ControllerTestInputSessionActive" &&
                ControllerTestService.UnavailableInputMessageKey(false) == "Loc_ControllerTestInputXInputOnly",
             "the controller test must explain why an XInput-only preview shows no controller");
+        var parked = new DualSenseVisualState { LeftTrigger = 255, L2Btn = true, RightTrigger = 90, R2Btn = true };
+        ControllerTestService.HideParkedTrigger(ref parked, "rt");
+        Assert(parked.LeftTrigger == 0 && !parked.L2Btn && parked.RightTrigger == 90 && parked.R2Btn,
+            "a one-trigger test must not show the held trigger as pressed");
+        parked.LeftTrigger = 255;
+        ControllerTestService.HideParkedTrigger(ref parked, "both");
+        ControllerTestService.HideParkedTrigger(ref parked, null);
+        Assert(parked.LeftTrigger == 255, "only a one-trigger test may hide a trigger reading");
         bool createdNew;
         using (var owner = new Mutex(false, @"Local\ApexSenseBridge.ActiveSession.Owner.v1", out createdNew))
         {
