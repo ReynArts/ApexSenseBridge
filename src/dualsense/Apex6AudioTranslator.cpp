@@ -125,16 +125,18 @@ void Apex6AudioTranslator::reset() noexcept {
     }
 }
 
-double Apex6AudioTranslator::emit(double lowValue) noexcept {
+double Apex6AudioTranslator::emit(const Moment& moment) noexcept {
     const bool focused = config_.eventFocus > 0.0;
-    double sum = lowValue * lowGain_;
+    double sum = moment.low * lowGain_;
     if (focused) {
-        sum *= lowBackground_.keep(lowEnvelope_, tracker_);
+        sum *= lowBackground_.keep(moment.lowEnvelope, tracker_);
     }
-    for (auto& band : bands_) {
-        double level = band.envelope * config_.envelopeScale;
+    for (std::size_t index = 0; index < bands_.size(); ++index) {
+        auto& band = bands_[index];
+        const double envelope = moment.envelopes[index];
+        double level = envelope * config_.envelopeScale;
         if (focused) {
-            level *= band.background.keep(band.envelope, tracker_);
+            level *= band.background.keep(envelope, tracker_);
         }
         if (config_.punchPhaseReset) {
             if (!band.active && level >= config_.punchThreshold) {
@@ -153,8 +155,20 @@ double Apex6AudioTranslator::emit(double lowValue) noexcept {
 
 void Apex6AudioTranslator::render(
     const float* input, std::size_t count, std::vector<double>& output) {
+    moments_.clear();
+    analyse(input, count, moments_);
+    render(moments_, output);
+}
+
+void Apex6AudioTranslator::render(const std::vector<Moment>& moments, std::vector<double>& output) {
     if (!valid()) return;
-    output.reserve(output.size() + count / decimation_ + 1);
+    output.reserve(output.size() + moments.size());
+    for (const auto& moment : moments) output.push_back(emit(moment));
+}
+
+void Apex6AudioTranslator::analyse(const float* input, std::size_t count, std::vector<Moment>& moments) {
+    if (!valid()) return;
+    moments.reserve(moments.size() + count / decimation_ + 1);
     double lowValue = 0.0;
     for (std::size_t index = 0; index < count; ++index) {
         const double x = static_cast<double>(input[index]);
@@ -173,7 +187,8 @@ void Apex6AudioTranslator::render(
         }
         if (++counter_ == decimation_) {
             counter_ = 0;
-            output.push_back(emit(lowValue));
+            moments.push_back({lowValue, lowEnvelope_,
+                               {bands_[0].envelope, bands_[1].envelope, bands_[2].envelope}});
         }
     }
 }

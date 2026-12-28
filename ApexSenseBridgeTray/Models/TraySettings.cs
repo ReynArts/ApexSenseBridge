@@ -59,6 +59,9 @@ namespace ApexSenseBridgeTray.Models
 
     public class TraySettings
     {
+        public bool DualBridgeEnabled { get; set; }
+        public bool DualRumbleMirrorEnabled { get; set; }
+
         public bool AutoDetectGames { get; set; }
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
@@ -81,6 +84,7 @@ namespace ApexSenseBridgeTray.Models
         public int AudioHapticsHoovesPercent { get; set; }
         public bool AudioHapticsKeepGameVibration { get; set; }
         public Dictionary<string, bool> AudioHapticsGames { get; set; }
+        public List<string> XboxPadGames { get; set; }
         public bool SpeakerAudioRoutingEnabled { get; set; }
         public string SpeakerAudioOutputDeviceId { get; set; }
         public int SpeakerAudioGainPercent { get; set; }
@@ -181,14 +185,33 @@ namespace ApexSenseBridgeTray.Models
                         vibration = Math.Min(MaxVibrationPercent(model), tuning.VibrationStrengthPercent);
                         if (model != "apex6") threshold = tuning.HapticThresholdPercent;
                     }
+                    bool gameEnablesRumble = tuning != null &&
+                        (tuning.TriggerStrengthPercent > 0 || tuning.VibrationStrengthPercent > 0);
+                    bool unknownGameRouting = tuning == null && !c.EnableRumble &&
+                        AnyGameTuningEnablesRumble();
+                    bool enableRumble = c.EnableRumble || gameEnablesRumble || unknownGameRouting;
+                    int initialTrigger = unknownGameRouting ? 0 : trigger;
+                    int initialVibration = unknownGameRouting ? 0 : vibration;
                     result.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                         " --controller-calibration {0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}",
-                        model, trigger, vibration,
-                        threshold, c.EnableRumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
+                        model, initialTrigger, initialVibration,
+                        threshold, enableRumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
                         c.GyroStrengthPercent, c.GyroYawStrengthPercent, c.LightbarBrightnessPercent);
                 }
                 return result.ToString();
             }
+        }
+
+        private bool AnyGameTuningEnablesRumble()
+        {
+            if (GameTunings == null) return false;
+            foreach (var tuning in GameTunings.Values)
+            {
+                if (tuning != null &&
+                    (tuning.TriggerStrengthPercent > 0 || tuning.VibrationStrengthPercent > 0))
+                    return true;
+            }
+            return false;
         }
 
         internal SessionTuningChange BuildLiveTuning(string gameTitle, string model)
@@ -202,7 +225,11 @@ namespace ApexSenseBridgeTray.Models
             var change = new SessionTuningChange
             {
                 TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(MaxTriggerPercent(model), trigger)),
-                VibrationStrengthPercent = (uint)Math.Max(0, vibration)
+                VibrationStrengthPercent = (uint)Math.Max(0, vibration),
+                TriggerEffectsOff = !(calibration.EnableRumble ||
+                    tuning != null && tuning.TriggerStrengthPercent > 0),
+                GripMute = !(calibration.EnableRumble ||
+                    tuning != null && tuning.VibrationStrengthPercent > 0)
             };
             if (model == "apex6") AddAudioHaptics(change, gameTitle);
             return change;
@@ -250,6 +277,7 @@ namespace ApexSenseBridgeTray.Models
         }
 
         internal Func<string, bool> IsSupportedGame { get; set; }
+        internal Func<string, bool> IsCertifiedGame { get; set; }
 
         internal bool IsAudioHapticsDefault(string normalizedOrTitle)
         {
@@ -275,8 +303,38 @@ namespace ApexSenseBridgeTray.Models
             }
         }
 
+        public bool UsesXboxPad(string normalizedOrTitle)
+        {
+            if (string.IsNullOrWhiteSpace(normalizedOrTitle)) return false;
+            lock (this)
+            {
+                return XboxPadGames != null && XboxPadGames.Exists(item =>
+                    string.Equals(item, normalizedOrTitle.Trim(), StringComparison.OrdinalIgnoreCase)) &&
+                    FindCustomGame(GetCustomGameTitles(), normalizedOrTitle) >= 0 &&
+                    (IsCertifiedGame == null || !IsCertifiedGame(normalizedOrTitle));
+            }
+        }
+
+        public void SetGameXboxPad(string normalized, string title, bool xbox)
+        {
+            lock (this)
+            {
+                var games = XboxPadGames != null ? new List<string>(XboxPadGames) : new List<string>();
+                foreach (var key in new[] { normalized, title })
+                {
+                    if (string.IsNullOrWhiteSpace(key)) continue;
+                    var trimmed = key.Trim();
+                    games.RemoveAll(item => string.Equals(item, trimmed, StringComparison.OrdinalIgnoreCase));
+                    if (xbox) games.Add(trimmed);
+                }
+                XboxPadGames = games;
+            }
+        }
+
         public TraySettings()
         {
+            DualBridgeEnabled = true;
+            DualRumbleMirrorEnabled = true;
             AutoDetectGames = true;
             TriggerOnAdaptiveTriggers = true;
             TriggerOnHapticFeedback = true;
@@ -298,6 +356,7 @@ namespace ApexSenseBridgeTray.Models
             AudioHapticsHoovesPercent = AudioHapticsDefaultHoovesPercent;
             AudioHapticsKeepGameVibration = true;
             AudioHapticsGames = new Dictionary<string, bool>();
+            XboxPadGames = new List<string>();
             SpeakerAudioRoutingEnabled = false;
             SpeakerAudioOutputDeviceId = string.Empty;
             SpeakerAudioGainPercent = 100;
@@ -492,11 +551,6 @@ namespace ApexSenseBridgeTray.Models
                 string.Equals(choice, (value ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)) ?? choices[0];
         }
 
-        internal static string NextChoice(string value, string[] choices)
-        {
-            return choices[(Array.IndexOf(choices, NormalizeChoice(value, choices)) + 1) % choices.Length];
-        }
-
         public void SetSendVersionStats(bool enabled)
         {
             lock (this)
@@ -661,11 +715,15 @@ namespace ApexSenseBridgeTray.Models
                 else if (!string.Equals(previous, title, StringComparison.Ordinal))
                 {
                     var tuning = GetGameTuning(previousKey);
+                    var audioHaptics = GetGameAudioHaptics(previousKey);
+                    bool xboxPad = UsesXboxPad(previousKey);
                     int slot = GetApexProfileSlot(previousKey);
                     bool excluded = IsGameExcluded(previousKey);
                     ClearGameSettings(previousKey, previous);
                     titles[index] = title;
                     SetGameTuning(key, title, tuning);
+                    SetGameAudioHaptics(key, title, audioHaptics);
+                    SetGameXboxPad(key, title, xboxPad);
                     SetApexProfileSlot(key, slot);
                     SetGameExcludedAliases(key, title, excluded);
                 }
@@ -699,6 +757,8 @@ namespace ApexSenseBridgeTray.Models
         {
             SetGameExecutable(normalized, null);
             SetGameTuning(normalized, title, null);
+            SetGameAudioHaptics(normalized, title, null);
+            SetGameXboxPad(normalized, title, false);
             SetApexProfileSlot(normalized, 0);
             SetGameExcludedAliases(normalized, title, false);
             SetManualFixAllowed(normalized, false);
@@ -754,6 +814,7 @@ namespace ApexSenseBridgeTray.Models
                         }
                         if (settings.GameTunings == null) settings.GameTunings = new Dictionary<string, GameTuning>();
                         if (settings.AudioHapticsGames == null) settings.AudioHapticsGames = new Dictionary<string, bool>();
+                        if (settings.XboxPadGames == null) settings.XboxPadGames = new List<string>();
                         settings.NormalizeAudioHaptics();
                         return settings;
                     }

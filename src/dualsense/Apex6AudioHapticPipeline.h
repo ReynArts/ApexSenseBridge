@@ -67,11 +67,13 @@ public:
 
     [[nodiscard]] bool valid() const noexcept { return left_.valid() && right_.valid(); }
     void process(const float* interleavedStereo, std::size_t frames, const Sink& sink);
+    void processLike(const Apex6AudioHapticPipeline& source, const Sink& sink);
     [[nodiscard]] Apex6AudioHapticStats stats() const noexcept;
     void reset() noexcept;
 
 private:
     void emitBlock(const Sink& sink);
+    void emitMoments(const Apex6AudioHapticPipeline& source, const Sink& sink);
     [[nodiscard]] std::int16_t limit(double value) noexcept;
 
     Apex6AudioHapticConfig config_;
@@ -80,6 +82,10 @@ private:
     Apex6MakeupGain makeup_;
     std::vector<float> leftInput_;
     std::vector<float> rightInput_;
+    std::vector<Apex6AudioTranslator::Moment> leftMoments_;
+    std::vector<Apex6AudioTranslator::Moment> rightMoments_;
+    std::uint64_t lastFrames_ = 0;
+    std::uint64_t lastReplaced_ = 0;
     std::vector<double> leftPending_;
     std::vector<double> rightPending_;
     std::uint32_t sequence_ = 0;

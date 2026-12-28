@@ -129,6 +129,13 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 return false;
             }
             options.virtualBackend = *backend;
+        } else if (value == "--virtual-pad") {
+            const std::string_view pad = ++i < argc ? argv[i] : "";
+            if (pad != "dualsense" && pad != "xbox") {
+                error = "--virtual-pad requires dualsense or xbox.";
+                return false;
+            }
+            options.virtualXbox = pad == "xbox";
         } else if (value == "--telemetry-json") {
             if (++i >= argc) {
                 error = "--telemetry-json requires a file path.";
@@ -327,6 +334,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--verify-virtual-input") {
             options.verifyVirtualInput = true;
+        } else if (value == "--release-physical-controller") {
+            options.releasePhysicalController = true;
         } else if (value == "--touchpad-profile") {
             if (++i >= argc) {
                 error = "--touchpad-profile requires one of: none, spider-man-2, miles-morales, ghost-of-tsushima, warframe, death-stranding-2, alan-wake-2.";
@@ -407,6 +416,55 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--session-owner-pid requires a non-zero Windows process ID.";
                 return false;
             }
+        } else if (value == "--no-rumble-mirror" && std::string_view(argv[1]) == "bridge-dual") {
+            continue;
+        } else if (value == "--parallel-child") {
+            options.parallelChild = true;
+        } else if (value == "--stop-file") {
+            if (++i >= argc) {
+                error = "--stop-file requires a path.";
+                return false;
+            }
+            options.stopFile = std::filesystem::path(argv[i]);
+            if (options.stopFile.empty()) {
+                error = "--stop-file requires a path.";
+                return false;
+            }
+        } else if (value == "--parent-pid") {
+            if (++i >= argc) {
+                error = "--parent-pid requires a process id.";
+                return false;
+            }
+            try {
+                std::size_t parsedCharacters = 0;
+                const auto parsed = std::stoul(argv[i], &parsedCharacters);
+                if (parsedCharacters != std::string_view(argv[i]).size() ||
+                    parsed == 0 || parsed > 0xFFFFFFFFUL) {
+                    throw std::out_of_range("parent-pid");
+                }
+                options.parentProcessId = static_cast<std::uint32_t>(parsed);
+            } catch (...) {
+                error = "--parent-pid requires a process id.";
+                return false;
+            }
+        } else if (value == "--virtual-identity") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--virtual-identity requires a non-empty value.";
+                return false;
+            }
+            options.virtualIdentity = argv[i];
+        } else if (value == "--rumble-mirror-name") {
+            if (++i >= argc || std::string_view(argv[i]).empty()) {
+                error = "--rumble-mirror-name requires a non-empty value.";
+                return false;
+            }
+            options.rumbleMirrorName = argv[i];
+        } else if (value == "--rumble-mirror-slot") {
+            if (++i >= argc || (std::string_view(argv[i]) != "0" && std::string_view(argv[i]) != "1")) {
+                error = "--rumble-mirror-slot requires 0 or 1.";
+                return false;
+            }
+            options.rumbleMirrorSlot = std::string_view(argv[i]) == "1" ? 1 : 0;
         } else if (value == "--apex-profile") {
             if (++i >= argc) {
                 error = "--apex-profile requires a profile number from 1 to 4.";
@@ -460,6 +518,11 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             return false;
         }
     }
+    if (options.virtualXbox &&
+        options.virtualBackend == asb::dualsense::VirtualDualSenseBackend::Sidecar) {
+        error = "--virtual-pad xbox requires the integrated backend.";
+        return false;
+    }
     if (options.hapticThresholdExplicit && !options.routeRumble) {
         error = "--haptic-threshold requires --rumble.";
         return false;
@@ -503,6 +566,7 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
 std::string_view bridgeCommandUsage() noexcept {
     return "Usage: ApexSenseBridge bridge-triggers [index] [--seconds N] "
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
+           "[--virtual-pad dualsense|xbox] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
            "[--haptic-threshold 0..95] "

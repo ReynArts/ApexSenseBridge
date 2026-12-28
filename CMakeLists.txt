@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(ApexSenseBridge VERSION 1.2.1 LANGUAGES CXX)
-set(ASB_RELEASE_LABEL "${PROJECT_VERSION}")
+project(ApexSenseBridge VERSION 1.3.0 LANGUAGES CXX)
+set(ASB_RELEASE_LABEL "${PROJECT_VERSION}-beta.1")
 add_compile_definitions(ASB_RELEASE_LABEL="${ASB_RELEASE_LABEL}")
 
 set(CMAKE_CXX_STANDARD 20)
@@ -53,6 +53,7 @@ add_library(asb_core STATIC
     src/platform/SessionControl.cpp
     src/platform/SessionTuning.cpp
     src/platform/XInputMapping.cpp
+    src/dualsense/XboxPadState.cpp
     src/flydigi/Apex4Input.cpp
     src/flydigi/Apex4Protocol.cpp
     src/flydigi/Apex4WritePacing.cpp
@@ -73,6 +74,7 @@ if(WIN32)
         src/platform/windows/WindowsAudioEndpointProtection.cpp
         src/platform/windows/WindowsAudioRouting.cpp
         src/platform/windows/WindowsLibViiperVirtualDualSense.cpp
+        src/platform/windows/WindowsLibViiperVirtualXbox360.cpp
         src/platform/windows/WindowsVirtualDualSense.cpp
         src/platform/windows/WindowsXInputGamepad.cpp
         src/platform/windows/WindowsPhysicalControllerIsolation.cpp
@@ -115,6 +117,7 @@ add_executable(ApexSenseBridge
     src/cli/VirtualDualSenseCommand.cpp
     src/cli/AudioHapticTestCommand.cpp
     src/cli/BridgeCommand.cpp
+    src/cli/DualBridgeCommand.cpp
     ${ASB_RC_FILE}
 )
 target_link_libraries(ApexSenseBridge PRIVATE asb_core)
@@ -626,6 +629,20 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME touchpad_stick_mapper COMMAND ApexSenseBridgeTouchpadStickMapperTests)
 
+    add_executable(ApexSenseBridgeXboxPadStateTests
+        tests/test_xbox_pad_state.cpp
+        src/dualsense/XboxPadState.cpp
+        src/dualsense/DualSenseFeedback.cpp
+        src/platform/XInputMapping.cpp
+    )
+    target_include_directories(ApexSenseBridgeXboxPadStateTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeXboxPadStateTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeXboxPadStateTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME xbox_pad_state COMMAND ApexSenseBridgeXboxPadStateTests)
+
     add_executable(ApexSenseBridgeBridgeOptionsTests
         tests/test_bridge_options.cpp
         src/cli/BridgeOptions.cpp
@@ -664,6 +681,15 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeDeviceOpenRetryTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME device_open_retry COMMAND ApexSenseBridgeDeviceOpenRetryTests)
+
+    add_executable(ApexSenseBridgeDualBridgeTests tests/test_dual_bridge.cpp)
+    target_link_libraries(ApexSenseBridgeDualBridgeTests PRIVATE asb_core)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeDualBridgeTests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(ApexSenseBridgeDualBridgeTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME dual_bridge COMMAND ApexSenseBridgeDualBridgeTests)
 
     add_executable(ApexSenseBridgePhysicalReattachTests tests/test_physical_reattach.cpp)
     target_include_directories(ApexSenseBridgePhysicalReattachTests PRIVATE src)

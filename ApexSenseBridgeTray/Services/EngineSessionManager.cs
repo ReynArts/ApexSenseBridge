@@ -17,6 +17,7 @@ namespace ApexSenseBridgeTray.Services
         private const string SpaceStationProxyUnverifiedMarker = "Space Station virtual gamepad unverified: ";
         // Engine waits up to 10 s for the HidHide control device on top of its normal startup.
         private const int MinimumInitializationSeconds = 30;
+        private const int DualBridgeExtraSeconds = 45;
         private static readonly Regex ExecutableInParentheses =
             new Regex(@"\(([^()\s]+\.exe)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -93,6 +94,9 @@ namespace ApexSenseBridgeTray.Services
         private int checkingHealth;
         private string activeProfileName;
         private int activeApexSlot;
+        private string padGame;
+        private string refusedPadGame;
+        private bool xboxPad;
         private readonly SessionRecoveryState recovery = new SessionRecoveryState();
         private BridgeSession.SessionInfo observedExternalSession;
         private readonly Func<string> engineLocator;
@@ -530,6 +534,46 @@ namespace ApexSenseBridgeTray.Services
 
         internal const string ControllerSwitchReason = "Switching bridge controller";
 
+        internal bool UsesXboxPad { get { lock (syncLock) return activeSession != null && xboxPad; } }
+
+        internal bool FollowGamePad(string game, TraySettings settings)
+        {
+            string key, session, profile;
+            int slot;
+            bool xbox;
+            lock (syncLock)
+            {
+                if (settings == null || activeSession == null || isStarting || isStopping || switchingController ||
+                    controllerLost || audioHapticsTest || string.IsNullOrEmpty(activeControllerKey)) return false;
+                var title = string.IsNullOrWhiteSpace(game) ? activeGameTitle : game;
+                xbox = settings.UsesXboxPad(title);
+                if (xbox == xboxPad)
+                {
+                    refusedPadGame = null;
+                    return false;
+                }
+                if (string.Equals(refusedPadGame, title, StringComparison.OrdinalIgnoreCase)) return false;
+                padGame = title;
+                key = activeControllerKey;
+                session = activeGameTitle;
+                profile = activeProfileName;
+                slot = activeApexSlot;
+            }
+            RaiseLogMessage("Changing the virtual controller to " + (xbox ? "Xbox" : "DualSense") + " for the running game");
+            string error;
+            if (SwitchController(key, settings, out error)) return true;
+            if (error == "Loc_ErrStartCancelled" || error == "Loc_RecoveryBusy") return false;
+            string refused;
+            lock (syncLock)
+            {
+                refused = padGame;
+                padGame = null;
+            }
+            var restarted = StartSession(session, profile, settings, slot, out error);
+            lock (syncLock) refusedPadGame = restarted ? refused : null;
+            return false;
+        }
+
         public bool SwitchController(string key, TraySettings settings, out string error)
         {
             string game, profile;
@@ -605,6 +649,11 @@ namespace ApexSenseBridgeTray.Services
                 if (!resuming && recovery.BlocksAutomaticActivation)
                 { error = "Loc_RecoveryBusy"; return false; }
                 if (!resuming) recovery.Clear();
+                if (switchKey == null)
+                {
+                    padGame = null;
+                    refusedPadGame = null;
+                }
                 isStarting = true;
                 stopAfterStart = false;
                 activeGameTitle = gameTitle;
@@ -639,15 +688,22 @@ namespace ApexSenseBridgeTray.Services
                 }
 
                 string tuningTitle;
-                lock (syncLock) tuningTitle = TuningTitle(gameTitle, manualModeGame, settings);
-                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) +
-                    (switchKey != null
-                        ? ControllerSelection.ExplicitDeviceArgument(switchKey)
-                        : ControllerSelection.DevicePathArgument(settings != null ? settings.SelectedControllerKey : null));
+                bool xbox;
+                lock (syncLock)
+                {
+                    tuningTitle = TuningTitle(gameTitle, manualModeGame, settings);
+                    xbox = settings != null && settings.UsesXboxPad(padGame ?? gameTitle);
+                }
+                var deviceArgument = switchKey != null
+                    ? ControllerSelection.ExplicitDeviceArgument(switchKey)
+                    : ControllerSelection.DevicePathArgument(settings != null ? settings.SelectedControllerKey : null);
+                var args = BuildArguments(profileName, settings, apexProfileSlot, tuningTitle) + deviceArgument +
+                    (xbox ? " --virtual-pad xbox" : string.Empty);
                 RaiseLogMessage(string.Format("Starting bridge: {0} {1}", enginePath, args));
 
                 int timeoutSec = Math.Max(MinimumInitializationSeconds,
                     settings != null ? settings.InitializationTimeoutSeconds : 20);
+                if (deviceArgument.Length > 0 && settings != null && settings.DualBridgeEnabled) timeoutSec += DualBridgeExtraSeconds;
                 var session = BridgeSession.TryStart(
                     enginePath,
                     args,
@@ -675,6 +731,7 @@ namespace ApexSenseBridgeTray.Services
                     if (!cancelled)
                     {
                         activeSession = session;
+                        xboxPad = xbox;
                         activeGameTitle = gameTitle;
                         activeProfile = profileName + (apexProfileSlot > 0 ? " / APEX " + apexProfileSlot : "");
                         var status = session.ReadStatus();
@@ -832,6 +889,14 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
+        internal static string SelectBridgeCommand(string arguments, TraySettings settings)
+        {
+            const string singleCommand = "bridge-triggers";
+            if (settings == null || !settings.DualBridgeEnabled || !arguments.StartsWith(singleCommand, StringComparison.Ordinal)) return arguments;
+            return "bridge-dual" + arguments.Substring(singleCommand.Length) +
+                (settings.DualRumbleMirrorEnabled ? string.Empty : " --no-rumble-mirror");
+        }
+
         private static string BuildArguments(string profileName, TraySettings settings,
                                              int apexProfileSlot, string gameTitle)
         {
@@ -856,7 +921,9 @@ namespace ApexSenseBridgeTray.Services
                 audioHapticsKeepGameVibration: settings == null || settings.AudioHapticsKeepGameVibration);
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
-            return arguments + (settings != null
+            arguments = SelectBridgeCommand(arguments, settings);
+            return arguments + (settings == null || !settings.DualBridgeEnabled
+                ? " --release-physical-controller" : string.Empty) + (settings != null
                 ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
                 : string.Empty);
         }

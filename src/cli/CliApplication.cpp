@@ -46,7 +46,7 @@ namespace asb::cli {
 
 void printUsage() {
     std::cout
-        << "ApexSenseBridge 1.2.1\n\n"
+        << "ApexSenseBridge 1.3.0\n\n"
 #ifdef ASB_RELEASE_LABEL
         << "Release: " ASB_RELEASE_LABEL "\n\n"
 #endif
@@ -82,6 +82,8 @@ void printUsage() {
         << "                  [--microphone-routing] [--microphone-device WINDOWS_ENDPOINT_ID]\n"
         << "                  [--verify-virtual-input]\n"
         << "                  [--virtual-backend auto|integrated|sidecar]\n"
+        << "                  [--virtual-pad dualsense|xbox]\n"
+        << "                  xbox = a virtual Xbox 360 controller for games without DualSense support; the gyro moves the right stick while LT is held. Default: dualsense.\n"
         << "                  [--touchpad-profile NAME]\n"
         << "                  [--touchpad-stick-mode off|right|center|split]\n"
         << "                  APEX 6: hold a chosen button and move a stick to touch the virtual touchpad, press R3 to click it. Off by default. right = right stick only; center = both sticks from the middle; split = one half per stick.\n"
@@ -93,6 +95,8 @@ void printUsage() {
         << "                  [--view-hold-swipe-up]\n"
         << "                  [--session-token 32HEX] [--session-owner-pid PID]\n"
         << "                               Route adaptive triggers and optional grip/audio haptics\n"
+        << "  bridge-dual [bridge-triggers options] [--no-rumble-mirror]\n"
+        << "                               Bridge two APEX controllers, or one when a single one answers\n"
         << "  test-rt [index]              Gentle RT FORCEADAPT test (~1.5 s)\n"
         << "  test-trigger [index] [--side lt|rt|both] [--mode resistance|weapon|vibration|bow|normal]\n"
         << "                       [--level 1..4] [--seconds N] [--sweep]\n"
@@ -210,6 +214,17 @@ int run(int argc, char** argv) {
         std::cout << "No active bridge remains; virtual input, controller visibility, and profile cleanup completed.\n";
         return 0;
     }
+    if (command == "release-physical-controller") {
+        if (argc != 4 || std::string_view(argv[2]) != "--container") return 2;
+        const std::string_view value = argv[3];
+        const std::wstring container(value.begin(), value.end());
+        std::string error;
+        if (!asb::platform::restartPhysicalControllerInputs(container, error)) {
+            std::cerr << "Physical controller reconnect failed: " << error << '\n';
+            return 1;
+        }
+        return 0;
+    }
     if (command == "hidhide-watchdog") {
         if (argc != 3 && argc != 4) return 1;
         try {
@@ -252,6 +267,9 @@ int run(int argc, char** argv) {
     }
     if (command == "bridge-triggers") {
         return commandBridgeTriggers(argc, argv);
+    }
+    if (command == "bridge-dual") {
+        return commandDualBridge(argc, argv);
     }
     if (command == "test-rt") {
         return commandTestRt(argc, argv);

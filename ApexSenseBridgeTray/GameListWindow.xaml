@@ -144,8 +144,23 @@
 
                             <Border x:Name="BadgeHeaderBattery" CornerRadius="17" Height="34" Background="#14FFFFFF"
                                     Padding="14,0" Margin="0,0,14,0" VerticalAlignment="Center" Visibility="Collapsed">
-                                <TextBlock x:Name="TxtHeaderBattery" FontSize="12" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Grid Width="25" Height="13" VerticalAlignment="Center">
+                                        <Grid Width="23" HorizontalAlignment="Left">
+                                            <Grid.Clip>
+                                                <RectangleGeometry Rect="0,0,23,13" RadiusX="4" RadiusY="4"/>
+                                            </Grid.Clip>
+                                            <Rectangle Fill="#4DFFFFFF"/>
+                                            <Rectangle x:Name="BarHeaderBattery" HorizontalAlignment="Left" Fill="{DynamicResource TextPrimary}"/>
+                                        </Grid>
+                                        <Rectangle Width="1.5" Height="5" HorizontalAlignment="Right" RadiusX="0.75" RadiusY="0.75" Fill="#66FFFFFF"/>
+                                    </Grid>
+                                    <Path x:Name="IconHeaderBatteryCharging" Data="M 5,0 L 0,7 L 3.2,7 L 2.4,12 L 7.5,4.8 L 4.3,4.8 Z"
+                                          Fill="{DynamicResource BadgeActiveFg}" Width="7.5" Height="12" Stretch="Uniform"
+                                          Margin="5,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                    <TextBlock x:Name="TxtHeaderBattery" FontSize="12" FontWeight="SemiBold" Margin="7,0,0,0"
+                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Border>
 
                             <TextBlock x:Name="TxtClock" FontSize="15" Foreground="{DynamicResource TextPrimary}"
@@ -811,6 +826,11 @@
                                                         <TextBlock x:Name="TxtGameAudioHaptics" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
                                                         <TextBlock Text="{DynamicResource Loc_AudioHapticsTitle}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
+                                                    <DockPanel x:Name="RowGamePad" Cursor="Hand" Background="Transparent" Margin="0,14,0,2"
+                                                               MouseLeftButtonDown="OnGamePadClick" ToolTip="{DynamicResource Loc_GamePadHint}">
+                                                        <TextBlock x:Name="TxtGamePad" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                        <TextBlock Text="{DynamicResource Loc_GamePadTitle}" Style="{StaticResource RowLabel}"/>
+                                                    </DockPanel>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
@@ -1297,18 +1317,50 @@
                                                     </StackPanel>
                                                 </Border>
                                             </StackPanel>
-                                            <Border x:Name="TileStickTouchpadMode" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
-                                                    MouseLeftButtonDown="OnStickTouchpadModeClick" ToolTip="{DynamicResource Loc_StickTouchpadHint}">
+                                            <Border x:Name="TileStickTouchpadMode" Style="{StaticResource SettingRow}" Visibility="Collapsed"
+                                                    ToolTip="{DynamicResource Loc_StickTouchpadHint}">
                                                 <DockPanel>
-                                                    <TextBlock x:Name="TxtStickTouchpadMode" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                    <ComboBox x:Name="CmbStickTouchpadMode" DockPanel.Dock="Right" Style="{StaticResource RowCombo}"
+                                                              DisplayMemberPath="Label" AutomationProperties.Name="{DynamicResource Loc_StickTouchpad}"
+                                                              SelectionChanged="OnStickTouchpadSelectionChanged" DropDownClosed="OnStickTouchpadDropDownClosed"/>
                                                     <TextBlock Text="{DynamicResource Loc_StickTouchpad}" Style="{StaticResource RowLabel}"/>
                                                 </DockPanel>
                                             </Border>
-                                            <Border x:Name="TileStickTouchpadButton" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
-                                                    MouseLeftButtonDown="OnStickTouchpadButtonClick" ToolTip="{DynamicResource Loc_StickTouchpadHint}">
+                                            <Border x:Name="TileStickTouchpadButton" Style="{StaticResource SettingRow}" Visibility="Collapsed"
+                                                    ToolTip="{DynamicResource Loc_StickTouchpadHint}">
                                                 <DockPanel>
-                                                    <TextBlock x:Name="TxtStickTouchpadButton" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                    <ComboBox x:Name="CmbStickTouchpadButton" DockPanel.Dock="Right" Style="{StaticResource RowCombo}"
+                                                              DisplayMemberPath="Label" AutomationProperties.Name="{DynamicResource Loc_StickTouchpadButton}"
+                                                              SelectionChanged="OnStickTouchpadSelectionChanged" DropDownClosed="OnStickTouchpadDropDownClosed"/>
                                                     <TextBlock Text="{DynamicResource Loc_StickTouchpadButton}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource SectionCard}" x:Name="CardControllerDual">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_DualBridgeSection}" Style="{StaticResource SectionTitle}"/>
+                                            <Border x:Name="TileSettingDualBridge" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnSettingDualBridgeToggled" ToolTip="{DynamicResource Loc_DualBridgeTooltip}">
+                                                <DockPanel>
+                                                    <Border x:Name="BadgeSettingDualBridge" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                            Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="DotSettingDualBridge" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
+                                                                 Fill="{DynamicResource TextMuted}"/>
+                                                    </Border>
+                                                    <TextBlock Text="{DynamicResource Loc_DualBridge}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                            </Border>
+                                            <Border x:Name="TileSettingDualRumbleMirror" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnSettingDualRumbleMirrorToggled" ToolTip="{DynamicResource Loc_DualRumbleMirrorTooltip}">
+                                                <DockPanel>
+                                                    <Border x:Name="BadgeSettingDualRumbleMirror" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                            Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="DotSettingDualRumbleMirror" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
+                                                                 Fill="{DynamicResource TextMuted}"/>
+                                                    </Border>
+                                                    <TextBlock Text="{DynamicResource Loc_DualRumbleMirror}" Style="{StaticResource RowLabel}"/>
                                                 </DockPanel>
                                             </Border>
                                         </StackPanel>
@@ -1350,7 +1402,7 @@
                                                             <Button x:Name="BtnResetAudioHapticsDelay" Style="{StaticResource BtnResetDefault}" DockPanel.Dock="Right"
                                                                     Margin="10,0,0,0" ToolTip="{DynamicResource Loc_ResetToDefault}" Click="OnResetAudioHapticsClick"/>
                                                             <TextBlock x:Name="TxtAudioHapticsDelay" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
-                                                            <Button x:Name="BtnTestAudioHaptics" DockPanel.Dock="Right" Style="{StaticResource BtnSecondary}" MinHeight="26"
+                                                            <Button x:Name="BtnTestAudioHaptics" DockPanel.Dock="Right" Style="{StaticResource BtnCompact}"
                                                                     Margin="0,0,14,0" Click="OnTestAudioHapticsClick">
                                                                 <TextBlock x:Name="TxtTestAudioHaptics" Text="{DynamicResource Loc_BtnTestController}"/>
                                                             </Button>

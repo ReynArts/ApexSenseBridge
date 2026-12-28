@@ -108,13 +108,49 @@ void testGameHapticsWin() {
         arbiter.native(waveform(500 + index, 6000), now + 3s);
     }
     assert(arbiter.gameOwnsHaptics());
+    assert(arbiter.gameHapticPeak() == 6000);
     const auto before = output.size();
-    arbiter.translated(waveform(4, 9000), now + 60s);
+    arbiter.translated(waveform(4, 9000), now + 22s);
     assert(output.size() == before);
-    arbiter.native(waveform(600, 0), now + 60s);
+    arbiter.native(waveform(700, 0), now + 22s);
     assert(output.size() == before + 1);
     arbiter.beginTranslation();
     assert(!arbiter.gameOwnsHaptics());
+}
+
+void testTheTranslationComesBackAfterGameHaptics() {
+    Output output;
+    Apex6HapticArbiter arbiter(output.sink());
+    auto now = Clock::now();
+    std::uint32_t sequence = 0;
+    arbiter.beginTranslation();
+    const auto play = [&](unsigned blocks) {
+        for (unsigned index = 0; index < blocks; ++index) {
+            now += 8ms;
+            arbiter.native(waveform(++sequence, 6000), now);
+        }
+    };
+    for (unsigned hit = 0; hit < 40; ++hit) {
+        play(Apex6HapticArbiter::kGameHapticBlocks / 5);
+        assert(!arbiter.gameOwnsHaptics(now));
+        now += Apex6HapticArbiter::kGameHapticGap;
+    }
+
+    play(Apex6HapticArbiter::kGameHapticBlocks);
+    assert(arbiter.gameOwnsHaptics(now));
+    arbiter.endTranslation();
+    now += Apex6HapticArbiter::kGameHapticSilence - 1s;
+    assert(arbiter.gameOwnsHaptics(now));
+    play(1);
+    now += Apex6HapticArbiter::kGameHapticSilence - 1s;
+    assert(arbiter.gameOwnsHaptics(now));
+    now += 1s;
+    assert(!arbiter.gameOwnsHaptics(now));
+
+    arbiter.beginTranslation();
+    const auto before = output.size();
+    arbiter.translated(waveform(1, 9000), now);
+    assert(output.size() == before + 1);
 }
 
 void testRumbleMovesToTheTranslation() {
@@ -290,7 +326,9 @@ void testSessionFollowsTheGame() {
     session.update(settings);
     assert(state(Apex6AudioHapticState::Listening) && audio->process == 44U);
     audio->play(0.1, 0.5);
-    for (std::uint32_t index = 0; index < 30; ++index) session.native(waveform(index, 8000));
+    for (std::uint32_t index = 0; index <= Apex6HapticArbiter::kGameHapticBlocks; ++index) {
+        session.native(waveform(index, 8000));
+    }
     assert(state(Apex6AudioHapticState::GameHaptics) && !audio->running);
 
     settings.processId = 48;
@@ -446,6 +484,7 @@ int main() {
     testNativePassesUnchanged();
     testTranslationReplacesSilentStream();
     testGameHapticsWin();
+    testTheTranslationComesBackAfterGameHaptics();
     testRumbleMovesToTheTranslation();
     testGameRumbleIsPlayedWithTheSound();
     testMissingModel();

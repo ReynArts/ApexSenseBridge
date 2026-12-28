@@ -1,6 +1,6 @@
 param(
     [string]$TrayAssembly = (Join-Path (Split-Path -Parent $PSScriptRoot) "build-win\Release\ApexSenseBridgeTray.exe"),
-    [ValidateSet("", "main", "language", "diagnostic", "bugreport")]
+    [ValidateSet("", "main", "reopen", "language", "diagnostic", "bugreport")]
     [string]$Window = ""
 )
 
@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $TrayAssembly = (Resolve-Path -LiteralPath $TrayAssembly).Path
 if (-not $Window) {
-    foreach ($name in "main", "language", "diagnostic", "bugreport") {
+    foreach ($name in "main", "reopen", "language", "diagnostic", "bugreport") {
         & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $PSCommandPath -TrayAssembly $TrayAssembly -Window $name
         if ($LASTEXITCODE -ne 0) { exit 1 }
     }
@@ -63,6 +63,8 @@ try {
         $manager = New-Object ApexSenseBridgeTray.Services.EngineSessionManager
         $service = New-Object ApexSenseBridgeTray.Services.CloudGameListService
         [ApexSenseBridgeTray.Services.CloudGameListService].GetMethod("LoadEmbeddedDatabase", $flags).Invoke($service, $null)
+        if (-not $settings.SaveCustomGame($null, "Zz Added Game", "C:\Fake\Added\added.exe")) { throw "The added game was not prepared." }
+        $service.SetCustomGames($settings.GetCustomGameTitles())
         $target = New-Object ApexSenseBridgeTray.GameListWindow -ArgumentList @($service, $settings, $null, $manager, $null, $null, "dashboard")
         $windowType.GetField("controllerDetection", $flags).GetValue($target).Dispose()
         Show-OffScreen $target
@@ -79,6 +81,61 @@ try {
             }
             $scenarios++
         }
+        $windowType.GetMethod("SetCurrentTab", $flags).Invoke($target, @([int]1))
+        $pad = $windowType.GetField("RowGamePad", $flags).GetValue($target)
+        $shown = @{}
+        $games = $windowType.GetField("filteredGames", $flags).GetValue($target)
+        for ($index = 0; $index -lt $games.Count; $index++) {
+            if ($index -ne 3 -and -not $games[$index].IsCustom) { continue }
+            $windowType.GetMethod("SelectGame", $flags).Invoke($target, @([int]$index)); Pump 5
+            $shown[[bool]$games[$index].IsCustom] = "$($pad.Visibility)"
+        }
+        if ($shown[$false] -ne "Collapsed" -or $shown[$true] -ne "Visible") { throw "The virtual controller choice is not limited to added games ($($shown[$false]), $($shown[$true]))." }
+        $scenarios++
+        # Stick touchpad list: Select opens, down previews, Back restores the choice, so nothing is saved.
+        $call = { param($name, $arguments) $windowType.GetMethod($name, $flags).Invoke($target, [object[]]$arguments) }
+        $combo = $windowType.GetField("CmbStickTouchpadMode", $flags).GetValue($target)
+        & $call "UpdateControllerStatus" @("apex6")
+        & $call "SetCurrentTab" @([int]3)
+        $windowType.GetField("NavSettingsController", $flags).GetValue($target).IsChecked = $true
+        Pump
+        $names = @($windowType.GetMethod("GetSettingsCol1Items", $flags).Invoke($target, @($true)) | ForEach-Object { $_.Name })
+        & $call "SetSettingsNav" @([int]1, [int][Array]::IndexOf($names, "TileStickTouchpadMode"))
+        & $call "ActivateCurrentItem" @()
+        Pump 5
+        if (-not $combo.IsDropDownOpen) { throw "Select did not open the stick touchpad list." }
+        & $call "OnGamepadDown" @()
+        if ($combo.SelectedIndex -ne 1 -or $settings.StickTouchpadMode -ne "off") { throw "Down did not preview the next choice." }
+        & $call "OnGamepadAction" @([Enum]::Parse($windowType.Assembly.GetType("ApexSenseBridgeTray.Common.GamepadButtonAction"), "Back"))
+        Pump 5
+        if ($combo.IsDropDownOpen -or $combo.SelectedIndex -ne 0 -or $settings.StickTouchpadMode -ne "off") { throw "Back did not restore the stick touchpad choice." }
+        if ($windowType.GetField("settingsCol", $flags).GetValue($target) -ne 1) { throw "Back left the page while a list was open." }
+        $scenarios++
+    } elseif ($Window -eq "reopen") {
+        $appType = [ApexSenseBridgeTray.App]
+        $show = $appType.GetMethod("ShowMainWindow", $flags)
+        $service = New-Object ApexSenseBridgeTray.Services.CloudGameListService
+        $manager = New-Object ApexSenseBridgeTray.Services.EngineSessionManager
+        $target = New-Object ApexSenseBridgeTray.GameListWindow -ArgumentList @($service, $settings, $null, $manager, $null, $null, "dashboard")
+        [ApexSenseBridgeTray.GameListWindow].GetField("controllerDetection", $flags).GetValue($target).Dispose()
+        $target.WindowStartupLocation = "Manual"; $target.Left = -5000; $target.Top = 0; $target.ShowActivated = $false
+        $appType.GetField("dashboardWindow", $flags).SetValue($app, $target)
+        $opening = $appType.GetField("isOpeningDashboard", $flags)
+        $seen = New-Object System.Collections.ArrayList
+        $target.add_IsVisibleChanged({
+            for ($click = 0; $click -lt 3; $click++) {
+                $show.Invoke($app, $null)
+                [void]$seen.Add([bool]$opening.GetValue($app))
+            }
+        })
+        $show.Invoke($app, $null)
+        Pump 15
+        if ($seen.Count -ne 3) { throw "The repeated clicks were not simulated ($($seen.Count))." }
+        if ($seen -contains $false) { throw "A repeated click released the opening guard." }
+        if ($opening.GetValue($app)) { throw "The opening guard was not released." }
+        if (-not $target.IsVisible) { throw "The window is not visible after repeated clicks." }
+        if (-not [object]::ReferenceEquals($appType.GetField("dashboardWindow", $flags).GetValue($app), $target)) { throw "The window was replaced." }
+        $scenarios++
     } elseif ($Window -eq "language") {
         $target = New-Object ApexSenseBridgeTray.LanguagePickerWindow -ArgumentList @("fr")
         Show-OffScreen $target

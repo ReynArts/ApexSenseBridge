@@ -13,6 +13,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -347,6 +348,7 @@ namespace ApexSenseBridgeTray
 
         private void OnGamepadTabCycle(int delta)
         {
+            if (NavigateOpenStickTouchpadCombo(0)) return;
             ClearAllNavHighlights();
             int next = currentTabIndex + delta;
             if (next < 0) next = 3;
@@ -537,6 +539,7 @@ namespace ApexSenseBridgeTray
                 TileSettingZoneEmulation, TileSettingApex6Rate2kHz,
                 TileSettingSyncLightbar, RowLightbarBrightness,
                 RowGyroStrength, RowGyroYawStrength, TileStickTouchpadMode, TileStickTouchpadButton,
+                TileSettingDualBridge, TileSettingDualRumbleMirror,
                 TileAudioHaptics, RowAudioHapticsStrength, RowAudioHapticsDelay, TileAudioHapticsKeepVibration,
                 TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
@@ -802,6 +805,7 @@ namespace ApexSenseBridgeTray
         // --- Directional Input ---
         private void OnGamepadUp()
         {
+            if (NavigateOpenStickTouchpadCombo(-1)) return;
                 if (currentTabIndex == 0)
                 {
                     if (dashboardNavRow == 1) SetDashboardNav(0, dashboardJumpCol);
@@ -834,6 +838,7 @@ namespace ApexSenseBridgeTray
 
         private void OnGamepadDown()
         {
+            if (NavigateOpenStickTouchpadCombo(1)) return;
                 if (currentTabIndex == 0)
                 {
                     if (dashboardNavRow == 0) SetDashboardNav(1, dashboardShelfIndex);
@@ -869,6 +874,7 @@ namespace ApexSenseBridgeTray
 
         private void OnGamepadLeft()
         {
+            if (NavigateOpenStickTouchpadCombo(0)) return;
                 if (currentTabIndex == 0)
                 {
                     if (dashboardNavRow == 0)
@@ -908,6 +914,7 @@ namespace ApexSenseBridgeTray
 
         private void OnGamepadRight()
         {
+            if (NavigateOpenStickTouchpadCombo(0)) return;
                 if (currentTabIndex == 0)
                 {
                     if (dashboardNavRow == 0)
@@ -947,6 +954,13 @@ namespace ApexSenseBridgeTray
 
         private void OnGamepadAction(GamepadButtonAction action)
         {
+                var openCombo = OpenStickTouchpadCombo();
+                if (openCombo != null)
+                {
+                    if (action == GamepadButtonAction.Select) CloseStickTouchpadCombo(openCombo, false);
+                    else if (action == GamepadButtonAction.Back) CloseStickTouchpadCombo(openCombo, true);
+                    return;
+                }
                 switch (action)
                 {
                     case GamepadButtonAction.Back:
@@ -1031,6 +1045,16 @@ namespace ApexSenseBridgeTray
             bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
             bool inTextBox = Keyboard.FocusedElement is TextBox;
 
+            if (OpenStickTouchpadCombo() != null)
+            {
+                if (key == Key.Up) OnGamepadUp();
+                else if (key == Key.Down) OnGamepadDown();
+                else if (key == Key.Enter || key == Key.Space) OnGamepadAction(GamepadButtonAction.Select);
+                else if (key == Key.Escape) OnGamepadAction(GamepadButtonAction.Back);
+                else if (key != Key.Tab && key != Key.Left && key != Key.Right) return;
+                e.Handled = true;
+                return;
+            }
             if (key == Key.Tab && ctrl)
             {
                 RevealKeyboardFocus();
@@ -1181,10 +1205,12 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
+                else if (item == TileSettingDualBridge) OnSettingDualBridgeToggled(null, null);
+                else if (item == TileSettingDualRumbleMirror) OnSettingDualRumbleMirrorToggled(null, null);
                 else if (item == TileSettingLanguage) OpenLanguagePicker();
                 else if (item == RowGripVibrations) ToggleGripVibrations();
-                else if (item == TileStickTouchpadMode) OnStickTouchpadModeClick(null, null);
-                else if (item == TileStickTouchpadButton) OnStickTouchpadButtonClick(null, null);
+                else if (item == TileStickTouchpadMode) CmbStickTouchpadMode.IsDropDownOpen = true;
+                else if (item == TileStickTouchpadButton) CmbStickTouchpadButton.IsDropDownOpen = true;
                 else if (item == TileAudioHaptics) OnAudioHapticsRowClick(null, null);
                 else if (item == RowAudioHapticsDelay) ToggleAudioHapticsTest();
                 else if (item == TileAudioHapticsKeepVibration) OnAudioHapticsKeepVibrationRowClick(null, null);
@@ -1421,7 +1447,7 @@ namespace ApexSenseBridgeTray
                 BtnHeaderController.Visibility = isConnected || hasChoice ? Visibility.Visible : Visibility.Collapsed;
                 BtnHeaderController.IsEnabled = hasChoice;
                 BtnHeaderController.ToolTip = !hasChoice ? null
-                    : BridgeInUse()
+                    : BridgedControllerKey() != null
                         ? LocalizationManager.Format("Loc_ControllerBridgedOneOfMany", shortLabel, connectedControllers)
                         : LocalizationManager.Get("Loc_ControllerPickerHint");
             }
@@ -1454,8 +1480,17 @@ namespace ApexSenseBridgeTray
         {
             if (BadgeHeaderBattery == null || TxtHeaderBattery == null) return;
             BadgeHeaderBattery.Visibility = battery != null ? Visibility.Visible : Visibility.Collapsed;
-            TxtHeaderBattery.Text = battery == null ? string.Empty
-                : LocalizationManager.Format(battery.Charging ? "Loc_HeaderBatteryCharging" : "Loc_HeaderBattery", battery.Percent);
+            if (battery == null) return;
+            TxtHeaderBattery.Text = battery.Percent + " %";
+            BarHeaderBattery.Width = Math.Max(2, 23 * battery.Percent / 100.0);
+            if (battery.Charging) BarHeaderBattery.SetResourceReference(Shape.FillProperty, "BadgeActiveFg");
+            else if (battery.Percent <= 20) BarHeaderBattery.Fill = new SolidColorBrush(Color.FromRgb(0xF8, 0x71, 0x71));
+            else BarHeaderBattery.SetResourceReference(Shape.FillProperty, "TextPrimary");
+            IconHeaderBatteryCharging.Visibility = battery.Charging ? Visibility.Visible : Visibility.Collapsed;
+            var description = LocalizationManager.Format(
+                battery.Charging ? "Loc_HeaderBatteryCharging" : "Loc_HeaderBattery", battery.Percent);
+            BadgeHeaderBattery.ToolTip = description;
+            AutomationProperties.SetName(TxtHeaderBattery, description);
         }
 
         private static readonly Dictionary<string, ImageSource> controllerHeroCache = new Dictionary<string, ImageSource>();
@@ -2587,7 +2622,10 @@ namespace ApexSenseBridgeTray
             if (PnlGameTuningSliders == null || settings == null || game == null) return;
             UpdateGameAudioHaptics(game);
             var tuning = settings.GetGameTuning(game.Normalized);
-            if (tuning == null && settings.GetGameAudioHaptics(game.Normalized).HasValue) tuning = GlobalGameTuning();
+            bool xboxPad = settings.UsesXboxPad(game.Normalized);
+            RowGamePad.Visibility = game.IsCustom ? Visibility.Visible : Visibility.Collapsed;
+            TxtGamePad.Text = xboxPad ? "Xbox" : "DualSense";
+            if (tuning == null && (xboxPad || settings.GetGameAudioHaptics(game.Normalized).HasValue)) tuning = GlobalGameTuning();
             updatingGameTuning = true;
             try
             {
@@ -2614,9 +2652,13 @@ namespace ApexSenseBridgeTray
             var game = SelectedGame;
             if (game == null || settings == null) return;
             bool hasCustom = settings.GetGameTuning(game.Normalized) != null ||
-                settings.GetGameAudioHaptics(game.Normalized).HasValue;
+                settings.GetGameAudioHaptics(game.Normalized).HasValue || settings.UsesXboxPad(game.Normalized);
             settings.SetGameTuning(game.Normalized, game.Title, hasCustom ? null : GlobalGameTuning());
-            if (hasCustom) settings.SetGameAudioHaptics(game.Normalized, game.Title, null);
+            if (hasCustom)
+            {
+                settings.SetGameAudioHaptics(game.Normalized, game.Title, null);
+                settings.SetGameXboxPad(game.Normalized, game.Title, false);
+            }
             settings.Save();
             ApplyLiveTuningToSession();
             UpdateGameTuningPanel();
@@ -3430,8 +3472,7 @@ namespace ApexSenseBridgeTray
             RowLightbarBrightness.Visibility = TileSettingSyncLightbar.IsEnabled && displayed.SyncLightbar
                 ? Visibility.Visible : Visibility.Collapsed;
             CardControllerLighting.Visibility = TileSettingSyncLightbar.Visibility;
-            CardControllerMotion.Visibility = lastControllerStatus == "apex4" || lastControllerStatus == "apex6"
-                ? Visibility.Visible : Visibility.Collapsed;
+            CardControllerMotion.Visibility = canEdit ? Visibility.Visible : Visibility.Collapsed;
             TileSettingZoneEmulation.IsEnabled = lastControllerStatus == "apex5";
             TileSettingZoneEmulation.Visibility = TileSettingZoneEmulation.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
             TileSettingApex6Rate2kHz.IsEnabled = lastControllerStatus == "apex6";
@@ -3455,6 +3496,10 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingWaitController, DotSettingWaitController, settings.ManualBridgeWaitForever);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
+            UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
+            UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
+            CardControllerDual.Visibility = canEdit ? Visibility.Visible : Visibility.Collapsed;
+            TileSettingDualRumbleMirror.Visibility = settings.DualBridgeEnabled ? Visibility.Visible : Visibility.Collapsed;
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
@@ -3567,23 +3612,83 @@ namespace ApexSenseBridgeTray
             string mode = TraySettings.NormalizeChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes);
             TileStickTouchpadMode.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
             TileStickTouchpadButton.Visibility = available && mode != "off" ? Visibility.Visible : Visibility.Collapsed;
-            TxtStickTouchpadMode.Text = LocalizationManager.Get("Loc_StickTouchpadMode_" + mode);
-            TxtStickTouchpadButton.Text = TraySettings.NormalizeChoice(settings.StickTouchpadButton,
-                TraySettings.StickTouchpadButtonsFor(lastControllerStatus));
+            var openCombo = OpenStickTouchpadCombo();
+            if (openCombo != null)
+            {
+                if (!available) CloseStickTouchpadCombo(openCombo, true);
+                return;
+            }
+            FillStickTouchpadCombo(CmbStickTouchpadMode, TraySettings.StickTouchpadModes, mode,
+                choice => LocalizationManager.Get("Loc_StickTouchpadMode_" + choice));
+            FillStickTouchpadCombo(CmbStickTouchpadButton, TraySettings.StickTouchpadButtonsFor(lastControllerStatus),
+                settings.StickTouchpadButton, choice => choice);
         }
 
-        private void OnStickTouchpadModeClick(object sender, MouseButtonEventArgs e)
+        private bool updatingStickTouchpad;
+
+        private void FillStickTouchpadCombo(ComboBox combo, string[] choices, string value, Func<string, string> label)
         {
-            settings.StickTouchpadMode = TraySettings.NextChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes);
-            settings.Save();
-            UpdateStickTouchpadView();
+            updatingStickTouchpad = true;
+            try
+            {
+                combo.ItemsSource = choices.Select(choice => new SettingChoice { Id = choice, Label = label(choice) }).ToList();
+                combo.SelectedIndex = Array.IndexOf(choices, TraySettings.NormalizeChoice(value, choices));
+            }
+            finally { updatingStickTouchpad = false; }
         }
 
-        private void OnStickTouchpadButtonClick(object sender, MouseButtonEventArgs e)
+        private ComboBox OpenStickTouchpadCombo()
         {
-            settings.StickTouchpadButton = TraySettings.NextChoice(settings.StickTouchpadButton,
-                TraySettings.StickTouchpadButtonsFor(lastControllerStatus));
-            settings.Save();
+            return new[] { CmbStickTouchpadMode, CmbStickTouchpadButton }
+                .FirstOrDefault(combo => combo != null && combo.IsDropDownOpen);
+        }
+
+        private bool NavigateOpenStickTouchpadCombo(int direction)
+        {
+            var combo = OpenStickTouchpadCombo();
+            if (combo == null) return false;
+            combo.SelectedIndex = Math.Max(0, Math.Min(combo.Items.Count - 1, combo.SelectedIndex + direction));
+            return true;
+        }
+
+        private void CloseStickTouchpadCombo(ComboBox combo, bool cancel)
+        {
+            if (cancel)
+            {
+                var current = StickTouchpadSetting(combo);
+                combo.SelectedItem = combo.Items.Cast<SettingChoice>().First(choice => choice.Id == current);
+            }
+            combo.IsDropDownOpen = false;
+        }
+
+        private void OnStickTouchpadSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!updatingStickTouchpad && !((ComboBox)sender).IsDropDownOpen) ApplyStickTouchpadChoice((ComboBox)sender);
+        }
+
+        private void OnStickTouchpadDropDownClosed(object sender, EventArgs e)
+        {
+            ApplyStickTouchpadChoice((ComboBox)sender);
+            Keyboard.ClearFocus();
+        }
+
+        private string StickTouchpadSetting(ComboBox combo)
+        {
+            return combo == CmbStickTouchpadMode
+                ? TraySettings.NormalizeChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes)
+                : TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtonsFor(lastControllerStatus));
+        }
+
+        private void ApplyStickTouchpadChoice(ComboBox combo)
+        {
+            var selected = combo.SelectedItem as SettingChoice;
+            if (settings == null || selected == null) return;
+            if (selected.Id != StickTouchpadSetting(combo))
+            {
+                if (combo == CmbStickTouchpadMode) settings.StickTouchpadMode = selected.Id;
+                else settings.StickTouchpadButton = selected.Id;
+                settings.Save();
+            }
             UpdateStickTouchpadView();
         }
 
@@ -3737,6 +3842,15 @@ namespace ApexSenseBridgeTray
             settings.Save();
             ApplyLiveTuningToSession();
             UpdateGameAudioHaptics(game);
+        }
+
+        private void OnGamePadClick(object sender, MouseButtonEventArgs e)
+        {
+            var game = SelectedGame;
+            if (game == null || settings == null || !game.IsCustom) return;
+            settings.SetGameXboxPad(game.Normalized, game.Title, !settings.UsesXboxPad(game.Normalized));
+            settings.Save();
+            UpdateGameTuningPanel();
         }
 
         private void UpdateAudioSettingsView()
@@ -4131,6 +4245,22 @@ namespace ApexSenseBridgeTray
         {
             if (settings == null) return;
             settings.SetSendVersionStats(!settings.SendVersionStats);
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingDualBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualBridgeEnabled = !settings.DualBridgeEnabled;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingDualRumbleMirrorToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.DualRumbleMirrorEnabled = !settings.DualRumbleMirrorEnabled;
             settings.Save();
             UpdateSettingsView();
         }

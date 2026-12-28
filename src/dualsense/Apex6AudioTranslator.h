@@ -46,7 +46,15 @@ public:
     [[nodiscard]] std::size_t decimation() const noexcept { return decimation_; }
     [[nodiscard]] const Apex6TranslatorConfig& config() const noexcept { return config_; }
 
+    struct Moment {
+        double low = 0.0;
+        double lowEnvelope = 0.0;
+        std::array<double, 3> envelopes{};
+    };
+
     void render(const float* input, std::size_t count, std::vector<double>& output);
+    void analyse(const float* input, std::size_t count, std::vector<Moment>& moments);
+    void render(const std::vector<Moment>& moments, std::vector<double>& output);
     void process(const float* input, std::size_t count, std::vector<std::int8_t>& output);
     [[nodiscard]] std::int8_t quantize(double value) const noexcept;
     void reset() noexcept;
@@ -102,7 +110,7 @@ private:
 
     static Biquad makeLowPass(double sampleRate, double frequency, double q) noexcept;
     static Biquad makeHighPass(double sampleRate, double frequency, double q) noexcept;
-    [[nodiscard]] double emit(double lowValue) noexcept;
+    [[nodiscard]] double emit(const Moment& moment) noexcept;
 
     Apex6TranslatorConfig config_;
     std::size_t decimation_ = 0;
@@ -115,6 +123,7 @@ private:
     Tracker tracker_{};
     Background lowBackground_{};
     std::array<Band, 3> bands_{};
+    std::vector<Moment> moments_;
 };
 
 } // namespace asb::dualsense

@@ -1,8 +1,11 @@
 # Changelog
 
-## 1.3.0
+## 1.3.0-beta.1
 
-*In preparation, not released yet.*
+*First public test version of 1.3.0. It is meant for testing: many changes have not been
+checked with a real controller or in a game yet, and each entry says so. The Tray does not
+offer this version, or the next ones after it up to and including 1.3.0, as an update: download
+them from the releases page. To go back, install 1.2.1 again.*
 
 ### Added
 
@@ -28,20 +31,42 @@
   the bridge runs, the window also shows the touchpad contacts and clicks live, and the
   trigger, vibration, RGB and motion tests now work during a session. **Not yet checked
   with a controller.**
-- **Sound haptics for games without DualSense haptics (experimental, APEX 6 Pro)**.
-  A small sound recognition model listens to the game on your PC and turns shots,
-  explosions, impacts, footsteps and hoofbeats into grip vibration. Nothing is recorded or
-  sent. A game's rumble is blended with its sound: the rumble gives the moment and the
+- **Resonance: haptics from the sound of games without DualSense haptics (experimental,
+  APEX 6 Pro)**. This version is Resonance 1 prev 11. A small sound recognition model listens to the game on your PC and turns shots,
+  explosions, impacts, footsteps, hoofbeats, engines and rain into grip vibration. Nothing is
+  recorded or sent. A game's rumble is blended with its sound: the rumble gives the moment and the
   force, the sound gives the texture, and both arrive together. It is on by default for
   games that are not in the supported list, and off for the others. Each game can be
-  changed separately, and a game that sends its own DualSense haptics keeps them. With
+  changed separately, and a game that sends its own DualSense haptics keeps them; the
+  sound haptics come back after 20 seconds without any. With
   **Force continuous activation**, the Tray finds an unlisted game when it is in front.
   There is a strength, a delay and a **Test** button that repeats a hit on the speakers
   and in the grips, so that both can be matched by feel. Sounds are recognized less well
   with a delay below about 100 ms, so the vibration can feel slightly late with a wired
-  headset. Some footsteps are missed, and voices can cause a light vibration. The model
+  headset. Some footsteps and engines are missed, and voices or music with drums can cause
+  a light vibration. The model
   was trained in part on game sounds and gameplay videos; none of these files is in the
-  repository or distributed. **Not yet checked in a running game.**
+  repository or distributed. **An earlier version
+  was tried in one game; this one only on game videos. The blend with a game's rumble has
+  not been checked in a running game yet.**
+- **Virtual Xbox controller, for one game at a time**. Some games outside the
+  supported list only vibrate with an Xbox controller. **Virtual controller** in the
+  **Customize** options of a game that you added (or `--virtual-pad xbox`) replaces the
+  virtual DualSense for that game, with rumble, and with the gyroscope on the right stick
+  while the left trigger is held. DualSense stays the default. Adaptive triggers,
+  touchpad, speaker and microphone do not exist on this controller. **Checked through
+  Windows only, not yet with a real controller or in a game.** With two controllers
+  connected, the bridge uses only the first one for such a game.
+- **Two controllers at the same time**
+  ([#148](https://github.com/ReynArts/ApexSenseBridge/pull/148) by flippo2kk). With two
+  APEX controllers connected and awake when the bridge starts, each one gets its own
+  virtual DualSense, for two-player games on one PC. The controller chosen in the Tray is
+  the first player. It is on by default; with a single controller nothing changes. If one
+  controller turns off, the other keeps playing, and the missing one comes back when it
+  reconnects the same way. When a game only vibrates the first controller, the second one
+  vibrates too; this can be turned off. With two controllers, these are not available:
+  audio routing, sound haptics, per-game onboard profiles, and changing settings while the
+  bridge runs. **Not yet checked with two controllers on this version.**
 - **Change controller while the bridge runs**
   ([#149](https://github.com/ReynArts/ApexSenseBridge/pull/149) by flippo2kk). With
   several APEX controllers connected, the controller picker now moves the running bridge to
@@ -73,8 +98,8 @@
   controllers.**
 - **Battery level in the top bar**
   ([#151](https://github.com/ReynArts/ApexSenseBridge/pull/151) by flippo2kk). The Tray
-  shows the battery level of the selected APEX 5 or APEX 6 Pro, and whether it is
-  charging. During a session the running bridge provides the level, so the Tray never
+  shows a battery icon and the percentage of the selected APEX 5 or APEX 6 Pro. The icon
+  turns green with a bolt while charging, and red at 20 % or less. During a session the running bridge provides the level, so the Tray never
   opens the controller while a game uses it. The APEX 4 reports no level, so nothing is
   shown for it. **Not yet checked with a controller.**
 - **Add a game missing from the list**
@@ -86,7 +111,8 @@
 - **Touchpad with a stick on the APEX 5**
   ([#135](https://github.com/ReynArts/ApexSenseBridge/pull/135) by flippo2kk). Hold FN,
   LM, RM or M1 to M4 and move a stick to touch the DualSense touchpad, as on the APEX 6
-  Pro. TURBO is not offered, because the APEX 5 does not report it as held. **Not yet
+  Pro. TURBO is not offered, because the APEX 5 does not report it as held. On both
+  controllers, the stick and the button are now chosen in drop-down lists. **Not yet
   checked with an APEX 5.**
 - **The bridge steps aside during a Flydigi firmware update**
   ([#153](https://github.com/ReynArts/ApexSenseBridge/pull/153), idea by flippo2kk). When
@@ -99,7 +125,7 @@
 
 ### Changed
 
-- **Tray settings are split into pages**: General, Controller, Sound haptics, Audio
+- **Tray settings are split into pages**: General, Controller, Resonance, Audio
   routing, and Help and tests. Only one page is shown at a time, and the options of a
   feature appear once it is on. With a gamepad, up and down pick a page, A or right
   enters it, and B goes back.
@@ -107,6 +133,8 @@
 
 ### Fixes
 
+- **The Tray window opens after a double-click on its icon.** Repeated clicks while the
+  window was opening could show it twice, and the window then failed to open.
 - **The controller stays hidden when Windows signs you in with the bridge running**
   ([#152](https://github.com/ReynArts/ApexSenseBridge/pull/152), problem found by
   flippo2kk). The recovery that Windows runs at sign-in no longer undoes the isolation of

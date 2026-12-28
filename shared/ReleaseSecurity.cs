@@ -193,15 +193,30 @@ namespace ApexSenseBridge.Security
         internal static bool MatchesReleaseVersion(
             string productVersion, string expectedVersion)
         {
+            string expectedLabel;
+            string actualLabel;
             Version expected;
             Version actual;
-            return Version.TryParse(
+            return TrySplitVersion(
                        NormalizeVersionField(expectedVersion).TrimStart('v', 'V'),
-                       out expected) &&
-                   Version.TryParse(NormalizeVersionField(productVersion), out actual) &&
+                       out expected, out expectedLabel) &&
+                   TrySplitVersion(NormalizeVersionField(productVersion),
+                       out actual, out actualLabel) &&
                    expected.Major == actual.Major &&
                    expected.Minor == actual.Minor &&
-                   expected.Build == actual.Build;
+                   expected.Build == actual.Build &&
+                   (actualLabel.Length == 0 ||
+                    string.Equals(actualLabel, expectedLabel,
+                        StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static bool TrySplitVersion(
+            string value, out Version version, out string label)
+        {
+            int dash = value.IndexOf('-');
+            label = dash < 0 ? string.Empty : value.Substring(dash);
+            return Version.TryParse(dash < 0 ? value : value.Substring(0, dash), out version) &&
+                   label.Length != 1;
         }
 
         internal static bool IsSamePublisher(

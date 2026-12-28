@@ -2,6 +2,18 @@
 
 namespace asb::platform {
 
+bool restartPhysicalControllerInputs(std::wstring_view, std::string& error,
+                                     const std::function<bool()>&) {
+    error = "Physical controller reconnect is only available on Windows.";
+    return false;
+}
+PhysicalControllerReleaseStatus requestPhysicalControllerRelease(
+    std::wstring_view, const std::function<bool()>&) {
+    PhysicalControllerReleaseStatus result;
+    result.error = "Physical controller reconnect is only available on Windows.";
+    return result;
+}
+
 void publishApex6TriggerPark(bool) noexcept {}
 
 struct TemporaryPhysicalControllerIsolation::Impl {};

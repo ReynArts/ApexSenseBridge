@@ -39,6 +39,7 @@ struct BridgeCommandOptions {
     std::filesystem::path viiperExecutable;
     asb::dualsense::VirtualDualSenseBackend virtualBackend =
         asb::dualsense::VirtualDualSenseBackend::Auto;
+    bool virtualXbox = false;
     bool routeRumble = false;
     bool syncLightbar = false;
     // Upper limit for the synchronized lightbar; the saved profile brightness
@@ -46,6 +47,7 @@ struct BridgeCommandOptions {
     unsigned int lightbarBrightnessPercent = 100;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
+    bool releasePhysicalController = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
     asb::dualsense::TouchpadStickMode touchpadStickMode =
@@ -83,6 +85,12 @@ struct BridgeCommandOptions {
     std::optional<unsigned int> xinputIndex;
     std::optional<std::string> sessionToken;
     std::optional<std::uint32_t> sessionOwnerProcessId;
+    bool parallelChild = false;
+    std::filesystem::path stopFile;
+    std::optional<std::uint32_t> parentProcessId;
+    std::string virtualIdentity;
+    std::string rumbleMirrorName;
+    int rumbleMirrorSlot = -1;
     std::optional<std::uint8_t> apexProfileSlot;
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.

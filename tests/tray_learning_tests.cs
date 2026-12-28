@@ -89,7 +89,10 @@ internal static class TrayLearningTests
             TestControllerBatteryDetection();
             TestAudioRoutingSettings();
             TestStickTouchpadSettings();
+            TestDualBridgeSettings();
             TestAudioHapticsSettings();
+            TestGamePadSettings();
+            TestGamePadSwitch();
             TestAudioHapticsTuning();
             TestAudioHapticsTest();
             TestAudioHapticsTexts();
@@ -1946,6 +1949,114 @@ internal static class TrayLearningTests
             "Only the rate may differ between enabled and disabled session launches.");
     }
 
+    private static void TestGamePadSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(!settings.UsesXboxPad("Alpha") && !settings.UsesXboxPad(null), "A game used the Xbox controller by default.");
+        var alphaKey = CloudGameListService.Normalize("Alpha Game");
+        settings.SetGameXboxPad(alphaKey, "Alpha Game", true);
+        Assert(!settings.UsesXboxPad("Alpha Game"), "A game that the user did not add used the Xbox controller.");
+        Assert(settings.SaveCustomGame(null, "Alpha Game", @"C:\Games\Alpha\alpha.exe"), "The game was not added.");
+        settings.SetGameXboxPad(alphaKey, "Alpha Game", true);
+        Assert(settings.UsesXboxPad(alphaKey) && settings.UsesXboxPad(" ALPHA game ") && !settings.UsesXboxPad("Beta") &&
+            settings.XboxPadGames.Count == 2, "The Xbox choice did not apply to its game only.");
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.UsesXboxPad("Alpha Game"), "The Xbox choice was not saved.");
+        restored.IsCertifiedGame = name => true;
+        Assert(!restored.UsesXboxPad("Alpha Game"), "An added game that became certified kept the Xbox controller.");
+        restored.IsCertifiedGame = name => false;
+        Assert(restored.UsesXboxPad("Alpha Game"), "The Xbox choice was lost for an added game.");
+        restored.SetGameXboxPad(alphaKey, "Alpha Game", false);
+        Assert(!restored.UsesXboxPad("Alpha Game") && restored.XboxPadGames.Count == 0, "The Xbox choice could not be removed.");
+
+        var custom = new TraySettings();
+        const string path = @"C:\Games\Mine\mine.exe";
+        Assert(custom.SaveCustomGame(null, "Mine", path), "The custom game was not saved.");
+        var key = CloudGameListService.Normalize("Mine");
+        custom.SetGameXboxPad(key, "Mine", true);
+        custom.SetGameAudioHaptics(key, "Mine", false);
+        Assert(custom.SaveCustomGame("Mine", "Mine Two", path), "The custom game was not renamed.");
+        Assert(custom.UsesXboxPad("Mine Two") && !custom.UsesXboxPad("Mine") &&
+            custom.GetGameAudioHaptics("Mine Two") == false && !custom.GetGameAudioHaptics("Mine").HasValue,
+            "Renaming a game lost its controller or sound choice.");
+        Assert(custom.RemoveCustomGame("Mine Two") && custom.XboxPadGames.Count == 0 && custom.AudioHapticsGames.Count == 0,
+            "Removing a game kept its choices.");
+    }
+
+    private static void TestGamePadSwitch()
+    {
+        const string target = @"\\?\hid#vid_37d7&pid_2401&mi_02#8&cccc&0&0002#{4d1e55b2}";
+        var executable = Assembly.GetExecutingAssembly().Location;
+        var manager = new EngineSessionManager(() => executable, "Local\\ASB.PadTest." + Guid.NewGuid().ToString("N"), () => false);
+        var settings = new TraySettings();
+        var starts = new List<string>();
+        manager.LogMessage += message =>
+        {
+            if (message.StartsWith("Starting bridge", StringComparison.Ordinal)) lock (starts) starts.Add(message);
+        };
+        Func<bool> lastIsXbox = () => { lock (starts) return starts[starts.Count - 1].Contains(" --virtual-pad xbox"); };
+        string error;
+        Assert(settings.SaveCustomGame(null, "Alpha", @"C:\Games\Alpha\alpha.exe"), "The game was not added.");
+        settings.SetGameXboxPad("alpha", "Alpha", true);
+        try
+        {
+            Assert(!manager.FollowGamePad("Alpha", settings), "The controller changed without a running bridge.");
+            Assert(manager.StartSession("Alpha", "standard", settings, 2, out error) && lastIsXbox() && manager.UsesXboxPad,
+                "A game set to Xbox did not start with that controller: " + error);
+            manager.StopSession("Next");
+
+            Assert(manager.StartSession("Manual", "standard", settings, 2, out error) && !lastIsXbox() && !manager.UsesXboxPad,
+                "The default session did not use the DualSense: " + error);
+            Assert(!manager.FollowGamePad("Alpha", settings), "The bridge restarted without a known controller.");
+            Assert(manager.SwitchController(target, settings, out error) && !lastIsXbox(), "The bridge did not move: " + error);
+            Assert(!manager.FollowGamePad("Beta", settings) && !manager.FollowGamePad(null, settings) && starts.Count == 3,
+                "The bridge restarted for a game that keeps the DualSense.");
+            Assert(manager.FollowGamePad("Alpha", settings) && lastIsXbox() && manager.UsesXboxPad && starts.Count == 4 &&
+                   manager.ActiveControllerKey == target && manager.ActiveGameTitle == "Manual" &&
+                   manager.ActiveProfile == "standard / APEX 2" && !manager.AutomaticActivationBlocked,
+                "The running game did not get its Xbox controller, or the session was lost.");
+            Assert(!manager.FollowGamePad("Alpha", settings) && starts.Count == 4, "The bridge restarted twice for one game.");
+            Assert(manager.SwitchController(target, settings, out error) && lastIsXbox(),
+                "Changing the physical controller lost the Xbox choice: " + error);
+            settings.SetGameXboxPad("alpha", "Alpha", false);
+            Assert(manager.FollowGamePad("Alpha", settings) && !lastIsXbox(), "The choice changed in the game was not applied.");
+            settings.SetGameXboxPad("alpha", "Alpha", true);
+            Assert(manager.FollowGamePad("Alpha", settings) && lastIsXbox(), "The Xbox controller did not come back.");
+            Assert(manager.FollowGamePad(null, settings) && !lastIsXbox() && !manager.UsesXboxPad,
+                "The DualSense did not come back after the game.");
+        }
+        finally
+        {
+            manager.StopSession("Pad test finished");
+            manager.Dispose();
+        }
+    }
+
+    private static void TestDualBridgeSettings()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = serializer.Deserialize<TraySettings>("{\"AutoDetectGames\":true}");
+        Assert(settings.DualBridgeEnabled && settings.DualRumbleMirrorEnabled,
+            "Older settings did not get the dual bridge defaults.");
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<TraySettings, string> build = value => (string)builder.Invoke(null, new object[] { "standard", value, 2, "Alpha" });
+        var dual = build(settings);
+        Assert(dual.StartsWith("bridge-dual --touchpad-profile ", StringComparison.Ordinal) && !dual.Contains("--no-rumble-mirror"),
+            "The dual bridge is not used by default.");
+        settings.DualRumbleMirrorEnabled = false;
+        Assert(build(settings).Contains(" --no-rumble-mirror"), "The disabled shared vibration was not passed.");
+        settings.DualBridgeEnabled = false;
+        var single = build(settings);
+        Assert(single.StartsWith("bridge-triggers ", StringComparison.Ordinal) && !single.Contains("--no-rumble-mirror") &&
+               "bridge-dual" + single.Substring("bridge-triggers".Length)
+                   .Replace(" --release-physical-controller", string.Empty) == dual,
+            "The dual bridge changed more than the engine command.");
+        Assert(!serializer.Deserialize<TraySettings>(serializer.Serialize(settings)).DualBridgeEnabled,
+            "The disabled dual bridge did not survive serialization.");
+        Assert(build(null).StartsWith("bridge-triggers ", StringComparison.Ordinal), "A session without settings used the dual bridge.");
+    }
+
     private static void TestAudioHapticsSettings()
     {
         var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
@@ -2167,7 +2278,7 @@ internal static class TrayLearningTests
                 Assert(monitor.SelectGameAudioProcess(out game) == 1001u && game == "Alpha Game",
                     "A detected game was not followed while the bridge is forced on.");
                 monitor.processMemorySource = id => id == 2001u ? 1000 : 0;
-                monitor.installedGames = new InstalledGameDetector(path => path == @"C:\Fake\Emulator.exe");
+                monitor.installedGames = new InstalledGameDetector(path => path == @"C:\Fake\Emulator.exe", null, path => false, id => false);
                 check.Invoke(monitor, new object[] { 2001u, "Browser.exe", @"C:\Fake\Browser.exe", 0L, null, "foreground", true });
                 check.Invoke(monitor, new object[] { 2001u, "Emulator.exe", @"C:\Fake\Emulator.exe", 0L, null, "poll", true });
                 check.Invoke(monitor, new object[] { 2001u, "Emulator.exe", @"C:\Fake\Emulator.exe", 0L, null, "foreground", false });
@@ -2192,22 +2303,39 @@ internal static class TrayLearningTests
         var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         int lookups = 0;
         bool known = false;
-        var detector = new InstalledGameDetector(path => { lookups++; return known; }, () => now);
+        string file = null;
+        uint screen = 0;
+        int screens = 0;
+        var detector = new InstalledGameDetector(path => { lookups++; return known; }, () => now, path => path == file, id => { screens++; return screen == id; });
         string title;
-        Assert(detector.TryGetTitle(@"D:\Lib\steamapps\common\Some Game\bin\x64\game.exe", out title) && title == "Some Game" &&
-            detector.TryGetTitle(@"C:\XboxGames\Other Game\Content\game.exe", out title) && title == "Other Game" && lookups == 0,
+        Assert(detector.TryGetTitle(@"D:\Lib\steamapps\common\Some Game\bin\x64\game.exe", 7, out title) && title == "Some Game" &&
+            detector.TryGetTitle(@"C:\XboxGames\Other Game\Content\game.exe", 7, out title) && title == "Other Game" && lookups == 0,
             "A game in a store folder was not recognized.");
-        Assert(!detector.TryGetTitle(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\tool.exe", out title) &&
-            !detector.TryGetTitle(@"C:\steamapps\common\wallpaper_engine\ui.exe", out title) && lookups == 0,
+        Assert(!detector.TryGetTitle(@"C:\Program Files (x86)\Epic Games\Launcher\Portal\tool.exe", 7, out title) &&
+            !detector.TryGetTitle(@"C:\steamapps\common\wallpaper_engine\ui.exe", 7, out title) && lookups == 0,
             "A store tool was taken for a game.");
-        Assert(!detector.TryGetTitle(null, out title) && !detector.TryGetTitle("game.exe", out title) && lookups == 0,
+        Assert(!detector.TryGetTitle(null, 7, out title) && !detector.TryGetTitle("game.exe", 7, out title) && lookups == 0,
             "A program without a path was taken for a game.");
-        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && lookups == 1, "An ordinary program was taken for a game.");
+        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", 7, out title) && lookups == 1, "An ordinary program was taken for a game.");
         known = true;
-        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && lookups == 1, "A rejected program was looked up again at once.");
+        Assert(!detector.TryGetTitle(@"C:\Tools\emulator.exe", 7, out title) && lookups == 1, "A rejected program was looked up again at once.");
         now = now.AddSeconds(11);
-        Assert(detector.TryGetTitle(@"C:\Tools\emulator.exe", out title) && title == "emulator" && lookups == 2,
+        Assert(detector.TryGetTitle(@"C:\Tools\emulator.exe", 7, out title) && title == "emulator" && lookups == 2,
             "A game registered by Windows after its start was not recognized.");
+        known = false;
+        file = @"C:\Portable\SDL3.dll";
+        Assert(detector.TryGetTitle(@"C:\Portable\port.exe", 7, out title) && title == "port", "A game next to its game libraries was not recognized.");
+        screen = 8;
+        Assert(!detector.TryGetTitle(@"C:\Tools\first.exe", 7, out title) && detector.TryGetTitle(@"C:\Tools\second.exe", 8, out title),
+            "Only the full screen program should have been recognized.");
+        screens = 0;
+        Assert(!detector.TryGetTitle(@"C:\Tools\VLC.exe", 8, out title) && screens == 0, "A video player was taken for a game.");
+        var monitor = new NativeMethods.WindowBounds { Right = 1920, Bottom = 1080 };
+        Assert(NativeMethods.Covers(new NativeMethods.WindowBounds { Right = 1920, Bottom = 1080 }, monitor) &&
+            !NativeMethods.Covers(new NativeMethods.WindowBounds { Right = 1920, Bottom = 1040 }, monitor),
+            "A window above the taskbar was taken for a full screen one.");
+        Assert(NativeMethods.IsBrowserWindow("Chrome_WidgetWin_1") && NativeMethods.IsBrowserWindow("MozillaWindowClass") &&
+            !NativeMethods.IsBrowserWindow("Longshot"), "A browser was not told apart from a game.");
     }
 
     private static void TestStickTouchpadSettings()
@@ -2218,12 +2346,9 @@ internal static class TrayLearningTests
             "The stick touchpad is not off with the FN button by default.");
         Assert(TraySettings.NormalizeChoice("RIGHT", TraySettings.StickTouchpadModes) == "right" &&
                TraySettings.NormalizeChoice("junk --stop", TraySettings.StickTouchpadModes) == "off" &&
-               TraySettings.NormalizeChoice(null, TraySettings.StickTouchpadButtons) == "FN" &&
-               TraySettings.NextChoice("split", TraySettings.StickTouchpadModes) == "off" &&
-               TraySettings.NextChoice("off", TraySettings.StickTouchpadModes) == "right",
-            "Stick touchpad choices are not normalized or cycled correctly.");
+               TraySettings.NormalizeChoice(null, TraySettings.StickTouchpadButtons) == "FN",
+            "Stick touchpad choices are not normalized correctly.");
         Assert(TraySettings.NormalizeChoice("TURBO", TraySettings.StickTouchpadButtonsFor("apex5")) == "FN" &&
-               TraySettings.NextChoice("M4", TraySettings.StickTouchpadButtonsFor("apex5")) == "FN" &&
                TraySettings.NormalizeChoice("TURBO", TraySettings.StickTouchpadButtonsFor("apex6")) == "TURBO",
             "The APEX 5 offers TURBO, which it cannot hold.");
         Assert(!BridgeArguments.Build("none", true, 12, false, 0, stickTouchpadMode: "off", stickTouchpadButton: "FN")
@@ -2502,12 +2627,14 @@ internal static class TrayLearningTests
             stored.HapticThresholdPercent == 40 && settings.GetGameTuning("Alpha") != null,
             "The per-game tuning was not stored under both the normalized name and the title.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Alpha" });
-        Assert(sessionArguments.Contains("--controller-calibration apex4:55:160:40:0:0:400:225") &&
-            sessionArguments.Contains("--controller-calibration apex5:55:160:40:0:1:100:100") &&
+        Assert(sessionArguments.Contains("--controller-calibration apex4:55:160:40:1:0:400:225") &&
+            sessionArguments.Contains("--controller-calibration apex5:55:160:40:1:1:100:100") &&
             sessionArguments.Contains("--controller-calibration apex6:55:100:0:1:0:100:100"),
             "The per-game tuning did not replace the three settings within each model's limits.");
         sessionArguments = (string)builder.Invoke(null, new object[] { "standard", settings, 3, "Beta" });
-        Assert(sessionArguments.EndsWith(arguments, StringComparison.Ordinal),
+        Assert(sessionArguments.Contains("--controller-calibration apex4:0:0:24:1:0:400:225:100") &&
+            sessionArguments.Contains("--controller-calibration apex5:0:0:24:1:1:100:100:40") &&
+            sessionArguments.Contains("--controller-calibration apex6:80:100:0:1:0:100:100:100"),
             "A per-game tuning leaked to another game.");
         restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
         Assert(restored.GetGameTuning("alpha") != null && restored.GetGameTuning("alpha").HapticThresholdPercent == 40,
@@ -3067,6 +3194,8 @@ internal static class TrayLearningTests
         var settings = new TraySettings();
         var a5 = settings.GetControllerCalibration("apex5");
         var a6 = settings.GetControllerCalibration("apex6");
+        a5.EnableRumble = false;
+        a6.EnableRumble = false;
         a6.TriggerStrengthPercent = 70;
         a6.VibrationStrengthPercent = 55;
         a5.TriggerStrengthPercent = 80;
@@ -3074,8 +3203,8 @@ internal static class TrayLearningTests
         var change = settings.BuildLiveTuning("Alpha", "apex6");
         Assert(change != null && change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "Live tuning ignored the APEX 6 calibration.");
-        Assert(change.GripMute == null && change.TriggerEffectsOff == null && change.TouchpadProfile == null &&
-            change.ApexProfileSlot == null, "Live tuning changed fields the settings do not own.");
+        Assert(change.GripMute == true && change.TriggerEffectsOff == true && change.TouchpadProfile == null &&
+            change.ApexProfileSlot == null, "Disabled rumble must mute both channels.");
         change = settings.BuildLiveTuning("Alpha", "apex5");
         Assert(change.TriggerStrengthPercent == 80u && change.VibrationStrengthPercent == 150u,
             "Live tuning ignored the APEX 5 calibration.");
@@ -3094,6 +3223,14 @@ internal static class TrayLearningTests
         change = settings.BuildLiveTuning("Beta", "apex6");
         Assert(change.TriggerStrengthPercent == 70u && change.VibrationStrengthPercent == 55u,
             "A per-game override leaked to another game.");
+        Assert(change.GripMute == true && change.TriggerEffectsOff == true,
+            "A game without an override kept the previous game's rumble channels active.");
+        change = settings.BuildLiveTuning("Alpha", "apex6");
+        Assert(change.GripMute == false && change.TriggerEffectsOff == false,
+            "A game override did not enable its rumble channels.");
+        var unknownArguments = settings.BuildControllerCalibrationArguments();
+        Assert(unknownArguments.Contains("--controller-calibration apex6:0:0:0:1:"),
+            "An unidentified game must begin with silent rumble routing for later live tuning.");
         var manager = new EngineSessionManager();
         try
         {
@@ -4681,14 +4818,14 @@ internal static class TrayLearningTests
                 check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "poll", true });
                 Assert(titles.SequenceEqual(new[] { "Alpha Game" }), "A background game replaced the running game.");
                 Assert(manager.StartSession("Manual bridge", "standard", settings, out error), "The manual bridge did not start: " + error);
-                Assert(arguments.Contains("--controller-calibration apex5:55:65:40:0:"),
+                Assert(arguments.Contains("--controller-calibration apex5:55:65:40:1:"),
                     "The manual bridge ignored the running game's settings, or turned vibration back on.");
                 Assert(manager.ActiveGameTitle == "Manual bridge", "The running game renamed the manual session.");
                 manager.StopSession("Test stop");
 
                 check.Invoke(monitor, new object[] { 8702u, "Beta.exe", betaPath, 0L, null, "foreground", true });
                 Assert(titles.Last() == "Beta Game" && manager.StartSession("Manual bridge", "standard", settings, out error) &&
-                       arguments.Contains("--controller-calibration apex5:100:100:12:0:"),
+                       arguments.Contains("--controller-calibration apex5:0:0:12:1:"),
                     "The game in front kept another game's settings.");
                 manager.StopSession("Test stop");
 
@@ -5485,6 +5622,19 @@ internal static class TrayLearningTests
             "padding on the release tag side should be ignored too");
         Assert(ReleaseSecurity.MatchesReleaseVersion("1.0.2", "1.0.2" + padding),
             "a padded expected version should match an exact product version");
+        Assert(ReleaseSecurity.MatchesReleaseVersion("1.3.0-beta.1" + padding, "v1.3.0-beta.1"),
+            "A pre-release setup was refused for its own release.");
+        Assert(ReleaseSecurity.MatchesReleaseVersion("1.3.0", "v1.3.0-beta.1"),
+            "A numeric package version was refused for its pre-release.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.3.0-beta.1", "1.3.0"),
+            "A pre-release setup was accepted as the final release.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.3.0-beta.1", "1.3.0-beta.2"),
+            "A pre-release setup was accepted for another pre-release.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.2.1-beta.1", "1.3.0-beta.1"),
+            "Another version was accepted because its label matched.");
+        Assert(!ReleaseSecurity.MatchesReleaseVersion("1.3.0-", "1.3.0-") &&
+               !ReleaseSecurity.MatchesReleaseVersion("-beta.1", "-beta.1"),
+            "A malformed pre-release version was accepted.");
         Assert(!ReleaseSecurity.MatchesReleaseVersion("1.0.3" + padding, "1.0.2"),
             "a different patch version must be rejected");
         Assert(!ReleaseSecurity.MatchesReleaseVersion("1.1.2" + padding, "1.0.2"),

@@ -2,6 +2,8 @@
 
 namespace asb::platform {
 
+void setVirtualXInputSlot(std::optional<unsigned int>) noexcept {}
+
 std::vector<unsigned int> connectedXInputGamepads() { return {}; }
 
 std::unique_ptr<XInputGamepad> openXInputGamepad(

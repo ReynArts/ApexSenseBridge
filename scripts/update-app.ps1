@@ -70,7 +70,7 @@ if ($installedVersion -eq "0.0.0") {
 }
 
 if ($installedVersion -eq "0.0.0") {
-    $installedVersion = "1.2.1"
+    $installedVersion = "1.3.0"
 }
 
 Write-Host "Installed Version : v$installedVersion"

@@ -396,12 +396,12 @@ if ($RequireSignatures) {
         (Join-Path $projectRoot "build-win\Release\ApexSenseBridgeTray.exe")))
     $installedEngine = [string](Join-Path $projectRoot "build-win\Release\ApexSenseBridge.exe")
     $setupArguments = [object[]]@(
-        [string](Join-Path $projectRoot "dist\ApexSenseBridge-Setup.exe"), [string]$script:Version, $installedEngine, $null)
+        [string](Join-Path $projectRoot "dist\ApexSenseBridge-Setup.exe"), [string]$releaseLabel, $installedEngine, $null)
     if (-not $trayAssembly.GetType("ApexSenseBridge.Security.ReleaseSecurity", $true).GetMethod(
             "VerifyInstaller").Invoke($null, $setupArguments)) {
         Fail "the built Tray would refuse this setup as an update: $($setupArguments[3])"
     }
-    $packageArguments = [object[]]@([string]$UpdatePackagePath, [string]$script:Version, $installedEngine, $null, $null)
+    $packageArguments = [object[]]@([string]$UpdatePackagePath, [string]$releaseLabel, $installedEngine, $null, $null)
     if (-not $trayAssembly.GetType("ApexSenseBridge.Security.UpdatePackage", $true).GetMethod(
             "Verify").Invoke($null, $packageArguments)) {
         Fail "the built Tray would refuse this update package: $($packageArguments[4])"

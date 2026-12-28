@@ -77,6 +77,84 @@ namespace ApexSenseBridgeTray.Services
             get { lock (sessionStateLock) return preparedLaunch.IsActive; }
         }
 
+        public bool TryGetRunningGameWindow(out IntPtr windowHandle, out string gameTitle)
+        {
+            windowHandle = IntPtr.Zero;
+            gameTitle = null;
+            if (gameListService == null) return false;
+
+            uint[] processIds;
+            try
+            {
+                processIds = (processIdSource ?? NativeMethods.GetProcessIds)();
+            }
+            catch
+            {
+                return false;
+            }
+            if (processIds == null || processIds.Length == 0) return false;
+
+            uint currentProcessId = 0;
+            try { currentProcessId = (uint)Process.GetCurrentProcess().Id; } catch { }
+            long bestArea = 0;
+            var foreground = NativeMethods.GetForegroundWindow();
+            foreach (var processId in processIds)
+            {
+                if (processId == 0 || processId == currentProcessId) continue;
+                string exePath;
+                try
+                {
+                    exePath = (processPathSource ?? NativeMethods.GetProcessPath)(processId);
+                }
+                catch
+                {
+                    continue;
+                }
+                if (string.IsNullOrWhiteSpace(exePath)) continue;
+
+                var fileName = Path.GetFileName(exePath);
+                if (IsSystemOrIgnoredProcess(fileName)) continue;
+                var exeTitle = Path.GetFileNameWithoutExtension(exePath);
+                var folderName = GetParentFolderName(exePath);
+
+                SupportedGame game;
+                string matchedBy;
+                if (!TryResolveGame(exePath, exeTitle, folderName, fileName, out game, out matchedBy))
+                {
+                    continue;
+                }
+
+                IntPtr handle = IntPtr.Zero;
+                try
+                {
+                    using (var process = Process.GetProcessById((int)processId))
+                    {
+                        handle = process.MainWindowHandle;
+                    }
+                }
+                catch
+                {
+                    continue;
+                }
+                if (handle == IntPtr.Zero || !NativeMethods.IsWindowVisible(handle)) continue;
+
+                long area = 0;
+                NativeMethods.RECT rect;
+                if (NativeMethods.GetWindowRect(handle, out rect))
+                {
+                    long width = rect.Right - rect.Left;
+                    long height = rect.Bottom - rect.Top;
+                    if (width > 0 && height > 0) area = width * height;
+                }
+                if (handle != foreground && area < bestArea) continue;
+                bestArea = area;
+                windowHandle = handle;
+                gameTitle = game != null ? game.Title : exeTitle;
+                if (handle == foreground) return true;
+            }
+            return windowHandle != IntPtr.Zero;
+        }
+
         public void TrackPreparedLaunch(string executablePath, string sessionTitle, uint processId)
         {
             if (string.IsNullOrWhiteSpace(executablePath)) return;
@@ -360,8 +438,14 @@ namespace ApexSenseBridgeTray.Services
         {
             string game;
             var processId = SelectGameAudioProcess(out game);
+            checksWithoutGame = processId != 0 ? 0 : checksWithoutGame + 1;
+            if ((processId != 0 || checksWithoutGame >= GameGoneChecks) &&
+                sessionManager.FollowGamePad(processId != 0 ? game : null, settings)) return;
             sessionManager.SetGameProcess(processId, game, settings);
         }
+
+        private const int GameGoneChecks = 10;
+        private int checksWithoutGame;
 
         internal uint SelectGameAudioProcess(out string game)
         {
@@ -607,7 +691,7 @@ namespace ApexSenseBridgeTray.Services
             else if (passiveLearning && detectionSource == "foreground")
             {
                 string title;
-                if (installedGames.TryGetTitle(exePath, out title)) gameAudio.ObserveForcedBridgeGame(pid, title);
+                if (installedGames.TryGetTitle(exePath, pid, out title)) gameAudio.ObserveForcedBridgeGame(pid, title);
             }
         }
 

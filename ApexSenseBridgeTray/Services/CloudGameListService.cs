@@ -200,6 +200,12 @@ namespace ApexSenseBridgeTray.Services
             customGames = next;
         }
 
+        internal bool IsCertifiedGame(string name)
+        {
+            SupportedGame game;
+            return TryFindExactGame(name, out game);
+        }
+
         internal bool IsSupportedGame(string name)
         {
             SupportedGame game;
