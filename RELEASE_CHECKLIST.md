@@ -97,6 +97,25 @@ input path; do not test USB filter removal on a development workstation.
   directly. Switching it back on in the Tray survives the next start.
 - Uninstall removes the `StatisticsOptOut` value with the rest of the key.
 
+## Pre-releases
+
+- The tag and the release label carry a suffix (`v1.3.0-beta.1`, `ASB_RELEASE_LABEL`,
+  `AppReleaseLabel`, the three `AssemblyInformationalVersion`, the CHANGELOG heading);
+  every other version number stays `1.3.0`. Run the workflow from `release/1.3.0`.
+- A tag with a suffix is published as a GitHub pre-release, so 1.2.x is not offered it.
+- The Tray compares the three numbers only: an installed beta is not offered the next
+  beta, nor the final release with the same number. Say so in the release notes.
+
+## Hardware checks for 1.3.0
+
+- Resonance in a real game, with the CPU load; then the blend with the game's rumble.
+- A game with its own DualSense haptics: they are kept, and Resonance comes back after 20 seconds.
+- A game added by hand and set to the Xbox controller: vibration, gyro on the right stick.
+- Two controllers at the same time; one turned off and on again; one controller alone.
+- Start with Windows, activation at launch, waiting for the controller, model swap.
+- Battery level, speaker, microphone and touchpad tests; stick touchpad on an APEX 5.
+- HidHide already active in another application; a real Flydigi firmware update.
+
 ## Hardware checks for 1.2.1
 
 - APEX 6 Pro, firmware 9.0.7.6 or later: in the diagnostic center, a vibration on RT is

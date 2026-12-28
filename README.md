@@ -1,4 +1,4 @@
-# ApexSenseBridge 1.2.1
+# ApexSenseBridge 1.3.0
 
 **Your Flydigi APEX. Native DualSense features. On Windows.**
 
@@ -7,6 +7,11 @@ Flydigi **APEX 4, APEX 5 and APEX 6 Pro** controllers through a virtual DualSens
 APEX 4/5 translate adaptive triggers into FORCEADAPT resistance and audio haptics
 into grip vibration. APEX 6 Pro uses its four voice-coil actuators for native
 haptic audio and translated trigger feedback.
+
+> [!NOTE]
+> **1.3.0 is in public testing (1.3.0-beta.1).** Many of its changes have not been checked
+> with a real controller or in a game yet. The stable version is 1.2.1. See
+> [What's new in 1.3.0](#whats-new-in-130).
 
 **1.2.1 fixes the APEX 6 Pro**: reversed left / right gyro aiming on the `0x99`
 editions with recent firmware, a rare false full trigger pull, and the trigger test
@@ -43,7 +48,8 @@ content instead of being folded down. See
 > validated. You can turn it off at any time (see
 > [how](#2-khz-haptics-on-the-apex-6-pro)).
 
-[Download ApexSenseBridge 1.2.1](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[Download ApexSenseBridge 1.2.1 (stable)](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[1.3.0 test versions](https://github.com/ReynArts/ApexSenseBridge/releases) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
 
@@ -59,6 +65,7 @@ content instead of being folded down. See
 
 ## Contents
 
+- [What's new in 1.3.0](#whats-new-in-130)
 - [What's new in 1.2.1](#whats-new-in-121)
 - [What's new in 1.2.0](#whats-new-in-120)
 - [What's new in 1.1.0](#whats-new-in-110)
@@ -78,6 +85,21 @@ content instead of being folded down. See
 - [Reporting a problem](#reporting-a-problem)
 - [Building from source](#building-from-source)
 - [License and notices](#license--third-party-notices)
+
+---
+
+## What's New in 1.3.0
+
+In public testing. The [changelog](CHANGELOG.md) has the complete list and says what is not checked yet.
+
+- **Resonance (APEX 6 Pro, experimental):** haptics made from the sound of games that have none. See [Resonance](#resonance-sound-haptics-apex-6-pro-experimental).
+- **Two APEX controllers at the same time**, each with its own virtual DualSense. **Not yet checked with two controllers.**
+- **Virtual Xbox controller** for a game that you added. **Not yet checked in a game.**
+- **Add a game missing from the list**, and settings per game under continuous activation.
+- **Start with Windows, activate at launch and wait for the controller**, from the Tray settings.
+- **Battery level in the Tray** (APEX 5 and APEX 6 Pro).
+- **Speaker, microphone and touchpad tests** in Controller Diagnostics.
+- **Touchpad with a stick on the APEX 5.** **Not yet checked with an APEX 5.**
 
 ---
 
@@ -500,14 +522,14 @@ audio endpoints:
   `--microphone-device <endpoint id>`. `ApexSenseBridge.exe audio-devices --json`
   lists usable playback and recording endpoints.
 
-### Sound Haptics (APEX 6 Pro, experimental)
+### Resonance: Sound Haptics (APEX 6 Pro, experimental)
 
 For games that send no DualSense haptics, a small sound recognition model listens
-to the game on your PC and turns shots, explosions, impacts, footsteps and hoofbeats
-into grip vibration. Nothing is recorded or sent.
+to the game on your PC and turns shots, explosions, impacts, footsteps, hoofbeats,
+engines and rain into grip vibration. Nothing is recorded or sent.
 
 - It is on by default for games that are not in the supported list, and off for the
-  games of the list. The **Sound haptics** page of the Tray settings turns it off
+  games of the list. The **Resonance** page of the Tray settings turns it off
   everywhere, and the **Customize** options of a game change it for that game.
 - For a game missing from the list, turn on **Force continuous activation** with
   automatic game detection, or use **Add a game**. The Tray follows an unlisted game once
