@@ -75,6 +75,7 @@ internal static class TrayLearningTests
             TestStartupRegistration();
             TestStartupBridgeActivator();
             TestBridgeControllerWaiter();
+            TestInterruptedSessionExpires();
             TestFirmwareUpdateGuard();
             TestFirmwareUpdatePause();
             TestSharedBridgeArguments();
@@ -1493,6 +1494,60 @@ internal static class TrayLearningTests
                    !manager.AutomaticActivationBlocked, "The lost session could not be started again.");
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestInterruptedSessionExpires()
+    {
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+        var settings = new TraySettings();
+        const string path = @"C:\Fake\Alpha.exe";
+        settings.SetGameExecutable("alphagame", path);
+        var manager = new EngineSessionManager(() => null, "Local\\ASB.ExpiryTest." + Guid.NewGuid().ToString("N"), () => false);
+        using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+        {
+            try
+            {
+                var now = new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
+                bool running = true, listed = true;
+                monitor.retryClock = () => now;
+                monitor.processIdSource = () => listed ? new uint[] { 0, 4, 1001 } : new uint[0];
+                monitor.processPathSource = id => id == 1001 && running ? path : id == 4 ? null : @"C:\Fake\Other Program\other.exe";
+                var recovery = (SessionRecoveryState)typeof(EngineSessionManager)
+                    .GetField("recovery", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(manager);
+                Action<int> wait = seconds =>
+                {
+                    for (int elapsed = 0; elapsed < seconds; elapsed++) { now = now.AddSeconds(1); monitor.ExpireOrphanedRecovery(); }
+                };
+
+                recovery.Offer("Alpha Game", "standard", 0, 1, 15);
+                wait(120);
+                Assert(manager.Recovery.Pending, "The interrupted session was cleared while its game is running.");
+                running = false;
+                wait(24);
+                Assert(manager.Recovery.Pending, "The interrupted session was cleared during a short restart of the game.");
+                listed = false;
+                wait(60);
+                Assert(manager.Recovery.Pending, "A failed process list cleared the interrupted session.");
+                listed = true;
+                wait(40);
+                Assert(!manager.Recovery.Pending && !manager.AutomaticActivationBlocked && manager.StateName == "Stopped",
+                    "The interrupted session stayed after its game was closed.");
+
+                recovery.Offer("Alpha Game", "standard", 0, 1, 15);
+                manager.DismissRecovery();
+                wait(40);
+                Assert(!manager.AutomaticActivationBlocked, "A dismissed session kept automatic detection blocked after its game was closed.");
+
+                recovery.Offer("Alpha Game", "standard", 0, 1, 15, "Playnite");
+                wait(60);
+                Assert(manager.Recovery.Pending, "A session owned by Playnite was cleared.");
+                recovery.Offer("Manual bridge", "standard", 0, 1, 15);
+                settings.ForcedProfile = "standard";
+                wait(60);
+                Assert(manager.Recovery.Pending, "Continuous activation lost its resume offer.");
+            }
+            finally { manager.Dispose(); }
+        }
     }
 
     private static void TestFirmwareUpdateGuard()

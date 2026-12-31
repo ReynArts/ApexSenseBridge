@@ -869,6 +869,10 @@ public:
         // A closed backend is intentionally retained so callers can read its
         // final counters. Drop it only when starting a new session.
         active_.reset();
+        if (libViiperCleanupFailed()) {
+            error = kLibViiperCleanupFailedMessage;
+            return false;
+        }
 
         std::string integratedError;
         if (options_.backend != VirtualDualSenseBackend::Sidecar) {
@@ -878,7 +882,8 @@ public:
                 error.clear();
                 return true;
             }
-            if (options_.backend == VirtualDualSenseBackend::Integrated) {
+            if (options_.backend == VirtualDualSenseBackend::Integrated ||
+                libViiperCleanupFailed()) {
                 error = std::move(integratedError);
                 return false;
             }

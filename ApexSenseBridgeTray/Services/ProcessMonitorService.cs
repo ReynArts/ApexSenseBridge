@@ -57,6 +57,9 @@ namespace ApexSenseBridgeTray.Services
         private DateTime nextForegroundCheckUtc;
         private DateTime nextPreparedLaunchCheckUtc;
         private DateTime nextGameAudioCheckUtc;
+        private DateTime nextRecoveryCheckUtc;
+        private DateTime recoveryGameSeenUtc;
+        private string recoveryGame;
         private readonly GameAudioProcess gameAudio = new GameAudioProcess();
         internal InstalledGameDetector installedGames = new InstalledGameDetector();
         internal Func<uint, long> processMemorySource = GameAudioProcess.WorkingSet;
@@ -284,6 +287,7 @@ namespace ApexSenseBridgeTray.Services
                 PruneExitedTrackedProcesses();
                 PruneStartRetries();
                 PruneManualModeGames();
+                ExpireOrphanedRecovery();
 
                 if (!IsManualBridgeMode()) CancelPreparedLaunch();
                 else if (DateTime.UtcNow >= nextPreparedLaunchCheckUtc)
@@ -353,6 +357,59 @@ namespace ApexSenseBridgeTray.Services
             finally
             {
                 Interlocked.Exchange(ref isPolling, 0);
+            }
+        }
+
+        internal void ExpireOrphanedRecovery()
+        {
+            var recovery = sessionManager.Recovery;
+            if (!recovery.BlocksAutomaticActivation || recovery.Resuming || recovery.Owner != "Tray" ||
+                string.IsNullOrEmpty(recovery.Game) || IsManualBridgeMode())
+            {
+                recoveryGame = null;
+                return;
+            }
+            var now = retryClock();
+            if (recoveryGame != recovery.Game)
+            {
+                recoveryGame = recovery.Game;
+                recoveryGameSeenUtc = now;
+                nextRecoveryCheckUtc = now;
+            }
+            if (now < nextRecoveryCheckUtc) return;
+            nextRecoveryCheckUtc = now.AddSeconds(5);
+            if (IsGameProcessRunning(recovery.Game)) recoveryGameSeenUtc = now;
+            else if (now - recoveryGameSeenUtc >= StartRetryPolicy.GameClosedDelay && sessionManager.ClearRecovery(recovery.Game))
+                LogDetection("The interrupted session of '" + recovery.Game + "' was cleared: the game is closed.");
+        }
+
+        private bool IsGameProcessRunning(string title)
+        {
+            lock (sessionStateLock)
+            {
+                if (processSession.HasSession) return true;
+            }
+            try
+            {
+                var processIds = processIdSource();
+                if (processIds.Length == 0) return true;
+                foreach (var pid in processIds)
+                {
+                    var path = pid != 0 ? processPathSource(pid) : null;
+                    if (string.IsNullOrWhiteSpace(path)) continue;
+                    var fileName = Path.GetFileName(path);
+                    if (IsSystemOrIgnoredProcess(fileName)) continue;
+                    SupportedGame game;
+                    string matchedBy;
+                    if (TryResolveGame(path, Path.GetFileNameWithoutExtension(path), GetParentFolderName(path), fileName, out game, out matchedBy) &&
+                        game != null && string.Equals(game.Title, title, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                return false;
+            }
+            catch (Exception ex)
+            {
+                LogEvent("[IsGameProcessRunning] " + ex.Message);
+                return true;
             }
         }
 

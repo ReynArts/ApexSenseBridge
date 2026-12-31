@@ -110,6 +110,21 @@ namespace ApexSenseBridgeTray.Services
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
         internal void RefreshState() { StateChanged?.Invoke(); }
 
+        internal bool ClearRecovery(string game)
+        {
+            lock (syncLock)
+            {
+                if (activeSession != null || isStarting || isStopping || recovery.Resuming || recovery.Owner != "Tray" ||
+                    !string.Equals(recovery.Game, game, StringComparison.Ordinal)) return false;
+                recovery.Clear();
+                failed = false;
+                lastReason = null;
+                unexpectedExit = false;
+            }
+            StateChanged?.Invoke();
+            return true;
+        }
+
         internal const string FirmwareUpdateReason = "Loc_FirmwareUpdatePaused";
 
         internal BridgeRequest PauseForFirmwareUpdate()
