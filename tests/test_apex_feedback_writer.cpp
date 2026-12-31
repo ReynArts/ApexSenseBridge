@@ -400,6 +400,7 @@ void testApex5WriteSequenceUnchanged() {
         assert(policy->spacing == milliseconds(10));
         assert(policy->rumbleHoldoffAfterTrigger == milliseconds(30));
         assert(!policy->rumbleStopFirst);
+        assert(policy->rumbleSpacing == milliseconds(50));
         if (async) assert(device.startAsyncWrites(error));
         const auto baseline = transport->writeCount();
         const asb::ForceTriggerCommand command{TriggerSide::Right, TriggerMode::Race, {25, 40}};
@@ -421,7 +422,7 @@ void testApex5WriteSequenceUnchanged() {
         assert(all[baseline + 2].bytes == std::vector<std::uint8_t>(stop.begin(), stop.end()));
         if (async) {
             assert(all[baseline + 1].at - all[baseline].at >= milliseconds(30));
-            assert(all[baseline + 2].at - all[baseline + 1].at >= milliseconds(10));
+            assert(all[baseline + 2].at - all[baseline + 1].at >= milliseconds(50));
             assert(device.asyncWriteStats().writes == 3);
         } else {
             assert(device.asyncWriteStats().writes == 0);
@@ -429,6 +430,75 @@ void testApex5WriteSequenceUnchanged() {
         assert(device.triggerWriteStats().writes == 1);
         assert(device.rumbleWriteStats().writes == 2);
     }
+}
+
+void testApex5RumbleSpacingKeepsShortHits() {
+    auto* transport = new RecordingTransport(false);
+    Apex5Device device{TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    assert(device.startAsyncWrites(error));
+    const auto baseline = transport->writeCount();
+    const auto isRumble = [](const RecordedWrite& write, std::uint8_t low, std::uint8_t high) {
+        const auto expected = asb::flydigi::buildRumble(low, high);
+        return write.bytes == std::vector<std::uint8_t>(expected.begin(), expected.end());
+    };
+
+    assert(device.queueRumble(40, 30, error));
+    assert(transport->waitForWrites(baseline + 1));
+    assert(device.queueRumble(200, 20, error));
+    assert(device.queueRumble(0, 0, error));
+    assert(device.queueTriggerRaw({TriggerSide::Right, TriggerMode::Race, {25, 40}}, error));
+    assert(transport->waitForWrites(baseline + 4));
+    assert(device.queueRumble(180, 180, error));
+    assert(transport->waitForWrites(baseline + 5));
+    assert(device.queueRumble(90, 90, error));
+    assert(device.queueRumble(0, 0, error));
+    assert(transport->waitForWrites(baseline + 6));
+    std::this_thread::sleep_for(milliseconds(120));
+    device.stopAsyncWrites();
+
+    const auto all = transport->writes();
+    const std::vector<RecordedWrite> writes(all.begin() + static_cast<std::ptrdiff_t>(baseline),
+                                            all.end());
+    assert(writes.size() == 6);
+    assert(isRumble(writes[0], 40, 30));
+    assert(isTriggerWrite(false, writes[1].bytes));
+    assert(isRumble(writes[2], 200, 0));
+    assert(isRumble(writes[3], 0, 0));
+    assert(isRumble(writes[4], 180, 180));
+    assert(isRumble(writes[5], 0, 0));
+    std::optional<Clock::time_point> previous;
+    for (const auto& write : writes) {
+        if (!isRumbleWrite(false, write.bytes)) continue;
+        assert(!previous || write.at - *previous >= milliseconds(50));
+        previous = write.at;
+    }
+}
+
+void testApex5ContinuousRumbleIsPaced() {
+    auto* transport = new RecordingTransport(false);
+    Apex5Device device{TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    assert(device.startAsyncWrites(error));
+    const auto baseline = transport->writeCount();
+    const auto until = Clock::now() + milliseconds(600);
+    std::uint8_t value = 0;
+    while (Clock::now() < until) {
+        ++value;
+        assert(device.queueRumble(value, static_cast<std::uint8_t>(255 - value), error));
+        std::this_thread::sleep_for(milliseconds(2));
+    }
+    assert(device.queueRumble(0, 0, error));
+    std::this_thread::sleep_for(milliseconds(150));
+    device.stopAsyncWrites();
+
+    const auto writes = transport->writes();
+    assert(writes.size() - baseline >= 4);
+    assert(writes.size() - baseline <= 16);
+    const auto stop = asb::flydigi::buildRumble(0, 0);
+    assert(writes.back().bytes == std::vector<std::uint8_t>(stop.begin(), stop.end()));
 }
 
 void testReceiverSpacesSynchronousVendorWrites() {
@@ -573,6 +643,8 @@ int main() {
     testApex4ShortBurstReachesWriter();
     testApex4PacingAndCounters();
     testApex5WriteSequenceUnchanged();
+    testApex5RumbleSpacingKeepsShortHits();
+    testApex5ContinuousRumbleIsPaced();
     testReceiverSpacesSynchronousVendorWrites();
     testMoveCarriesDeviceState();
     testQueueingWhileWriterStartsAndStops();

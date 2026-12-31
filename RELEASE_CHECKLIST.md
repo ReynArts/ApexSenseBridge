@@ -115,6 +115,10 @@ input path; do not test USB filter removal on a development workstation.
 - Start with Windows, activation at launch, waiting for the controller, model swap.
 - Battery level, speaker, microphone and touchpad tests; stick touchpad on an APEX 5.
 - HidHide already active in another application; a real Flydigi firmware update.
+- APEX 5, USB cable and receiver: vibration still feels right with one change every 50 ms,
+  short hits included; `apex5_rumble_spacing_ms=50` appears in `tray_bridge.log`.
+- APEX 5, receiver, vibration at 100 % (issue #116): one hour of play; after a freeze, look for
+  `Apex 5 input transport after the loss` in the log.
 
 ## Hardware checks for 1.2.2
 

@@ -38,10 +38,13 @@ struct AsyncWriteStats {
     std::uint64_t maximumWriteUs = 0;
 };
 
+inline constexpr std::chrono::milliseconds kApex5RumbleWriteSpacing{50};
+
 struct AsyncWritePolicy {
     std::chrono::milliseconds spacing{};
     std::chrono::milliseconds rumbleHoldoffAfterTrigger{};
     bool rumbleStopFirst = false;
+    std::chrono::milliseconds rumbleSpacing{};
 };
 
 struct FeedbackWriteStats {
@@ -196,6 +199,7 @@ private:
     mutable std::unique_ptr<std::recursive_mutex> writeMutex_{std::make_unique<std::recursive_mutex>()};
     std::chrono::steady_clock::time_point lastVendorWriteAt_{};
     std::chrono::steady_clock::time_point lastTriggerWriteAt_{};
+    std::chrono::steady_clock::time_point lastRumbleWriteAt_{};
     std::chrono::steady_clock::time_point lastApex6ProfileExchangeAt_{};
     bool apex6ParkingEnabled_ = false;
     apex6::ParkedTrigger apex6Parked_ = apex6::ParkedTrigger::None;
@@ -209,6 +213,8 @@ private:
     std::optional<ForceTriggerCommand> pendingLeftTrigger_{};
     std::optional<ForceTriggerCommand> pendingRightTrigger_{};
     std::optional<std::pair<std::uint8_t, std::uint8_t>> pendingRumble_{};
+    std::pair<std::uint8_t, std::uint8_t> latestRumble_{};
+    std::pair<std::uint8_t, std::uint8_t> sentRumble_{};
     std::array<std::chrono::steady_clock::time_point, 3> pendingAt_{};
     std::chrono::steady_clock::time_point rumblePendingSince_{};
     unsigned nextSlot_ = 0;

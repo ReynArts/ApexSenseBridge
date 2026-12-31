@@ -210,6 +210,7 @@ Apex5Device& Apex5Device::operator=(Apex5Device&& other) noexcept {
     if (!writeMutex_) writeMutex_ = std::make_unique<std::recursive_mutex>();
     lastVendorWriteAt_ = other.lastVendorWriteAt_;
     lastTriggerWriteAt_ = other.lastTriggerWriteAt_;
+    lastRumbleWriteAt_ = other.lastRumbleWriteAt_;
     apex6ParkingEnabled_ = other.apex6ParkingEnabled_;
     apex6Parked_ = other.apex6Parked_;
     lastParkedTriggerFrameAt_ = other.lastParkedTriggerFrameAt_;
@@ -561,7 +562,7 @@ bool Apex5Device::writeFeedbackReport(
     const bool ok = transport_->writeOutputReport(report, error);
     const auto finishedAt = std::chrono::steady_clock::now();
     lastVendorWriteAt_ = finishedAt;
-    if (trigger) lastTriggerWriteAt_ = finishedAt;
+    (trigger ? lastTriggerWriteAt_ : lastRumbleWriteAt_) = finishedAt;
     const auto duration = finishedAt - startedAt;
     std::lock_guard statsLock(feedbackStatsMutex_);
     auto& stats = trigger ? triggerWriteStats_ : rumbleWriteStats_;
@@ -1315,7 +1316,8 @@ std::optional<AsyncWritePolicy> Apex5Device::asyncWritePolicy() const noexcept {
                                 std::chrono::milliseconds(0), true};
     }
     if (identity_->isApex5()) {
-        return AsyncWritePolicy{std::chrono::milliseconds(10), std::chrono::milliseconds(30)};
+        return AsyncWritePolicy{std::chrono::milliseconds(10), std::chrono::milliseconds(30), false,
+                                kApex5RumbleWriteSpacing};
     }
     return std::nullopt;
 }
@@ -1345,6 +1347,8 @@ bool Apex5Device::startAsyncWrites(std::string& error) {
         pendingLeftTrigger_.reset();
         pendingRightTrigger_.reset();
         pendingRumble_.reset();
+        latestRumble_ = {};
+        sentRumble_ = {};
         nextSlot_ = 0;
     }
     asyncWriteFailed_.store(false, std::memory_order_relaxed);
@@ -1404,7 +1408,15 @@ bool Apex5Device::queueRumble(std::uint8_t lowFrequencyMotor,
         }
         pendingAt_[2] = std::chrono::steady_clock::now();
         if (!pendingRumble_) rumblePendingSince_ = pendingAt_[2];
-        pendingRumble_ = std::pair{lowFrequencyMotor, highFrequencyMotor};
+        const std::pair next{lowFrequencyMotor, highFrequencyMotor};
+        const auto keepPeak = [](std::uint8_t held, std::uint8_t latest, std::uint8_t sent) {
+            return held > latest && held > sent ? held : latest;
+        };
+        pendingRumble_ = pendingRumble_ && asyncPolicy_.rumbleSpacing.count() > 0
+            ? std::pair{keepPeak(pendingRumble_->first, next.first, sentRumble_.first),
+                        keepPeak(pendingRumble_->second, next.second, sentRumble_.second)}
+            : next;
+        latestRumble_ = next;
     }
     queueSignal_.notify_one();
     return true;
@@ -1471,6 +1483,10 @@ void Apex5Device::writerLoop() {
                 lastTriggerWriteAt_ + asyncPolicy_.rumbleHoldoffAfterTrigger,
                 rumblePendingSince_ + kRumbleMaximumWait);
             if (pendingRumble_ && now < holdoffEnds) rumbleHeldUntil = holdoffEnds;
+            const auto rumbleSpacingEnds = lastRumbleWriteAt_ + asyncPolicy_.rumbleSpacing;
+            if (pendingRumble_ && asyncPolicy_.rumbleSpacing.count() > 0 && now < rumbleSpacingEnds) {
+                rumbleHeldUntil = (std::max)(rumbleHeldUntil, rumbleSpacingEnds);
+            }
             const unsigned firstSlot =
                 rumbleStop && rumbleHeldUntil == std::chrono::steady_clock::time_point{}
                     ? 2u : nextSlot_;
@@ -1500,6 +1516,13 @@ void Apex5Device::writerLoop() {
                 }
                 nextSlot_ = (slot + 1) % 3;
                 queuedAt = pendingAt_[slot];
+                if (rumble) {
+                    sentRumble_ = *rumble;
+                    if (asyncPolicy_.rumbleSpacing.count() > 0 && latestRumble_ != *rumble) {
+                        pendingRumble_ = latestRumble_;
+                        pendingAt_[2] = rumblePendingSince_ = now;
+                    }
+                }
                 break;
             }
         }

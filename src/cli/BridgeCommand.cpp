@@ -154,6 +154,9 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << "Parallel bridge child: session ownership and physical "
                      "isolation are managed by the dual-bridge supervisor.\n";
     }
+#ifdef ASB_RELEASE_LABEL
+    std::cout << "ApexSenseBridge " ASB_RELEASE_LABEL << std::endl;
+#endif
     startup.enter("recovery");
 
     // A controller can go to sleep while a previous session is isolated. The
@@ -1583,6 +1586,7 @@ int commandBridgeTriggers(int argc, char** argv) {
 
     asb::cli::IsolationRefreshGrace isolationRefreshGrace;
     asb::cli::ControllerOutputRestartBudget outputRestartBudget;
+    std::string reportedInputTransport;
     const auto bringUpReturnedController =
         [&](asb::dualsense::DualSenseInputState& fresh, std::string& bringUpError,
             bool& fatal) -> bool {
@@ -1606,6 +1610,12 @@ int commandBridgeTriggers(int argc, char** argv) {
             asb::flydigi::InputTransportStatus transportStatus{};
             if (device->readInputTransportStatus(transportStatus, statusError)) {
                 transport = transportStatus;
+            }
+            const auto transportText = transport
+                ? asb::flydigi::describeInputTransport(*transport) : "unreadable: " + statusError;
+            if (transportText != reportedInputTransport) {
+                reportedInputTransport = transportText;
+                std::cout << "Apex 5 input transport after the loss: " << transportText << std::endl;
             }
             const auto steps = asb::cli::planPhysicalReattach(
                 options.apexProfileSlot, profile, transport);
@@ -1764,6 +1774,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         reattachBudget.record(lostAt);
         isolationRefreshGrace.reset();
         outputRestartBudget.reset();
+        reportedInputTransport.clear();
         std::cout << "Physical APEX lost ("
                   << asb::cli::describePhysicalLossCause(cause)
                   << "); the virtual DualSense stays connected. Waiting up to "
@@ -2736,6 +2747,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                   << "audio_routing_microphone_frames="
                   << audioRoutingStats->microphoneFrames << '\n';
     }
+#ifdef ASB_RELEASE_LABEL
+    std::cout << "asb_release=" ASB_RELEASE_LABEL "\n";
+#endif
     if (!apex6Pro) {
         std::cout << "translated_effects=" << bridgeStats.translated << '\n'
                   << "active_effects=" << bridgeStats.active << '\n'
@@ -2747,9 +2761,6 @@ int commandBridgeTriggers(int argc, char** argv) {
     }
     if (apex6Pro) {
         std::cout << "apex6_hid_reports=" << apex6Stats.hidReports << '\n'
-#ifdef ASB_RELEASE_LABEL
-              << "asb_release=" ASB_RELEASE_LABEL "\n"
-#endif
               << "apex6_trigger_left_updates=" << apex6Stats.triggerLeftUpdates << '\n'
               << "apex6_trigger_right_updates=" << apex6Stats.triggerRightUpdates << '\n'
               << "apex6_trigger_active_updates=" << apex6Stats.triggerActiveUpdates << '\n'
@@ -2917,7 +2928,9 @@ int commandBridgeTriggers(int argc, char** argv) {
     if (apex5) {
         const auto triggerWrites = device->triggerWriteStats();
         const auto rumbleWrites = device->rumbleWriteStats();
-        std::cout << "apex5_trigger_writes=" << triggerWrites.writes << '\n'
+        std::cout << "apex5_rumble_spacing_ms="
+                  << asb::flydigi::kApex5RumbleWriteSpacing.count() << '\n'
+                  << "apex5_trigger_writes=" << triggerWrites.writes << '\n'
                   << "apex5_trigger_writes_over_20ms=" << triggerWrites.slowWrites << '\n'
                   << "apex5_trigger_write_max_us=" << triggerWrites.maximumWriteUs << '\n'
                   << "apex5_rumble_writes=" << rumbleWrites.writes << '\n'

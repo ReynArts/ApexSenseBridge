@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+*Changes made after 1.3.0-beta.1, for the next test version.*
+
+### Changed
+
+- **APEX 5: vibration is sent at most every 50 ms**
+  ([#80](https://github.com/ReynArts/ApexSenseBridge/issues/80), reported by lenfr1, and
+  [#116](https://github.com/ReynArts/ApexSenseBridge/issues/116), reported by
+  Godspeed033). Before, it could change up to 100 times per second. The SDL library, which
+  many games use, now has the same limit for Flydigi controllers, because they stop sending
+  input while they process a vibration change. A short hit between two sends is kept at
+  full strength instead of being skipped, and trigger effects are not slowed down. This
+  should mean fewer input freezes, but it is **not proven to be the cause of these two
+  reports, and not yet checked on an APEX 5**. Fast vibrations may feel less detailed.
+- **`tray_bridge.log` shows the ApexSenseBridge version** at the start of each session,
+  and at the end for every controller, not only the APEX 6 Pro.
+- **APEX 5: the log shows how the controller was set when it froze**, including whether
+  its input was switched off, to help find the cause of
+  [#116](https://github.com/ReynArts/ApexSenseBridge/issues/116).
+
 ## 1.3.0-beta.1
 
 *First public test version of 1.3.0. It is meant for testing: many changes have not been
