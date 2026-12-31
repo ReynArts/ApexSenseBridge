@@ -4,9 +4,11 @@
 #include "platform/SessionControl.h"
 
 #include <algorithm>
+#include <charconv>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <system_error>
 
 namespace asb::cli {
 namespace {
@@ -18,6 +20,14 @@ std::optional<asb::dualsense::VirtualDualSenseBackend> parseBackend(
     if (name == "integrated") return Backend::Integrated;
     if (name == "sidecar") return Backend::Sidecar;
     return std::nullopt;
+}
+
+std::optional<std::uint32_t> parseLightbarColor(std::string_view text) noexcept {
+    if (text.size() != 6) return std::nullopt;
+    std::uint32_t color = 0;
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), color, 16);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) return std::nullopt;
+    return color;
 }
 
 bool parseBoundedPercent(const char* text, unsigned minimum, unsigned maximum,
@@ -149,6 +159,14 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             options.routeRumble = true;
         } else if (value == "--sync-lightbar") {
             options.syncLightbar = true;
+        } else if (value == "--lightbar-color") {
+            const std::string_view text = ++i < argc ? argv[i] : "";
+            options.lightbarColor = parseLightbarColor(text);
+            options.controlLightbarColor = options.lightbarColor || text == "none";
+            if (!options.controlLightbarColor) {
+                error = "--lightbar-color requires RRGGBB or none.";
+                return false;
+            }
         } else if (value == "--lightbar-brightness") {
             if (++i >= argc) {
                 error = "--lightbar-brightness requires an integer percentage from 0 to 100.";
@@ -566,7 +584,8 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
            "[--virtual-pad dualsense|xbox] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
-           "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
+           "[--no-zone-emulation] [--sync-lightbar] [--lightbar-color RRGGBB|none] "
+           "[--lightbar-brightness 0..100] "
            "[--haptic-threshold 0..95] "
            "[--trigger-strength 0..100] [--vibration-strength 0..200] "
            "[--apex6-haptic-gain 100..200] [--apex6-rate 1000|2000] "

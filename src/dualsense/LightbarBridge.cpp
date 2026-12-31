@@ -19,16 +19,20 @@ namespace {
 constexpr auto kApex6MinInterval = std::chrono::milliseconds(1500);
 constexpr std::uint64_t kApex6MaximumWrites = 300;
 constexpr int kApex6ColorTolerance = 12;
+constexpr int kApex5ColorTolerance = 3;
 
 } // namespace
 
 LightbarBridge::LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot,
-                               std::uint8_t maxBrightnessPercent)
+                               std::uint8_t maxBrightnessPercent, bool followGame,
+                               std::optional<LightbarColor> chosenColor)
     : device_(device),
       slot_(slot),
-      maxBrightness_((std::min)(maxBrightnessPercent, std::uint8_t{100})) {
+      maxBrightness_((std::min)(maxBrightnessPercent, std::uint8_t{100})),
+      selector_(followGame, chosenColor, kApex5ColorTolerance) {
     apex6_ = device_.identity() && device_.identity()->isApex6();
     if (apex6_) {
+        selector_.setTolerance(kApex6ColorTolerance);
         std::string apex6Error;
         if (!initializeApex6(apex6Error)) {
             recordFailure(std::move(apex6Error));
@@ -71,15 +75,25 @@ void LightbarBridge::restore() {
         return;
     }
     std::string error;
+    if (!writeOriginal(error)) recordFailure(std::move(error));
+}
+
+bool LightbarBridge::writeOriginal(std::string& error) {
+    if (apex6_) {
+        if (device_.writeApex6Ram(flydigi::apex6::kRamLighting, apex6Backup_, error)) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        error.clear();
+        return device_.writeApex6Ram(flydigi::apex6::kRamLighting, apex6Backup_, error);
+    }
     auto latchedBackup = backupConfig_;
     latchedBackup[2] = 1;
     if (!device_.writeRgbConfig(slot_, latchedBackup, error) ||
         !device_.writeRgbConfigRange(slot_, 0, 1, backupConfig_, error) ||
         !device_.applyProfile(slot_, error)) {
-        recordFailure(std::move(error));
-        return;
+        return false;
     }
     workingConfig_ = backupConfig_;
+    return true;
 }
 
 void LightbarBridge::suspend() {
@@ -96,7 +110,7 @@ bool LightbarBridge::resume() {
     suspend();
     {
         std::lock_guard lock(mutex_);
-        hasWritten_ = false;
+        written_.reset();
         workingConfig_ = backupConfig_;
     }
     failed_.store(false, std::memory_order_relaxed);
@@ -107,34 +121,35 @@ bool LightbarBridge::resume() {
 }
 
 void LightbarBridge::handle(const DualSenseFeedback& feedback) {
-    if (!feedback.hasLightbarColor() || !running_.load(std::memory_order_relaxed)) {
+    if (!feedback.hasLightbarColor() || !selector_.followsGame() ||
+        !running_.load(std::memory_order_relaxed)) {
         return;
     }
 
     updates_.fetch_add(1, std::memory_order_relaxed);
 
-    const std::uint8_t r = feedback.lightbarRed;
-    const std::uint8_t g = feedback.lightbarGreen;
-    const std::uint8_t b = feedback.lightbarBlue;
-
     {
         std::lock_guard lock(mutex_);
-        if (hasTarget_) {
-            const int dr = std::abs(static_cast<int>(r) - static_cast<int>(targetRed_));
-            const int dg = std::abs(static_cast<int>(g) - static_cast<int>(targetGreen_));
-            const int db = std::abs(static_cast<int>(b) - static_cast<int>(targetBlue_));
-            const int tolerance = apex6_ ? kApex6ColorTolerance : 3;
-            if (dr < tolerance && dg < tolerance && db < tolerance) {
-                deduplicated_.fetch_add(1, std::memory_order_relaxed);
-                return;
-            }
+        if (!selector_.observeGame(packLightbarColor(
+                feedback.lightbarRed, feedback.lightbarGreen, feedback.lightbarBlue))) {
+            deduplicated_.fetch_add(1, std::memory_order_relaxed);
+            return;
         }
-        targetRed_ = r;
-        targetGreen_ = g;
-        targetBlue_ = b;
-        hasTarget_ = true;
     }
     cv_.notify_one();
+}
+
+void LightbarBridge::choose(std::optional<LightbarColor> color) {
+    {
+        std::lock_guard lock(mutex_);
+        if (!selector_.choose(color)) return;
+    }
+    cv_.notify_one();
+}
+
+bool LightbarBridge::writePending() const noexcept {
+    const auto selected = selector_.selected();
+    return selected ? selected != written_ : lit_;
 }
 
 void LightbarBridge::workerLoop() noexcept {
@@ -145,19 +160,13 @@ void LightbarBridge::workerLoop() noexcept {
     auto lastSend = std::chrono::steady_clock::now() - kMinInterval;
 
     while (running_.load(std::memory_order_relaxed)) {
-        std::uint8_t r = 0;
-        std::uint8_t g = 0;
-        std::uint8_t b = 0;
+        std::optional<LightbarColor> target;
         bool shouldWrite = false;
 
         {
             std::unique_lock lock(mutex_);
             cv_.wait(lock, [this] {
-                return !running_.load(std::memory_order_relaxed) ||
-                       (hasTarget_ && (!hasWritten_ ||
-                                       targetRed_ != writtenRed_ ||
-                                       targetGreen_ != writtenGreen_ ||
-                                       targetBlue_ != writtenBlue_));
+                return !running_.load(std::memory_order_relaxed) || writePending();
             });
 
             if (!running_.load(std::memory_order_relaxed)) {
@@ -174,11 +183,8 @@ void LightbarBridge::workerLoop() noexcept {
                 }
             }
 
-            r = targetRed_;
-            g = targetGreen_;
-            b = targetBlue_;
-            shouldWrite = !hasWritten_ || r != writtenRed_ ||
-                          g != writtenGreen_ || b != writtenBlue_;
+            target = selector_.selected();
+            shouldWrite = writePending();
         }
 
         if (shouldWrite) {
@@ -187,12 +193,14 @@ void LightbarBridge::workerLoop() noexcept {
                 break;
             }
             std::string err;
-            if (writeWorkingColor(r, g, b, err)) {
+            const bool success = target
+                ? writeWorkingColor(lightbarChannel(*target, 16), lightbarChannel(*target, 8),
+                                    lightbarChannel(*target, 0), err)
+                : writeOriginal(err);
+            if (success) {
                 std::lock_guard lock(mutex_);
-                writtenRed_ = r;
-                writtenGreen_ = g;
-                writtenBlue_ = b;
-                hasWritten_ = true;
+                written_ = target;
+                lit_ = target.has_value();
                 writes_.fetch_add(1, std::memory_order_relaxed);
                 lastSend = std::chrono::steady_clock::now();
             } else {

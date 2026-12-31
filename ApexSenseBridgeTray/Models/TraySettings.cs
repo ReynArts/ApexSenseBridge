@@ -39,6 +39,7 @@ namespace ApexSenseBridgeTray.Models
         public int VibrationStrengthPercent { get; set; }
         public int HapticThresholdPercent { get; set; }
         public bool VibrationAlways { get; set; }
+        public string LightbarColor { get; set; }
 
         public GameTuning()
         {
@@ -54,7 +55,8 @@ namespace ApexSenseBridgeTray.Models
                 TriggerStrengthPercent = Math.Max(0, Math.Min(200, TriggerStrengthPercent)),
                 VibrationStrengthPercent = Math.Max(0, Math.Min(200, VibrationStrengthPercent)),
                 HapticThresholdPercent = Math.Max(0, Math.Min(95, HapticThresholdPercent)),
-                VibrationAlways = VibrationAlways
+                VibrationAlways = VibrationAlways,
+                LightbarColor = TraySettings.NormalizeLightbarColor(LightbarColor)
             };
         }
 
@@ -84,6 +86,7 @@ namespace ApexSenseBridgeTray.Models
         public bool ManualBridgeWaitForever { get; set; }
         public bool EnableRumble { get; set; }
         public bool SyncLightbar { get; set; }
+        public string LightbarColor { get; set; }
         public bool ZoneEmulation { get; set; }
         public bool Apex6Rate2kHz { get; set; }
         public int HapticThresholdPercent { get; set; }
@@ -230,6 +233,27 @@ namespace ApexSenseBridgeTray.Models
             }
         }
 
+        internal static string NormalizeLightbarColor(string color)
+        {
+            var text = (color ?? string.Empty).Trim().TrimStart('#');
+            uint value;
+            return text.Length == 6 && uint.TryParse(text, System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture, out value) ? text.ToUpperInvariant() : null;
+        }
+
+        internal string EffectiveLightbarColor(GameTuning tuning)
+        {
+            return (tuning != null ? NormalizeLightbarColor(tuning.LightbarColor) : null) ?? NormalizeLightbarColor(LightbarColor);
+        }
+
+        internal string BuildLightbarColorArguments(GameTuning tuning)
+        {
+            var color = EffectiveLightbarColor(tuning);
+            if (color != null) return " --lightbar-color " + color;
+            return IsManualMode && HasGameTuning(item => NormalizeLightbarColor(item.LightbarColor) != null)
+                ? " --lightbar-color none" : string.Empty;
+        }
+
         internal SessionTuningChange BuildLiveTuning(string gameTitle, string model)
         {
             if (!IsCalibrationModel(model)) return null;
@@ -245,6 +269,7 @@ namespace ApexSenseBridgeTray.Models
                 VibrationStrengthPercent = (uint)Math.Max(0, vibration)
             };
             if (model == "apex6") AddAudioHaptics(change, gameTitle);
+            if (model != "apex4") change.LightbarColor = SessionTuningChange.EncodeColor(EffectiveLightbarColor(tuning));
             return change;
         }
 
@@ -829,6 +854,7 @@ namespace ApexSenseBridgeTray.Models
                         if (settings.AudioHapticsGames == null) settings.AudioHapticsGames = new Dictionary<string, bool>();
                         if (settings.XboxPadGames == null) settings.XboxPadGames = new List<string>();
                         settings.NormalizeAudioHaptics();
+                        settings.LightbarColor = NormalizeLightbarColor(settings.LightbarColor);
                         return settings;
                     }
                 }

@@ -1,0 +1,84 @@
+<Window x:Class="ApexSenseBridgeTray.LightbarColorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Loc_LightbarColor}"
+        Icon="Resources/app.ico"
+        Width="460" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif"
+        PreviewKeyDown="OnPreviewKeyDown">
+
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/ApexSenseBridgeTray;component/Themes/ConsoleTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ColorChoice" TargetType="Button">
+                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Width" Value="38"/>
+                <Setter Property="Height" Value="38"/>
+                <Setter Property="Margin" Value="0,7"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Fill" CornerRadius="19" Background="{TemplateBinding Background}"
+                                    RenderTransformOrigin="0.5,0.5"/>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Fill" Property="Opacity" Value="0.85"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Fill" Property="RenderTransform">
+                                        <Setter.Value>
+                                            <ScaleTransform ScaleX="1.28" ScaleY="1.28"/>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <Border Style="{StaticResource ConsoleWindowFrame}">
+        <StackPanel Margin="26,20,26,24">
+            <DockPanel Margin="0,0,0,12" Background="Transparent" MouseLeftButtonDown="OnWindowDrag">
+                <Button DockPanel.Dock="Right" Content="&#x2715;" Style="{StaticResource WindowCloseBtn}"
+                        VerticalAlignment="Top" Click="OnCancelClick"/>
+                <TextBlock Text="{DynamicResource Loc_LightbarColor}" FontSize="20" FontWeight="SemiBold"
+                           Foreground="White" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <UniformGrid x:Name="PnlColors" Columns="6" Margin="0,0,0,14"/>
+
+            <Border Style="{StaticResource SettingRow}" Margin="0,0,0,18">
+                <DockPanel>
+                    <Border x:Name="SwatchPreview" DockPanel.Dock="Right" Width="44" Height="24" CornerRadius="12"/>
+                    <TextBlock Text="#" Style="{StaticResource RowLabel}" Margin="0,0,4,0"/>
+                    <TextBox x:Name="TxtHex" MaxLength="7" CharacterCasing="Upper" Background="Transparent" BorderThickness="0"
+                             FontSize="13.5" Foreground="{DynamicResource TextPrimary}" CaretBrush="White" VerticalAlignment="Center"
+                             SelectionBrush="{DynamicResource PlayStationBlue}" TextChanged="OnHexChanged"/>
+                </DockPanel>
+            </Border>
+
+            <UniformGrid Rows="1" Margin="-6,0">
+                <Button x:Name="BtnNone" Style="{StaticResource DialogChoiceButton}" Background="#1FFFFFFF"
+                        Margin="6,0" Click="OnNoneClick">
+                    <TextBlock x:Name="TxtNone" TextWrapping="Wrap" TextAlignment="Center"/>
+                </Button>
+                <Button x:Name="BtnSave" Style="{StaticResource DialogChoiceButton}" Background="#CC1E6FE8" IsDefault="True"
+                        Margin="6,0" Click="OnSaveClick">
+                    <TextBlock Text="{DynamicResource Loc_CustomGameSave}"/>
+                </Button>
+            </UniformGrid>
+        </StackPanel>
+    </Border>
+</Window>

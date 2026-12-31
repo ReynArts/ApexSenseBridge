@@ -103,6 +103,19 @@ void testAudioInterpretation() {
     assert(!interpretSessionTuningAudio(audio, limits).any());
 }
 
+void testColorInterpretation() {
+    assert(!interpretSessionTuningColor(SessionTuningAudio{}.lightbarColor));
+    assert(!interpretSessionTuningColor(kSessionTuningKeep));
+    assert(!interpretSessionTuningColor(0x00FF0000U));
+    assert(!interpretSessionTuningColor(kSessionTuningColorNone | 1U));
+    const auto none = interpretSessionTuningColor(kSessionTuningColorNone);
+    assert(none && !none->color);
+    const auto blue = interpretSessionTuningColor(kSessionTuningColorSet | 0x0000FFU);
+    assert(blue && blue->color == 0x0000FFU);
+    const auto black = interpretSessionTuningColor(kSessionTuningColorSet);
+    assert(black && black->color == 0U);
+}
+
 void testNaming() {
     constexpr std::string_view token = "0123456789abcdef0123456789abcdef";
     assert(sessionTuningMappingName(token) ==
@@ -161,12 +174,14 @@ void testRoundTrip() {
     block->audio.enabled = 1;
     block->audio.processId = 4321;
     block->audio.delayMs = 200;
+    block->audio.lightbarColor = kSessionTuningColorSet | 0x00FF00U;
     writeRequest(block, second);
     assert(tuning->poll(polled, polledAudio));
     assert(polled.sequence == 8U);
     const auto audioChange = interpretSessionTuningAudio(polledAudio, {});
     assert(audioChange.enabled == true && audioChange.processId == 4321U && audioChange.delayMs == 200U);
     assert(!audioChange.strengthPercent && !audioChange.hoovesPercent);
+    assert(interpretSessionTuningColor(polledAudio.lightbarColor)->color == 0x00FF00U);
 
     SessionTuningApplied applied;
     applied.audioHapticState = 2U | kSessionTuningAudioSupported;
@@ -216,6 +231,7 @@ int main() {
     testNaming();
     testInterpretation();
     testAudioInterpretation();
+    testColorInterpretation();
     testRoundTrip();
     return 0;
 }

@@ -49,4 +49,10 @@ SessionTuningAudioChange interpretSessionTuningAudio(
     return change;
 }
 
+std::optional<SessionTuningColorChange> interpretSessionTuningColor(std::uint32_t value) noexcept {
+    if (value == kSessionTuningColorNone) return SessionTuningColorChange{};
+    if ((value & 0xFF000000U) != kSessionTuningColorSet) return std::nullopt;
+    return SessionTuningColorChange{value & 0x00FFFFFFU};
+}
+
 } // namespace asb::platform

@@ -831,6 +831,15 @@
                                                         <TextBlock x:Name="TxtGamePad" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
                                                         <TextBlock Text="{DynamicResource Loc_GamePadTitle}" Style="{StaticResource RowLabel}"/>
                                                     </DockPanel>
+                                                    <DockPanel x:Name="RowGameLightbarColor" Cursor="Hand" Background="Transparent" Margin="0,14,0,2"
+                                                               MouseLeftButtonDown="OnGameLightbarColorClick" ToolTip="{DynamicResource Loc_LightbarColorHint}"
+                                                               Visibility="Collapsed">
+                                                        <Border x:Name="SwatchGameLightbarColor" DockPanel.Dock="Right" Width="44" Height="24" CornerRadius="12"
+                                                                VerticalAlignment="Center"/>
+                                                        <TextBlock x:Name="TxtGameLightbarColor" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"
+                                                                   Text="{DynamicResource Loc_GameTuningUseGlobal}"/>
+                                                        <TextBlock Text="{DynamicResource Loc_LightbarColor}" Style="{StaticResource RowLabel}"/>
+                                                    </DockPanel>
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
@@ -1274,6 +1283,19 @@
                                                     <Path DockPanel.Dock="Left" Data="M 12,2 L 12,5 M 12,19 L 12,22 M 2,12 L 5,12 M 19,12 L 22,12 M 5,5 L 7,7 M 17,17 L 19,19 M 5,19 L 7,17 M 17,7 L 19,5 M 12,8 A 4,4 0 1 0 12.001,8 Z"
                                                           Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
                                                     <TextBlock Text="{DynamicResource Loc_SyncLightbar}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                            </Border>
+
+                                            <Border x:Name="TileSettingLightbarColor" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnSettingLightbarColorClick" ToolTip="{DynamicResource Loc_LightbarColorHint}">
+                                                <DockPanel>
+                                                    <Border x:Name="SwatchLightbarColor" DockPanel.Dock="Right" Width="44" Height="24" CornerRadius="12"
+                                                            VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="TxtLightbarColor" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"
+                                                               Text="{DynamicResource Loc_LightbarColorOriginal}"/>
+                                                    <Path DockPanel.Dock="Left" Data="M 12,3 C 12,3 5,11 5,15 A 7,7 0 0 0 19,15 C 19,11 12,3 12,3 Z"
+                                                          Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_LightbarColor}" Style="{StaticResource RowLabel}"/>
                                                 </DockPanel>
                                             </Border>
 

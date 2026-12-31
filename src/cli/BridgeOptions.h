@@ -42,6 +42,8 @@ struct BridgeCommandOptions {
     bool virtualXbox = false;
     bool routeRumble = false;
     bool syncLightbar = false;
+    bool controlLightbarColor = false;
+    std::optional<std::uint32_t> lightbarColor;
     // Upper limit for the synchronized lightbar; the saved profile brightness
     // is kept when lower.
     unsigned int lightbarBrightnessPercent = 100;

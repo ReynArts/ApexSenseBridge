@@ -51,6 +51,7 @@ public:
         audioCopy.delayMs = loadField(block_->audio.delayMs);
         audioCopy.hoovesPercent = loadField(block_->audio.hoovesPercent);
         audioCopy.keepGameVibration = loadField(block_->audio.keepGameVibration);
+        audioCopy.lightbarColor = loadField(block_->audio.lightbarColor);
         std::atomic_thread_fence(std::memory_order_acquire);
         if (sequence.load(std::memory_order_relaxed) != before) return false;
 

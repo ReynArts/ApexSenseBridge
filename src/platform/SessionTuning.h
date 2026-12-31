@@ -15,6 +15,8 @@ inline constexpr std::uint32_t kSessionTuningKeep = 0xFFFFFFFFU;
 inline constexpr std::uint32_t kSessionTuningNoSlot = 0xFFU;
 inline constexpr std::uint32_t kSessionTuningNoProcess = 0U;
 inline constexpr std::uint32_t kSessionTuningAudioSupported = 0x100U;
+inline constexpr std::uint32_t kSessionTuningColorSet = 0x01000000U;
+inline constexpr std::uint32_t kSessionTuningColorNone = 0x02000000U;
 
 struct SessionTuningRequest {
     std::uint32_t sequence = 0;
@@ -35,7 +37,8 @@ struct SessionTuningAudio {
     std::uint32_t delayMs = kSessionTuningKeep;
     std::uint32_t hoovesPercent = kSessionTuningKeep;
     std::uint32_t keepGameVibration = kSessionTuningKeep;
-    std::uint32_t reserved[3] = {};
+    std::uint32_t lightbarColor = 0;
+    std::uint32_t reserved[2] = {};
 };
 static_assert(sizeof(SessionTuningAudio) == 36);
 
@@ -115,6 +118,13 @@ struct SessionTuningAudioChange {
 [[nodiscard]] SessionTuningAudioChange interpretSessionTuningAudio(
     const SessionTuningAudio& audio,
     const SessionTuningLimits& limits) noexcept;
+
+struct SessionTuningColorChange {
+    std::optional<std::uint32_t> color;
+};
+
+[[nodiscard]] std::optional<SessionTuningColorChange> interpretSessionTuningColor(
+    std::uint32_t value) noexcept;
 
 class SessionTuning {
 public:

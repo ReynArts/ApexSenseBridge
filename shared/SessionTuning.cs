@@ -19,6 +19,12 @@ namespace ApexSenseBridge.Common
         public uint? AudioHapticsDelayMs { get; set; }
         public uint? AudioHapticsHoovesPercent { get; set; }
         public bool? AudioHapticsKeepGameVibration { get; set; }
+        public uint? LightbarColor { get; set; }
+
+        internal static uint EncodeColor(string color)
+        {
+            return color == null ? 0x02000000u : 0x01000000u | Convert.ToUInt32(color, 16);
+        }
     }
 
     internal enum AudioHapticsState
@@ -135,6 +141,7 @@ namespace ApexSenseBridge.Common
                     WriteAudio(16, change.AudioHapticsHoovesPercent);
                     WriteAudio(20, change.AudioHapticsKeepGameVibration.HasValue
                         ? FlagValue(change.AudioHapticsKeepGameVibration) : (uint?)null);
+                    WriteAudio(24, change.LightbarColor);
                     Thread.MemoryBarrier();
                     view.Write(RequestOffset, odd + 1u);
                     return true;

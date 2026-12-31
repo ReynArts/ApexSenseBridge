@@ -78,6 +78,8 @@ internal static class TrayLearningTests
             TestBridgeRestartAfterFailure();
             TestInterruptedSessionExpires();
             TestGameVibrationWhileOff();
+            TestLightbarColorSettings();
+            TestLightbarColorWindow();
             TestFirmwareUpdateGuard();
             TestFirmwareUpdatePause();
             TestSharedBridgeArguments();
@@ -1670,6 +1672,68 @@ internal static class TrayLearningTests
             settings.GetGameTuning("Gamma").TriggerStrengthPercent == 30, "The widget erased the vibration strength of a silent game.");
         Assert(store.SaveGameTuning("Gamma", 5, null, 45u, applied) && settings.GetGameTuning("Gamma").EffectiveVibration(false) == 45 && saves == 2,
             "The vibration chosen in the widget was lost.");
+    }
+
+    private static void TestLightbarColorSettings()
+    {
+        Assert(TraySettings.NormalizeLightbarColor(" #0a64ff ") == "0A64FF" && TraySettings.NormalizeLightbarColor("0A64FF") == "0A64FF",
+            "A valid color was refused.");
+        foreach (var invalid in new[] { null, "", "#12345", "1234567", "GGGGGG", "+12345", "0x1234" })
+            Assert(TraySettings.NormalizeLightbarColor(invalid) == null, "An invalid color was accepted: " + invalid);
+
+        var settings = new TraySettings();
+        Assert(settings.BuildLightbarColorArguments(null) == string.Empty &&
+            settings.BuildLiveTuning("Alpha", "apex5").LightbarColor == 0x02000000u, "A color is sent by default.");
+        settings.LightbarColor = "0A64FF";
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning { LightbarColor = "#ff0000" });
+        Assert(settings.BuildLightbarColorArguments(settings.GetGameTuning("Alpha")) == " --lightbar-color FF0000" &&
+            settings.BuildLightbarColorArguments(settings.GetGameTuning("Beta")) == " --lightbar-color 0A64FF",
+            "The game's color does not replace the default color.");
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").LightbarColor == 0x01FF0000u &&
+            settings.BuildLiveTuning("Beta", "apex5").LightbarColor == 0x010A64FFu &&
+            settings.BuildLiveTuning("Alpha", "apex4").LightbarColor == null, "The live color is wrong, or reached an APEX 4.");
+
+        settings.LightbarColor = null;
+        Assert(settings.BuildLightbarColorArguments(null) == string.Empty, "An automatic session opens the lighting for another game.");
+        settings.ForcedProfile = "standard";
+        Assert(settings.BuildLightbarColorArguments(null) == " --lightbar-color none", "Continuous activation cannot show the running game's color.");
+        settings.SetGameTuning("alpha", "Alpha", null);
+        Assert(settings.BuildLightbarColorArguments(null) == string.Empty, "A removed color is still used.");
+
+        var token = Guid.NewGuid().ToString("N");
+        using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(SessionTuningClient.MappingName(token), 128))
+        using (var view = mapping.CreateViewAccessor(0, 128))
+        {
+            view.Write(0, 0x54425341u);
+            view.Write(4, 1u);
+            using (var client = SessionTuningClient.Open(token))
+            {
+                Assert(client.Submit(new SessionTuningChange { TriggerStrengthPercent = 10 }) && view.ReadUInt32(116) == 0u,
+                    "Another change touched the color.");
+                Assert(client.Submit(new SessionTuningChange { LightbarColor = SessionTuningChange.EncodeColor("0A64FF") }) &&
+                    view.ReadUInt32(116) == 0x010A64FFu && view.ReadUInt32(88) == 0u && view.ReadUInt32(120) == 0u,
+                    "The color did not match the engine layout.");
+            }
+        }
+    }
+
+    private static void TestLightbarColorWindow()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var languages = Directory.GetFiles(Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages"), "*.json");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Assert(languages.Length == 9, "A language is missing.");
+        foreach (var file in languages)
+        {
+            var texts = serializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file, Encoding.UTF8));
+            foreach (var key in new[] { "Loc_LightbarColor", "Loc_LightbarColorHint", "Loc_LightbarColorOriginal" })
+                Assert(texts.ContainsKey(key) && !string.IsNullOrWhiteSpace(texts[key]), key + " is missing in " + Path.GetFileName(file));
+        }
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "LightbarColorWindow.xaml"), Encoding.UTF8);
+        Assert(!window.Contains("BorderBrush") && !window.Contains("Stroke"), "The color window has outlines.");
+        var project = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        Assert(project.Contains("LightbarColorWindow.xaml\"") && project.Contains("LightbarColorWindow.xaml.cs\""),
+            "The color window is not in the project.");
     }
 
     private static void TestFirmwareUpdateGuard()
