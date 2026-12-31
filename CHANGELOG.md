@@ -4,11 +4,10 @@
 
 *Second public test version of 1.3.0, with the changes made since 1.3.0-beta.1. They are
 covered by automated tests. **On a real controller, only the general controller color, the
-general vibration and the automatic restart of the bridge were checked, on an APEX 6 Pro.
-Nothing was checked on an APEX 5 or in a game yet.** It also contains the 1.2.2 fixes for the
+general vibration, the automatic restart of the bridge and Resonance with game videos were
+checked, on an APEX 6 Pro. Nothing was checked on an APEX 5 or in a game yet.** It also contains the 1.2.2 fixes for the
 APEX 5 and Alan Wake 2, which 1.3.0-beta.1 did not have. **If you have 1.3.0-beta.1, install this
-version by hand, once**: the Tray then offers the next ones. Resonance is the same as in
-1.3.0-beta.1. To go back, install 1.2.2.*
+version by hand, once**: the Tray then offers the next ones. To go back, install 1.2.2.*
 
 ### Added
 
@@ -25,6 +24,13 @@ version by hand, once**: the Tray then offers the next ones. Resonance is the sa
 
 ### Changed
 
+- **Resonance 1 prev 12 (experimental, APEX 6 Pro)**, with a new sound recognition model.
+  Car crashes and gear shifts can now be felt, the engine holds better under music, hits that
+  the model hesitates on are felt better in fights, and strong jolts are reduced in menus.
+  Some crashes are felt when there is none, and light contacts are missed, as are the road
+  signs hit in Forza. A crash covered by loud music can be missed too. **Felt on an APEX 6
+  Pro with game videos only, not in a running game yet.** The model file grows from 3.4 to
+  8 MB.
 - **APEX 5: vibration is sent at most every 50 ms**
   ([#80](https://github.com/ReynArts/ApexSenseBridge/issues/80), reported by lenfr1, and
   [#116](https://github.com/ReynArts/ApexSenseBridge/issues/116), reported by

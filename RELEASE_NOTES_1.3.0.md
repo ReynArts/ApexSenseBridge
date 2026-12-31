@@ -13,11 +13,11 @@ This is the second public test version of 1.3.0. The stable version is 1.2.2. Th
 - **The bridge restarts by itself** after a failure, if you chose to wait for the controller indefinitely.
 - **A game can vibrate while grip vibration is off** for the others.
 - An interrupted session no longer blocks its game, and the bridge no longer leaves two virtual controllers visible.
-- Resonance has not changed.
+- **Resonance 1 prev 12:** car crashes and gear shifts can now be felt, the engine holds better under music, hesitant hits are felt better in fights, and strong jolts are reduced in menus.
 
 ## 2. What is new in 1.3.0
 
-- **Resonance (APEX 6 Pro, experimental):** games without DualSense haptics get grip vibration made from their sound: shots, explosions, impacts, footsteps, hoofbeats, engines and rain. Nothing is recorded or sent. This version is Resonance 1 prev 11.
+- **Resonance (APEX 6 Pro, experimental):** games without DualSense haptics get grip vibration made from their sound: shots, explosions, impacts, footsteps, hoofbeats, engines and rain. Nothing is recorded or sent. This version is Resonance 1 prev 12.
 - **Two APEX controllers at the same time**, each with its own virtual DualSense.
 - **Virtual Xbox controller** for a game that you added to the list.
 - **Add a game** that is missing from the list, and per-game settings under continuous activation.
@@ -29,7 +29,7 @@ This is the second public test version of 1.3.0. The stable version is 1.2.2. Th
 
 ## 3. What has not been checked yet
 
-- From section 1, only three things were checked with a real controller, an APEX 6 Pro: the general controller color, the general vibration and the automatic restart of the bridge.
+- From section 1, only four things were checked with a real controller, an APEX 6 Pro: the general controller color, the general vibration, the automatic restart of the bridge, and Resonance with game videos.
 - Still to check from section 1: everything on an APEX 5, the color and the vibration of a single game, a session that was interrupted, the refusal of a second virtual controller, and an automatic update from one test version to the next.
 - Two controllers at the same time, and switching from one to another.
 - The Xbox controller in a game.
@@ -39,6 +39,7 @@ This is the second public test version of 1.3.0. The stable version is 1.2.2. Th
 
 ## 4. Known limits of Resonance
 
+- Some car crashes are felt when there is none. Light contacts, the road signs hit in Forza and crashes covered by loud music are missed.
 - Some footsteps and some engines are missed. Music with drums and some voices can cause light vibrations.
 - The vibration follows the sound by about 100 ms, which you can notice with a wired headset. The delay can be adjusted in the Tray.
 - To turn it off, open the **Resonance** page of the Tray settings.
