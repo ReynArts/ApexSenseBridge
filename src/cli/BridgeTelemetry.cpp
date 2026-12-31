@@ -207,6 +207,8 @@ void writeBridgeTelemetry(std::ostream& output, const BridgeTelemetry& telemetry
            << physicalStats.vendorStaleTriggerGaps << ",\n"
            << "  \"physical_trigger_source_switches\": "
            << physicalStats.triggerSourceSwitches << ",\n"
+           << "  \"physical_trigger_silence_holds\": "
+           << physicalStats.triggerSilenceHolds << ",\n"
            << "  \"physical_trigger_max_xinput\": ["
            << static_cast<unsigned>(physicalStats.triggerSources.xinputMaxL2) << ", "
            << static_cast<unsigned>(physicalStats.triggerSources.xinputMaxR2) << "],\n"

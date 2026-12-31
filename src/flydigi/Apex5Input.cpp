@@ -122,6 +122,21 @@ dualsense::DualSenseInputState composeApex5InputState(
                             batteryPercent, chargeState);
 }
 
+bool Apex5InputComposer::heldPairAgrees(
+    const dualsense::DualSenseInputState& mappedState) const noexcept {
+    const int mappedBalance = static_cast<int>(mappedState.l2) - mappedState.r2;
+    const int heldBalance = static_cast<int>(heldL2_) - heldR2_;
+    return std::abs(mappedBalance - heldBalance) <= kStaleTriggerAgreement;
+}
+
+bool Apex5InputComposer::heldPairPlausible(
+    const dualsense::DualSenseInputState& mappedState) const noexcept {
+    if (heldPairAgrees(mappedState)) return true;
+    const int mappedBalance = static_cast<int>(mappedState.l2) - mappedState.r2;
+    return mappedBalance < static_cast<int>(heldL2_) - kStaleTriggerAgreement &&
+           mappedBalance > kStaleTriggerAgreement - static_cast<int>(heldR2_);
+}
+
 dualsense::DualSenseInputState Apex5InputComposer::compose(
     const dualsense::DualSenseInputState& mappedState,
     const std::optional<dualsense::DualSenseInputState>& vendorState,
@@ -131,20 +146,23 @@ dualsense::DualSenseInputState Apex5InputComposer::compose(
     auto state = vendorState.value_or(mappedState);
     mergeApex5MappedControls(state, mappedState);
     bool independent = false;
-    if (vendorState) {
-        const bool fresh = vendorTriggerAge <= kTriggerFreshness;
-        if (independent_) {
-            const int mappedBalance = static_cast<int>(mappedState.l2) - mappedState.r2;
-            const int vendorBalance = static_cast<int>(vendorState->l2) - vendorState->r2;
-            const bool confirmed = fresh ||
-                std::abs(mappedBalance - vendorBalance) <= kStaleTriggerAgreement;
-            independent = confirmed &&
-                vendorState->l2 >= kIndependentReleaseFloor &&
-                vendorState->r2 >= kIndependentReleaseFloor;
-        } else {
-            independent = fresh &&
-                vendorState->l2 > kIndependentEngageFloor &&
-                vendorState->r2 > kIndependentEngageFloor;
+    if (vendorState && vendorTriggerAge <= kTriggerFreshness) {
+        const bool engaged = vendorState->l2 > kIndependentEngageFloor &&
+            vendorState->r2 > kIndependentEngageFloor;
+        const bool kept = independent_ &&
+            vendorState->l2 >= kIndependentReleaseFloor &&
+            vendorState->r2 >= kIndependentReleaseFloor;
+        independent = engaged || kept;
+        heldL2_ = vendorState->l2;
+        heldR2_ = vendorState->r2;
+        silenceHoldCounted_ = false;
+    } else if (independent_) {
+        independent = vendorTriggerAge <= kHeldPairSilence &&
+            heldPairPlausible(mappedState);
+        if (independent && !silenceHoldCounted_ &&
+            (!vendorState || !heldPairAgrees(mappedState))) {
+            silenceHoldCounted_ = true;
+            ++silenceHolds_;
         }
     }
     if (independent != independent_) {
@@ -152,8 +170,7 @@ dualsense::DualSenseInputState Apex5InputComposer::compose(
         ++switches_;
     }
     if (independent_) {
-        platform::mergeIndependentTriggers(
-            vendorState->l2, vendorState->r2, state);
+        platform::mergeIndependentTriggers(heldL2_, heldR2_, state);
     }
     state.batteryPercent = batteryPercent;
     state.chargeState = chargeState;

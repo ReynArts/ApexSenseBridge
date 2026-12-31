@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **APEX 5: triggers held together no longer let go by themselves during a short input
+  silence** ([#80](https://github.com/ReynArts/ApexSenseBridge/issues/80), reported by
+  lenfr1). When the controller stopped sending its separate trigger values for more than a
+  quarter of a second, or when one trigger moved during a shorter silence, L2 and R2 could
+  both look released and then pressed again, for example with a drawn bow. They are now held
+  for up to one second, unless the controller shows that one was released. If you release
+  both during such a silence, it can be seen up to one second late. The log counts these
+  moments in `input_trigger_silence_holds`. **Found with simulated silences, not yet checked
+  on an APEX 5 or proven to be the cause of this report.**
+
 ## 1.3.0-beta.2
 
 *Second public test version of 1.3.0, with the changes made since 1.3.0-beta.1. They are

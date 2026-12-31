@@ -581,6 +581,22 @@ if(BUILD_TESTING)
     add_test(NAME physical_input_freshness
              COMMAND ApexSenseBridgePhysicalInputFreshnessTests)
 
+    add_executable(ApexSenseBridgeApex5TriggerSilenceTests
+        tests/test_apex5_trigger_silence.cpp
+        src/dualsense/TouchpadStickMapper.cpp
+        src/flydigi/Apex5Input.cpp
+        src/flydigi/Apex5Protocol.cpp
+        src/platform/XInputMapping.cpp
+    )
+    target_include_directories(ApexSenseBridgeApex5TriggerSilenceTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeApex5TriggerSilenceTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeApex5TriggerSilenceTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME apex5_trigger_silence
+             COMMAND ApexSenseBridgeApex5TriggerSilenceTests)
+
     add_executable(ApexSenseBridgePhysicalInputActivityTests
         tests/test_physical_input_activity.cpp
     )

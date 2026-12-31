@@ -27,6 +27,7 @@ int main() {
     telemetry.physicalStats.reports = 21;
     telemetry.physicalStats.vendorReports = 22;
     telemetry.physicalStats.triggerSourceSwitches = 23;
+    telemetry.physicalStats.triggerSilenceHolds = 31;
     telemetry.physicalStats.vendorMaximumGapMs = 64;
     telemetry.physicalStats.activity.r2Oscillations = 24;
     telemetry.physicalStats.activity.bouncedButtons = 0x0420;
@@ -82,6 +83,7 @@ int main() {
     assert(json.find("\"physical_reattaches\": 2") != std::string::npos);
     assert(json.find("\"physical_lost_ms\": 4500") != std::string::npos);
     assert(json.find("\"physical_trigger_source_switches\": 23,") != std::string::npos);
+    assert(json.find("\"physical_trigger_silence_holds\": 31,") != std::string::npos);
     assert(json.find("\"physical_vendor_max_gap_ms\": 64,") != std::string::npos);
     assert(json.find("\"physical_r2_oscillations\": 24,") != std::string::npos);
     assert(json.find("\"physical_bounced_buttons\": 1056,") != std::string::npos);
@@ -149,7 +151,7 @@ int main() {
         "physical_vendor_reports", "physical_vendor_states",
         "physical_vendor_parse_failures", "physical_vendor_read_failures",
         "physical_vendor_max_gap_ms", "physical_vendor_stale_trigger_gaps",
-        "physical_trigger_source_switches", "physical_changes_sticks",
+        "physical_trigger_source_switches", "physical_trigger_silence_holds", "physical_changes_sticks",
         "physical_changes_l2", "physical_changes_r2", "physical_changes_buttons",
         "physical_changes_dpad", "physical_changes_imu", "physical_l2_oscillations",
         "physical_r2_oscillations", "physical_button_bounces",

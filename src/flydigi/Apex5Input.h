@@ -43,6 +43,7 @@ public:
     static constexpr std::uint8_t kIndependentReleaseFloor = 4;
     static constexpr auto kTriggerFreshness = std::chrono::milliseconds(50);
     static constexpr int kStaleTriggerAgreement = 24;
+    static constexpr auto kHeldPairSilence = std::chrono::milliseconds(1000);
 
     [[nodiscard]] dualsense::DualSenseInputState compose(
         const dualsense::DualSenseInputState& mappedState,
@@ -53,10 +54,20 @@ public:
 
     [[nodiscard]] bool independentTriggers() const noexcept { return independent_; }
     [[nodiscard]] std::uint64_t triggerSourceSwitches() const noexcept { return switches_; }
+    [[nodiscard]] std::uint64_t triggerSilenceHolds() const noexcept { return silenceHolds_; }
 
 private:
+    [[nodiscard]] bool heldPairAgrees(
+        const dualsense::DualSenseInputState& mappedState) const noexcept;
+    [[nodiscard]] bool heldPairPlausible(
+        const dualsense::DualSenseInputState& mappedState) const noexcept;
+
     bool independent_ = false;
+    std::uint8_t heldL2_ = 0;
+    std::uint8_t heldR2_ = 0;
     std::uint64_t switches_ = 0;
+    std::uint64_t silenceHolds_ = 0;
+    bool silenceHoldCounted_ = false;
 };
 
 } // namespace asb::flydigi

@@ -577,7 +577,11 @@ int main() {
         staleVendor.compose(bowMapped(230, 220), bowVendor(230, 220), 50ms, 74, 2);
     assert(staleVendor.independentTriggers());
     assert(freshAtBound.l2 == 230 && freshAtBound.r2 == 220);
-    const auto vendorLost = staleVendor.compose(bowMapped(230, 220), std::nullopt, 300ms, 74, 2);
+    const auto vendorSilent = staleVendor.compose(bowMapped(230, 220), std::nullopt, 300ms, 74, 2);
+    assert(staleVendor.independentTriggers());
+    assert(vendorSilent.l2 == 230 && vendorSilent.r2 == 220);
+    assert(vendorSilent.gyroX == 0);
+    const auto vendorLost = staleVendor.compose(bowMapped(230, 220), std::nullopt, 1001ms, 74, 2);
     assert(!staleVendor.independentTriggers());
     assert(vendorLost.l2 == 10 && vendorLost.r2 == 0);
     assert(staleVendor.triggerSourceSwitches() == 4);

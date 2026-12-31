@@ -2566,6 +2566,8 @@ int commandBridgeTriggers(int argc, char** argv) {
               << inputSourceStats.vendorStaleTriggerGaps << '\n'
               << "input_trigger_source_switches="
               << inputSourceStats.triggerSourceSwitches << '\n'
+              << "input_trigger_silence_holds="
+              << inputSourceStats.triggerSilenceHolds << '\n'
               << "input_trigger_max_xinput="
               << static_cast<unsigned>(inputSourceStats.triggerSources.xinputMaxL2) << ','
               << static_cast<unsigned>(inputSourceStats.triggerSources.xinputMaxR2) << '\n'

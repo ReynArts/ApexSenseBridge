@@ -1160,6 +1160,7 @@ public:
         result.vendorParseFailures = vendorParseFailures_;
         result.vendorReadFailures = vendorReadFailures_;
         result.triggerSourceSwitches = composer_.triggerSourceSwitches();
+        result.triggerSilenceHolds = composer_.triggerSilenceHolds();
         result.vendorMaximumGapMs = vendorGaps_.maximumGapMilliseconds();
         result.vendorStaleTriggerGaps = vendorGaps_.staleGaps();
         result.batteryReplies = batteryReplies_;
