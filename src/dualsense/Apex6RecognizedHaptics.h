@@ -43,6 +43,8 @@ private:
     Apex6AudioHapticPipeline rhythm_;
     Apex6EventRecognizer recognizer_;
     Apex6EventGate gate_;
+    Apex6GearShiftDetector gears_;
+    std::vector<std::uint64_t> gearShifts_;
     std::vector<float> scores_;
     std::vector<float> rhythmScores_;
     std::vector<Apex6EffectScores> effectScores_;

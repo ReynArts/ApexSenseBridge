@@ -25,6 +25,7 @@ void Apex6RecognizedHaptics::reset() {
     rhythm_.reset();
     recognizer_.reset();
     gate_.reset();
+    gears_.reset();
 }
 
 void Apex6RecognizedHaptics::process(const float* interleavedStereo, std::size_t frames, const Sink& sink) {
@@ -48,6 +49,14 @@ void Apex6RecognizedHaptics::process(const float* interleavedStereo, std::size_t
     rhythm_.process(interleavedStereo, frames, [&](const DualSenseFeedback& feedback) {
         rhythmMessages_.push_back(feedback);
     });
+    if (expressive()) {
+        const auto& left = rhythm_.leftMoments();
+        const auto& right = rhythm_.rightMoments();
+        for (std::size_t index = 0; index < left.size(); ++index) gate_.addSound(left[index].low, right[index].low);
+        gearShifts_.clear();
+        gears_.process(interleavedStereo, frames, gate_.voices().driving(), gearShifts_);
+        for (const auto at : gearShifts_) gate_.addGearShift(at);
+    }
     std::size_t next = 0;
     bool awake = false;
     action_.processLike(rhythm_, [&](const DualSenseFeedback& feedback) {

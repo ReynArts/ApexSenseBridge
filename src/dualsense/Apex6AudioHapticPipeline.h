@@ -69,6 +69,8 @@ public:
     void process(const float* interleavedStereo, std::size_t frames, const Sink& sink);
     void processLike(const Apex6AudioHapticPipeline& source, const Sink& sink);
     [[nodiscard]] Apex6AudioHapticStats stats() const noexcept;
+    [[nodiscard]] const std::vector<Apex6AudioTranslator::Moment>& leftMoments() const noexcept { return leftMoments_; }
+    [[nodiscard]] const std::vector<Apex6AudioTranslator::Moment>& rightMoments() const noexcept { return rightMoments_; }
     void reset() noexcept;
 
 private:

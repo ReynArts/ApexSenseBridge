@@ -17,10 +17,13 @@ constexpr std::uint32_t kRhythmVersion = 2;
 constexpr std::uint32_t kEffectVersion = 3;
 constexpr std::uint32_t kSecondActionVersion = 4;
 constexpr std::uint32_t kRainVersion = 5;
+constexpr std::uint32_t kVoteVersion = 6;
 constexpr std::size_t kFirstEffects = static_cast<std::size_t>(Apex6Effect::Rain);
 constexpr std::uint32_t kMaximumWidth = 512;
+constexpr std::uint32_t kMaximumNetworks = 8;
 constexpr float kLogOffset = 0.001F;
 constexpr double kWaveformFullScale = 32767.0;
+constexpr std::uint64_t kGearCutAfterMs = 52;
 constexpr double kMotorFullScale = 127.0;
 constexpr double kSmallestBeatLevel = 2.0;
 constexpr double kSmallestThump = 18.0;
@@ -32,8 +35,8 @@ constexpr std::uint64_t kStepScores = 12;
 constexpr double kFaintBlast = 0.001;
 constexpr double kCertainOpening = 0.6;
 constexpr double kDoubtfulOpening = 0.3;
-constexpr double kStrictDecay = 0.99;
-constexpr std::uint64_t kCertainSamples = 100;
+constexpr double kStrictDecay = 0.96;
+constexpr std::uint64_t kCertainSamples = 20;
 constexpr std::size_t kColumnsAtOnce = 4;
 
 double melScale(double frequency) { return 1127.0 * std::log(1.0 + frequency / 700.0); }
@@ -195,17 +198,28 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     };
     if (bytes.size() < kSmallestHeader + sizeof(std::uint32_t) ||
         !std::equal(kMagic.begin(), kMagic.end(), bytes.begin()) ||
-        word(4) < kSingleVersion || word(4) > kRainVersion) {
+        word(4) < kSingleVersion || word(4) > kVoteVersion) {
         error = "this is not a sound recognition model";
         return false;
     }
+    const bool vote = word(4) >= kVoteVersion;
     const bool rain = word(4) >= kRainVersion;
     const bool secondAction = word(4) >= kSecondActionVersion;
     const bool effects = word(4) >= kEffectVersion;
     const bool rhythmic = word(4) >= kRhythmVersion;
     const std::size_t named = (rhythmic ? 1 : 0) + (effects ? kFirstEffects : 0) + (secondAction ? 1 : 0) +
                               (rain ? 1 : 0);
-    const std::size_t header = kSmallestHeader + named * sizeof(std::uint32_t);
+    const std::size_t shapes = kSmallestHeader + named * sizeof(std::uint32_t);
+    if (bytes.size() < shapes + (vote ? sizeof(std::uint32_t) : 0)) {
+        error = "the sound recognition model is truncated";
+        return false;
+    }
+    const std::size_t networkCount = vote ? word(shapes) : 1;
+    if (networkCount == 0 || networkCount > kMaximumNetworks) {
+        error = "the sound recognition model has an unexpected shape";
+        return false;
+    }
+    const std::size_t header = shapes + (vote ? (1 + 2 * networkCount) * sizeof(std::uint32_t) : 0);
     if (bytes.size() < header) {
         error = "the sound recognition model is truncated";
         return false;
@@ -231,23 +245,44 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     }
     const float mean = real(24);
     const float deviation = real(28);
-    if (inputs != 2 * kMels || projection == 0 || projection > kMaximumWidth || hidden == 0 ||
-        hidden > kMaximumWidth || outputs == 0 || outputs > kMaximumWidth ||
+    std::vector<std::array<std::size_t, 2>> widths{{projection, hidden}};
+    bool widthsFit = true;
+    if (vote) {
+        widths.clear();
+        std::size_t projections = 0;
+        std::size_t states = 0;
+        for (std::size_t network = 0; network < networkCount; ++network) {
+            const std::size_t at = shapes + (1 + 2 * network) * sizeof(std::uint32_t);
+            widths.push_back({word(at), word(at + sizeof(std::uint32_t))});
+            projections += widths.back()[0];
+            states += widths.back()[1];
+        }
+        widthsFit = projections == projection && states == hidden;
+    }
+    for (const auto& width : widths) {
+        widthsFit = widthsFit && width[0] != 0 && width[0] <= kMaximumWidth && width[1] != 0 &&
+                    width[1] <= kMaximumWidth;
+    }
+    if (inputs != 2 * kMels || !widthsFit || outputs == 0 || outputs > kMaximumWidth ||
         (rhythmic && rhythmOutput + 1 >= outputs) || !effectsFit ||
         (secondAction && secondActionOutput + 1 >= outputs) || !std::isfinite(mean) ||
         !std::isfinite(deviation) || deviation <= 0.0F) {
         error = "the sound recognition model has an unexpected shape";
         return false;
     }
-    const std::array<std::size_t, 8> sizes{projection * inputs, projection, 3 * hidden * projection,
-                                           3 * hidden * hidden, 3 * hidden, 3 * hidden, outputs * hidden, outputs};
+    std::vector<std::size_t> sizes;
+    for (const auto& [wide, units] : widths) {
+        sizes.insert(sizes.end(),
+                     {wide * inputs, wide, 3 * units * wide, 3 * units * units, 3 * units, 3 * units});
+    }
+    sizes.insert(sizes.end(), {outputs * hidden, outputs});
     std::size_t count = 0;
     for (const auto size : sizes) count += size;
     if (bytes.size() != header + count * sizeof(float)) {
         error = "the sound recognition model is truncated";
         return false;
     }
-    std::array<std::vector<float>, 8> values;
+    std::vector<std::vector<float>> values(sizes.size());
     std::size_t offset = header;
     for (std::size_t index = 0; index < sizes.size(); ++index) {
         values[index].resize(sizes[index]);
@@ -260,11 +295,23 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
             }
         }
     }
-    projectionLayer_.assign(values[0], std::move(values[1]), inputs, 1);
-    inputLayer_.assign(values[2], std::move(values[4]), projection, 3);
-    stateLayer_.assign(values[3], std::move(values[5]), hidden, 3);
-    outputLayer_.assign(values[6], std::move(values[7]), hidden, 1);
-    projection_ = projection;
+    networks_.clear();
+    std::size_t firstState = 0;
+    for (std::size_t index = 0; index < widths.size(); ++index) {
+        const auto [wide, units] = widths[index];
+        auto* own = &values[index * 6];
+        auto& network = networks_.emplace_back();
+        network.hidden = units;
+        network.firstState = firstState;
+        network.projectionLayer.assign(own[0], std::move(own[1]), inputs, 1);
+        network.inputLayer.assign(own[2], std::move(own[4]), wide, 3);
+        network.stateLayer.assign(own[3], std::move(own[5]), units, 3);
+        network.projected.assign(wide, 0.0F);
+        network.fromInput.assign(3 * units, 0.0F);
+        network.fromState.assign(3 * units, 0.0F);
+        firstState += units;
+    }
+    outputLayer_.assign(values[values.size() - 2], std::move(values.back()), hidden, 1);
     hidden_ = hidden;
     outputs_ = outputs;
     rhythmOutput_ = rhythmOutput;
@@ -273,10 +320,7 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     secondActionOutput_ = secondActionOutput;
     mean_ = mean;
     deviation_ = deviation;
-    projected_.assign(projection, 0.0F);
     state_.assign(hidden, 0.0F);
-    fromInput_.assign(3 * hidden, 0.0F);
-    fromState_.assign(3 * hidden, 0.0F);
     answers_.assign(outputs, 0.0F);
     reset();
     return true;
@@ -352,15 +396,21 @@ void Apex6EventRecognizer::advance() {
     }
     previousMel_ = mel_;
     hasPrevious_ = true;
-    projectionLayer_.multiply(features.data(), projected_);
-    for (auto& value : projected_) value = (std::max)(value, 0.0F);
-    inputLayer_.multiply(projected_.data(), fromInput_);
-    stateLayer_.multiply(state_.data(), fromState_);
-    for (std::size_t unit = 0; unit < hidden_; ++unit) {
-        const float resetGate = sigmoid(fromInput_[unit] + fromState_[unit]);
-        const float updateGate = sigmoid(fromInput_[hidden_ + unit] + fromState_[hidden_ + unit]);
-        const float candidate = std::tanh(fromInput_[2 * hidden_ + unit] + resetGate * fromState_[2 * hidden_ + unit]);
-        state_[unit] = (1.0F - updateGate) * candidate + updateGate * state_[unit];
+    for (auto& network : networks_) {
+        const std::size_t hidden = network.hidden;
+        const auto& input = network.fromInput;
+        const auto& before = network.fromState;
+        float* state = state_.data() + network.firstState;
+        network.projectionLayer.multiply(features.data(), network.projected);
+        for (auto& value : network.projected) value = (std::max)(value, 0.0F);
+        network.inputLayer.multiply(network.projected.data(), network.fromInput);
+        network.stateLayer.multiply(state, network.fromState);
+        for (std::size_t unit = 0; unit < hidden; ++unit) {
+            const float resetGate = sigmoid(input[unit] + before[unit]);
+            const float updateGate = sigmoid(input[hidden + unit] + before[hidden + unit]);
+            const float candidate = std::tanh(input[2 * hidden + unit] + resetGate * before[2 * hidden + unit]);
+            state[unit] = (1.0F - updateGate) * candidate + updateGate * state[unit];
+        }
     }
     outputLayer_.multiply(state_.data(), answers_);
 }
@@ -443,7 +493,17 @@ void Apex6EventGate::reset() {
     detector_.reset();
     thumps_.clear();
     rhythmHistory_.clear();
+    sound_.clear();
+    usual_.reset();
+    gearShifts_.clear();
 }
+
+void Apex6EventGate::addSound(double left, double right) {
+    sound_.push_back({left, right});
+    usual_.add(left, right);
+}
+
+void Apex6EventGate::addGearShift(std::uint64_t atMs) { gearShifts_.push_back(atMs + kGearCutAfterMs); }
 
 double Apex6EventGate::delayMs() const noexcept {
     return static_cast<double>(delayBlocks_ * DualSenseFeedback{}.leftHapticSamples.size());
@@ -574,7 +634,8 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 }
                 if (effect) {
                     const auto [effectLeft, effectRight] = loudness(pending, index);
-                    voices_.play(*effect, effectLeft, effectRight);
+                    const double force = *effect == Apex6Effect::Step ? 1.0 : usual_.force(sound_);
+                    voices_.play(*effect, effectLeft, effectRight, force);
                 }
             }
             rhythmHistory_.push_back({pending.rhythm.leftHapticSamples[index] * kMotorFullScale / kWaveformFullScale,
@@ -588,7 +649,12 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 ++thump.age;
             }
             std::erase_if(thumps_, [](const Thump& thump) { return thump.age >= kThumpSamples; });
-            const auto effect = voices_.next();
+            if (!gearShifts_.empty() && gearShifts_.front() <= sample_) {
+                voices_.shiftGear(static_cast<std::size_t>(sample_ - gearShifts_.front()));
+                gearShifts_.pop_front();
+            }
+            const auto effect = voices_.next(sound_.empty() ? nullptr : &sound_.front());
+            if (!sound_.empty()) sound_.pop_front();
             const double effectScale = config_.effectStrength * kWaveformFullScale / kMotorFullScale;
             const auto mix = [&](std::int16_t action, std::int16_t soft, double beat, double voice) {
                 const double sound = blast_ < kFaintBlast
