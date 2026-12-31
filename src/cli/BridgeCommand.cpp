@@ -1473,6 +1473,12 @@ int commandBridgeTriggers(int argc, char** argv) {
         touchpadStickMapper.apply(state, held);
         if (held) asb::dualsense::suppressStickInput(state, options.touchpadStickMode);
     };
+    const bool turboCreateEnabled = asb::dualsense::turboSendsCreate(
+        options.touchpadStickMode, options.touchpadStickButtons);
+    asb::dualsense::TurboCreateMapper turboCreateMapper;
+    const auto applyTurboCreate = [&](asb::dualsense::DualSenseInputState& state) {
+        turboCreateMapper.apply(state, inputSource->touchpadStickButtonMask(), turboCreateEnabled);
+    };
     auto lastInputForwardedAt = std::chrono::steady_clock::now();
     constexpr auto kInputKeepalive = std::chrono::milliseconds(100);
     auto lastBatteryRefreshAt = std::chrono::steady_clock::now();
@@ -2180,6 +2186,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                 touchpadGestureMapper.transform(input, inputObservedAt);
             }
             applyTouchpadStick(input);
+            applyTurboCreate(input);
             // Changed states go out immediately; unchanged ones only as a keepalive.
             forwardInput = !lastForwardedInput || *lastForwardedInput != input ||
                            (inputSource->eventDriven() &&
@@ -2211,6 +2218,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                     touchpadGestureMapper.transform(input, inputObservedAt);
                 }
                 applyTouchpadStick(input);
+                applyTurboCreate(input);
                 forwardInput = !lastForwardedInput ||
                                *lastForwardedInput != input ||
                                inputObservedAt - lastInputForwardedAt >= kInputKeepalive;
@@ -2685,6 +2693,7 @@ int commandBridgeTriggers(int argc, char** argv) {
               << asb::dualsense::touchpadStickModeName(options.touchpadStickMode) << '\n'
               << "touchpad_stick_buttons="
               << asb::dualsense::formatTouchpadStickButtons(options.touchpadStickButtons) << '\n'
+              << "turbo_create_presses=" << turboCreateMapper.presses() << '\n'
               << "touchpad_stick_clicks=" << touchpadStickStats.touchpadClicks << '\n'
               << "touchpad_stick_touch1_activations="
               << touchpadStickStats.touch1Activations << '\n'

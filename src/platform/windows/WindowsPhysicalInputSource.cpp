@@ -1178,11 +1178,12 @@ public:
         mappedGamepad_->setBatteryState(batteryPercent, chargeState);
     }
     [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {
+        const auto now = std::chrono::steady_clock::now();
         if (vendorUnavailable_ || !lastVendorStateAt_ ||
-            std::chrono::steady_clock::now() - *lastVendorStateAt_ > kTouchpadStickFreshness) {
+            now - *lastVendorStateAt_ > kTouchpadStickFreshness) {
             return 0;
         }
-        return latestTouchpadStickButtons_;
+        return turboPulse_.extend(latestTouchpadStickButtons_, now);
     }
 
 private:
@@ -1265,6 +1266,7 @@ private:
         latestTouchpadStickButtons_ =
             flydigi::decodeApex5TouchpadStickButtons(
                 std::span<const std::uint8_t>(report_.data(), bytesRead)).value_or(0);
+        turboPulse_.observe(latestTouchpadStickButtons_, decodedAt);
         independentTriggerFreshness_.observe(decodedAt);
         vendorGaps_.observe(decodedAt);
         ++vendorStates_;
@@ -1356,6 +1358,7 @@ private:
     std::uint64_t batteryReplies_ = 0;
     std::uint64_t vendorReadFailures_ = 0;
     std::uint16_t latestTouchpadStickButtons_ = 0;
+    dualsense::TurboPulseLatch turboPulse_;
     bool vendorUnavailable_ = false;
     PhysicalInputSourceStats stats_{};
     std::atomic<std::uint8_t> currentBatteryPercent_{100};

@@ -4,16 +4,24 @@
 
 *Second public test version of 1.3.0, with the changes made since 1.3.0-beta.1. They are
 covered by automated tests. **On a real controller, only the general controller color, the
-general vibration, the automatic restart of the bridge and Resonance with game videos were
-checked, on an APEX 6 Pro. Nothing was checked on an APEX 5 or in a game yet.** It also contains the 1.2.2 fixes for the
-APEX 5 and Alan Wake 2, which 1.3.0-beta.1 did not have. **If you have 1.3.0-beta.1, install this
-version by hand, once**: the Tray then offers the next ones. To go back, install 1.2.2.*
+general vibration, the automatic restart of the bridge, TURBO as Create and Resonance with
+game videos were checked, on an APEX 6 Pro. Nothing was checked on an APEX 5 or in a game
+yet.** It also contains the 1.2.2 fixes for the APEX 5 and Alan Wake 2, which 1.3.0-beta.1
+did not have. **If you have 1.3.0-beta.1, install this version by hand, once**: the Tray then
+offers the next ones. To go back, install 1.2.2.*
 
 ### Added
 
 - **Receive test versions (beta)**, in the Tray settings. When it is on, the Tray offers the
   newest test version like any other update. It is on by default in a test version and off
   in a stable one. The Playnite extension follows the same setting.
+- **TURBO presses Create on the APEX 5 and APEX 6 Pro**
+  ([#12](https://github.com/ReynArts/ApexSenseBridge/issues/12), requested by
+  ssa5890-hub). View stays the touchpad click, so games and emulators that open their map
+  with Create now have a button for it. It works in every game, without a setting. The APEX 5
+  only sends a short press, even if you hold TURBO. If you chose TURBO as the button to hold
+  for the stick touchpad, it keeps that role and does not press Create. **Checked on an APEX 6
+  Pro, not yet on an APEX 5 or in a game.**
 - **A color of your choice on the controller**
   ([#138](https://github.com/ReynArts/ApexSenseBridge/pull/138), idea by flippo2kk).
   **Controller color** in the Tray settings lights the APEX 5 or APEX 6 Pro during a session,
@@ -62,6 +70,7 @@ version by hand, once**: the Tray then offers the next ones. To go back, install
 
 ### Fixes
 
+- **Controller Diagnostics no longer lights the touchpad when only Create is pressed.**
 - **A test version is now offered the next test version, then the final release.** Before,
   the Tray only asked for the latest stable release and compared `1.3.0` with `1.3.0`, so
   nothing was offered, and the updater considered the new version already installed.

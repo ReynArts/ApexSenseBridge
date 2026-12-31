@@ -9,6 +9,7 @@ This is the second public test version of 1.3.0. The stable version is 1.2.2. Th
 - **Test versions can update themselves:** the Tray offers the next test versions and the final 1.3.0. You can turn this off with **Receive test versions (beta)** in its settings.
 - **All the 1.2.2 fixes are included**, mostly for the APEX 5.
 - **APEX 5:** vibration is sent at most every 50 ms, which should mean fewer input freezes. This is not proven yet.
+- **TURBO presses Create** on the APEX 5 and APEX 6 Pro, for the games that open their map with Create. View stays the touchpad click.
 - **A color of your choice** on the APEX 5 and APEX 6 Pro, for all games or for one game.
 - **The bridge restarts by itself** after a failure, if you chose to wait for the controller indefinitely.
 - **A game can vibrate while grip vibration is off** for the others.
@@ -29,7 +30,7 @@ This is the second public test version of 1.3.0. The stable version is 1.2.2. Th
 
 ## 3. What has not been checked yet
 
-- From section 1, only four things were checked with a real controller, an APEX 6 Pro: the general controller color, the general vibration, the automatic restart of the bridge, and Resonance with game videos.
+- From section 1, only five things were checked with a real controller, an APEX 6 Pro: the general controller color, the general vibration, the automatic restart of the bridge, TURBO as Create, and Resonance with game videos.
 - Still to check from section 1: everything on an APEX 5, the color and the vibration of a single game, a session that was interrupted, the refusal of a second virtual controller, and an automatic update from one test version to the next.
 - Two controllers at the same time, and switching from one to another.
 - The Xbox controller in a game.

@@ -3,6 +3,7 @@
 [← README](../README.md) · [Tray settings](SETTINGS.md) · [Troubleshooting](../TROUBLESHOOTING.md)
 
 - [Touchpad with a stick](#touchpad-with-a-stick-apex-5-and-apex-6-pro)
+- [Create button](#create-button-apex-5-and-apex-6-pro)
 - [Game profiles](#game-profiles)
 - [Rear buttons M1–M4](#rear-buttons-m1m4)
 
@@ -22,6 +23,15 @@ in any game, without a per-game profile. Press the stick to click the touchpad.
   `--touchpad-stick-buttons FN,LM,...`.
 - Available on the APEX 5 and the APEX 6 Pro. The APEX 5 reports TURBO as a short
   pulse, so TURBO cannot be used as the button to hold there.
+
+## Create Button (APEX 5 and APEX 6 Pro)
+
+`View` presses the DualSense touchpad and **TURBO presses Create**, in every game.
+Use TURBO in the games and emulators that open their map or menu with Create.
+
+- The APEX 5 only sends a short press, even while TURBO is held.
+- If TURBO is the button to hold for the stick touchpad, it does not press Create.
+- TURBO is not available on the APEX 4.
 
 ## Game Profiles
 

@@ -90,6 +90,7 @@ void printUsage() {
         << "                  APEX 6: hold a chosen button and move a stick to touch the virtual touchpad, press R3 to click it. Off by default. right = right stick only; center = both sticks from the middle; split = one half per stick.\n"
         << "                  [--touchpad-stick-buttons FN,LM,RM,M1,M2,M3,M4,TURBO|all|none]\n"
         << "                  Buttons that arm the stick touchpad (default FN).\n"
+        << "                  APEX 5 and APEX 6: TURBO presses Create, unless it arms the stick touchpad.\n"
         << "                  [--apex-profile 1..4]\n"
         << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
         << "                  APEX 4: sends the rear buttons as DualSense buttons. Off by default. Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, DpadRight.\n"

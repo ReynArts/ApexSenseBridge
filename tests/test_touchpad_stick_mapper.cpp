@@ -371,5 +371,40 @@ int main() {
         suppressStickInput(untouched, TouchpadStickMode::Off);
         assert(untouched.lx == 1 && untouched.rx == 3);
     }
+    {
+        assert(turboSendsCreate(TouchpadStickMode::Off, kAllTouchpadStickButtons));
+        assert(turboSendsCreate(TouchpadStickMode::RightStick, kTouchpadStickButtonFn));
+        assert(!turboSendsCreate(TouchpadStickMode::RightStick, kTouchpadStickButtonTurbo));
+        assert(!turboSendsCreate(TouchpadStickMode::Split, kAllTouchpadStickButtons));
+
+        TurboCreateMapper mapper;
+        DualSenseInputState state{};
+        state.buttons = button::kTouchpadClick;
+        mapper.apply(state, kTouchpadStickButtonFn, true);
+        assert(state.buttons == button::kTouchpadClick && mapper.presses() == 0);
+        mapper.apply(state, kTouchpadStickButtonTurbo | kTouchpadStickButtonM1, true);
+        assert(state.buttons == (button::kTouchpadClick | button::kCreate));
+        state = {};
+        mapper.apply(state, kTouchpadStickButtonTurbo, true);
+        assert(state.buttons == button::kCreate && mapper.presses() == 1);
+        state = {};
+        mapper.apply(state, 0, true);
+        assert(state.buttons == 0);
+        mapper.apply(state, kTouchpadStickButtonTurbo, true);
+        assert(mapper.presses() == 2);
+        state = {};
+        mapper.apply(state, kTouchpadStickButtonTurbo, false);
+        assert(state.buttons == 0 && mapper.presses() == 2);
+    }
+    {
+        const TurboPulseLatch::Clock::time_point start{};
+        TurboPulseLatch latch;
+        assert(latch.extend(kTouchpadStickButtonM2, start) == kTouchpadStickButtonM2);
+        latch.observe(kTouchpadStickButtonTurbo, start);
+        latch.observe(0, start + std::chrono::milliseconds(1));
+        assert(latch.extend(kTouchpadStickButtonM2, start + std::chrono::milliseconds(59)) ==
+               (kTouchpadStickButtonM2 | kTouchpadStickButtonTurbo));
+        assert(latch.extend(0, start + TurboPulseLatch::kMinimumPress) == 0);
+    }
     return 0;
 }

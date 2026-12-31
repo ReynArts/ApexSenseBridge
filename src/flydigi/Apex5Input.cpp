@@ -93,8 +93,7 @@ std::optional<std::uint16_t> decodeApex5TouchpadStickButtons(
         report[3] != kCmdOperatorData) {
         return std::nullopt;
     }
-    return dualsense::apex5TouchpadStickButtons(
-        dualsense::touchpadStickButtonsFromRaw(report[14], report[15]));
+    return dualsense::touchpadStickButtonsFromRaw(report[14], report[15]);
 }
 
 void mergeApex5MappedControls(

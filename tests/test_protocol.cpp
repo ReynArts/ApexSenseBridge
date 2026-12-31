@@ -336,10 +336,11 @@ int main() {
     assert(apex5StickButtons(0x40, 0) == dualsense::kTouchpadStickButtonLM);
     assert(apex5StickButtons(0x80, 0) == dualsense::kTouchpadStickButtonRM);
     assert(apex5StickButtons(0, 0x01) == dualsense::kTouchpadStickButtonFn);
-    assert(apex5StickButtons(0, 0x02) == std::uint16_t{0});
+    assert(apex5StickButtons(0, 0x02) == dualsense::kTouchpadStickButtonTurbo);
     assert(apex5StickButtons(0, 0x08) == std::uint16_t{0});
     assert(apex5StickButtons(0x40, 0x03) ==
-           (dualsense::kTouchpadStickButtonLM | dualsense::kTouchpadStickButtonFn));
+           (dualsense::kTouchpadStickButtonLM | dualsense::kTouchpadStickButtonFn |
+            dualsense::kTouchpadStickButtonTurbo));
     auto apex5IdentityReport = apex5Input;
     apex5IdentityReport[3] = 0x01;
     assert(!decodeApex5TouchpadStickButtons(apex5IdentityReport));

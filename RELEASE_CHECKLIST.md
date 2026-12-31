@@ -122,6 +122,9 @@ input path; do not test USB filter removal on a development workstation.
   short hits included; `apex5_rumble_spacing_ms=50` appears in `tray_bridge.log`.
 - APEX 5, receiver, vibration at 100 % (issue #116): one hour of play; after a freeze, look for
   `Apex 5 input transport after the loss` in the log.
+- TURBO as Create, on an APEX 6 Pro (press and hold) and an APEX 5 (short press): Controller
+  Diagnostics lights Create alone, View still lights the touchpad, and TURBO chosen for the
+  stick touchpad does not press Create. Rapid fire set with TURBO still works.
 - Controller color, general and for one game, on an APEX 5 and an APEX 6 Pro: the Space
   Station lighting comes back at the end of the session.
 - Continuous activation with the indefinite wait: a bridge that stopped by itself restarts.

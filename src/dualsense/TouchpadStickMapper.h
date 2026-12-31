@@ -2,6 +2,7 @@
 
 #include "dualsense/DualSenseInput.h"
 
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -42,6 +43,46 @@ inline constexpr std::uint16_t kTouchpadStickButtonCount = 8;
     return static_cast<std::uint16_t>(mask & ~kTouchpadStickButtonTurbo);
 }
 void suppressStickInput(DualSenseInputState& state, TouchpadStickMode mode) noexcept;
+
+[[nodiscard]] constexpr bool turboSendsCreate(TouchpadStickMode mode,
+                                              std::uint16_t touchpadButtons) noexcept {
+    return mode == TouchpadStickMode::Off ||
+           (touchpadButtons & kTouchpadStickButtonTurbo) == 0;
+}
+
+class TurboCreateMapper {
+public:
+    void apply(DualSenseInputState& state, std::uint16_t heldButtons, bool enabled) noexcept {
+        const bool pressed = enabled && (heldButtons & kTouchpadStickButtonTurbo) != 0;
+        if (pressed) {
+            state.buttons = static_cast<std::uint16_t>(state.buttons | button::kCreate);
+            if (!pressed_) ++presses_;
+        }
+        pressed_ = pressed;
+    }
+    [[nodiscard]] std::uint64_t presses() const noexcept { return presses_; }
+
+private:
+    bool pressed_ = false;
+    std::uint64_t presses_ = 0;
+};
+
+class TurboPulseLatch {
+public:
+    using Clock = std::chrono::steady_clock;
+    static constexpr auto kMinimumPress = std::chrono::milliseconds(60);
+
+    void observe(std::uint16_t buttons, Clock::time_point now) noexcept {
+        if ((buttons & kTouchpadStickButtonTurbo) != 0) seenAt_ = now;
+    }
+    [[nodiscard]] std::uint16_t extend(std::uint16_t buttons, Clock::time_point now) const noexcept {
+        return seenAt_ && now - *seenAt_ < kMinimumPress
+            ? static_cast<std::uint16_t>(buttons | kTouchpadStickButtonTurbo) : buttons;
+    }
+
+private:
+    std::optional<Clock::time_point> seenAt_;
+};
 
 struct TouchpadStickStats {
     std::uint64_t touch1Activations = 0;
