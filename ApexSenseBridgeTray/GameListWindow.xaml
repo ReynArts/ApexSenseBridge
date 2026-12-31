@@ -1141,6 +1141,20 @@
                                                 </DockPanel>
                                             </Border>
 
+                                            <Border x:Name="TileSettingPreReleases" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnSettingPreReleasesToggled" ToolTip="{DynamicResource Loc_PreReleasesHint}">
+                                                <DockPanel>
+                                                    <Border x:Name="BadgeSettingPreReleases" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                            Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="DotSettingPreReleases" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
+                                                                 Fill="{DynamicResource TextMuted}"/>
+                                                    </Border>
+                                                    <Path DockPanel.Dock="Left" Data="M 12,4 L 12,15 M 7,10 L 12,15 L 17,10 M 5,20 L 19,20"
+                                                          Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_PreReleases}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                            </Border>
+
                                             <Border x:Name="TileSettingVersionStats" Style="{StaticResource SettingRow}" Cursor="Hand"
                                                     MouseLeftButtonDown="OnSettingVersionStatsToggled" ToolTip="{DynamicResource Loc_VersionStatsHint}">
                                                 <DockPanel>

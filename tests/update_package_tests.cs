@@ -45,6 +45,7 @@ internal static class UpdatePackageTests
         var subject = UpdatePackage.SignerSubjectReader;
         var version = UpdatePackage.InstalledVersionReader;
         var registry = UpdatePackage.InstalledRegistryReader;
+        var release = UpdatePackage.ReleaseReader;
         try
         {
             UseFakeEnvironment();
@@ -58,6 +59,7 @@ internal static class UpdatePackageTests
             TestDuplicateEntriesRejected();
             TestSizeLimits();
             TestVersionRules();
+            TestPreReleaseRules();
             TestSignerRules();
             TestManifestStrictness();
             TestDriversMatch();
@@ -73,6 +75,7 @@ internal static class UpdatePackageTests
             UpdatePackage.SignerSubjectReader = subject;
             UpdatePackage.InstalledVersionReader = version;
             UpdatePackage.InstalledRegistryReader = registry;
+            UpdatePackage.ReleaseReader = release;
         }
 
         return assertions;
@@ -84,6 +87,7 @@ internal static class UpdatePackageTests
         UpdatePackage.InstalledTrustCheck = path => true;
         UpdatePackage.SignerSubjectReader = path => Publisher;
         UpdatePackage.InstalledVersionReader = path => new Version(1, 0, 0);
+        UpdatePackage.ReleaseReader = path => null;
         UpdatePackage.InstalledRegistryReader = DriverRegistry("0.9.8.0", "1.5.230");
     }
 
@@ -648,6 +652,53 @@ internal static class UpdatePackageTests
             out manifest, out error), "a missing installed engine must be rejected");
         Assert(!UpdatePackage.Verify(zip, "1.2.0", null, out manifest, out error),
             "a null installed engine must be rejected");
+    }
+
+    private static void TestPreReleaseRules()
+    {
+        string directory = NewCaseDirectory("pre-release");
+        string zip = BuildPackage(directory, StandardFiles(), "1.3.0");
+        string engine = System.IO.Path.Combine(directory, "ApexSenseBridge.exe");
+        File.WriteAllText(engine, "installed engine");
+        var installedVersion = UpdatePackage.InstalledVersionReader;
+        var releaseReader = UpdatePackage.ReleaseReader;
+        try
+        {
+            UpdatePackage.InstalledVersionReader = path => new Version(1, 3, 0);
+            Func<string, string, string, bool> verify = (installed, packaged, expected) =>
+            {
+                UpdatePackage.ReleaseReader = path => path == engine ? installed : packaged;
+                UpdatePackageManifest manifest;
+                string error;
+                return UpdatePackage.Verify(zip, expected, engine, out manifest, out error);
+            };
+            Func<string, string, bool> same = (installed, packaged) =>
+            {
+                UpdatePackage.ReleaseReader = path => installed;
+                return UpdatePackage.IsSameRelease(new UpdatePackageManifest { Release = packaged }, engine);
+            };
+
+            Assert(verify("1.3.0-beta.1", "1.3.0-beta.2", "1.3.0-beta.2"), "the next beta must be accepted");
+            Assert(verify("1.3.0-beta.9", "1.3.0-beta.10", "1.3.0-beta.10"), "beta.10 must follow beta.9");
+            Assert(verify("1.3.0-beta.2", "1.3.0", "1.3.0"), "the final release must replace its beta");
+            Assert(!verify("1.3.0-beta.2", "1.3.0-beta.1", "1.3.0-beta.1"), "an older beta must be rejected");
+            Assert(!verify("1.3.0", "1.3.0-beta.2", "1.3.0-beta.2"), "a beta must not replace its final release");
+            Assert(!verify("1.3.0-beta.1", "1.3.0-beta.2", "1.3.0-beta.3") &&
+                   !verify("1.3.0-beta.1", "1.3.0-beta.2", "1.3.0"),
+                "a package holding another release than the selected one must be rejected");
+            Assert(!verify("1.3.0-beta.1", null, "1.3.0-beta.2"),
+                "a beta package without a readable release must be rejected");
+            Assert(verify(null, null, "1.3.0"), "a final package without a readable release must still be accepted");
+
+            Assert(!same("1.3.0-beta.1", "1.3.0-beta.2") && !same("1.3.0-beta.2", "1.3.0") &&
+                   same("1.3.0-beta.2", "1.3.0-beta.2") && same("1.3.0", "1.3.0") && same(null, "1.3.0"),
+                "only the very same release counts as already installed");
+        }
+        finally
+        {
+            UpdatePackage.InstalledVersionReader = installedVersion;
+            UpdatePackage.ReleaseReader = releaseReader;
+        }
     }
 
     private static void TestSignerRules()

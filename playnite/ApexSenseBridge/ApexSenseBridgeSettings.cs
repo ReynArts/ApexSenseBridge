@@ -428,7 +428,7 @@ namespace ApexSenseBridge
             }
         }
 
-        public string CurrentVersionDisplay => "v" + UpdateManager.GetCurrentVersion().ToString(3);
+        public string CurrentVersionDisplay => "v" + UpdateManager.GetCurrentRelease();
 
         public string ConfiguredExecutablePath
         {

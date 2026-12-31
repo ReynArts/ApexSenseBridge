@@ -102,6 +102,7 @@ namespace ApexSenseBridgeTray.Models
         public string Language { get; set; }
         public bool SendVersionStats { get; set; }
         public string InstallId { get; set; }
+        public bool? ReceivePreReleases { get; set; }
         public string StatisticsOptOutApplied { get; set; }
         // The support callout is introduced once, then never again.
         public bool SupportHintShown { get; set; }
@@ -553,6 +554,11 @@ namespace ApexSenseBridgeTray.Models
             }
         }
 
+        public bool AcceptsPreReleases(string currentVersion)
+        {
+            return ReceivePreReleases ?? ApexSenseBridge.Security.ReleaseVersion.IsPreRelease(currentVersion);
+        }
+
         public bool IsUpdatePackageBlocked(string version)
         {
             string normalized = UpdateLaunchPolicy.NormalizeVersion(version);
@@ -830,23 +836,14 @@ namespace ApexSenseBridgeTray.Models
 
         internal static string NormalizeVersion(string version)
         {
-            Version parsed;
-            if (string.IsNullOrWhiteSpace(version) ||
-                !Version.TryParse(version.Trim().TrimStart('v', 'V'), out parsed))
-            {
-                return null;
-            }
-            return string.Format(System.Globalization.CultureInfo.InvariantCulture,
-                "{0}.{1}.{2}", parsed.Major, parsed.Minor, Math.Max(parsed.Build, 0));
+            return ApexSenseBridge.Security.ReleaseVersion.Normalize(version);
         }
 
         internal static bool IsSameOrNewer(string candidate, string reference)
         {
-            Version left;
-            Version right;
-            return Version.TryParse(NormalizeVersion(candidate), out left) &&
-                   Version.TryParse(NormalizeVersion(reference), out right) &&
-                   left >= right;
+            int order;
+            return ApexSenseBridge.Security.ReleaseVersion.TryCompare(candidate, reference, out order) &&
+                   order >= 0;
         }
 
         internal static bool ShouldTryPackage(string packageUrl, string latestVersion,

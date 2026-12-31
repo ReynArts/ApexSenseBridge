@@ -534,7 +534,7 @@ namespace ApexSenseBridgeTray
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
                 TileSettingNotifications, TileSettingRecentGames, TileSettingAutostart, TileSettingStartBridge,
-                TileSettingWaitController, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingWaitController, TileSettingPreReleases, TileSettingVersionStats, TileSettingLanguage,
                 RowGripVibrations, RowTriggerStrength, RowVibrationStrength, RowVibrationThreshold,
                 TileSettingZoneEmulation, TileSettingApex6Rate2kHz,
                 TileSettingSyncLightbar, RowLightbarBrightness,
@@ -1201,6 +1201,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
                 else if (item == TileSettingStartBridge) OnSettingStartBridgeToggled(null, null);
                 else if (item == TileSettingWaitController) OnSettingWaitControllerToggled(null, null);
+                else if (item == TileSettingPreReleases) OnSettingPreReleasesToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
@@ -3495,6 +3496,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, StartupRegistrationService.IsEnabled());
             UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingWaitController, DotSettingWaitController, settings.ManualBridgeWaitForever);
+            UpdateSettingToggle(BadgeSettingPreReleases, DotSettingPreReleases, AcceptsPreReleases());
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingDualBridge, DotSettingDualBridge, settings.DualBridgeEnabled);
             UpdateSettingToggle(BadgeSettingDualRumbleMirror, DotSettingDualRumbleMirror, settings.DualRumbleMirrorEnabled);
@@ -4239,6 +4241,20 @@ namespace ApexSenseBridgeTray
         {
             var app = Application.Current as App;
             return app != null && app.IsWaitingForController;
+        }
+
+        private bool AcceptsPreReleases()
+        {
+            return settings.AcceptsPreReleases(updateChecker != null ? updateChecker.GetCurrentVersion() : null);
+        }
+
+        private async void OnSettingPreReleasesToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.ReceivePreReleases = !AcceptsPreReleases();
+            settings.Save();
+            UpdateSettingsView();
+            if (settings.ReceivePreReleases == true && updateChecker != null) await updateChecker.CheckForUpdatesAsync(true);
         }
 
         private void OnSettingVersionStatsToggled(object sender, MouseButtonEventArgs e)

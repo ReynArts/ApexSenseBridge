@@ -169,7 +169,7 @@ namespace ApexSenseBridgeUpdater
                 {
                     try
                     {
-                        registry.WriteVersion(options.ExpectedVersion);
+                        registry.WriteVersion(manifest.Version);
                     }
                     catch (Exception ex)
                     {
@@ -206,7 +206,8 @@ namespace ApexSenseBridgeUpdater
                 Version package;
                 if (installed == null || !Version.TryParse(manifest.Version, out package)) return false;
                 return package.Major == installed.Major && package.Minor == installed.Minor &&
-                       package.Build == Math.Max(installed.Build, 0);
+                       package.Build == Math.Max(installed.Build, 0) &&
+                       UpdatePackage.IsSameRelease(manifest, enginePath);
             }
             catch (Exception)
             {

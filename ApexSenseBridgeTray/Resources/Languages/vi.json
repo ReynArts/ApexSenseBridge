@@ -157,6 +157,8 @@
   "Loc_ManualBridgeWaitForever": "Chờ tay cầm vô thời hạn",
   "Loc_ManualBridgeWaitForeverHint": "Với “Bắt buộc kích hoạt liên tục”, tiếp tục chờ khi tay cầm tắt và khởi động cầu nối ngay khi tay cầm trở lại, thay vì bỏ cuộc.",
   "Loc_ManualBridgeWaitingInfo": "Không tìm thấy tay cầm. Cầu nối sẽ tự động khởi động khi tay cầm trở lại.",
+  "Loc_PreReleases": "Nhận phiên bản thử nghiệm (beta)",
+  "Loc_PreReleasesHint": "Cũng đề xuất các phiên bản còn đang thử nghiệm, trước bản chính thức.",
   "Loc_VersionStats": "Thống kê phiên bản ẩn danh",
   "Loc_VersionStatsHint": "Chỉ gửi phiên bản ứng dụng và mã cài đặt ngẫu nhiên khi kiểm tra cập nhật. Không lưu địa chỉ IP.",
   "Loc_SyncLightbar": "Đồng bộ thanh sáng DualSense (RGB)",

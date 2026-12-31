@@ -379,4 +379,115 @@ namespace ApexSenseBridge.Security
             }
         }
     }
+
+    internal static class ReleaseVersion
+    {
+        internal static string Normalize(string value)
+        {
+            Version core;
+            string[] label;
+            if (!TryParse(value, out core, out label)) return null;
+            string text = CoreText(core);
+            return label.Length == 0 ? text : text + "-" + string.Join(".", label);
+        }
+
+        internal static string Core(string value)
+        {
+            Version core;
+            string[] label;
+            return TryParse(value, out core, out label) ? CoreText(core) : null;
+        }
+
+        internal static bool IsPreRelease(string value)
+        {
+            Version core;
+            string[] label;
+            return TryParse(value, out core, out label) && label.Length > 0;
+        }
+
+        internal static bool IsNewer(string candidate, string reference)
+        {
+            int order;
+            return TryCompare(candidate, reference, out order) && order > 0;
+        }
+
+        internal static bool TryCompare(string left, string right, out int order)
+        {
+            order = 0;
+            Version leftCore;
+            Version rightCore;
+            string[] leftLabel;
+            string[] rightLabel;
+            if (!TryParse(left, out leftCore, out leftLabel) ||
+                !TryParse(right, out rightCore, out rightLabel))
+            {
+                return false;
+            }
+
+            order = leftCore.CompareTo(rightCore);
+            if (order == 0) order = CompareLabels(leftLabel, rightLabel);
+            return true;
+        }
+
+        private static int CompareLabels(string[] left, string[] right)
+        {
+            if (left.Length == 0 || right.Length == 0)
+            {
+                return right.Length.CompareTo(left.Length);
+            }
+
+            for (int i = 0; i < Math.Min(left.Length, right.Length); i++)
+            {
+                int a;
+                int b;
+                bool leftNumeric = int.TryParse(left[i], out a);
+                bool rightNumeric = int.TryParse(right[i], out b);
+                int order = leftNumeric && rightNumeric
+                    ? a.CompareTo(b)
+                    : leftNumeric != rightNumeric
+                        ? (leftNumeric ? -1 : 1)
+                        : string.CompareOrdinal(left[i], right[i]);
+                if (order != 0) return order;
+            }
+
+            return left.Length.CompareTo(right.Length);
+        }
+
+        private static string CoreText(Version core)
+        {
+            return core.Major + "." + core.Minor + "." + core.Build;
+        }
+
+        private static bool TryParse(string value, out Version core, out string[] label)
+        {
+            core = null;
+            label = new string[0];
+            string text = ReleaseSecurity.NormalizeVersionField(value).TrimStart('v', 'V');
+            int metadata = text.IndexOf('+');
+            if (metadata >= 0) text = text.Substring(0, metadata);
+            int dash = text.IndexOf('-');
+            Version parsed;
+            if (!Version.TryParse(dash < 0 ? text : text.Substring(0, dash), out parsed))
+            {
+                return false;
+            }
+
+            if (dash >= 0)
+            {
+                label = text.Substring(dash + 1).ToLowerInvariant().Split('.');
+                foreach (string part in label)
+                {
+                    if (part.Length == 0 || part.Length > 16) return false;
+                    foreach (char c in part)
+                    {
+                        if ((c < '0' || c > '9') && (c < 'a' || c > 'z')) return false;
+                    }
+                }
+                if (label.Length > 5) return false;
+            }
+
+            core = new Version(parsed.Major, parsed.Minor, Math.Max(parsed.Build, 0));
+            return true;
+        }
+    }
 }

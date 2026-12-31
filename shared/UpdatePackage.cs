@@ -23,6 +23,7 @@ namespace ApexSenseBridge.Security
     {
         public int Schema;
         public string Version;
+        public string Release;
         public bool DriversChanged;
         public string UsbipVersion;
         public string HidHideVersion;
@@ -67,6 +68,9 @@ namespace ApexSenseBridge.Security
 
         internal static Func<string, Version> InstalledVersionReader =
             ReadInstalledVersion;
+
+        internal static Func<string, string> ReleaseReader =
+            ReadRelease;
 
         internal static Func<string, string> InstalledRegistryReader =
             ReadInstalledRegistryValue;
@@ -182,7 +186,18 @@ namespace ApexSenseBridge.Security
                         {
                             return false;
                         }
+
+                        if (file.Section == SectionApp && string.Equals(file.Path,
+                                "ApexSenseBridge.exe", StringComparison.OrdinalIgnoreCase))
+                        {
+                            parsed.Release = ReleaseReader(signedCopy);
+                        }
                     }
+                }
+
+                if (!CheckRelease(parsed, expectedVersion, installedEnginePath, out error))
+                {
+                    return false;
                 }
 
                 manifest = parsed;
@@ -843,6 +858,49 @@ namespace ApexSenseBridge.Security
             return true;
         }
 
+        internal static bool IsSameRelease(UpdatePackageManifest manifest,
+            string installedEnginePath)
+        {
+            int order;
+            return !ReleaseVersion.TryCompare(manifest.Release,
+                       ReleaseReader(installedEnginePath), out order) || order == 0;
+        }
+
+        private static bool CheckRelease(UpdatePackageManifest package,
+            string expectedVersion, string installedEnginePath, out string error)
+        {
+            error = null;
+            int order;
+            if (!ReleaseVersion.TryCompare(package.Release, expectedVersion, out order))
+            {
+                if (!ReleaseVersion.IsPreRelease(expectedVersion)) return true;
+                error = "The release of the update package could not be read.";
+                return false;
+            }
+
+            if (order != 0)
+            {
+                error = "The update package holds another release than the selected one.";
+                return false;
+            }
+
+            if (ReleaseVersion.TryCompare(package.Release,
+                    ReleaseReader(installedEnginePath), out order) && order < 0)
+            {
+                error = "The update package is older than the installed version.";
+                return false;
+            }
+
+            return true;
+        }
+
+        private static string ReadRelease(string path)
+        {
+            return string.IsNullOrWhiteSpace(path) || !File.Exists(path)
+                ? null
+                : ReleaseVersion.Normalize(FileVersionInfo.GetVersionInfo(path).ProductVersion);
+        }
+
         private static bool IsNotOlderThanInstalled(string packageVersion,
             string installedEnginePath, out string error)
         {
@@ -1005,6 +1063,83 @@ namespace ApexSenseBridge.Security
             catch
             {
             }
+        }
+    }
+
+    internal static class ReleaseFeed
+    {
+        internal const string RecentReleasesUrl =
+            "https://api.github.com/repos/ReynArts/ApexSenseBridge/releases?per_page=10";
+
+        internal static string PickNewest(string latestJson, string recentJson)
+        {
+            var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            IDictionary<string, object> best = Parse(serializer, latestJson)
+                as IDictionary<string, object>;
+            var recent = Parse(serializer, recentJson) as IEnumerable;
+            if (recent != null && !(recent is IDictionary<string, object>))
+            {
+                foreach (object item in recent)
+                {
+                    var release = item as IDictionary<string, object>;
+                    if (release != null && IsInstallable(release) &&
+                        (best == null ||
+                         ReleaseVersion.Normalize(Text(best, "tag_name")) == null ||
+                         ReleaseVersion.IsNewer(Text(release, "tag_name"),
+                             Text(best, "tag_name"))))
+                    {
+                        best = release;
+                    }
+                }
+            }
+
+            return best == null ? null : serializer.Serialize(best);
+        }
+
+        private static object Parse(JavaScriptSerializer serializer, string json)
+        {
+            try
+            {
+                return string.IsNullOrWhiteSpace(json) ? null : serializer.DeserializeObject(json);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        private static bool IsInstallable(IDictionary<string, object> release)
+        {
+            object draft;
+            object assets;
+            if (ReleaseVersion.Normalize(Text(release, "tag_name")) == null ||
+                (release.TryGetValue("draft", out draft) && !false.Equals(draft)) ||
+                !release.TryGetValue("assets", out assets) || !(assets is IEnumerable))
+            {
+                return false;
+            }
+
+            foreach (object item in (IEnumerable)assets)
+            {
+                var asset = item as IDictionary<string, object>;
+                if (asset != null && ReleaseSecurity.IsExpectedSetupAsset(
+                        Text(asset, "name"), Text(asset, "browser_download_url")))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static string Text(IDictionary<string, object> map, string name)
+        {
+            object value;
+            return map.TryGetValue(name, out value) ? value as string : null;
         }
     }
 }

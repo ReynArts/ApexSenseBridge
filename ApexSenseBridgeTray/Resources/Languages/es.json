@@ -157,6 +157,8 @@
   "Loc_ManualBridgeWaitForever": "Esperar al mando indefinidamente",
   "Loc_ManualBridgeWaitForeverHint": "Con «Forzar activación continua», espera mientras el mando está apagado y activa el puente en cuanto vuelve, en lugar de desistir.",
   "Loc_ManualBridgeWaitingInfo": "Mando no encontrado. El puente se conectará automáticamente cuando se active.",
+  "Loc_PreReleases": "Recibir versiones de prueba (beta)",
+  "Loc_PreReleasesHint": "También ofrece versiones que aún se están probando, antes de la versión final.",
   "Loc_VersionStats": "Estadísticas anónimas de versión",
   "Loc_VersionStatsHint": "Solo envía la versión de la aplicación y un identificador de instalación aleatorio al buscar actualizaciones. No se guarda ninguna dirección IP.",
   "Loc_SyncLightbar": "Sincronización de barra de luz (RGB)",

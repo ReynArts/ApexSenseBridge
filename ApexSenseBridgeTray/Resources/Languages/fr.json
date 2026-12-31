@@ -157,6 +157,8 @@
   "Loc_ManualBridgeWaitForever": "Attendre la manette indéfiniment",
   "Loc_ManualBridgeWaitForeverHint": "Avec « Forcer l'activation permanente », attend tant que la manette est éteinte et démarre le bridge dès son retour, au lieu d'abandonner.",
   "Loc_ManualBridgeWaitingInfo": "Manette introuvable. Le bridge démarrera automatiquement dès son retour.",
+  "Loc_PreReleases": "Recevoir les pré-versions (bêta)",
+  "Loc_PreReleasesHint": "Propose aussi les versions encore en test, avant la version finale.",
   "Loc_VersionStats": "Statistiques de version anonymes",
   "Loc_VersionStatsHint": "N'envoie que la version de l'application et un identifiant d'installation aléatoire lors de la recherche de mises à jour. Aucune adresse IP n'est conservée.",
   "Loc_SyncLightbar": "Synchronisation barre lumineuse (RVB)",

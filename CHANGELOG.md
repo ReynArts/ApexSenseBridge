@@ -4,6 +4,19 @@
 
 *Changes made after 1.3.0-beta.1, for the next test version.*
 
+### Added
+
+- **Receive test versions (beta)**, in the Tray settings. When it is on, the Tray offers the
+  newest test version like any other update. It is on by default in a test version and off
+  in a stable one. The Playnite extension follows the same setting.
+
+### Fixed
+
+- **A test version is now offered the next test version, then the final release.** Before,
+  the Tray only asked for the latest stable release and compared `1.3.0` with `1.3.0`, so
+  nothing was offered, and the updater considered the new version already installed.
+  **1.3.0-beta.1 does not have this fix: install the next test version by hand once.**
+
 ### Changed
 
 - **APEX 5: vibration is sent at most every 50 ms**

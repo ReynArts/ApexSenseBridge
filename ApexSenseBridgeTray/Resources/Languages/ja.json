@@ -157,6 +157,8 @@
   "Loc_ManualBridgeWaitForever": "コントローラーの再接続を無期限に待つ",
   "Loc_ManualBridgeWaitForeverHint": "「常時アクティブ化を強制」がオンのとき、コントローラーの電源が切れていても待ち続け、戻り次第ブリッジを開始します。",
   "Loc_ManualBridgeWaitingInfo": "コントローラーが見つかりません。コントローラーが復帰するとブリッジが自動的に接続します。",
+  "Loc_PreReleases": "テスト版（ベータ）を受け取る",
+  "Loc_PreReleasesHint": "正式版の前に、テスト中のバージョンも案内します。",
   "Loc_VersionStats": "匿名のバージョン統計",
   "Loc_VersionStatsHint": "更新の確認時に、アプリのバージョンとランダムなインストールIDのみを送信します。IPアドレスは保存されません。",
   "Loc_SyncLightbar": "DualSenseライトバー同期 (RGB)",

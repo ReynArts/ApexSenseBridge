@@ -33,7 +33,7 @@ This is the first public test version of 1.3.0. The stable version is still 1.2.
 ## 4. Installing and going back
 
 - Run `ApexSenseBridge-Setup.exe` over your current version; your settings are kept.
-- The Tray does not offer the next test versions, or the final 1.3.0, as an update of this one: download them from the releases page.
+- 1.3.0-beta.1 does not offer the versions that follow it: download the next one from the releases page. After that, the Tray offers the next test versions and the final 1.3.0, unless you turn off **Receive test versions (beta)** in its settings.
 - To go back, install 1.2.1 again.
 
 Please report problems with the logs, your controller model and the name of the game.

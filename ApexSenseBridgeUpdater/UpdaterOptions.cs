@@ -48,7 +48,7 @@ namespace ApexSenseBridgeUpdater
         }
 
         private static readonly Regex VersionPattern =
-            new Regex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}$", RegexOptions.CultureInvariant);
+            new Regex(@"^\d{1,5}\.\d{1,5}\.\d{1,5}(-[0-9a-z]{1,16}(\.[0-9a-z]{1,16}){0,4})?$", RegexOptions.CultureInvariant);
 
         public static bool TryParse(string[] args, string ownDirectory, out UpdaterOptions options, out string error)
         {
@@ -120,7 +120,7 @@ namespace ApexSenseBridgeUpdater
 
             if (!VersionPattern.IsMatch(options.ExpectedVersion))
             {
-                error = "--expected-version must look like 1.2.3.";
+                error = "--expected-version must look like 1.2.3 or 1.2.3-beta.1.";
                 return false;
             }
 

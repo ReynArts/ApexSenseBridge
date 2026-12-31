@@ -54,6 +54,11 @@ namespace ApexSenseBridge
         public long Size { get; set; }
     }
 
+    public class TrayUpdateSettings
+    {
+        public bool? ReceivePreReleases { get; set; }
+    }
+
     public class UpdateCheckResult
     {
         public bool IsUpdateAvailable { get; set; }
@@ -148,6 +153,52 @@ namespace ApexSenseBridge
             return await client.GetAsync(ReleasesLatestUrl).ConfigureAwait(false);
         }
 
+        private static async Task<string> ReadRecentReleasesAsync(HttpClient client)
+        {
+            try
+            {
+                using (var response = await client.GetAsync(ReleaseFeed.RecentReleasesUrl).ConfigureAwait(false))
+                {
+                    return response.IsSuccessStatusCode
+                        ? await response.Content.ReadAsStringAsync().ConfigureAwait(false)
+                        : null;
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.Debug(ex, "The list of recent releases is unavailable.");
+                return null;
+            }
+        }
+
+        public static string GetCurrentRelease()
+        {
+            var label = Assembly.GetExecutingAssembly()
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+            return (label == null ? null : ReleaseVersion.Normalize(label.InformationalVersion)) ??
+                   GetCurrentVersion().ToString(3);
+        }
+
+        private static bool AcceptsPreReleases(string currentRelease)
+        {
+            try
+            {
+                var path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ApexSenseBridge", "tray_settings.json");
+                if (File.Exists(path))
+                {
+                    var tray = Serialization.FromJson<TrayUpdateSettings>(File.ReadAllText(path));
+                    if (tray != null && tray.ReceivePreReleases.HasValue) return tray.ReceivePreReleases.Value;
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.Debug(ex, "The Tray settings could not be read.");
+            }
+            return ReleaseVersion.IsPreRelease(currentRelease);
+        }
+
         public static Version GetCurrentVersion()
         {
             try
@@ -203,16 +254,22 @@ namespace ApexSenseBridge
                     client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("ApexSenseBridge-PlaynitePlugin", currentVersion.ToString()));
                     client.Timeout = TimeSpan.FromSeconds(15);
 
+                    var currentRelease = GetCurrentRelease();
+                    var recentReleases = AcceptsPreReleases(currentRelease) ? ReadRecentReleasesAsync(client) : null;
                     var response = await RequestLatestAsync(client, currentVersion, installId).ConfigureAwait(false);
-                    if (!response.IsSuccessStatusCode)
+                    var recentJson = recentReleases == null ? null : await recentReleases.ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode && recentJson == null)
                     {
                         result.ErrorMessage = $"Erreur HTTP {(int)response.StatusCode} lors de la requête GitHub.";
                         logger.Warn($"GitHub release check returned status: {response.StatusCode}");
                         return result;
                     }
 
-                    var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    var release = Serialization.FromJson<GitHubReleaseInfo>(json);
+                    var latestJson = response.IsSuccessStatusCode
+                        ? await response.Content.ReadAsStringAsync().ConfigureAwait(false)
+                        : null;
+                    var json = ReleaseFeed.PickNewest(latestJson, recentJson);
+                    var release = json == null ? null : Serialization.FromJson<GitHubReleaseInfo>(json);
 
                     if (release == null || string.IsNullOrWhiteSpace(release.TagName))
                     {
@@ -259,7 +316,7 @@ namespace ApexSenseBridge
                         }
                     }
 
-                    result.IsUpdateAvailable = remoteVersion > currentVersion;
+                    result.IsUpdateAvailable = ReleaseVersion.IsNewer(release.TagName, currentRelease);
                     return result;
                 }
             }
@@ -483,12 +540,11 @@ namespace ApexSenseBridge
                     return PackageUnavailable("the package URL is not an expected release asset");
                 }
 
-                var remoteVersion = ParseVersionFromTag(tagName);
-                if (remoteVersion == null)
+                var expectedVersion = ReleaseVersion.Normalize(tagName);
+                if (expectedVersion == null)
                 {
                     return PackageUnavailable("the release tag cannot be parsed");
                 }
-                var expectedVersion = new Version(remoteVersion.Major, remoteVersion.Minor, Math.Max(0, remoteVersion.Build)).ToString(3);
 
                 if (!InstallLocator.IsEngine(enginePath))
                 {
@@ -553,7 +609,7 @@ namespace ApexSenseBridge
                 }
 
                 if (status != null) status.Report("Mise à jour du moteur (autorisation administrateur requise)...");
-                var exitCode = await RunUpdaterAsync(updaterPath, zipPath, installDir, manifest.Version).ConfigureAwait(false);
+                var exitCode = await RunUpdaterAsync(updaterPath, zipPath, installDir, expectedVersion).ConfigureAwait(false);
                 if (exitCode == UpdaterTimedOut)
                 {
                     keepZip = true;

@@ -157,6 +157,8 @@
   "Loc_ManualBridgeWaitForever": "Esperar pelo controle indefinidamente",
   "Loc_ManualBridgeWaitForeverHint": "Com “Forçar ativação contínua”, espera enquanto o controle está desligado e inicia a ponte assim que ele volta, em vez de desistir.",
   "Loc_ManualBridgeWaitingInfo": "Controle não encontrado. A ponte conectará automaticamente quando ele acordar.",
+  "Loc_PreReleases": "Receber versões de teste (beta)",
+  "Loc_PreReleasesHint": "Também oferece versões ainda em teste, antes da versão final.",
   "Loc_VersionStats": "Estatísticas anônimas de versão",
   "Loc_VersionStatsHint": "Envia apenas a versão do aplicativo e um identificador de instalação aleatório ao verificar atualizações. Nenhum endereço IP é armazenado.",
   "Loc_SyncLightbar": "Sincronização de Lightbar DualSense (RGB)",

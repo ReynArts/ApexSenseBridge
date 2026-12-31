@@ -59,7 +59,7 @@ namespace ApexSenseBridgeTray.Services
                     using (CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4)))
                     using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get, RelayLatestRelease))
                     {
-                        request.Headers.Add("X-ASB-Client", "tray/" + GetCurrentVersion());
+                        request.Headers.Add("X-ASB-Client", "tray/" + ReleaseVersion.Core(GetCurrentVersion()));
                         request.Headers.Add("X-ASB-Install", settings.EnsureInstallId());
                         HttpResponseMessage relayed = await client.SendAsync(request, timeout.Token);
                         if (relayed.IsSuccessStatusCode)
@@ -76,11 +76,34 @@ namespace ApexSenseBridgeTray.Services
             return await client.GetAsync(GitHubApiLatestRelease);
         }
 
+        private static async Task<string> ReadRecentReleasesAsync(HttpClient client)
+        {
+            try
+            {
+                using (HttpResponseMessage response = await client.GetAsync(ReleaseFeed.RecentReleasesUrl))
+                {
+                    return response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : null;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         public string GetCurrentVersion()
         {
             try
             {
-                Version ver = Assembly.GetExecutingAssembly().GetName().Version;
+                Assembly assembly = Assembly.GetExecutingAssembly();
+                AssemblyInformationalVersionAttribute label =
+                    assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+                string release = label != null ? ReleaseVersion.Normalize(label.InformationalVersion) : null;
+                if (release != null)
+                {
+                    return release;
+                }
+                Version ver = assembly.GetName().Version;
                 if (ver != null)
                 {
                     return string.Format("{0}.{1}.{2}", ver.Major, ver.Minor, ver.Build);
@@ -106,8 +129,17 @@ namespace ApexSenseBridgeTray.Services
                     client.Timeout = TimeSpan.FromSeconds(10);
                     client.DefaultRequestHeaders.Add("User-Agent", "ApexSenseBridgeTray/1.0");
 
-                    HttpResponseMessage response = await RequestLatestAsync(client);
-                    if (!response.IsSuccessStatusCode)
+                    bool acceptsPreReleases = settings != null && settings.AcceptsPreReleases(info.CurrentVersion);
+                    Task<string> recentReleases = acceptsPreReleases ? ReadRecentReleasesAsync(client) : null;
+                    string latestJson;
+                    using (HttpResponseMessage response = await RequestLatestAsync(client))
+                    {
+                        latestJson = response.IsSuccessStatusCode ? await response.Content.ReadAsStringAsync() : null;
+                    }
+                    string recentJson = recentReleases != null ? await recentReleases : null;
+                    string json = ReleaseFeed.PickNewest(latestJson, recentJson);
+                    if (json == null || (acceptsPreReleases && recentJson == null &&
+                        !IsNewerVersion(ReadTag(json), info.CurrentVersion)))
                     {
                         if (!silent)
                         {
@@ -120,18 +152,13 @@ namespace ApexSenseBridgeTray.Services
                         return info;
                     }
 
-                    string json = await response.Content.ReadAsStringAsync();
                     JavaScriptSerializer serializer = new JavaScriptSerializer();
                     serializer.MaxJsonLength = int.MaxValue;
                     Dictionary<string, object> dict = serializer.Deserialize<Dictionary<string, object>>(json);
 
                     if (dict != null)
                     {
-                        string tagName = dict.ContainsKey("tag_name") && dict["tag_name"] != null
-                            ? dict["tag_name"].ToString().TrimStart('v', 'V')
-                            : string.Empty;
-
-                        info.LatestVersion = tagName;
+                        info.LatestVersion = ReadTag(json);
 
                         if (dict.ContainsKey("html_url") && dict["html_url"] != null)
                         {
@@ -321,8 +348,8 @@ namespace ApexSenseBridgeTray.Services
                 }
                 string manifestVersion = UpdateLaunchPolicy.NormalizeVersion(manifest.Version);
                 if (manifestVersion == null ||
-                    manifestVersion != UpdateLaunchPolicy.NormalizeVersion(info.LatestVersion) ||
-                    !IsNewerVersion(manifestVersion, info.CurrentVersion))
+                    manifestVersion != ReleaseVersion.Core(info.LatestVersion) ||
+                    !IsNewerVersion(info.LatestVersion, info.CurrentVersion))
                 {
                     return false;
                 }
@@ -530,37 +557,19 @@ namespace ApexSenseBridgeTray.Services
             }
         }
 
-        private bool IsNewerVersion(string latestStr, string currentStr)
+        private static string ReadTag(string json)
         {
-            try
-            {
-                Version latest;
-                Version current;
+            JavaScriptSerializer serializer = new JavaScriptSerializer();
+            serializer.MaxJsonLength = int.MaxValue;
+            Dictionary<string, object> release = serializer.Deserialize<Dictionary<string, object>>(json);
+            return release != null && release.ContainsKey("tag_name") && release["tag_name"] != null
+                ? release["tag_name"].ToString().TrimStart('v', 'V')
+                : string.Empty;
+        }
 
-                if (Version.TryParse(latestStr, out latest) && Version.TryParse(currentStr, out current))
-                {
-                    return latest > current;
-                }
-
-                string[] lParts = latestStr.Split('.');
-                string[] cParts = currentStr.Split('.');
-                int maxLen = Math.Max(lParts.Length, cParts.Length);
-
-                for (int i = 0; i < maxLen; i++)
-                {
-                    int lNum = 0;
-                    int cNum = 0;
-                    if (i < lParts.Length) int.TryParse(lParts[i], out lNum);
-                    if (i < cParts.Length) int.TryParse(cParts[i], out cNum);
-
-                    if (lNum > cNum) return true;
-                    if (lNum < cNum) return false;
-                }
-            }
-            catch
-            {
-            }
-            return false;
+        private static bool IsNewerVersion(string latest, string current)
+        {
+            return ReleaseVersion.IsNewer(latest, current);
         }
     }
 }

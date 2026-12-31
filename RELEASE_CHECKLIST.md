@@ -103,8 +103,11 @@ input path; do not test USB filter removal on a development workstation.
   `AppReleaseLabel`, the three `AssemblyInformationalVersion`, the CHANGELOG heading);
   every other version number stays `1.3.0`. Run the workflow from `release/1.3.0`.
 - A tag with a suffix is published as a GitHub pre-release, so 1.2.x is not offered it.
-- The Tray compares the three numbers only: an installed beta is not offered the next
-  beta, nor the final release with the same number. Say so in the release notes.
+- `1.3.0-beta.1` is never offered anything with the number `1.3.0`: say in the notes of the
+  next beta and of the final release that it must be updated by hand.
+- From the next beta on, **Receive test versions** (on by default in a beta) offers the next
+  beta, then the final release. Check it by updating one published beta to the following one,
+  with `ApexSenseBridge-Update.zip`: the Tray must restart and show the new label.
 
 ## Hardware checks for 1.3.0
 

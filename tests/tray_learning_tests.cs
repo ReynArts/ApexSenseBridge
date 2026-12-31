@@ -41,6 +41,7 @@ internal static class TrayLearningTests
         {
             TestReleaseAssetPolicy();
             TestUpdateLaunchPolicy();
+            TestPreReleaseUpdates();
             TestUpdateAttemptMarker();
             TestUpdateFlowContractAndLocalization();
             TestLatencyStatisticsAndTelemetry();
@@ -197,7 +198,9 @@ internal static class TrayLearningTests
         Assert(UpdateLaunchPolicy.NormalizeVersion(null) == null &&
                UpdateLaunchPolicy.NormalizeVersion("") == null &&
                UpdateLaunchPolicy.NormalizeVersion("latest") == null &&
-               UpdateLaunchPolicy.NormalizeVersion("1.2.3-beta") == null,
+               UpdateLaunchPolicy.NormalizeVersion("1.2.3-") == null &&
+               UpdateLaunchPolicy.NormalizeVersion("1.2.3-beta..1") == null &&
+               UpdateLaunchPolicy.NormalizeVersion("1.2.3-beta 1") == null,
             "unparsable versions must not normalize");
         Assert(UpdateLaunchPolicy.IsSameOrNewer("1.2.0.0", "1.2.0") &&
                UpdateLaunchPolicy.IsSameOrNewer("1.3.0", "1.2.9") &&
@@ -244,6 +247,73 @@ internal static class TrayLearningTests
                UpdateLaunchPolicy.BuildUpdaterArguments(@"C:\Temp\u.zip", @"C:\App", "1.2.0", 0) == null &&
                UpdateLaunchPolicy.BuildUpdaterArguments("C:\\Temp\\u\r\n.zip", @"C:\App", "1.2.0", 7) == null,
             "unsafe or incomplete updater arguments must be refused");
+    }
+
+    private static void TestPreReleaseUpdates()
+    {
+        var order = new[] { "1.2.9", "1.3.0-alpha.1", "1.3.0-beta", "1.3.0-beta.1", "1.3.0-beta.2",
+            "1.3.0-beta.10", "1.3.0-rc.1", "1.3.0", "1.3.1-beta.1" };
+        for (int i = 0; i < order.Length; i++)
+        {
+            for (int j = 0; j < order.Length; j++)
+            {
+                Assert(ReleaseVersion.IsNewer("v" + order[i], order[j]) == (i > j),
+                    "wrong order between " + order[i] + " and " + order[j]);
+            }
+        }
+        Assert(ReleaseVersion.Normalize(" V1.3.0-Beta.2+abc ") == "1.3.0-beta.2" &&
+               ReleaseVersion.Core("v1.3.0-beta.2") == "1.3.0" &&
+               ReleaseVersion.IsPreRelease("1.3.0-beta.2") && !ReleaseVersion.IsPreRelease("1.3.0") &&
+               !ReleaseVersion.IsNewer("latest", "1.3.0") && !ReleaseVersion.IsNewer("1.3.0", null),
+            "pre-release labels are not read correctly");
+
+        var settings = new TraySettings();
+        Assert(settings.AcceptsPreReleases("1.3.0-beta.2") && !settings.AcceptsPreReleases("1.3.0"),
+            "test versions must be offered by default to testers only");
+        settings.ReceivePreReleases = false;
+        Assert(!settings.AcceptsPreReleases("1.3.0-beta.2"), "a tester must be able to refuse test versions");
+        settings.ReceivePreReleases = true;
+        Assert(settings.AcceptsPreReleases("1.3.0"), "a stable user must be able to ask for test versions");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Assert(serializer.Deserialize<TraySettings>(serializer.Serialize(settings)).ReceivePreReleases == true &&
+               serializer.Deserialize<TraySettings>("{}").ReceivePreReleases == null,
+            "the test version choice must survive a settings round trip and stay unset in older files");
+
+        settings.BeginUpdateAttempt("v1.3.0-beta.2");
+        Assert(settings.ResolveUpdateAttempt("1.3.0-beta.1") == "1.3.0-beta.2" &&
+               settings.IsUpdatePackageBlocked("1.3.0-beta.2") && !settings.IsUpdatePackageBlocked("1.3.0-beta.3") &&
+               !settings.IsUpdatePackageBlocked("1.3.0"),
+            "a failed beta update must only block that beta");
+        settings.BeginUpdateAttempt("1.3.0");
+        Assert(settings.ResolveUpdateAttempt("1.3.0-beta.2") == "1.3.0",
+            "still running a beta after an update to the final release is a failure");
+        Assert(UpdateLaunchPolicy.BuildUpdaterArguments(@"C:\Temp\u.zip", @"C:\App", "v1.3.0-beta.2", 7)
+                   .Contains("--expected-version 1.3.0-beta.2 "),
+            "the updater must be told which beta it installs");
+
+        Func<string, bool, bool, string> release = (tag, draft, setup) =>
+            "{\"tag_name\":\"" + tag + "\",\"draft\":" + (draft ? "true" : "false") + ",\"assets\":[" +
+            (setup ? "{\"name\":\"ApexSenseBridge-Setup.exe\",\"browser_download_url\":" +
+                     "\"https://github.com/ReynArts/ApexSenseBridge/releases/download/" + tag + "/ApexSenseBridge-Setup.exe\"}"
+                   : "") + "]}";
+        Func<string, string, string> pick = (latest, recent) =>
+        {
+            string json = ReleaseFeed.PickNewest(latest, recent);
+            return json == null ? null : (string)serializer.Deserialize<Dictionary<string, object>>(json)["tag_name"];
+        };
+        string stable = release("v1.2.2", false, true);
+        string list = "[" + string.Join(",", release("v1.2.3", false, true), release("v1.3.0-beta.9", false, true),
+            release("v1.3.0-beta.10", false, true), release("v1.4.0-beta.1", true, true),
+            release("v1.3.0-beta.11", false, false), release("nightly", false, true)) + "]";
+        Assert(pick(stable, null) == "v1.2.2", "without test versions the latest stable release must be kept");
+        Assert(pick(stable, list) == "v1.3.0-beta.10",
+            "the newest published test version with a setup must win over drafts and incomplete releases");
+        Assert(pick(release("v1.3.0", false, true), list) == "v1.3.0", "the final release must win over its betas");
+        Assert(pick(null, list) == "v1.3.0-beta.10" && pick("{\"message\":\"error\"}", list) == "v1.3.0-beta.10",
+            "test versions must be found when the stable answer is missing");
+        Assert(pick(stable, "{\"message\":\"rate limit\"}") == "v1.2.2" && pick(stable, "not json") == "v1.2.2" &&
+               pick(null, null) == null && pick("<html>", null) == null,
+            "an unusable answer must not break the update check");
     }
 
     private static void TestUpdateAttemptMarker()
@@ -311,7 +381,8 @@ internal static class TrayLearningTests
         var keys = new[]
         {
             "Loc_UpdateDownloadingPackage", "Loc_UpdateDownloadingSetup", "Loc_UpdateRestarting",
-            "Loc_UpdateCancelled", "Loc_UpdateSessionActive", "Loc_UpdateAttemptFailedTitle", "Loc_UpdateAttemptFailedBody"
+            "Loc_UpdateCancelled", "Loc_UpdateSessionActive", "Loc_UpdateAttemptFailedTitle", "Loc_UpdateAttemptFailedBody",
+            "Loc_PreReleases", "Loc_PreReleasesHint"
         };
         foreach (var language in new[] { "en", "es", "fr", "ja", "ko", "pt", "ru", "vi", "zh" })
         {
