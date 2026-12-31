@@ -4228,7 +4228,8 @@ namespace ApexSenseBridgeTray
         private void OnSettingWaitControllerToggled(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
-            bool waiting = IsWaitingForController();
+            var app = Application.Current as App;
+            bool waiting = app != null && app.IsBridgePending;
             settings.ManualBridgeWaitForever = !settings.ManualBridgeWaitForever;
             settings.Save();
             if (waiting && !settings.ManualBridgeWaitForever && settings.ForcedProfile == "standard") ToggleManualBridge();

@@ -75,6 +75,7 @@ internal static class TrayLearningTests
             TestStartupRegistration();
             TestStartupBridgeActivator();
             TestBridgeControllerWaiter();
+            TestBridgeRestartAfterFailure();
             TestInterruptedSessionExpires();
             TestFirmwareUpdateGuard();
             TestFirmwareUpdatePause();
@@ -1457,9 +1458,13 @@ internal static class TrayLearningTests
             accepts = false;
             code = 1;
             waiter.TryArm(request);
-            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 && !waiter.IsWaiting &&
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && failures == 0 && waiter.IsWaiting &&
+                   !waiter.IsWaitingForController, "A first failure after the controller came back ended the bridge.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting &&
+                   waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 && !waiter.IsWaiting &&
                    settings.ForcedProfile == "none", "Another failure was retried forever.");
             Assert(!waiter.TryArm(request), "The wait began outside continuous activation.");
+            starts = 3;
 
             settings.ForcedProfile = "standard";
             waiter.TryArm(request);
@@ -1492,6 +1497,73 @@ internal static class TrayLearningTests
             var lost = manager.TakeControllerLoss();
             Assert(lost != null && lost.Title == "Alpha" && lost.Profile == "standard" && lost.ApexSlot == 1 &&
                    !manager.AutomaticActivationBlocked, "The lost session could not be started again.");
+        }
+        finally { manager.Dispose(); }
+    }
+
+    private static void TestBridgeRestartAfterFailure()
+    {
+        bool ready = true, accepts = true;
+        int code = 7, starts = 0, failures = 0, taken = 0;
+        var now = new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
+        var settings = new TraySettings { ForcedProfile = "standard" };
+        var request = new BridgeRequest { Title = "Alpha", Profile = "warframe", ApexSlot = 3 };
+        Func<BridgeRequest> take = () => { taken++; return request; };
+        BridgeRequest started = null;
+        using (var waiter = new BridgeControllerWaiter(settings, () => false, () => false, () => ready,
+            (BridgeRequest value, out int exitCode) => { starts++; started = value; exitCode = accepts ? 0 : code; return accepts; },
+            null, () => failures++))
+        {
+            waiter.clock = () => now;
+            Assert(!waiter.TryRestart(take) && taken == 0 && !waiter.IsWaiting && !waiter.WillRetry(code),
+                "A stopped bridge started again while the option is off.");
+            settings.ManualBridgeWaitForever = true;
+            Assert(waiter.WillRetry(code) && waiter.TryRestart(take) && waiter.IsWaiting && !waiter.IsWaitingForController &&
+                   waiter.NextDelay() == 2000, "A stopped bridge did not start again after 2 s, or was shown as waiting for the controller.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Started && ReferenceEquals(started, request),
+                "The restarted bridge lost its game, its profile or its slot.");
+            now = now.AddSeconds(30);
+            Assert(waiter.TryRestart(take) && waiter.NextDelay() == 10000 && !waiter.WillRetry(code),
+                "The second stop in a row did not wait 10 s.");
+            waiter.Step();
+            now = now.AddSeconds(30);
+            Assert(!waiter.TryRestart(take) && taken == 2 && !waiter.IsWaiting, "The third stop in a row started the bridge again.");
+            now = now.Add(StartRetryPolicy.IdenticalFailureWindow).AddSeconds(1);
+            Assert(waiter.TryRestart(take) && waiter.NextDelay() == 2000, "Stops far apart counted as a loop.");
+            waiter.Cancel();
+            Assert(waiter.TryRestart(take) && waiter.NextDelay() == 2000, "A new manual start kept the previous failures.");
+
+            ready = false;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && waiter.IsWaitingForController,
+                "A controller that is off after the stop is not shown as awaited.");
+            ready = true;
+            accepts = false;
+            code = StartRetryPolicy.IdentityCheckFailedExitCode;
+            for (int step = 0; step < 6; step++)
+                Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && waiter.IsWaitingForController,
+                    "A controller that is not ready counted as a failure.");
+            Assert(waiter.WillRetry(code) && failures == 0, "A controller that is not ready was announced.");
+        }
+
+        var manager = new EngineSessionManager(() => null, "Local\\ASB.RestartTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            Action<string, object> set = (name, value) => typeof(EngineSessionManager).GetField(name, flags).SetValue(manager, value);
+            Assert(!manager.StoppedUnexpectedly && manager.TakeUnexpectedStop() == null, "A bridge that never ran was started again.");
+            set("activeGameTitle", "Alpha");
+            set("activeProfileName", "warframe");
+            set("activeApexSlot", 2);
+            set("unexpectedExit", true);
+            ((SessionRecoveryState)typeof(EngineSessionManager).GetField("recovery", flags).GetValue(manager)).Offer("Alpha", "warframe", 2, 2, 15);
+            Assert(manager.StoppedUnexpectedly && manager.AutomaticActivationBlocked, "The interrupted session was not seen.");
+            var stopped = manager.TakeUnexpectedStop();
+            Assert(stopped != null && stopped.Title == "Alpha" && stopped.Profile == "warframe" && stopped.ApexSlot == 2 &&
+                   !manager.StoppedUnexpectedly && !manager.AutomaticActivationBlocked && manager.TakeUnexpectedStop() == null,
+                "The stopped session could not be started again once.");
+            set("unexpectedExit", true);
+            manager.StopSession("Stopped by the user");
+            Assert(!manager.StoppedUnexpectedly, "A session stopped by the user was started again.");
         }
         finally { manager.Dispose(); }
     }

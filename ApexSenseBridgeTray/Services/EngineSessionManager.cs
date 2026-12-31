@@ -125,6 +125,27 @@ namespace ApexSenseBridgeTray.Services
             return true;
         }
 
+        internal bool StoppedUnexpectedly
+        {
+            get { lock (syncLock) return unexpectedExit && !SessionInProgress; }
+        }
+
+        private bool SessionInProgress
+        {
+            get { return activeSession != null || isStarting || isStopping || switchingController || recovery.Resuming; }
+        }
+
+        internal BridgeRequest TakeUnexpectedStop()
+        {
+            lock (syncLock)
+            {
+                if (!unexpectedExit || SessionInProgress || activeGameTitle == null || activeProfileName == null) return null;
+                unexpectedExit = false;
+                recovery.Clear();
+                return new BridgeRequest { Title = activeGameTitle, Profile = activeProfileName, ApexSlot = activeApexSlot };
+            }
+        }
+
         internal const string FirmwareUpdateReason = "Loc_FirmwareUpdatePaused";
 
         internal BridgeRequest PauseForFirmwareUpdate()
@@ -172,6 +193,7 @@ namespace ApexSenseBridgeTray.Services
                     recovery.Owner != "Tray" || recovery.Interruption != 1) return null;
                 var request = new BridgeRequest { Title = recovery.Game, Profile = recovery.Profile, ApexSlot = recovery.ApexSlot };
                 recovery.Clear();
+                unexpectedExit = false;
                 return request;
             }
         }
