@@ -422,6 +422,11 @@ namespace ApexSenseBridgeTray
 
         internal bool IsWaitingForController
         {
+            get { return controllerWaiter != null && controllerWaiter.IsWaitingForController; }
+        }
+
+        internal bool IsBridgePending
+        {
             get { return controllerWaiter != null && controllerWaiter.IsWaiting; }
         }
 
@@ -449,7 +454,10 @@ namespace ApexSenseBridgeTray
             if (settings.ForcedProfile != "standard") return false;
             var request = sessionManager.TakeModelChange() ??
                 (settings.ManualBridgeWaitForever ? sessionManager.TakeControllerLoss() : null);
-            return request != null && controllerWaiter.TryArm(request) && !request.ModelChanged;
+            if (request != null) return controllerWaiter.TryArm(request) && !request.ModelChanged;
+            if (sessionManager.StoppedUnexpectedly && controllerWaiter.TryRestart(sessionManager.TakeUnexpectedStop))
+                AppLog.WriteLine("tray_detection.log", "The bridge stopped unexpectedly (" + sessionManager.LastReason + "). It starts again.");
+            return false;
         }
 
         private void OnFirmwareUpdateStarted()
@@ -508,7 +516,7 @@ namespace ApexSenseBridgeTray
                 CreateControllerProbe(),
                 (BridgeRequest request, out int exitCode) => sessionManager.StartSession(
                     request.Title, request.Profile, settings, request.ApexSlot,
-                    (code, reason) => code == StartRetryPolicy.IdentityCheckFailedExitCode, out error, out exitCode),
+                    (code, reason) => controllerWaiter.WillRetry(code), out error, out exitCode),
                 sessionManager.RefreshState,
                 () =>
                 {
@@ -782,7 +790,7 @@ namespace ApexSenseBridgeTray
                 bool dashboardWasOpen = false;
                 try { dashboardWasOpen = dashboardWindow != null && dashboardWindow.IsVisible; } catch { }
                 if (dashboardWasOpen) arguments += " --show";
-                if (sessionManager != null && sessionManager.IsSessionActive && settings.ForcedProfile == "standard") arguments += " --force-always-on";
+                if (sessionManager != null && (sessionManager.IsSessionActive || IsBridgePending) && settings.ForcedProfile == "standard") arguments += " --force-always-on";
 
                 Process.Start(new ProcessStartInfo(exe, arguments)
                 {

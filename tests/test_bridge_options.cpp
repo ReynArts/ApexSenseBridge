@@ -283,6 +283,17 @@ int main() {
         assert(!parse({"--sync-lightbar", "--lightbar-brightness", brightness}).succeeded);
     }
     assert(!parse({"--lightbar-brightness"}).succeeded);
+    assert(!parse({}).options.controlLightbarColor);
+    const auto colored = parse({"--lightbar-color", "0a64FF"});
+    assert(colored.succeeded && colored.options.controlLightbarColor && !colored.options.syncLightbar);
+    assert(colored.options.lightbarColor == 0x0A64FFU);
+    const auto uncolored = parse({"--lightbar-color", "none"});
+    assert(uncolored.succeeded && uncolored.options.controlLightbarColor && !uncolored.options.lightbarColor);
+    for (const char* color : {"", "12345", "1234567", "#12345", "-12345", "+12345", "0x1234", "12345g"}) {
+        assert(!parse({"--lightbar-color", color}).succeeded);
+    }
+    assert(!parse({"--lightbar-color"}).succeeded);
+    assert(usage.find("--lightbar-color RRGGBB|none") != std::string_view::npos);
     assert(usage.find("--lightbar-brightness 0..100") != std::string_view::npos);
     assert(usage.find("YAW[:RGBBRIGHTNESS]") != std::string_view::npos);
     assert(usage.find("--vibration-strength 0..200") != std::string_view::npos);

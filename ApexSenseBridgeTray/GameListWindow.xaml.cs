@@ -537,7 +537,7 @@ namespace ApexSenseBridgeTray
                 TileSettingWaitController, TileSettingPreReleases, TileSettingVersionStats, TileSettingLanguage,
                 RowGripVibrations, RowTriggerStrength, RowVibrationStrength, RowVibrationThreshold,
                 TileSettingZoneEmulation, TileSettingApex6Rate2kHz,
-                TileSettingSyncLightbar, RowLightbarBrightness,
+                TileSettingSyncLightbar, TileSettingLightbarColor, RowLightbarBrightness,
                 RowGyroStrength, RowGyroYawStrength, TileStickTouchpadMode, TileStickTouchpadButton,
                 TileSettingDualBridge, TileSettingDualRumbleMirror,
                 TileAudioHaptics, RowAudioHapticsStrength, RowAudioHapticsDelay, TileAudioHapticsKeepVibration,
@@ -1204,6 +1204,7 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingPreReleases) OnSettingPreReleasesToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
+                else if (item == TileSettingLightbarColor) OnSettingLightbarColorClick(null, null);
                 else if (item == TileSettingZoneEmulation) OnSettingZoneEmulationToggled(null, null);
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
                 else if (item == TileSettingDualBridge) OnSettingDualBridgeToggled(null, null);
@@ -2526,6 +2527,56 @@ namespace ApexSenseBridgeTray
             }.Clone();
         }
 
+        private bool IsVibrationEnabled()
+        {
+            var calibration = settings.GetControllerCalibration(lastControllerStatus);
+            return calibration == null || calibration.EnableRumble;
+        }
+
+        private static void ShowLightbarColor(Border swatch, TextBlock text, string color)
+        {
+            swatch.Visibility = color != null ? Visibility.Visible : Visibility.Collapsed;
+            text.Visibility = color != null ? Visibility.Collapsed : Visibility.Visible;
+            swatch.Background = color != null ? LightbarColorWindow.CreateBrush(color) : null;
+        }
+
+        private bool PickLightbarColor(string current, string noneKey, out string color)
+        {
+            gamepadNav?.Stop();
+            try
+            {
+                var dialog = new LightbarColorWindow(current, noneKey) { Owner = this };
+                bool accepted = dialog.ShowDialog() == true;
+                color = accepted ? dialog.SelectedColor : current;
+                return accepted;
+            }
+            finally { gamepadNav?.Start(); }
+        }
+
+        private void OnSettingLightbarColorClick(object sender, MouseButtonEventArgs e)
+        {
+            string color;
+            if (settings == null || !PickLightbarColor(settings.LightbarColor, "Loc_LightbarColorOriginal", out color)) return;
+            settings.LightbarColor = color;
+            settings.Save();
+            ApplyLiveTuningToSession();
+            UpdateSettingsView();
+        }
+
+        private void OnGameLightbarColorClick(object sender, MouseButtonEventArgs e)
+        {
+            var game = SelectedGame;
+            if (game == null || settings == null) return;
+            var tuning = settings.GetGameTuning(game.Normalized) ?? GlobalGameTuning();
+            string color;
+            if (!PickLightbarColor(tuning.LightbarColor, "Loc_GameTuningUseGlobal", out color)) return;
+            tuning.LightbarColor = color;
+            settings.SetGameTuning(game.Normalized, game.Title, tuning);
+            settings.Save();
+            ApplyLiveTuningToSession();
+            UpdateGameTuningPanel();
+        }
+
         private void UpdateGameTuningLabels()
         {
             TxtGameTrigger.Text = ((int)SliderGameTrigger.Value) + " %";
@@ -2637,8 +2688,10 @@ namespace ApexSenseBridgeTray
                 {
                     SliderGameTrigger.Value = Math.Min(tuning.TriggerStrengthPercent,
                         settings.MaxTriggerPercent(lastControllerStatus));
-                    SliderGameVibration.Value = Math.Min(tuning.VibrationStrengthPercent,
+                    SliderGameVibration.Value = Math.Min(tuning.EffectiveVibration(IsVibrationEnabled()),
                         settings.MaxVibrationPercent(lastControllerStatus));
+                    RowGameLightbarColor.Visibility = TileSettingSyncLightbar.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
+                    ShowLightbarColor(SwatchGameLightbarColor, TxtGameLightbarColor, tuning.LightbarColor);
                     SliderGameThreshold.Value = tuning.HapticThresholdPercent;
                 }
                 UpdateGameTuningLabels();
@@ -2680,7 +2733,7 @@ namespace ApexSenseBridgeTray
             if (game == null) return;
             var tuning = settings.GetGameTuning(game.Normalized) ?? GlobalGameTuning();
             if (sender == SliderGameTrigger) tuning.TriggerStrengthPercent = (int)SliderGameTrigger.Value;
-            tuning.VibrationStrengthPercent = (int)SliderGameVibration.Value;
+            if (sender == SliderGameVibration) tuning.SetVibration((int)SliderGameVibration.Value, IsVibrationEnabled());
             if (lastControllerStatus != "apex6") tuning.HapticThresholdPercent = (int)SliderGameThreshold.Value;
             settings.SetGameTuning(game.Normalized, game.Title, tuning);
             settings.Save();
@@ -3470,8 +3523,9 @@ namespace ApexSenseBridgeTray
             // Show only what the identified model supports; keep the locked message otherwise.
             TileSettingSyncLightbar.Visibility = TileSettingSyncLightbar.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
             SliderLightbarBrightness.IsEnabled = TileSettingSyncLightbar.IsEnabled;
-            RowLightbarBrightness.Visibility = TileSettingSyncLightbar.IsEnabled && displayed.SyncLightbar
+            RowLightbarBrightness.Visibility = TileSettingSyncLightbar.IsEnabled && (displayed.SyncLightbar || settings.LightbarColor != null)
                 ? Visibility.Visible : Visibility.Collapsed;
+            ShowLightbarColor(SwatchLightbarColor, TxtLightbarColor, settings.LightbarColor);
             CardControllerLighting.Visibility = TileSettingSyncLightbar.Visibility;
             CardControllerMotion.Visibility = canEdit ? Visibility.Visible : Visibility.Collapsed;
             TileSettingZoneEmulation.IsEnabled = lastControllerStatus == "apex5";
@@ -3594,6 +3648,8 @@ namespace ApexSenseBridgeTray
                 calibration.EnableRumble = ChkGripVibrations.IsChecked == true;
             }
             settings.Save();
+            ApplyLiveTuningToSession();
+            UpdateGameTuningPanel();
         }
 
         private void OnGripVibrationsRowClick(object sender, MouseButtonEventArgs e)
@@ -4230,7 +4286,8 @@ namespace ApexSenseBridgeTray
         private void OnSettingWaitControllerToggled(object sender, MouseButtonEventArgs e)
         {
             if (settings == null) return;
-            bool waiting = IsWaitingForController();
+            var app = Application.Current as App;
+            bool waiting = app != null && app.IsBridgePending;
             settings.ManualBridgeWaitForever = !settings.ManualBridgeWaitForever;
             settings.Save();
             if (waiting && !settings.ManualBridgeWaitForever && settings.ForcedProfile == "standard") ToggleManualBridge();

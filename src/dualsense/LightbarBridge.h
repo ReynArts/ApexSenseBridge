@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dualsense/DualSenseFeedback.h"
+#include "dualsense/LightbarColorSelector.h"
 #include "flydigi/Apex5Device.h"
 
 #include <array>
@@ -10,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,13 +31,16 @@ public:
     // brightness saved in the controller profile (Flydigi Space Station) is
     // kept when it is lower.
     explicit LightbarBridge(flydigi::Apex5Device& device, std::uint8_t slot = 0,
-                            std::uint8_t maxBrightnessPercent = 100);
+                            std::uint8_t maxBrightnessPercent = 100,
+                            bool followGame = true,
+                            std::optional<LightbarColor> chosenColor = std::nullopt);
     ~LightbarBridge();
 
     LightbarBridge(const LightbarBridge&) = delete;
     LightbarBridge& operator=(const LightbarBridge&) = delete;
 
     void handle(const DualSenseFeedback& feedback);
+    void choose(std::optional<LightbarColor> color);
     void restore();
     void suspend();
     bool resume();
@@ -56,6 +61,8 @@ private:
     [[nodiscard]] static std::filesystem::path apex6BackupPath();
     bool writeWorkingColor(std::uint8_t r, std::uint8_t g, std::uint8_t b,
                            std::string& error);
+    bool writeOriginal(std::string& error);
+    [[nodiscard]] bool writePending() const noexcept;
     void recordFailure(std::string error) noexcept;
 
     flydigi::Apex5Device& device_;
@@ -79,15 +86,9 @@ private:
     std::vector<std::uint8_t> apex6Backup_;
     std::filesystem::path apex6BackupFile_;
 
-    bool hasTarget_ = false;
-    std::uint8_t targetRed_ = 0;
-    std::uint8_t targetGreen_ = 0;
-    std::uint8_t targetBlue_ = 0;
-
-    bool hasWritten_ = false;
-    std::uint8_t writtenRed_ = 0;
-    std::uint8_t writtenGreen_ = 0;
-    std::uint8_t writtenBlue_ = 0;
+    LightbarColorSelector selector_;
+    std::optional<LightbarColor> written_;
+    bool lit_ = false;
 
     std::atomic_bool failed_{false};
     mutable std::mutex errorMutex_;

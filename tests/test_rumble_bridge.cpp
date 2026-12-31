@@ -606,6 +606,81 @@ int main() {
     }
 
     {
+        LightbarColorSelector selector(true, std::nullopt, 12);
+        assert(!selector.selected());
+        assert(selector.observeGame(0) && selector.selected() == 0U);
+        assert(!selector.observeGame(0x050505U) && selector.selected() == 0U);
+        assert(selector.choose(0x0000FFU) && selector.selected() == 0x0000FFU);
+        assert(selector.observeGame(0x050505U) && selector.selected() == 0x050505U);
+        assert(selector.observeGame(0) && selector.selected() == 0x0000FFU);
+        assert(selector.observeGame(0xFF0000U) && !selector.choose(0x00FF00U));
+        assert(selector.selected() == 0xFF0000U);
+        assert(selector.observeGame(0) && selector.selected() == 0x00FF00U);
+        assert(selector.choose(std::nullopt) && selector.selected() == 0U);
+
+        LightbarColorSelector fixed(false, 0x102030U, 3);
+        assert(!fixed.observeGame(0xFFFFFFU) && fixed.selected() == 0x102030U);
+        assert(fixed.choose(std::nullopt) && !fixed.selected());
+    }
+
+    {
+        const auto expectedBackup =
+            asb::flydigi::buildStaticRgbPayload(32, 48, 64, 70);
+        const auto waitForWrites = [](const LightbarBridge& lightbar, std::uint64_t writes) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            while (lightbar.stats().writes < writes &&
+                   std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            assert(lightbar.stats().writes == writes);
+            assert(!lightbar.failed());
+        };
+        const auto shows = [&](std::uint8_t red, std::uint8_t green, std::uint8_t blue) {
+            const auto config = transport->rgbConfig();
+            return config[20] == red && config[21] == green && config[22] == blue;
+        };
+        DualSenseFeedback gameColor{};
+        gameColor.hasLightbar = true;
+        gameColor.lightbarRed = 200;
+
+        LightbarBridge chosen(device, 0, 100, false, 0x0A141EU);
+        waitForWrites(chosen, 1);
+        assert(shows(10, 20, 30));
+        chosen.handle(gameColor);
+        std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        assert(chosen.stats().writes == 1 && shows(10, 20, 30));
+        chosen.choose(std::nullopt);
+        waitForWrites(chosen, 2);
+        assert(transport->rgbConfig() == expectedBackup);
+        chosen.choose(0x0A141EU);
+        waitForWrites(chosen, 3);
+        assert(shows(10, 20, 30));
+        chosen.suspend();
+        chosen.choose(0x28323CU);
+        assert(chosen.resume());
+        waitForWrites(chosen, 4);
+        assert(shows(40, 50, 60));
+        chosen.restore();
+        assert(transport->rgbConfig() == expectedBackup);
+
+        LightbarBridge followed(device, 0, 100, true, 0x0A141EU);
+        waitForWrites(followed, 1);
+        followed.handle(gameColor);
+        waitForWrites(followed, 2);
+        assert(shows(200, 0, 0));
+        gameColor.lightbarRed = 0;
+        followed.handle(gameColor);
+        waitForWrites(followed, 3);
+        assert(shows(10, 20, 30));
+        followed.restore();
+        assert(transport->rgbConfig() == expectedBackup);
+
+        LightbarBridge idle(device, 0, 100, false, std::nullopt);
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        assert(idle.stats().writes == 0 && transport->rgbConfig() == expectedBackup);
+    }
+
+    {
         auto* scaledTransport = new FakeTransport();
         asb::flydigi::Apex5Device scaledDevice{asb::flydigi::TransportPtr(scaledTransport)};
         assert(scaledDevice.verifyIdentity(error));

@@ -76,6 +76,11 @@ internal static class TrayLearningTests
             TestStartupRegistration();
             TestStartupBridgeActivator();
             TestBridgeControllerWaiter();
+            TestBridgeRestartAfterFailure();
+            TestInterruptedSessionExpires();
+            TestGameVibrationWhileOff();
+            TestLightbarColorSettings();
+            TestLightbarColorWindow();
             TestFirmwareUpdateGuard();
             TestFirmwareUpdatePause();
             TestSharedBridgeArguments();
@@ -1527,9 +1532,13 @@ internal static class TrayLearningTests
             accepts = false;
             code = 1;
             waiter.TryArm(request);
-            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 && !waiter.IsWaiting &&
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && failures == 0 && waiter.IsWaiting &&
+                   !waiter.IsWaitingForController, "A first failure after the controller came back ended the bridge.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting &&
+                   waiter.Step() == BridgeControllerWaiter.StepResult.Failed && failures == 1 && !waiter.IsWaiting &&
                    settings.ForcedProfile == "none", "Another failure was retried forever.");
             Assert(!waiter.TryArm(request), "The wait began outside continuous activation.");
+            starts = 3;
 
             settings.ForcedProfile = "standard";
             waiter.TryArm(request);
@@ -1564,6 +1573,238 @@ internal static class TrayLearningTests
                    !manager.AutomaticActivationBlocked, "The lost session could not be started again.");
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestBridgeRestartAfterFailure()
+    {
+        bool ready = true, accepts = true;
+        int code = 7, starts = 0, failures = 0, taken = 0;
+        var now = new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
+        var settings = new TraySettings { ForcedProfile = "standard" };
+        var request = new BridgeRequest { Title = "Alpha", Profile = "warframe", ApexSlot = 3 };
+        Func<BridgeRequest> take = () => { taken++; return request; };
+        BridgeRequest started = null;
+        using (var waiter = new BridgeControllerWaiter(settings, () => false, () => false, () => ready,
+            (BridgeRequest value, out int exitCode) => { starts++; started = value; exitCode = accepts ? 0 : code; return accepts; },
+            null, () => failures++))
+        {
+            waiter.clock = () => now;
+            Assert(!waiter.TryRestart(take) && taken == 0 && !waiter.IsWaiting && !waiter.WillRetry(code),
+                "A stopped bridge started again while the option is off.");
+            settings.ManualBridgeWaitForever = true;
+            Assert(waiter.WillRetry(code) && waiter.TryRestart(take) && waiter.IsWaiting && !waiter.IsWaitingForController &&
+                   waiter.NextDelay() == 2000, "A stopped bridge did not start again after 2 s, or was shown as waiting for the controller.");
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Started && ReferenceEquals(started, request),
+                "The restarted bridge lost its game, its profile or its slot.");
+            now = now.AddSeconds(30);
+            Assert(waiter.TryRestart(take) && waiter.NextDelay() == 10000 && !waiter.WillRetry(code),
+                "The second stop in a row did not wait 10 s.");
+            waiter.Step();
+            now = now.AddSeconds(30);
+            Assert(!waiter.TryRestart(take) && taken == 2 && !waiter.IsWaiting, "The third stop in a row started the bridge again.");
+            now = now.Add(StartRetryPolicy.IdenticalFailureWindow).AddSeconds(1);
+            Assert(waiter.TryRestart(take) && waiter.NextDelay() == 2000, "Stops far apart counted as a loop.");
+            waiter.Cancel();
+            Assert(waiter.TryRestart(take) && waiter.NextDelay() == 2000, "A new manual start kept the previous failures.");
+
+            ready = false;
+            Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && waiter.IsWaitingForController,
+                "A controller that is off after the stop is not shown as awaited.");
+            ready = true;
+            accepts = false;
+            code = StartRetryPolicy.IdentityCheckFailedExitCode;
+            for (int step = 0; step < 6; step++)
+                Assert(waiter.Step() == BridgeControllerWaiter.StepResult.Waiting && waiter.IsWaitingForController,
+                    "A controller that is not ready counted as a failure.");
+            Assert(waiter.WillRetry(code) && failures == 0, "A controller that is not ready was announced.");
+        }
+
+        var manager = new EngineSessionManager(() => null, "Local\\ASB.RestartTest." + Guid.NewGuid().ToString("N"), () => false);
+        try
+        {
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            Action<string, object> set = (name, value) => typeof(EngineSessionManager).GetField(name, flags).SetValue(manager, value);
+            Assert(!manager.StoppedUnexpectedly && manager.TakeUnexpectedStop() == null, "A bridge that never ran was started again.");
+            set("activeGameTitle", "Alpha");
+            set("activeProfileName", "warframe");
+            set("activeApexSlot", 2);
+            set("unexpectedExit", true);
+            ((SessionRecoveryState)typeof(EngineSessionManager).GetField("recovery", flags).GetValue(manager)).Offer("Alpha", "warframe", 2, 2, 15);
+            Assert(manager.StoppedUnexpectedly && manager.AutomaticActivationBlocked, "The interrupted session was not seen.");
+            var stopped = manager.TakeUnexpectedStop();
+            Assert(stopped != null && stopped.Title == "Alpha" && stopped.Profile == "warframe" && stopped.ApexSlot == 2 &&
+                   !manager.StoppedUnexpectedly && !manager.AutomaticActivationBlocked && manager.TakeUnexpectedStop() == null,
+                "The stopped session could not be started again once.");
+            set("unexpectedExit", true);
+            manager.StopSession("Stopped by the user");
+            Assert(!manager.StoppedUnexpectedly, "A session stopped by the user was started again.");
+        }
+        finally { manager.Dispose(); }
+    }
+
+    private static void TestInterruptedSessionExpires()
+    {
+        var catalog = CreateGameList("{\"games\":[{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+        var settings = new TraySettings();
+        const string path = @"C:\Fake\Alpha.exe";
+        settings.SetGameExecutable("alphagame", path);
+        var manager = new EngineSessionManager(() => null, "Local\\ASB.ExpiryTest." + Guid.NewGuid().ToString("N"), () => false);
+        using (var monitor = new ProcessMonitorService(catalog, manager, null, settings, false))
+        {
+            try
+            {
+                var now = new DateTime(2026, 12, 31, 12, 0, 0, DateTimeKind.Utc);
+                bool running = true, listed = true;
+                monitor.retryClock = () => now;
+                monitor.processIdSource = () => listed ? new uint[] { 0, 4, 1001 } : new uint[0];
+                monitor.processPathSource = id => id == 1001 && running ? path : id == 4 ? null : @"C:\Fake\Other Program\other.exe";
+                var recovery = (SessionRecoveryState)typeof(EngineSessionManager)
+                    .GetField("recovery", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(manager);
+                Action<int> wait = seconds =>
+                {
+                    for (int elapsed = 0; elapsed < seconds; elapsed++) { now = now.AddSeconds(1); monitor.ExpireOrphanedRecovery(); }
+                };
+
+                recovery.Offer("Alpha Game", "standard", 0, 1, 15);
+                wait(120);
+                Assert(manager.Recovery.Pending, "The interrupted session was cleared while its game is running.");
+                running = false;
+                wait(24);
+                Assert(manager.Recovery.Pending, "The interrupted session was cleared during a short restart of the game.");
+                listed = false;
+                wait(60);
+                Assert(manager.Recovery.Pending, "A failed process list cleared the interrupted session.");
+                listed = true;
+                wait(40);
+                Assert(!manager.Recovery.Pending && !manager.AutomaticActivationBlocked && manager.StateName == "Stopped",
+                    "The interrupted session stayed after its game was closed.");
+
+                recovery.Offer("Alpha Game", "standard", 0, 1, 15);
+                manager.DismissRecovery();
+                wait(40);
+                Assert(!manager.AutomaticActivationBlocked, "A dismissed session kept automatic detection blocked after its game was closed.");
+
+                recovery.Offer("Alpha Game", "standard", 0, 1, 15, "Playnite");
+                wait(60);
+                Assert(manager.Recovery.Pending, "A session owned by Playnite was cleared.");
+                recovery.Offer("Manual bridge", "standard", 0, 1, 15);
+                settings.ForcedProfile = "standard";
+                wait(60);
+                Assert(manager.Recovery.Pending, "Continuous activation lost its resume offer.");
+            }
+            finally { manager.Dispose(); }
+        }
+    }
+
+    private static void TestGameVibrationWhileOff()
+    {
+        var settings = new TraySettings();
+        settings.GetControllerCalibration("apex5").EnableRumble = false;
+        settings.GetControllerCalibration("apex6").EnableRumble = false;
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning { VibrationStrengthPercent = 65 });
+        Assert(settings.GetGameTuning("Alpha").EffectiveVibration(false) == 0 &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Alpha")).Contains("apex5:100:65:12:0:") &&
+            settings.BuildLiveTuning("Alpha", "apex5").VibrationStrengthPercent == 0u,
+            "Settings saved before the option turned vibration back on.");
+
+        var tuning = settings.GetGameTuning("Alpha");
+        tuning.SetVibration(40, false);
+        settings.SetGameTuning("alpha", "Alpha", tuning);
+        var restored = new System.Web.Script.Serialization.JavaScriptSerializer();
+        settings = restored.Deserialize<TraySettings>(restored.Serialize(settings));
+        var arguments = settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Alpha"));
+        Assert(arguments.Contains("apex5:100:40:12:1:") && arguments.Contains("apex6:100:40:0:1:") &&
+            settings.BuildLiveTuning("Alpha", "apex5").VibrationStrengthPercent == 40u,
+            "The vibration chosen for one game did not reach the engine.");
+        arguments = settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Beta"));
+        Assert(arguments.Contains("apex5:100:100:12:0:") && arguments.Contains("apex6:100:100:0:0:") &&
+            settings.BuildLiveTuning("Beta", "apex5").VibrationStrengthPercent == 0u,
+            "Another game vibrates while the global switch is off.");
+
+        settings.ForcedProfile = "standard";
+        Assert(settings.BuildControllerCalibrationArguments().Contains("apex5:100:0:12:1:"),
+            "Continuous activation cannot give the running game its own vibration, or vibrates in every game.");
+        settings.ForcedProfile = "none";
+
+        tuning = settings.GetGameTuning("Alpha");
+        tuning.SetVibration(0, false);
+        settings.SetGameTuning("alpha", "Alpha", tuning);
+        Assert(settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Alpha")).Contains("apex5:100:0:12:0:"),
+            "A game set to 0 kept the vibration channel open.");
+        tuning.SetVibration(80, true);
+        Assert(!tuning.VibrationAlways && tuning.EffectiveVibration(true) == 80 && tuning.EffectiveVibration(false) == 0,
+            "A strength chosen while vibration is on ignores the global switch later.");
+
+        int saves = 0;
+        var store = new TrayWidgetTuningStore(settings, title => title.ToLowerInvariant(), () => saves++);
+        settings.SetGameTuning("gamma", "Gamma", new GameTuning { VibrationStrengthPercent = 70 });
+        var applied = new SessionTuningState { TriggerStrengthPercent = 100, VibrationStrengthPercent = 0 };
+        Assert(store.SaveGameTuning("Gamma", 5, 30u, null, applied) && settings.GetGameTuning("Gamma").VibrationStrengthPercent == 70 &&
+            settings.GetGameTuning("Gamma").TriggerStrengthPercent == 30, "The widget erased the vibration strength of a silent game.");
+        Assert(store.SaveGameTuning("Gamma", 5, null, 45u, applied) && settings.GetGameTuning("Gamma").EffectiveVibration(false) == 45 && saves == 2,
+            "The vibration chosen in the widget was lost.");
+    }
+
+    private static void TestLightbarColorSettings()
+    {
+        Assert(TraySettings.NormalizeLightbarColor(" #0a64ff ") == "0A64FF" && TraySettings.NormalizeLightbarColor("0A64FF") == "0A64FF",
+            "A valid color was refused.");
+        foreach (var invalid in new[] { null, "", "#12345", "1234567", "GGGGGG", "+12345", "0x1234" })
+            Assert(TraySettings.NormalizeLightbarColor(invalid) == null, "An invalid color was accepted: " + invalid);
+
+        var settings = new TraySettings();
+        Assert(settings.BuildLightbarColorArguments(null) == string.Empty &&
+            settings.BuildLiveTuning("Alpha", "apex5").LightbarColor == 0x02000000u, "A color is sent by default.");
+        settings.LightbarColor = "0A64FF";
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning { LightbarColor = "#ff0000" });
+        Assert(settings.BuildLightbarColorArguments(settings.GetGameTuning("Alpha")) == " --lightbar-color FF0000" &&
+            settings.BuildLightbarColorArguments(settings.GetGameTuning("Beta")) == " --lightbar-color 0A64FF",
+            "The game's color does not replace the default color.");
+        Assert(settings.BuildLiveTuning("Alpha", "apex6").LightbarColor == 0x01FF0000u &&
+            settings.BuildLiveTuning("Beta", "apex5").LightbarColor == 0x010A64FFu &&
+            settings.BuildLiveTuning("Alpha", "apex4").LightbarColor == null, "The live color is wrong, or reached an APEX 4.");
+
+        settings.LightbarColor = null;
+        Assert(settings.BuildLightbarColorArguments(null) == string.Empty, "An automatic session opens the lighting for another game.");
+        settings.ForcedProfile = "standard";
+        Assert(settings.BuildLightbarColorArguments(null) == " --lightbar-color none", "Continuous activation cannot show the running game's color.");
+        settings.SetGameTuning("alpha", "Alpha", null);
+        Assert(settings.BuildLightbarColorArguments(null) == string.Empty, "A removed color is still used.");
+
+        var token = Guid.NewGuid().ToString("N");
+        using (var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(SessionTuningClient.MappingName(token), 128))
+        using (var view = mapping.CreateViewAccessor(0, 128))
+        {
+            view.Write(0, 0x54425341u);
+            view.Write(4, 1u);
+            using (var client = SessionTuningClient.Open(token))
+            {
+                Assert(client.Submit(new SessionTuningChange { TriggerStrengthPercent = 10 }) && view.ReadUInt32(116) == 0u,
+                    "Another change touched the color.");
+                Assert(client.Submit(new SessionTuningChange { LightbarColor = SessionTuningChange.EncodeColor("0A64FF") }) &&
+                    view.ReadUInt32(116) == 0x010A64FFu && view.ReadUInt32(88) == 0u && view.ReadUInt32(120) == 0u,
+                    "The color did not match the engine layout.");
+            }
+        }
+    }
+
+    private static void TestLightbarColorWindow()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+        var languages = Directory.GetFiles(Path.Combine(root, "ApexSenseBridgeTray", "Resources", "Languages"), "*.json");
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        Assert(languages.Length == 9, "A language is missing.");
+        foreach (var file in languages)
+        {
+            var texts = serializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file, Encoding.UTF8));
+            foreach (var key in new[] { "Loc_LightbarColor", "Loc_LightbarColorHint", "Loc_LightbarColorOriginal" })
+                Assert(texts.ContainsKey(key) && !string.IsNullOrWhiteSpace(texts[key]), key + " is missing in " + Path.GetFileName(file));
+        }
+        var window = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "LightbarColorWindow.xaml"), Encoding.UTF8);
+        Assert(!window.Contains("BorderBrush") && !window.Contains("Stroke"), "The color window has outlines.");
+        var project = File.ReadAllText(Path.Combine(root, "ApexSenseBridgeTray", "ApexSenseBridgeTray.csproj"), Encoding.UTF8);
+        Assert(project.Contains("LightbarColorWindow.xaml\"") && project.Contains("LightbarColorWindow.xaml.cs\""),
+            "The color window is not in the project.");
     }
 
     private static void TestFirmwareUpdateGuard()

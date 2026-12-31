@@ -375,7 +375,8 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::optional<asb::flydigi::InputTransportStatus> originalInputTransport;
     bool profileSwitchRequired = false;
     bool profileSwitchAcknowledged = true;
-    if (options.apexProfileSlot || (options.syncLightbar && !apex6Pro)) {
+    const bool lightbarWanted = options.syncLightbar || (options.controlLightbarColor && !apex4);
+    if (options.apexProfileSlot || (lightbarWanted && !apex6Pro)) {
         const bool profileControlSupported =
             apex5 || (apex6Pro && device->identity()->supportsProfileSlots());
         if (!profileControlSupported) {
@@ -589,11 +590,16 @@ int commandBridgeTriggers(int argc, char** argv) {
         : std::unique_ptr<asb::dualsense::RumbleBridge>{};
     const auto lightbarSlot = options.apexProfileSlot.value_or(
         originalProfile ? originalProfile->slot : 0);
-    auto lightbarBridge = options.syncLightbar
+    auto lightbarBridge = lightbarWanted
         ? std::make_unique<asb::dualsense::LightbarBridge>(
               *device, lightbarSlot,
-              static_cast<std::uint8_t>((std::min)(options.lightbarBrightnessPercent, 100U)))
+              static_cast<std::uint8_t>((std::min)(options.lightbarBrightnessPercent, 100U)),
+              options.syncLightbar, options.lightbarColor)
         : std::unique_ptr<asb::dualsense::LightbarBridge>{};
+    if (lightbarBridge && lightbarBridge->failed() && !options.syncLightbar) {
+        std::cerr << "The controller color is unavailable: " << lightbarBridge->error() << '\n';
+        lightbarBridge.reset();
+    }
     if (lightbarBridge && lightbarBridge->failed()) {
         const std::string message =
             "Could not initialize temporary RGB routing: " + lightbarBridge->error();
@@ -1347,7 +1353,9 @@ int commandBridgeTriggers(int argc, char** argv) {
                           ? "Grip-rumble and DualSense audio-haptics routing enabled.\n"
                           : "Grip-rumble and audio haptics routing remain disabled.\n")
               << (lightbarBridge
-                      ? "DualSense lightbar RGB synchronization enabled (brightness " +
+                      ? std::string(options.syncLightbar
+                                        ? "DualSense lightbar RGB synchronization enabled (brightness "
+                                        : "Controller color enabled (brightness ") +
                             std::to_string(lightbarBridge->brightness()) +
                             "%: Space Station " +
                             std::to_string(lightbarBridge->storedBrightness()) +
@@ -2012,6 +2020,10 @@ int commandBridgeTriggers(int argc, char** argv) {
             options.audioHapticsKeepGameVibration = *audioChange.keepGameVibration;
         }
         if (audioChange.any()) updateAudioHaptics();
+        if (const auto color = asb::platform::interpretSessionTuningColor(audio.lightbarColor);
+            color && lightbarBridge) {
+            lightbarBridge->choose(color->color);
+        }
         publishTuning(request.sequence);
     };
     updateAudioHaptics();

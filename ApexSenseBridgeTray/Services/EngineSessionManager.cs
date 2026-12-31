@@ -110,6 +110,42 @@ namespace ApexSenseBridgeTray.Services
         public void DismissRecovery() { lock (syncLock) recovery.Dismiss(); StateChanged?.Invoke(); }
         internal void RefreshState() { StateChanged?.Invoke(); }
 
+        internal bool ClearRecovery(string game)
+        {
+            lock (syncLock)
+            {
+                if (activeSession != null || isStarting || isStopping || recovery.Resuming || recovery.Owner != "Tray" ||
+                    !string.Equals(recovery.Game, game, StringComparison.Ordinal)) return false;
+                recovery.Clear();
+                failed = false;
+                lastReason = null;
+                unexpectedExit = false;
+            }
+            StateChanged?.Invoke();
+            return true;
+        }
+
+        internal bool StoppedUnexpectedly
+        {
+            get { lock (syncLock) return unexpectedExit && !SessionInProgress; }
+        }
+
+        private bool SessionInProgress
+        {
+            get { return activeSession != null || isStarting || isStopping || switchingController || recovery.Resuming; }
+        }
+
+        internal BridgeRequest TakeUnexpectedStop()
+        {
+            lock (syncLock)
+            {
+                if (!unexpectedExit || SessionInProgress || activeGameTitle == null || activeProfileName == null) return null;
+                unexpectedExit = false;
+                recovery.Clear();
+                return new BridgeRequest { Title = activeGameTitle, Profile = activeProfileName, ApexSlot = activeApexSlot };
+            }
+        }
+
         internal const string FirmwareUpdateReason = "Loc_FirmwareUpdatePaused";
 
         internal BridgeRequest PauseForFirmwareUpdate()
@@ -157,6 +193,7 @@ namespace ApexSenseBridgeTray.Services
                     recovery.Owner != "Tray" || recovery.Interruption != 1) return null;
                 var request = new BridgeRequest { Title = recovery.Game, Profile = recovery.Profile, ApexSlot = recovery.ApexSlot };
                 recovery.Clear();
+                unexpectedExit = false;
                 return request;
             }
         }
@@ -922,9 +959,9 @@ namespace ApexSenseBridgeTray.Services
             // Send all model profiles; only the engine's verified device selects
             // one. A stale UI label / hot swap can never select another model's data.
             arguments = SelectBridgeCommand(arguments, settings);
-            return arguments + (settings != null
-                ? settings.BuildControllerCalibrationArguments(settings.GetGameTuning(gameTitle))
-                : string.Empty);
+            if (settings == null) return arguments;
+            var tuning = settings.GetGameTuning(gameTitle);
+            return arguments + settings.BuildLightbarColorArguments(tuning) + settings.BuildControllerCalibrationArguments(tuning);
         }
     }
 }

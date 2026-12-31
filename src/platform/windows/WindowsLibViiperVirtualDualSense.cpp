@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <filesystem>
+#include <iostream>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -22,6 +23,8 @@
 
 namespace asb::dualsense {
 namespace {
+
+std::atomic_bool serverCleanupFailed{false};
 
 using ViiperHandle = std::uintptr_t;
 using ViiperBool = std::uint8_t;
@@ -143,6 +146,10 @@ public:
 
     bool open(std::string& error, FeedbackHandler handler) override {
         close();
+        if (libViiperCleanupFailed()) {
+            error = kLibViiperCleanupFailedMessage;
+            return false;
+        }
         resetStats();
         handler_ = std::move(handler);
         const auto elapsedMicroseconds = [](const auto startedAt) {
@@ -284,15 +291,22 @@ public:
         }
 
         if (deviceHandle_ != 0 && removeDualSenseDevice_) {
-            (void)removeDualSenseDevice_(deviceHandle_);
+            if (!removeDualSenseDevice_(deviceHandle_)) {
+                std::cerr << "VIIPER: the virtual DualSense could not be detached.\n";
+            }
             deviceHandle_ = 0;
         }
         if (busId_ != 0 && serverHandle_ != 0 && removeUSBBus_) {
-            (void)removeUSBBus_(serverHandle_, busId_);
+            if (!removeUSBBus_(serverHandle_, busId_)) {
+                std::cerr << "VIIPER: the virtual USB bus could not be removed.\n";
+            }
             busId_ = 0;
         }
         if (serverHandle_ != 0 && closeUSBServer_) {
-            (void)closeUSBServer_(serverHandle_);
+            if (!closeUSBServer_(serverHandle_)) {
+                reportLibViiperCleanupFailure();
+                std::cerr << "VIIPER: the virtual USB server could not be closed.\n";
+            }
             serverHandle_ = 0;
         }
 
@@ -643,6 +657,14 @@ private:
 };
 
 } // namespace
+
+bool libViiperCleanupFailed() noexcept {
+    return serverCleanupFailed.load(std::memory_order_acquire);
+}
+
+void reportLibViiperCleanupFailure() noexcept {
+    serverCleanupFailed.store(true, std::memory_order_release);
+}
 
 std::unique_ptr<VirtualDualSense> createLibViiperVirtualDualSense(
     VirtualDualSenseOptions options) {

@@ -23,9 +23,9 @@ namespace ApexSenseBridgeTray.Services
             var key = normalizeTitle(game);
             var modelName = model == 6 ? "apex6" : model == 4 ? "apex4" : "apex5";
             var tuning = settings.GetGameTuning(key) ?? settings.GetGameTuning(game);
+            var calibration = settings.GetControllerCalibration(modelName);
             if (tuning == null)
             {
-                var calibration = settings.GetControllerCalibration(modelName);
                 if (calibration == null) return false;
                 tuning = new GameTuning
                 {
@@ -35,7 +35,9 @@ namespace ApexSenseBridgeTray.Services
                 };
             }
             tuning.TriggerStrengthPercent = (int)(trigger ?? applied.TriggerStrengthPercent);
-            tuning.VibrationStrengthPercent = (int)(vibration ?? applied.VibrationStrengthPercent);
+            bool vibrationEnabled = calibration == null || calibration.EnableRumble;
+            if (vibration.HasValue) tuning.SetVibration((int)vibration.Value, vibrationEnabled);
+            else if (vibrationEnabled || tuning.VibrationAlways) tuning.VibrationStrengthPercent = (int)applied.VibrationStrengthPercent;
             settings.SetGameTuning(key, game, tuning);
             persist();
             return true;

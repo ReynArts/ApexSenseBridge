@@ -16,6 +16,8 @@ namespace ApexSenseBridgeTray.Services
     {
         internal enum StepResult { Idle, Waiting, Started, Failed, Cancelled }
         internal const int ModelChangeSteps = 10;
+        internal const int FailureLimit = 3;
+        internal Func<DateTime> clock = () => DateTime.UtcNow;
         internal delegate bool SessionStarter(BridgeRequest request, out int exitCode);
 
         private readonly TraySettings settings;
@@ -30,6 +32,9 @@ namespace ApexSenseBridgeTray.Services
         private BridgeRequest pending;
         private int attempts;
         private int steps;
+        private int failures;
+        private bool restarting;
+        private DateTime lastFailureUtc;
         private bool disposed;
 
         public BridgeControllerWaiter(TraySettings settings, Func<bool> sessionActive, Func<bool> sessionOccupied,
@@ -50,12 +55,28 @@ namespace ApexSenseBridgeTray.Services
             get { lock (gate) return pending != null; }
         }
 
+        public bool IsWaitingForController
+        {
+            get { lock (gate) return pending != null && !restarting; }
+        }
+
         public bool TryArm(BridgeRequest request, int exitCode)
         {
             return exitCode == StartRetryPolicy.IdentityCheckFailedExitCode && TryArm(request);
         }
 
         public bool TryArm(BridgeRequest request)
+        {
+            return Arm(request, false);
+        }
+
+        public bool TryRestart(Func<BridgeRequest> takeRequest)
+        {
+            if (!settings.ManualBridgeWaitForever || !RecordFailure()) return false;
+            return Arm(takeRequest(), true);
+        }
+
+        private bool Arm(BridgeRequest request, bool afterFailure)
         {
             if (request == null || !Wanted(request)) return false;
             lock (gate)
@@ -64,16 +85,49 @@ namespace ApexSenseBridgeTray.Services
                 pending = request;
                 attempts = 0;
                 steps = 0;
-                timer.Change(DelayAfter(0), Timeout.Infinite);
+                restarting = afterFailure;
+                timer.Change(NextDelay(), Timeout.Infinite);
             }
             RaiseChanged();
             return true;
         }
 
+        internal bool WillRetry(int exitCode)
+        {
+            if (exitCode == StartRetryPolicy.IdentityCheckFailedExitCode) return true;
+            lock (gate) return settings.ManualBridgeWaitForever && RecentFailures() + 1 < FailureLimit;
+        }
+
+        private int RecentFailures()
+        {
+            return clock() - lastFailureUtc > StartRetryPolicy.IdenticalFailureWindow ? 0 : failures;
+        }
+
+        private bool RecordFailure()
+        {
+            lock (gate)
+            {
+                failures = RecentFailures() + 1;
+                lastFailureUtc = clock();
+                return failures < FailureLimit;
+            }
+        }
+
+        internal int NextDelay()
+        {
+            lock (gate)
+                return restarting && failures > 1
+                    ? (int)StartRetryPolicy.RetryDelay.TotalMilliseconds : DelayAfter(attempts);
+        }
+
         public void Cancel()
         {
             BridgeRequest request;
-            lock (gate) request = pending;
+            lock (gate)
+            {
+                request = pending;
+                failures = 0;
+            }
             if (request != null) Finish(request, StepResult.Cancelled);
         }
 
@@ -104,7 +158,11 @@ namespace ApexSenseBridgeTray.Services
             if (request == null) return StepResult.Idle;
             if (!Wanted(request) || sessionActive()) return Finish(request, StepResult.Cancelled);
             if (sessionOccupied()) return StepResult.Waiting;
-            if (!controllerReady()) return last ? Fail(request) : StepResult.Waiting;
+            if (!controllerReady())
+            {
+                SetRestarting(false);
+                return last ? Fail(request) : StepResult.Waiting;
+            }
             if (!IsPending(request)) return StepResult.Cancelled;
             if (!Wanted(request) || sessionActive()) return Finish(request, StepResult.Cancelled);
             if (sessionOccupied()) return StepResult.Waiting;
@@ -114,8 +172,24 @@ namespace ApexSenseBridgeTray.Services
             if (!IsPending(request)) return StepResult.Cancelled;
             if (!Wanted(request)) return Finish(request, StepResult.Cancelled);
             if (sessionActive() || sessionOccupied()) return StepResult.Waiting;
-            if (exitCode == StartRetryPolicy.IdentityCheckFailedExitCode && !last) return StepResult.Waiting;
-            return Fail(request);
+            if (exitCode == StartRetryPolicy.IdentityCheckFailedExitCode)
+            {
+                SetRestarting(false);
+                return last ? Fail(request) : StepResult.Waiting;
+            }
+            if (!settings.ManualBridgeWaitForever || !RecordFailure()) return Fail(request);
+            SetRestarting(true);
+            return StepResult.Waiting;
+        }
+
+        private void SetRestarting(bool value)
+        {
+            lock (gate)
+            {
+                if (restarting == value) return;
+                restarting = value;
+            }
+            RaiseChanged();
         }
 
         private StepResult Fail(BridgeRequest request)
@@ -165,7 +239,8 @@ namespace ApexSenseBridgeTray.Services
             }
             lock (gate)
             {
-                if (!disposed && pending != null) timer.Change(DelayAfter(++attempts), Timeout.Infinite);
+                attempts++;
+                if (!disposed && pending != null) timer.Change(NextDelay(), Timeout.Infinite);
             }
         }
     }

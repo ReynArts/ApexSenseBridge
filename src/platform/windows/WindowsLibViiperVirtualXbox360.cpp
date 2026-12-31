@@ -3,11 +3,13 @@
 
 #include "dualsense/VirtualDualSense.h"
 #include "dualsense/XboxPadState.h"
+#include "platform/windows/WindowsVirtualDualSenseBackends.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <iostream>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -68,6 +70,10 @@ public:
 
     bool open(std::string& error, FeedbackHandler handler) override {
         close();
+        if (libViiperCleanupFailed()) {
+            error = kLibViiperCleanupFailedMessage;
+            return false;
+        }
         inputUpdates_ = 0;
         outputReports_ = 0;
         rumbleReports_ = 0;
@@ -118,9 +124,16 @@ public:
             if (active() == this) active() = nullptr;
             handler_ = {};
         }
-        if (device_ != 0) (void)removeDevice_(device_);
-        if (bus_ != 0) (void)removeBus_(server_, bus_);
-        if (server_ != 0) (void)closeServer_(server_);
+        if (device_ != 0 && !removeDevice_(device_)) {
+            std::cerr << "VIIPER: the virtual Xbox controller could not be detached.\n";
+        }
+        if (bus_ != 0 && !removeBus_(server_, bus_)) {
+            std::cerr << "VIIPER: the virtual USB bus could not be removed.\n";
+        }
+        if (server_ != 0 && !closeServer_(server_)) {
+            reportLibViiperCleanupFailure();
+            std::cerr << "VIIPER: the virtual USB server could not be closed.\n";
+        }
         device_ = 0;
         bus_ = 0;
         server_ = 0;
