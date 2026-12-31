@@ -38,6 +38,7 @@ namespace ApexSenseBridgeTray.Models
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
         public int HapticThresholdPercent { get; set; }
+        public bool VibrationAlways { get; set; }
 
         public GameTuning()
         {
@@ -52,8 +53,20 @@ namespace ApexSenseBridgeTray.Models
             {
                 TriggerStrengthPercent = Math.Max(0, Math.Min(200, TriggerStrengthPercent)),
                 VibrationStrengthPercent = Math.Max(0, Math.Min(200, VibrationStrengthPercent)),
-                HapticThresholdPercent = Math.Max(0, Math.Min(95, HapticThresholdPercent))
+                HapticThresholdPercent = Math.Max(0, Math.Min(95, HapticThresholdPercent)),
+                VibrationAlways = VibrationAlways
             };
+        }
+
+        internal int EffectiveVibration(bool vibrationEnabled)
+        {
+            return vibrationEnabled || VibrationAlways ? VibrationStrengthPercent : 0;
+        }
+
+        internal void SetVibration(int percent, bool vibrationEnabled)
+        {
+            VibrationStrengthPercent = percent;
+            if (!vibrationEnabled) VibrationAlways = percent > 0;
         }
     }
 
@@ -185,13 +198,35 @@ namespace ApexSenseBridgeTray.Models
                         vibration = Math.Min(MaxVibrationPercent(model), tuning.VibrationStrengthPercent);
                         if (model != "apex6") threshold = tuning.HapticThresholdPercent;
                     }
+                    bool rumble = c.EnableRumble || (tuning != null && tuning.VibrationAlways && vibration > 0);
+                    if (!rumble && IsManualMode && HasGameTuning(item => item.VibrationAlways && item.VibrationStrengthPercent > 0))
+                    {
+                        rumble = true;
+                        vibration = 0;
+                    }
                     result.AppendFormat(System.Globalization.CultureInfo.InvariantCulture,
                         " --controller-calibration {0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}",
                         model, trigger, vibration,
-                        threshold, c.EnableRumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
+                        threshold, rumble ? 1 : 0, c.SyncLightbar ? 1 : 0,
                         c.GyroStrengthPercent, c.GyroYawStrengthPercent, c.LightbarBrightnessPercent);
                 }
                 return result.ToString();
+            }
+        }
+
+        private bool IsManualMode
+        {
+            get { return !string.IsNullOrWhiteSpace(ForcedProfile) && ForcedProfile != "none"; }
+        }
+
+        private bool HasGameTuning(Predicate<GameTuning> match)
+        {
+            lock (this)
+            {
+                if (GameTunings == null) return false;
+                foreach (var item in GameTunings.Values)
+                    if (item != null && match(item)) return true;
+                return false;
             }
         }
 
@@ -201,7 +236,8 @@ namespace ApexSenseBridgeTray.Models
             var calibration = GetControllerCalibration(model);
             var tuning = GetGameTuning(gameTitle);
             int trigger = tuning != null ? tuning.TriggerStrengthPercent : calibration.TriggerStrengthPercent;
-            int vibration = tuning != null ? tuning.VibrationStrengthPercent : calibration.VibrationStrengthPercent;
+            int vibration = tuning != null ? tuning.EffectiveVibration(calibration.EnableRumble)
+                : calibration.EnableRumble ? calibration.VibrationStrengthPercent : 0;
             vibration = Math.Min(MaxVibrationPercent(model), vibration);
             var change = new SessionTuningChange
             {

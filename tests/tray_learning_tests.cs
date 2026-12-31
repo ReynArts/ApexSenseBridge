@@ -77,6 +77,7 @@ internal static class TrayLearningTests
             TestBridgeControllerWaiter();
             TestBridgeRestartAfterFailure();
             TestInterruptedSessionExpires();
+            TestGameVibrationWhileOff();
             TestFirmwareUpdateGuard();
             TestFirmwareUpdatePause();
             TestSharedBridgeArguments();
@@ -1620,6 +1621,55 @@ internal static class TrayLearningTests
             }
             finally { manager.Dispose(); }
         }
+    }
+
+    private static void TestGameVibrationWhileOff()
+    {
+        var settings = new TraySettings();
+        settings.GetControllerCalibration("apex5").EnableRumble = false;
+        settings.GetControllerCalibration("apex6").EnableRumble = false;
+        settings.SetGameTuning("alpha", "Alpha", new GameTuning { VibrationStrengthPercent = 65 });
+        Assert(settings.GetGameTuning("Alpha").EffectiveVibration(false) == 0 &&
+            settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Alpha")).Contains("apex5:100:65:12:0:") &&
+            settings.BuildLiveTuning("Alpha", "apex5").VibrationStrengthPercent == 0u,
+            "Settings saved before the option turned vibration back on.");
+
+        var tuning = settings.GetGameTuning("Alpha");
+        tuning.SetVibration(40, false);
+        settings.SetGameTuning("alpha", "Alpha", tuning);
+        var restored = new System.Web.Script.Serialization.JavaScriptSerializer();
+        settings = restored.Deserialize<TraySettings>(restored.Serialize(settings));
+        var arguments = settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Alpha"));
+        Assert(arguments.Contains("apex5:100:40:12:1:") && arguments.Contains("apex6:100:40:0:1:") &&
+            settings.BuildLiveTuning("Alpha", "apex5").VibrationStrengthPercent == 40u,
+            "The vibration chosen for one game did not reach the engine.");
+        arguments = settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Beta"));
+        Assert(arguments.Contains("apex5:100:100:12:0:") && arguments.Contains("apex6:100:100:0:0:") &&
+            settings.BuildLiveTuning("Beta", "apex5").VibrationStrengthPercent == 0u,
+            "Another game vibrates while the global switch is off.");
+
+        settings.ForcedProfile = "standard";
+        Assert(settings.BuildControllerCalibrationArguments().Contains("apex5:100:0:12:1:"),
+            "Continuous activation cannot give the running game its own vibration, or vibrates in every game.");
+        settings.ForcedProfile = "none";
+
+        tuning = settings.GetGameTuning("Alpha");
+        tuning.SetVibration(0, false);
+        settings.SetGameTuning("alpha", "Alpha", tuning);
+        Assert(settings.BuildControllerCalibrationArguments(settings.GetGameTuning("Alpha")).Contains("apex5:100:0:12:0:"),
+            "A game set to 0 kept the vibration channel open.");
+        tuning.SetVibration(80, true);
+        Assert(!tuning.VibrationAlways && tuning.EffectiveVibration(true) == 80 && tuning.EffectiveVibration(false) == 0,
+            "A strength chosen while vibration is on ignores the global switch later.");
+
+        int saves = 0;
+        var store = new TrayWidgetTuningStore(settings, title => title.ToLowerInvariant(), () => saves++);
+        settings.SetGameTuning("gamma", "Gamma", new GameTuning { VibrationStrengthPercent = 70 });
+        var applied = new SessionTuningState { TriggerStrengthPercent = 100, VibrationStrengthPercent = 0 };
+        Assert(store.SaveGameTuning("Gamma", 5, 30u, null, applied) && settings.GetGameTuning("Gamma").VibrationStrengthPercent == 70 &&
+            settings.GetGameTuning("Gamma").TriggerStrengthPercent == 30, "The widget erased the vibration strength of a silent game.");
+        Assert(store.SaveGameTuning("Gamma", 5, null, 45u, applied) && settings.GetGameTuning("Gamma").EffectiveVibration(false) == 45 && saves == 2,
+            "The vibration chosen in the widget was lost.");
     }
 
     private static void TestFirmwareUpdateGuard()

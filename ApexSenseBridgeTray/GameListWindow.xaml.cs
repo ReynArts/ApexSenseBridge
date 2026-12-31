@@ -2525,6 +2525,12 @@ namespace ApexSenseBridgeTray
             }.Clone();
         }
 
+        private bool IsVibrationEnabled()
+        {
+            var calibration = settings.GetControllerCalibration(lastControllerStatus);
+            return calibration == null || calibration.EnableRumble;
+        }
+
         private void UpdateGameTuningLabels()
         {
             TxtGameTrigger.Text = ((int)SliderGameTrigger.Value) + " %";
@@ -2636,7 +2642,7 @@ namespace ApexSenseBridgeTray
                 {
                     SliderGameTrigger.Value = Math.Min(tuning.TriggerStrengthPercent,
                         settings.MaxTriggerPercent(lastControllerStatus));
-                    SliderGameVibration.Value = Math.Min(tuning.VibrationStrengthPercent,
+                    SliderGameVibration.Value = Math.Min(tuning.EffectiveVibration(IsVibrationEnabled()),
                         settings.MaxVibrationPercent(lastControllerStatus));
                     SliderGameThreshold.Value = tuning.HapticThresholdPercent;
                 }
@@ -2679,7 +2685,7 @@ namespace ApexSenseBridgeTray
             if (game == null) return;
             var tuning = settings.GetGameTuning(game.Normalized) ?? GlobalGameTuning();
             if (sender == SliderGameTrigger) tuning.TriggerStrengthPercent = (int)SliderGameTrigger.Value;
-            tuning.VibrationStrengthPercent = (int)SliderGameVibration.Value;
+            if (sender == SliderGameVibration) tuning.SetVibration((int)SliderGameVibration.Value, IsVibrationEnabled());
             if (lastControllerStatus != "apex6") tuning.HapticThresholdPercent = (int)SliderGameThreshold.Value;
             settings.SetGameTuning(game.Normalized, game.Title, tuning);
             settings.Save();
@@ -3592,6 +3598,8 @@ namespace ApexSenseBridgeTray
                 calibration.EnableRumble = ChkGripVibrations.IsChecked == true;
             }
             settings.Save();
+            ApplyLiveTuningToSession();
+            UpdateGameTuningPanel();
         }
 
         private void OnGripVibrationsRowClick(object sender, MouseButtonEventArgs e)
