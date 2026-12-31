@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+*Changes made after 1.3.0-beta.1, for the next test version. They are covered by automated
+tests, but **none has been checked with a real controller or in a game yet**.*
+
+### Added
+
+- **A color of your choice on the controller**
+  ([#138](https://github.com/ReynArts/ApexSenseBridge/pull/138), idea by flippo2kk).
+  **Controller color** in the Tray settings lights the APEX 5 or APEX 6 Pro during a session,
+  and the **Customize** options of a game can give that game its own color. With **Lightbar
+  sync** on, the game's color comes first, and yours fills in when the game sends none or
+  black. Your Space Station lighting comes back at the end of the session. The command line
+  option is `--lightbar-color`.
+
+### Changed
+
+- **Wait for the controller indefinitely also restarts a bridge that stopped by itself**
+  ([#130](https://github.com/ReynArts/ApexSenseBridge/pull/130), idea by Aziz
+  Kenzhemetov). With **Force continuous activation**, the Tray starts it again with the same
+  game and profile. After three failures in a row it gives up and shows the error. Until
+  now, any failure other than a missing controller ended continuous activation.
+- **A game can vibrate while grip vibration is off for the others**
+  ([#155](https://github.com/ReynArts/ApexSenseBridge/pull/155), idea by flippo2kk). Raise
+  the vibration in the **Customize** options of that game. Games customized before this
+  version stay silent until you move their slider. Turning the general vibration switch off
+  now applies at once to a running session.
+- **The logs say more about the controller.** An APEX 5 shows its firmware version
+  ([#143](https://github.com/ReynArts/ApexSenseBridge/pull/143), idea by flippo2kk), and an
+  APEX 6 Pro shows which of its input sources were active
+  ([#155](https://github.com/ReynArts/ApexSenseBridge/pull/155), idea by flippo2kk).
+
+### Fixes
+
+- **A session that was interrupted no longer blocks its game after the game closes**
+  ([#60](https://github.com/ReynArts/ApexSenseBridge/pull/60), problem found by
+  x225franc). About 30 seconds after the game closes, the Tray drops the old recovery notice
+  and detects the game again the next time it starts.
+- **No second virtual controller when the first one could not be removed**
+  ([#60](https://github.com/ReynArts/ApexSenseBridge/pull/60), problem found by
+  x225franc). The bridge now stops with a message instead of leaving two controllers
+  visible to the game, and cleanup errors are written in the log.
+
 ## 1.3.0-beta.1
 
 *First public test version of 1.3.0. It is meant for testing: many changes have not been

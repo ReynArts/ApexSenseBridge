@@ -39,7 +39,7 @@
 - **Start with Windows**, **activate the bridge at launch** (waits for a controller, then turns
   on Force continuous activation) and **wait for the controller indefinitely** are three
   separate switches. With the last one, a controller that is off no longer turns continuous
-  activation off.
+  activation off, and a bridge that stops by itself starts again, up to three failures in a row.
 - The diagnostic panel can start an .exe file once the bridge is ready.
 
 **`ApexSenseBridgeTray.exe --force-always-on`** starts the Tray with Force continuous
@@ -64,6 +64,7 @@ really finds. Playnite keeps its own settings.
 
 - 100% keeps the original strength and 0% turns the effect off. The two strengths apply at
   once to a running Tray session; the other settings apply to the next one.
+- With grip vibration off, a game can still vibrate: raise its own vibration in **Customize**.
 - The threshold filters haptics made from audio, never standard rumble.
 - **APEX 4 and APEX 5 above 100%:** rumble and grip haptics are amplified up to the limit of the
   motors. Trigger resistance does not change. The motor intensity saved in Space Station still
@@ -86,6 +87,12 @@ really finds. Playnite keeps its own settings.
 RGB sync is available on the APEX 5 and the APEX 6 Pro, and is off by default. It shows the
 game's color with the brightness saved in Space Station; **Lightbar max brightness** caps it
 further.
+
+**Controller color** lights the controller with a color that you choose, on the same two models.
+A game can have its own color in its **Customize** options. With RGB sync on, the game's color
+comes first, and yours is used when the game sends none or black. A change applies at once if
+the session already controls the lighting, otherwise at the next session. The command-line
+equivalent is `--lightbar-color RRGGBB`.
 
 The APEX 6 Pro keeps what is written to its lighting after a power cycle. The bridge therefore
 saves your Space Station lighting in `%LOCALAPPDATA%\ApexSenseBridge\apex6_led_backup.bin`,
