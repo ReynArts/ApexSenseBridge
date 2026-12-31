@@ -99,13 +99,13 @@ input path; do not test USB filter removal on a development workstation.
 
 ## Pre-releases
 
-- The tag and the release label carry a suffix (`v1.3.0-beta.1`, `ASB_RELEASE_LABEL`,
+- The tag and the release label carry a suffix (`v1.3.0-beta.2`, `ASB_RELEASE_LABEL`,
   `AppReleaseLabel`, the three `AssemblyInformationalVersion`, the CHANGELOG heading);
   every other version number stays `1.3.0`. Run the workflow from `release/1.3.0`.
 - A tag with a suffix is published as a GitHub pre-release, so 1.2.x is not offered it.
-- `1.3.0-beta.1` is never offered anything with the number `1.3.0`: say in the notes of the
-  next beta and of the final release that it must be updated by hand.
-- From the next beta on, **Receive test versions** (on by default in a beta) offers the next
+- `1.3.0-beta.1` is never offered anything with the number `1.3.0`: say in the notes of each
+  beta and of the final release that it must be updated by hand.
+- From `1.3.0-beta.2` on, **Receive test versions** (on by default in a beta) offers the next
   beta, then the final release. Check it by updating one published beta to the following one,
   with `ApexSenseBridge-Update.zip`: the Tray must restart and show the new label.
 
@@ -122,6 +122,10 @@ input path; do not test USB filter removal on a development workstation.
   short hits included; `apex5_rumble_spacing_ms=50` appears in `tray_bridge.log`.
 - APEX 5, receiver, vibration at 100 % (issue #116): one hour of play; after a freeze, look for
   `Apex 5 input transport after the loss` in the log.
+- Controller color, general and for one game, on an APEX 5 and an APEX 6 Pro: the Space
+  Station lighting comes back at the end of the session.
+- Continuous activation with the indefinite wait: a bridge that stopped by itself restarts.
+- Grip vibration off, one game with its slider raised: only that game vibrates.
 
 ## Hardware checks for 1.2.2
 

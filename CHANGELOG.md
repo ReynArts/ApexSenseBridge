@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.3.0-beta.2
 
-*Changes made after 1.3.0-beta.1, for the next test version. They are covered by automated
-tests, but **none has been checked with a real controller or in a game yet**.*
+*Second public test version of 1.3.0, with the changes made since 1.3.0-beta.1. They are
+covered by automated tests, but **none has been checked with a real controller or in a game
+yet**. It also contains the 1.2.2 fixes for the APEX 5 and Alan Wake 2, which 1.3.0-beta.1
+did not have. **If you have 1.3.0-beta.1, install this version by hand, once**: the Tray then
+offers the next ones. Resonance is the same as in 1.3.0-beta.1. To go back, install 1.2.2.*
 
 ### Added
 
@@ -54,7 +57,7 @@ tests, but **none has been checked with a real controller or in a game yet**.*
 - **A test version is now offered the next test version, then the final release.** Before,
   the Tray only asked for the latest stable release and compared `1.3.0` with `1.3.0`, so
   nothing was offered, and the updater considered the new version already installed.
-  **1.3.0-beta.1 does not have this fix: install the next test version by hand once.**
+  **1.3.0-beta.1 does not have this fix, so it cannot offer this version.**
 - **A session that was interrupted no longer blocks its game after the game closes**
   ([#60](https://github.com/ReynArts/ApexSenseBridge/pull/60), problem found by
   x225franc). About 30 seconds after the game closes, the Tray drops the old recovery notice

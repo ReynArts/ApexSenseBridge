@@ -8,10 +8,10 @@ Adaptive triggers become FORCEADAPT resistance on the APEX 4 and APEX 5, and vib
 the APEX 6 Pro, whose four voice-coil actuators also play the game's native haptics.
 
 > [!NOTE]
-> **1.3.0 is in public testing (1.3.0-beta.1).** Many of its changes have not been checked
-> with a real controller or in a game yet. The stable version is 1.2.1.
+> **1.3.0 is in public testing (1.3.0-beta.2).** Many of its changes have not been checked
+> with a real controller or in a game yet. The stable version is 1.2.2.
 
-[Download ApexSenseBridge 1.2.1 (stable)](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
+[Download ApexSenseBridge 1.2.2 (stable)](https://github.com/ReynArts/ApexSenseBridge/releases/latest) ·
 [1.3.0 test versions](https://github.com/ReynArts/ApexSenseBridge/releases) ·
 [Troubleshooting](TROUBLESHOOTING.md) · [Changelog](CHANGELOG.md) ·
 [Roadmap](ROADMAP.md)
