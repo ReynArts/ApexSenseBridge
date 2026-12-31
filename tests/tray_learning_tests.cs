@@ -579,6 +579,14 @@ internal static class TrayLearningTests
         Assert(visual.L1 && visual.R1 && !visual.L3 && visual.R3 &&
                visual.Create && visual.Options && visual.PsButton && visual.TouchpadClick,
             "virtual DualSense shoulder/system buttons were mapped incorrectly");
+        var systemButtons = report[10];
+        report[10] = 0x00;
+        VirtualDualSenseSnapshot createOnly;
+        Assert(VirtualDualSenseProtocol.TryParseInput(report, report.Length, out createOnly) &&
+               VirtualDualSenseProtocol.ToVisualState(createOnly).Create &&
+               !VirtualDualSenseProtocol.ToVisualState(createOnly).TouchpadClick,
+            "Create alone must not light the touchpad");
+        report[10] = systemButtons;
 
         var gyro = VirtualDualSenseProtocol.ToGyroState(snapshot);
         Assert(gyro.Connected && gyro.GyroX == -300 && gyro.GyroY == 150 && gyro.GyroZ == -25 &&

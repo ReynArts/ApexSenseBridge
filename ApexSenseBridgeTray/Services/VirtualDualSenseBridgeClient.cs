@@ -135,7 +135,7 @@ namespace ApexSenseBridgeTray.Services
             state.Create = (snapshot.Buttons2 & ShoulderCreate) != 0;
             state.Options = (snapshot.Buttons2 & ShoulderOptions) != 0;
             state.PsButton = (snapshot.Buttons3 & SystemPs) != 0;
-            state.TouchpadClick = (snapshot.Buttons3 & SystemTouchpad) != 0 || state.Create;
+            state.TouchpadClick = (snapshot.Buttons3 & SystemTouchpad) != 0;
             state.Touch1Active = snapshot.Touch1Active;
             state.Touch1X = snapshot.Touch1X;
             state.Touch1Y = snapshot.Touch1Y;
