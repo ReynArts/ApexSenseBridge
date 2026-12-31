@@ -36,8 +36,8 @@ try {
     $common = "NavSettingsGeneral,NavSettingsController"
     $expected = @{
         "apex4" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGyroStrength,RowGyroYawStrength,TileSettingDualBridge,TileSettingDualRumbleMirror"
-        "apex5" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,TileSettingZoneEmulation,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode,TileSettingDualBridge,TileSettingDualRumbleMirror"
-        "apex6" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,TileSettingApex6Rate2kHz,TileSettingSyncLightbar,RowLightbarBrightness,TileStickTouchpadMode,TileSettingDualBridge,TileSettingDualRumbleMirror"
+        "apex5" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,TileSettingZoneEmulation,TileSettingSyncLightbar,TileSettingLightbarColor,RowLightbarBrightness,TileStickTouchpadMode,TileSettingDualBridge,TileSettingDualRumbleMirror"
+        "apex6" = "RowGripVibrations,RowTriggerStrength,RowVibrationStrength,TileSettingApex6Rate2kHz,TileSettingSyncLightbar,TileSettingLightbarColor,RowLightbarBrightness,TileStickTouchpadMode,TileSettingDualBridge,TileSettingDualRumbleMirror"
         "disconnected" = ""
     }
     (Get-Control "NavSettingsController").IsChecked = $true
