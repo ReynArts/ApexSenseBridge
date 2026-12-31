@@ -74,8 +74,13 @@ std::optional<Apex5Identity> Apex5Identity::parseReply(
     const auto level = rawLevel != 0
         ? (rawLevel > 6 ? static_cast<std::uint8_t>(6) : rawLevel)
         : (charging ? static_cast<std::uint8_t>(5) : static_cast<std::uint8_t>(0));
-    return Apex5Identity(ApexProtocol::CurrentV2, report[6], report[7],
-                         level, charging, 0);
+    const auto firmware = report.size() > 17
+        ? static_cast<std::uint16_t>(static_cast<std::uint16_t>(report[16]) << 8U | report[17])
+        : std::uint16_t{0};
+    Apex5Identity identity(ApexProtocol::CurrentV2, report[6], report[7],
+                           level, charging, firmware);
+    identity.chargingStatus_ = static_cast<std::uint8_t>(rawBattery >> 4U);
+    return identity;
 }
 
 std::uint8_t Apex5Identity::batteryPercent() const noexcept {
@@ -152,7 +157,12 @@ std::string Apex5Identity::describe() const {
         }
         output << ')';
     } else if (isApex5()) {
-        output << "Apex 5 (k5, DeviceType " << static_cast<unsigned int>(deviceType_) << ')';
+        output << "Apex 5 (k5, DeviceType " << static_cast<unsigned int>(deviceType_);
+        if (firmwareVersion_ != 0) {
+            output << ", firmware 0x" << std::hex << std::uppercase
+                   << firmwareVersion_ << std::dec;
+        }
+        output << ')';
     } else if (isApex6()) {
         output << "Apex 6 Pro (k6, DeviceType "
                << static_cast<unsigned int>(deviceType_) << ", features 0x"

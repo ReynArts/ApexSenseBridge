@@ -248,11 +248,24 @@ int main() {
     assert(parsed->batteryLevel() == 5);
     assert(parsed->batteryPercent() == 100);
     assert(parsed->chargeState() == 0);
+    assert(parsed->chargingStatus() == 0);
+    assert(parsed->firmwareVersion() == 0);
+    assert(parsed->describe() == "Apex 5 (k5, DeviceType 128)");
+
+    reply[16] = 0x70;
+    reply[17] = 0x45;
+    const auto parsedFirmware = Apex5Identity::parseReply(reply);
+    assert(parsedFirmware && parsedFirmware->firmwareVersion() == 0x7045);
+    assert(parsedFirmware->describe() == "Apex 5 (k5, DeviceType 128, firmware 0x7045)");
+    const auto shortReply = Apex5Identity::parseReply(
+        std::span<const std::uint8_t>(reply).first(17));
+    assert(shortReply && shortReply->isApex5() && shortReply->firmwareVersion() == 0);
 
     reply[12] = 0x15;
     const auto parsedCharging = Apex5Identity::parseReply(reply);
     assert(parsedCharging);
     assert(parsedCharging->isCharging());
+    assert(parsedCharging->chargingStatus() == 1);
     assert(parsedCharging->batteryLevel() == 5);
     assert(parsedCharging->batteryPercent() == 100);
     assert(parsedCharging->chargeState() == 4);
