@@ -40,6 +40,7 @@
 #include "platform/SessionBattery.h"
 #include "platform/SessionControl.h"
 #include "platform/SessionTuning.h"
+#include "platform/StrengthChangeLog.h"
 #include "platform/XInputGamepad.h"
 
 #include <algorithm>
@@ -1960,6 +1961,12 @@ int commandBridgeTriggers(int argc, char** argv) {
                device->takeAsyncWriteError(asyncWriteError);
     };
 
+    const auto currentStrengths = [&]() {
+        return asb::platform::SessionStrengths{
+            options.triggerStrengthPercent, options.vibrationStrengthPercent,
+            liveTriggerEffectsOff, liveGripMute};
+    };
+    asb::platform::StrengthChangeLog strengthChangeLog(currentStrengths());
     std::uint32_t lastTuningSequence = 0;
     asb::dualsense::Apex6AudioHapticStatus publishedAudioHaptics;
     const auto publishTuning = [&](std::uint32_t requestSequence) {
@@ -2016,6 +2023,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
             if (rumbleBridge) rumbleBridge->setStrengthPercent(effectiveVibrationStrength());
         }
+        strengthChangeLog.observe(currentStrengths(), std::chrono::steady_clock::now());
         const auto audioChange = asb::platform::interpretSessionTuningAudio(audio, limits);
         if (audioChange.enabled) options.audioHaptics = *audioChange.enabled;
         if (audioChange.processId) options.audioHapticsProcessId = *audioChange.processId;
@@ -2042,6 +2050,9 @@ int commandBridgeTriggers(int argc, char** argv) {
             if (sessionTuning->poll(tuningRequest, tuningAudio)) applyTuning(tuningRequest, tuningAudio);
             else if (audioHaptics && audioHaptics->status() != publishedAudioHaptics) {
                 publishTuning(lastTuningSequence);
+            }
+            if (const auto line = strengthChangeLog.settled(std::chrono::steady_clock::now())) {
+                std::cout << *line << std::endl;
             }
         }
         if (feedbackFailureSeen()) {
@@ -2337,6 +2348,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         }
         if (options.duration && std::chrono::steady_clock::now() - started >= *options.duration) break;
     }
+    if (const auto line = strengthChangeLog.flush()) std::cout << *line << std::endl;
     const auto runtimeMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - started).count();
     const auto trackingFinishedAt = std::chrono::steady_clock::now();

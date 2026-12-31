@@ -581,6 +581,18 @@ if(BUILD_TESTING)
     add_test(NAME physical_input_freshness
              COMMAND ApexSenseBridgePhysicalInputFreshnessTests)
 
+    add_executable(ApexSenseBridgeStrengthChangeLogTests
+        tests/test_strength_change_log.cpp
+    )
+    target_include_directories(ApexSenseBridgeStrengthChangeLogTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeStrengthChangeLogTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeStrengthChangeLogTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME strength_change_log
+             COMMAND ApexSenseBridgeStrengthChangeLogTests)
+
     add_executable(ApexSenseBridgeApex5TriggerSilenceTests
         tests/test_apex5_trigger_silence.cpp
         src/dualsense/TouchpadStickMapper.cpp

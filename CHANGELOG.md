@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- **`tray_bridge.log` records trigger and vibration strength changes made during a
+  session**, once the slider has stayed still for a second. It helps to check tests such as
+  "triggers only" for [#116](https://github.com/ReynArts/ApexSenseBridge/issues/116).
+
 ### Fixes
 
 - **APEX 5: triggers held together no longer let go by themselves during a short input
