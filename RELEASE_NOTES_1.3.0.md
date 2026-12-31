@@ -29,7 +29,8 @@ This is the second public test version of 1.3.0. The stable version is 1.2.2. Th
 
 ## 3. What has not been checked yet
 
-- Everything listed in section 1, with a real controller or in a game.
+- From section 1, only three things were checked with a real controller, an APEX 6 Pro: the general controller color, the general vibration and the automatic restart of the bridge.
+- Still to check from section 1: everything on an APEX 5, the color and the vibration of a single game, a session that was interrupted, the refusal of a second virtual controller, and an automatic update from one test version to the next.
 - Two controllers at the same time, and switching from one to another.
 - The Xbox controller in a game.
 - Resonance blended with a game's own rumble in a real game. This version of Resonance was only felt on game videos.

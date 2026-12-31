@@ -3,10 +3,12 @@
 ## 1.3.0-beta.2
 
 *Second public test version of 1.3.0, with the changes made since 1.3.0-beta.1. They are
-covered by automated tests, but **none has been checked with a real controller or in a game
-yet**. It also contains the 1.2.2 fixes for the APEX 5 and Alan Wake 2, which 1.3.0-beta.1
-did not have. **If you have 1.3.0-beta.1, install this version by hand, once**: the Tray then
-offers the next ones. Resonance is the same as in 1.3.0-beta.1. To go back, install 1.2.2.*
+covered by automated tests. **On a real controller, only the general controller color, the
+general vibration and the automatic restart of the bridge were checked, on an APEX 6 Pro.
+Nothing was checked on an APEX 5 or in a game yet.** It also contains the 1.2.2 fixes for the
+APEX 5 and Alan Wake 2, which 1.3.0-beta.1 did not have. **If you have 1.3.0-beta.1, install this
+version by hand, once**: the Tray then offers the next ones. Resonance is the same as in
+1.3.0-beta.1. To go back, install 1.2.2.*
 
 ### Added
 
