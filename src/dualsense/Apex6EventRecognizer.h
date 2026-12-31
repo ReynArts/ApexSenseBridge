@@ -58,6 +58,17 @@ private:
         std::vector<std::uint32_t> active_;
     };
 
+    struct Network {
+        std::size_t hidden = 0;
+        std::size_t firstState = 0;
+        Layer projectionLayer;
+        Layer inputLayer;
+        Layer stateLayer;
+        std::vector<float> projected;
+        std::vector<float> fromInput;
+        std::vector<float> fromState;
+    };
+
     void decimate();
     void analyse(const float* window);
     void advance();
@@ -79,7 +90,6 @@ private:
     std::array<std::vector<float>, kDecimation> phases_;
     std::vector<float> decimated_;
 
-    std::size_t projection_ = 0;
     std::size_t hidden_ = 0;
     std::size_t outputs_ = 0;
     std::size_t rhythmOutput_ = 0;
@@ -88,14 +98,9 @@ private:
     bool hasEffects_ = false;
     float mean_ = 0.0F;
     float deviation_ = 1.0F;
-    Layer projectionLayer_;
-    Layer inputLayer_;
-    Layer stateLayer_;
+    std::vector<Network> networks_;
     Layer outputLayer_;
-    std::vector<float> projected_;
     std::vector<float> state_;
-    std::vector<float> fromInput_;
-    std::vector<float> fromState_;
     std::vector<float> answers_;
 };
 
@@ -123,6 +128,8 @@ public:
 
     void addScores(const std::vector<float>& scores, const std::vector<float>& rhythm = {},
                    const std::vector<Apex6EffectScores>& effects = {});
+    void addSound(double left, double right);
+    void addGearShift(std::uint64_t atMs);
     void handle(const DualSenseFeedback& feedback, const Sink& sink, const DualSenseFeedback* rhythm = nullptr);
     [[nodiscard]] double delayMs() const noexcept;
     [[nodiscard]] double openPercent() const noexcept;
@@ -182,6 +189,9 @@ private:
     std::vector<Thump> thumps_;
     Apex6EffectVoices voices_;
     std::deque<std::array<double, 2>> rhythmHistory_;
+    std::deque<std::array<double, 2>> sound_;
+    Apex6UsualLoudness usual_;
+    std::deque<std::uint64_t> gearShifts_;
 };
 
 } // namespace asb::dualsense

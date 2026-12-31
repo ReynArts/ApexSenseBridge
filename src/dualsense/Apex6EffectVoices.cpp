@@ -9,12 +9,39 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kQuietEngine = 0.15;
 constexpr double kEngineRange = 0.75;
+constexpr double kHeldEngine = 0.6;
+constexpr double kDrivenSmoothing = 1.0 / 3000.0;
 constexpr double kEngineLowestHz = 36.0;
 constexpr double kEngineRangeHz = 46.0;
 constexpr double kEngineSmallest = 5.0;
 constexpr double kEngineLargest = 30.0;
 constexpr double kEngineRise = 0.012;
 constexpr double kEngineFall = 0.006;
+constexpr double kEngineSoundLowestHz = 28.0;
+constexpr double kEngineSoundHighestHz = 170.0;
+constexpr double kEngineSoundRms = 29.0;
+constexpr double kEngineSoundPeak = 58.0;
+constexpr double kEngineBurst = 1.15;
+constexpr double kEngineBurstRiseMs = 4.0;
+constexpr double kEngineBurstFallMs = 30.0;
+constexpr double kEngineUsualRiseMs = 4000.0;
+constexpr double kEngineUsualFallMs = 150.0;
+constexpr double kQuietestEngineSound = 0.003;
+constexpr double kQuietestSound = -70.0;
+constexpr double kUsualRise = 0.027;
+constexpr double kUsualFall = 0.003;
+constexpr double kFirstSpeed = 30.0;
+constexpr double kFullForce = -8.0;
+constexpr double kSmallestForce = -16.0;
+constexpr double kQuietForce = 0.35;
+constexpr double kGearCutStep = 1.0 / 16.0;
+constexpr double kLargestEngine = 110.0;
+constexpr double kGearSampleRate = 4000.0;
+constexpr double kGearLowestHz = 90.0;
+constexpr double kGearBinsPerOctave = 48.0;
+constexpr double kGearSmallestMatch = 0.42;
+constexpr double kGearSmallestGain = 0.45;
+constexpr std::uint64_t kGearQuietFrames = 25;
 constexpr double kFarFoot = 0.45;
 constexpr double kSmallestDrop = 3.0;
 constexpr double kDropRange = 4.0;
@@ -56,6 +83,40 @@ double shape(std::size_t effect, double time) {
 
 } // namespace
 
+void Apex6UsualLoudness::add(double left, double right) noexcept {
+    power_ += std::isfinite(left) && std::isfinite(right) ? (left * left + right * right) / 2.0 : 0.0;
+    if (++samples_ % kWindow == 0) {
+        loudest_ = (std::max)(loudest_, power_ / static_cast<double>(kWindow));
+        power_ = 0.0;
+    }
+    if (samples_ < kBlock) return;
+    const double level = 10.0 * std::log10(loudest_ + 1e-12);
+    if (level > kQuietestSound) {
+        const double speed = blocks_ < kFirstBlocks ? kFirstSpeed : 1.0;
+        if (blocks_ < kFirstBlocks) ++blocks_;
+        usual_ += (level > usual_ ? kUsualRise : -kUsualFall) * speed;
+    }
+    loudest_ = 0.0;
+    samples_ = 0;
+}
+
+double Apex6UsualLoudness::force(const std::deque<std::array<double, 2>>& sound) const noexcept {
+    if (sound.size() < kWindow) return 1.0;
+    double loudest = 0.0;
+    for (std::size_t start = 0; start + kWindow <= (std::min)(sound.size(), kAhead); start += kWindow) {
+        double power = 0.0;
+        for (std::size_t at = start; at < start + kWindow; ++at) {
+            power += (sound[at][0] * sound[at][0] + sound[at][1] * sound[at][1]) / 2.0;
+        }
+        loudest = (std::max)(loudest, power / static_cast<double>(kWindow));
+    }
+    const double level = 10.0 * std::log10(loudest + 1e-12) - usual_;
+    const double share = std::clamp((level - kSmallestForce) / (kFullForce - kSmallestForce), 0.0, 1.0);
+    return kQuietForce + (1.0 - kQuietForce) * share;
+}
+
+void Apex6UsualLoudness::reset() noexcept { *this = {}; }
+
 bool Apex6BeatDetector::add(double score) noexcept {
     const double smooth = 0.25 * raw_[0] + 0.5 * raw_[1] + 0.25 * score;
     raw_ = {raw_[1], score};
@@ -71,6 +132,198 @@ bool Apex6BeatDetector::add(double score) noexcept {
 }
 
 void Apex6BeatDetector::reset() noexcept { *this = Apex6BeatDetector(threshold_); }
+
+Apex6EngineSound::Apex6EngineSound() noexcept {
+    const auto design = [](double hertz, double q, bool high) {
+        const double w0 = 2.0 * kPi * hertz / 1000.0;
+        const double cosine = std::cos(w0);
+        const double alpha = std::sin(w0) / (2.0 * q);
+        const double a0 = 1.0 + alpha;
+        const double edge = (high ? 1.0 + cosine : 1.0 - cosine) / a0;
+        return Stage{edge / 2.0, high ? -edge : edge, edge / 2.0, -2.0 * cosine / a0, (1.0 - alpha) / a0};
+    };
+    stages_ = {design(kEngineSoundLowestHz, 0.5412, true), design(kEngineSoundLowestHz, 1.3066, true),
+               design(kEngineSoundHighestHz, 0.5412, false), design(kEngineSoundHighestHz, 1.3066, false)};
+}
+
+void Apex6EngineSound::reset() noexcept {
+    memory_ = {};
+    power_ = 0.0;
+    usual_ = 0.0;
+}
+
+std::array<double, 2> Apex6EngineSound::next(const std::array<double, 2>& sound) noexcept {
+    std::array<double, 2> output{};
+    for (std::size_t side = 0; side < output.size(); ++side) {
+        double value = std::isfinite(sound[side]) ? sound[side] : 0.0;
+        for (std::size_t index = 0; index < kStages; ++index) {
+            const auto& stage = stages_[index];
+            auto& memory = memory_[side][index];
+            const double result = stage.b0 * value + memory[0];
+            memory[0] = stage.b1 * value - stage.a1 * result + memory[1];
+            memory[1] = stage.b2 * value - stage.a2 * result;
+            value = result;
+        }
+        output[side] = value;
+    }
+    const double power = (output[0] * output[0] + output[1] * output[1]) / 2.0;
+    power_ += (power - power_) / (power > power_ ? kEngineBurstRiseMs : kEngineBurstFallMs);
+    usual_ += (power_ - usual_) / (power_ > usual_ ? kEngineUsualRiseMs : kEngineUsualFallMs);
+    const double usual = (std::max)(std::sqrt(usual_), kQuietestEngineSound);
+    const double now = std::sqrt(power_);
+    const double gain = kEngineSoundRms / usual * (std::min)(1.0, kEngineBurst * usual / (std::max)(now, 1e-9));
+    for (auto& value : output) value = kEngineSoundPeak * std::tanh(value * gain / kEngineSoundPeak);
+    return output;
+}
+
+Apex6GearShiftDetector::Apex6GearShiftDetector() : cosines_(kBins * kWindow / 2), sines_(kBins * kWindow / 2) {
+    const double middle = static_cast<double>(kTaps - 1) / 2.0;
+    double sum = 0.0;
+    std::array<double, kTaps> filter{};
+    for (std::size_t tap = 0; tap < kTaps; ++tap) {
+        const double at = static_cast<double>(tap) - middle;
+        const double turn = 2.0 * kPi * static_cast<double>(tap) / static_cast<double>(kTaps - 1);
+        const double cutoff = 2.0 * 1900.0 / 48000.0;
+        const double ideal = at == 0.0 ? cutoff : std::sin(kPi * cutoff * at) / (kPi * at);
+        filter[tap] = ideal * (0.42 - 0.5 * std::cos(turn) + 0.08 * std::cos(2.0 * turn));
+        sum += filter[tap];
+    }
+    for (std::size_t tap = 0; tap < kTaps; ++tap) filter_[tap] = static_cast<float>(filter[tap] / sum);
+    for (std::size_t bin = 0; bin < kBins; ++bin) {
+        const double hertz = kGearLowestHz * std::exp2(static_cast<double>(bin) / kGearBinsPerOctave);
+        for (std::size_t index = 0; index < kWindow / 2; ++index) {
+            const double at = static_cast<double>(index) + 0.5;
+            const double window = 0.5 + 0.5 * std::cos(2.0 * kPi * at / static_cast<double>(kWindow - 1));
+            const double angle = 2.0 * kPi * hertz * at / kGearSampleRate;
+            cosines_[bin * kWindow / 2 + index] = static_cast<float>(window * std::cos(angle));
+            sines_[bin * kWindow / 2 + index] = static_cast<float>(window * std::sin(angle));
+        }
+    }
+    reset();
+}
+
+void Apex6GearShiftDetector::reset() noexcept {
+    input_ = {};
+    inputAt_ = 0;
+    heard_ = 0;
+    kept_ = 0;
+    samples_ = {};
+    spectra_.clear();
+    before_ = 0.0;
+    quietFrames_ = 0;
+}
+
+Apex6GearShiftDetector::Spectrum Apex6GearShiftDetector::spectrum() const {
+    constexpr std::size_t half = kWindow / 2;
+    std::array<float, half> even{};
+    std::array<float, half> odd{};
+    const auto first = static_cast<std::size_t>(kept_ % kWindow);
+    for (std::size_t index = 0; index < half; ++index) {
+        const float after = samples_[(first + half + index) % kWindow];
+        const float earlier = samples_[(first + half - 1 - index) % kWindow];
+        even[index] = after + earlier;
+        odd[index] = after - earlier;
+    }
+    std::array<double, kBins> level{};
+    for (std::size_t bin = 0; bin < kBins; ++bin) {
+        const float* cosine = &cosines_[bin * half];
+        const float* sine = &sines_[bin * half];
+        std::array<float, 8> real{};
+        std::array<float, 8> imaginary{};
+        for (std::size_t index = 0; index < half; index += 8) {
+            for (std::size_t lane = 0; lane < 8; ++lane) {
+                real[lane] += even[index + lane] * cosine[index + lane];
+                imaginary[lane] += odd[index + lane] * sine[index + lane];
+            }
+        }
+        double r = 0.0;
+        double i = 0.0;
+        for (std::size_t lane = 0; lane < 8; ++lane) {
+            r += real[lane];
+            i += imaginary[lane];
+        }
+        level[bin] = std::log(std::sqrt(r * r + i * i) + 1e-3);
+    }
+    Spectrum result{};
+    constexpr int reach = 24;
+    constexpr int last = static_cast<int>(kBins) - 1;
+    for (int bin = 0; bin <= last; ++bin) {
+        double around = 0.0;
+        for (int near = bin - reach; near <= bin + reach; ++near)
+            around += level[static_cast<std::size_t>(std::clamp(near, 0, last))];
+        const auto at = static_cast<std::size_t>(bin);
+        result[at] = static_cast<float>(std::clamp(level[at] - around / (2.0 * reach + 1.0), -1.0, 2.0));
+    }
+    return result;
+}
+
+double Apex6GearShiftDetector::shift() const {
+    std::array<double, kBins> before{};
+    std::array<double, kBins> after{};
+    for (std::size_t bin = 0; bin < kBins; ++bin) {
+        for (std::size_t frame = 0; frame < 8; ++frame) before[bin] += spectra_[frame][bin] / 8.0;
+        for (std::size_t frame = kFrames - 3; frame < kFrames; ++frame) after[bin] += spectra_[frame][bin] / 3.0;
+    }
+    const auto match = [&](std::size_t lag) {
+        const auto count = static_cast<double>(kBins - lag);
+        double a = 0.0;
+        double b = 0.0;
+        double aa = 0.0;
+        double bb = 0.0;
+        double ab = 0.0;
+        for (std::size_t bin = 0; bin + lag < kBins; ++bin) {
+            const double u = before[bin + lag];
+            const double v = after[bin];
+            a += u;
+            b += v;
+            aa += u * u;
+            bb += v * v;
+            ab += u * v;
+        }
+        const double spread = (std::max)(aa / count - a * a / (count * count), 0.0) *
+                              (std::max)(bb / count - b * b / (count * count), 0.0);
+        return (ab / count - a * b / (count * count)) / (std::sqrt(spread) + 1e-6);
+    };
+    const auto best = [&](std::size_t first, std::size_t last) {
+        double highest = -1.0;
+        for (std::size_t lag = first; lag <= last; ++lag) highest = (std::max)(highest, match(lag));
+        return highest;
+    };
+    const double moved = best(6, 14);
+    if (moved < kGearSmallestMatch) return 0.0;
+    const double gain = moved - best(0, 4);
+    return gain >= kGearSmallestGain && moved >= best(19, 35) ? gain : 0.0;
+}
+
+void Apex6GearShiftDetector::process(const float* interleavedStereo, std::size_t frames, bool driving,
+                                     std::vector<std::uint64_t>& shiftsMs) {
+    if (!driving) {
+        spectra_.clear();
+        before_ = 0.0;
+    }
+    for (std::size_t frame = 0; frame < frames; ++frame) {
+        const float mono = (interleavedStereo[2 * frame] + interleavedStereo[2 * frame + 1]) / 2.0F;
+        input_[inputAt_] = std::isfinite(mono) ? mono : 0.0F;
+        inputAt_ = (inputAt_ + 1) % kTaps;
+        if (++heard_ % kDecimation != 0) continue;
+        float value = 0.0F;
+        for (std::size_t tap = 0; tap < kTaps; ++tap) value += filter_[tap] * input_[(inputAt_ + tap) % kTaps];
+        samples_[static_cast<std::size_t>(kept_ % kWindow)] = value;
+        ++kept_;
+        if (kept_ % kHop != 0 || !driving || kept_ < kWindow) continue;
+        if (quietFrames_ > 0) --quietFrames_;
+        spectra_.push_back(spectrum());
+        if (spectra_.size() > kFrames) spectra_.pop_front();
+        if (spectra_.size() < kFrames) continue;
+        const double now = shift();
+        if (before_ > 0.0 && now <= before_ && quietFrames_ == 0) {
+            const std::uint64_t heardMs = heard_ / 48;
+            shiftsMs.push_back(heardMs - (std::min)(heardMs, kBehindMs));
+            quietFrames_ = kGearQuietFrames;
+        }
+        before_ = now;
+    }
+}
 
 Apex6EffectVoices::Apex6EffectVoices(const Apex6EffectVoicesConfig& config) : config_(config) {
     for (auto& strength : config_.strength) strength = std::clamp(strength, 0.0, 2.0);
@@ -103,8 +356,15 @@ void Apex6EffectVoices::reset() {
     lastHit_ = 0;
     lastHoof_ = 0;
     clashes_ = {};
+    sureHits_ = {};
+    hitPeaks_ = {};
+    lastFaintHit_ = 0;
+    hitForce_ = 1.0;
     sureSteps_ = {};
     lastStep_ = 0;
+    stepGaps_ = {};
+    earlySteps_ = 0;
+    earlyStep_ = false;
     stepScores_ = {};
     stepValley_ = 1.0;
     lastBang_ = 0;
@@ -114,8 +374,16 @@ void Apex6EffectVoices::reset() {
     engineSum_ = 0.0;
     engineSureSum_ = 0.0;
     engineWanted_ = 0.0;
+    driven_ = 0.0;
+    drivenForCertain_ = 0.0;
+    engineLost_ = 0;
+    engineHeld_ = false;
     engineLevel_ = 0.0;
     phase_ = 0.0;
+    engineSound_.reset();
+    gearAge_ = kGearSamples;
+    gearCut_ = 1.0;
+    gearShifts_ = 0;
     driving_ = false;
     leftFoot_ = false;
     drops_ = {};
@@ -142,13 +410,22 @@ void Apex6EffectVoices::followEngine(double score) noexcept {
     const double sure = engineSureSum_ / static_cast<double>(config_.engineSureScores);
     driving_ = !fencing && (driving_ ? mean >= config_.engineOffScore || sure >= config_.engineOffScore
                                      : mean >= config_.engineOnScore || sure >= config_.engineSureScore);
-    engineWanted_ = driving_ ? std::clamp((score - kQuietEngine) / kEngineRange, 0.0, 1.0) : 0.0;
+    driven_ += ((driving_ ? 1.0 : 0.0) - driven_) * kDrivenSmoothing;
+    const bool certain = driving_ && sure >= config_.engineCertainScore;
+    drivenForCertain_ += ((certain ? 1.0 : 0.0) - drivenForCertain_) * kDrivenSmoothing;
+    const bool settled =
+        driven_ >= config_.engineHoldAfter && drivenForCertain_ >= config_.engineCertainShare * driven_;
+    engineLost_ = driving_ ? 0 : engineLost_ + 1;
+    engineHeld_ = !driving_ && !fencing && (engineHeld_ || engineLost_ == 1) && settled &&
+                  engineLost_ <= config_.engineLongestHold && mean >= config_.engineHoldScore;
+    const double level = std::clamp((score - kQuietEngine) / kEngineRange, 0.0, 1.0);
+    engineWanted_ = driving_ ? level : engineHeld_ ? (std::max)(level, kHeldEngine) : 0.0;
 }
 
 void Apex6EffectVoices::followRain(double score, double opening) noexcept {
     rain_ += (score - rain_) * kRainSmoothing;
     raining_ = rain_ >= (raining_ ? config_.rainOffScore : config_.rainOnScore);
-    rainWanted_ = raining_ && !driving_ && blastStart_ == 0 && opening < config_.busyOpening ? 1.0 : 0.0;
+    rainWanted_ = raining_ && !driving_ && !engineHeld_ && blastStart_ == 0 && opening < config_.busyOpening ? 1.0 : 0.0;
 }
 
 double Apex6EffectVoices::chance() noexcept {
@@ -158,25 +435,77 @@ double Apex6EffectVoices::chance() noexcept {
     return static_cast<double>(random_) / 4294967296.0;
 }
 
+double Apex6EffectVoices::pace() const noexcept {
+    auto gaps = stepGaps_;
+    std::sort(gaps.begin(), gaps.end());
+    const double usual = gaps[1];
+    if (usual < kFastestPace || usual > kSlowestPace) return 0.0;
+    if (usual - gaps[0] > kPaceSpread * usual || gaps[2] - usual > kPaceSpread * usual) return 0.0;
+    return static_cast<double>(score_ - lastStep_) <= kPaceMemory * usual ? usual : 0.0;
+}
+
 bool Apex6EffectVoices::hearStep(double score, bool sure) noexcept {
     const double smooth = 0.25 * stepScores_[0] + 0.5 * stepScores_[1] + 0.25 * score;
     const double before = stepScores_[2];
     const double peak = stepScores_[3];
     stepScores_ = {stepScores_[1], score, peak, smooth};
     stepValley_ = (std::min)(stepValley_, peak);
+    const auto gap = static_cast<double>(score_ - lastStep_);
+    const double usual = pace();
     bool step = sure;
     if (sure) {
         sureSteps_ = {sureSteps_[1], score_};
     } else {
         const bool walking = sureSteps_[0] != 0 && score_ - sureSteps_[0] <= kWalkScores;
-        step = walking && score_ - lastStep_ >= kFaintStepGap && peak >= kFaintStep && peak > smooth &&
-               peak >= before && peak - stepValley_ >= kFaintStepRise;
+        const double beats = usual > 0.0 ? std::round(gap / usual) : 0.0;
+        const bool expected = beats >= 1.0 && std::fabs(gap / usual - beats) <= kPaceWindow;
+        step = walking && score_ - lastStep_ >= kFaintStepGap && peak >= (expected ? kExpectedStep : kFaintStep) &&
+               peak > smooth && peak >= before &&
+               peak - stepValley_ >= (expected ? kExpectedStepRise : kFaintStepRise);
+    }
+    if (step && gap < kEarlyStep * usual && earlySteps_ < kMostEarlySteps) {
+        ++earlySteps_;
+        earlyStep_ = true;
+        stepValley_ = smooth;
+        return false;
     }
     if (step) {
+        if (lastStep_ != 0) stepGaps_ = {stepGaps_[1], stepGaps_[2], gap};
+        if (!earlyStep_) earlySteps_ = 0;
+        earlyStep_ = false;
         lastStep_ = score_;
         stepValley_ = smooth;
     }
     return step;
+}
+
+double Apex6EffectVoices::faintPeak(ScorePeak& follower, double score) noexcept {
+    const double smooth = 0.25 * follower.scores[0] + 0.5 * follower.scores[1] + 0.25 * score;
+    const double before = follower.scores[2];
+    const double peak = follower.scores[3];
+    follower.scores = {follower.scores[1], score, peak, smooth};
+    follower.valley = (std::min)(follower.valley, peak);
+    if (peak < kFaintHit || peak <= smooth || peak < before || peak - follower.valley < kFaintHitRise) return 0.0;
+    follower.valley = smooth;
+    return peak;
+}
+
+std::optional<Apex6Effect> Apex6EffectVoices::hearFaintHit(const Apex6EffectScores& scores) noexcept {
+    std::optional<Apex6Effect> hit;
+    double highest = 0.0;
+    for (const auto effect : {Apex6Effect::Clash, Apex6Effect::Strike}) {
+        const auto index = static_cast<std::size_t>(effect);
+        const double peak = faintPeak(hitPeaks_[index], static_cast<double>(scores[index]));
+        if (peak <= highest || peak >= config_.threshold[index] || config_.strength[index] <= 0.0) continue;
+        highest = peak;
+        hit = effect;
+    }
+    const bool fighting = sureHits_.front() != 0 && score_ - sureHits_.front() <= kFightScores;
+    const bool tooSoon = (lastHit_ != 0 && score_ - lastHit_ <= kHitGap) ||
+                         (lastFaintHit_ != 0 && score_ - lastFaintHit_ <= kHitGap);
+    if (!hit || !fighting || tooSoon) return std::nullopt;
+    hitForce_ = kFaintHitForce + highest;
+    return hit;
 }
 
 void Apex6EffectVoices::followBlast(double opening, double rumble) noexcept {
@@ -203,6 +532,13 @@ std::optional<Apex6Effect> Apex6EffectVoices::add(const Apex6EffectScores& score
     for (std::size_t effect = 0; effect < kShapes; ++effect) {
         heard[effect] = detectors_[effect].add(static_cast<double>(scores[effect])) && config_.strength[effect] > 0.0;
     }
+    hitForce_ = 1.0;
+    const auto faintHit = hearFaintHit(scores);
+    for (const auto effect : {Apex6Effect::Clash, Apex6Effect::Strike}) {
+        if (!heard[static_cast<std::size_t>(effect)]) continue;
+        std::rotate(sureHits_.begin(), sureHits_.begin() + 1, sureHits_.end());
+        sureHits_.back() = score_;
+    }
     if (heard[static_cast<std::size_t>(Apex6Effect::Clash)]) {
         clashes_ = {clashes_[1], clashes_[2], clashes_[3], score_};
     }
@@ -217,16 +553,21 @@ std::optional<Apex6Effect> Apex6EffectVoices::add(const Apex6EffectScores& score
     const bool riding = lastHoof_ != 0 && score_ - lastHoof_ <= kHoofGap;
     if ((is(Apex6Effect::Clash) && opening < config_.fullOpening) || (is(Apex6Effect::Strike) && !busy && !riding)) {
         lastHit_ = score_;
+        hitForce_ = 1.0;
         return is(Apex6Effect::Clash) && opening < config_.fullOpening ? Apex6Effect::Clash : Apex6Effect::Strike;
     }
     if (driving_ || busy) return std::nullopt;
     if (is(Apex6Effect::Shot) && !afterHit && !riding) return Apex6Effect::Shot;
     if (is(Apex6Effect::Swing)) return Apex6Effect::Swing;
+    if (faintHit && !riding && !engineHeld_) {
+        lastFaintHit_ = score_;
+        return faintHit;
+    }
     if (is(Apex6Effect::Step) && !afterHit && !riding) return Apex6Effect::Step;
     return std::nullopt;
 }
 
-void Apex6EffectVoices::play(Apex6Effect effect, double left, double right) {
+void Apex6EffectVoices::play(Apex6Effect effect, double left, double right, double force) {
     const auto index = static_cast<std::size_t>(effect);
     if (index >= kShapes) return;
     const double level = (std::max)(left, right);
@@ -240,11 +581,18 @@ void Apex6EffectVoices::play(Apex6Effect effect, double left, double right) {
         leftShare = leftFoot_ ? 1.0 : kFarFoot;
         rightShare = leftFoot_ ? kFarFoot : 1.0;
     }
-    voices_.push_back({index, 0, strength * leftShare, strength * rightShare});
+    if (effect == Apex6Effect::Clash || effect == Apex6Effect::Strike) force *= hitForce_;
+    voices_.push_back({index, 0, strength * force * leftShare, strength * force * rightShare});
     ++played_[index];
 }
 
-std::array<double, 2> Apex6EffectVoices::next() noexcept {
+void Apex6EffectVoices::shiftGear(std::size_t lateMs) noexcept {
+    if (!driving_ || gearAge_ < kGearSamples) return;
+    gearAge_ = (std::min)(lateMs, kLatestGear);
+    ++gearShifts_;
+}
+
+std::array<double, 2> Apex6EffectVoices::next(const std::array<double, 2>* sound) noexcept {
     std::array<double, 2> output{};
     for (auto& voice : voices_) {
         const double value = shapes_[voice.shape][voice.age++];
@@ -253,7 +601,21 @@ std::array<double, 2> Apex6EffectVoices::next() noexcept {
     }
     std::erase_if(voices_, [](const Voice& voice) { return voice.age >= kShapeSamples; });
     engineLevel_ += (engineWanted_ - engineLevel_) * (engineWanted_ > engineLevel_ ? kEngineRise : kEngineFall);
-    if (engineLevel_ > 0.02) {
+    const auto engineSound = sound ? engineSound_.next(*sound) : std::array<double, 2>{};
+    const double gearWanted = gearAge_ < kGearCut ? 0.0 : 1.0;
+    gearCut_ += std::clamp(gearWanted - gearCut_, -kGearCutStep, kGearCutStep);
+    double kick = 0.0;
+    if (gearAge_ >= kGearKick && gearAge_ < kGearSamples) {
+        const double time = static_cast<double>(gearAge_ - kGearKick);
+        kick = 95.0 * std::sin(2.0 * kPi * 62.0 * time / 1000.0) * std::exp(-time / 26.0) +
+               40.0 * std::sin(2.0 * kPi * 140.0 * time / 1000.0) * std::exp(-time / 8.0);
+    }
+    if (gearAge_ < kGearSamples) ++gearAge_;
+    if (engineLevel_ > 0.02 && sound) {
+        const double strength = engineLevel_ * config_.strength[static_cast<std::size_t>(Apex6Effect::Engine)];
+        for (std::size_t side = 0; side < output.size(); ++side)
+            output[side] += std::clamp(engineSound[side] * gearCut_ + kick, -kLargestEngine, kLargestEngine) * strength;
+    } else if (engineLevel_ > 0.02) {
         phase_ += 2.0 * kPi * (kEngineLowestHz + kEngineRangeHz * engineLevel_) / 1000.0;
         if (phase_ > 4.0 * kPi) phase_ -= 4.0 * kPi;
         const double amplitude = (kEngineSmallest + kEngineLargest * engineLevel_) *
