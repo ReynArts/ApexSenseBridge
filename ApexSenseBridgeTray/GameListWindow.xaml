@@ -789,6 +789,39 @@
                                             </Border>
                                         </StackPanel>
 
+
+                                        <!-- Per-game RGB override: shown for certified, learned and custom games. -->
+                                        <StackPanel x:Name="PnlGameRgb" Margin="0,0,0,10">
+                                            <Border x:Name="TileGameRgb" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnGameRgbToggleClick" ToolTip="{DynamicResource Loc_GameRgbHint}">
+                                                <DockPanel>
+                                                    <Border x:Name="BadgeGameRgb" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                            Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                            BorderThickness="1.5" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="DotGameRgb" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                                 Fill="{DynamicResource TextMuted}"/>
+                                                    </Border>
+                                                    <Path DockPanel.Dock="Left" Data="M 12,3 C 12,3 5.5,11 5.5,15.2 A 6.5,6.5 0 0 0 18.5,15.2 C 18.5,11 12,3 12,3 Z"
+                                                          Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_GameRgb}" Style="{StaticResource RowLabel}" TextWrapping="Wrap"/>
+                                                </DockPanel>
+                                            </Border>
+                                            <Border x:Name="RowGameRgbColor" Style="{StaticResource SettingRow}" Visibility="Collapsed">
+                                                <DockPanel>
+                                                    <Button x:Name="BtnGameRgbColor" DockPanel.Dock="Right" Style="{StaticResource BtnSecondary}"
+                                                            MinHeight="32" Padding="12,0" Click="OnGameRgbColorClick"
+                                                            ToolTip="{DynamicResource Loc_GameRgbHint}">
+                                                        <TextBlock Text="{DynamicResource Loc_GameRgbChooseColor}" FontSize="11.5"/>
+                                                    </Button>
+                                                    <Border x:Name="SwatchGameRgbColor" Width="18" Height="18" CornerRadius="9" Background="#003791"
+                                                            BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{DynamicResource Loc_GameRgbColor}" Style="{StaticResource RowLabel}"/>
+                                                        <TextBlock x:Name="TxtGameRgbColor" Text="#003791" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </StackPanel>
                                         <Button x:Name="BtnDetailToggleExclude" Style="{StaticResource BtnSecondary}"
                                                 MinHeight="42" Padding="14,0" HorizontalAlignment="Stretch" Margin="0,0,0,18"
                                                 Click="OnDetailToggleExcludeClick">
@@ -1159,6 +1192,36 @@
                                             </DockPanel>
                                         </Border>
 
+                                        <Border x:Name="TileSettingDefaultRgb" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
+                                                MouseLeftButtonDown="OnSettingDefaultRgbToggled" ToolTip="{DynamicResource Loc_DefaultRgbHint}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingDefaultRgb" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingDefaultRgb" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 12,3 C 12,3 5.5,11 5.5,15.2 A 6.5,6.5 0 0 0 18.5,15.2 C 18.5,11 12,3 12,3 Z"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_DefaultRgb}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+
+                                        <Border x:Name="RowDefaultRgbColor" Style="{StaticResource SettingRow}" Visibility="Collapsed"
+                                                ToolTip="{DynamicResource Loc_DefaultRgbColorHint}">
+                                            <DockPanel>
+                                                <Button x:Name="BtnDefaultRgbColor" DockPanel.Dock="Right" Style="{StaticResource BtnSecondary}"
+                                                        MinHeight="32" Padding="12,0" Click="OnDefaultRgbColorClick">
+                                                    <TextBlock Text="{DynamicResource Loc_DefaultRgbChooseColor}" FontSize="11.5"/>
+                                                </Button>
+                                                <Border x:Name="SwatchDefaultRgbColor" Width="18" Height="18" CornerRadius="9" Background="#003791"
+                                                        BorderBrush="#33FFFFFF" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{DynamicResource Loc_DefaultRgbColor}" Style="{StaticResource RowLabel}"/>
+                                                    <TextBlock x:Name="TxtDefaultRgbColor" Text="#003791" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
                                         <Border x:Name="TileStickTouchpadMode" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
                                                 MouseLeftButtonDown="OnStickTouchpadModeClick" ToolTip="{DynamicResource Loc_StickTouchpadHint}">
                                             <DockPanel>

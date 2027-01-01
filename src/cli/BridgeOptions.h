@@ -43,6 +43,13 @@ struct BridgeCommandOptions {
     // Upper limit for the synchronized lightbar; the saved profile brightness
     // is kept when lower.
     unsigned int lightbarBrightnessPercent = 100;
+    // Optional per-game fallback lightbar color and fallback default color
+    // (RRGGBB), applied only on verified RGB-capable controllers.
+    std::optional<std::array<std::uint8_t, 3>> lightbarGameColor;
+    std::optional<std::array<std::uint8_t, 3>> lightbarDefaultColor;
+    // Tray-written live policy state file (default/per-game color, game
+    // running state) polled by the bridge while the session runs.
+    std::string lightbarStateFile;
     bool zoneEmulation = true;
     bool verifyVirtualInput = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =

@@ -101,11 +101,25 @@ add_executable(ApexSenseBridge
     src/cli/JsonSupport.cpp
     src/cli/DeviceCommands.cpp
     src/cli/VirtualDualSenseCommand.cpp
+    src/cli/LightbarIdle.cpp
     src/cli/BridgeCommand.cpp
     ${ASB_RC_FILE}
 )
 target_link_libraries(ApexSenseBridge PRIVATE asb_core)
 if(WIN32)
+    function(asb_helper name role)
+        add_executable(${name} src/cli/BackgroundMain.cpp src/cli/BackgroundCommands.cpp src/cli/LightbarIdle.cpp ${ASB_RC_FILE})
+        target_link_libraries(${name} PRIVATE asb_core psapi)
+        target_compile_definitions(${name} PRIVATE ASB_ROLE_${role}
+            ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+            ASB_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+            ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}
+            ASB_VERSION_STRING=\"${PROJECT_VERSION}\"
+        )
+        add_dependencies(ApexSenseBridge ${name})
+    endfunction()
+    asb_helper(ApexSenseBridgeRGB RGB)
+    target_compile_definitions(ApexSenseBridge PRIVATE ASB_ROLE_ENGINE)
     target_link_libraries(ApexSenseBridge PRIVATE psapi)
     target_compile_definitions(ApexSenseBridge PRIVATE
         ASB_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
@@ -130,6 +144,9 @@ if(WIN32)
     add_executable(Apex45TriggerCapture EXCLUDE_FROM_ALL
         src/tools/Apex45TriggerCapture.cpp src/cli/JsonSupport.cpp)
     target_link_libraries(Apex45TriggerCapture PRIVATE asb_core)
+
+    add_executable(Apex6GradientPreview EXCLUDE_FROM_ALL src/tools/Apex6GradientPreview.cpp)
+    target_link_libraries(Apex6GradientPreview PRIVATE asb_core)
 
     add_executable(Apex5IsolationProbe EXCLUDE_FROM_ALL
         src/tools/Apex5IsolationProbe.cpp
@@ -220,6 +237,10 @@ if(BUILD_TESTING)
         target_compile_options(ApexSenseBridgeApex6LightingTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME apex6_lighting COMMAND ApexSenseBridgeApex6LightingTests)
+
+    add_executable(Apex6LightbarCycleTests tests/test_apex6_lightbar_cycle.cpp)
+    target_link_libraries(Apex6LightbarCycleTests PRIVATE asb_core)
+    add_test(NAME apex6_lightbar_cycle COMMAND Apex6LightbarCycleTests)
 
     add_executable(ApexSenseBridgeMotionTiltTests
         tests/test_motion_tilt.cpp

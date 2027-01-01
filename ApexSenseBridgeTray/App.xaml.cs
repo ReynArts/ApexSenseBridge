@@ -30,6 +30,35 @@ namespace ApexSenseBridgeTray
         private EngineSessionManager sessionManager;
         private WidgetControlServer widgetServer;
         private ExecutableLearningService learningService;
+        private LightbarIdleService lightbarIdleService;
+        private string GetLightbarRunningGameTitle()
+        {
+            try
+            {
+                var session = BridgeSession.ReadActiveSession();
+                string manualTitle = LocalizationManager.Get("Loc_ManualBridgeGameTitle");
+                if (session != null &&
+                    !string.IsNullOrWhiteSpace(session.Game) &&
+                    !string.Equals(session.Game.Trim(), (manualTitle ?? string.Empty).Trim(),
+                                   StringComparison.OrdinalIgnoreCase))
+                {
+                    return session.Game.Trim();
+                }
+                if (monitorService != null)
+                {
+                    IntPtr windowHandle;
+                    string runningGame;
+                    if (monitorService.TryGetRunningGameWindow(out windowHandle, out runningGame) &&
+                        !string.IsNullOrWhiteSpace(runningGame))
+                    {
+                        return runningGame.Trim();
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         private ProcessMonitorService monitorService;
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
@@ -224,6 +253,10 @@ namespace ApexSenseBridgeTray
                     }));
                 };
 
+                lightbarIdleService = new LightbarIdleService(settings, gameListService, learningService, GetLightbarRunningGameTitle);
+                lightbarIdleService.Start();
+                sessionManager.SessionStarted += (game, profile) => LightbarIdleService.SuspendForBridge();
+                sessionManager.SessionStopped += reason => LightbarIdleService.ResumeAfterBridge();
                 sessionManager.SessionStarted += (game, profile) =>
                 {
                     Dispatcher.BeginInvoke(new Action(() =>
@@ -848,6 +881,7 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();
@@ -870,6 +904,7 @@ namespace ApexSenseBridgeTray
         {
             if (showDashboardWait != null) showDashboardWait.Unregister(null);
             if (showDashboardEvent != null) showDashboardEvent.Dispose();
+            if (lightbarIdleService != null) lightbarIdleService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();

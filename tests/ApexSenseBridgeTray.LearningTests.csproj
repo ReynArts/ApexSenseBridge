@@ -29,6 +29,7 @@
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\ApexSenseBridgeTray\Services\LightbarIdleService.cs"><Link>Production\LightbarIdleService.cs</Link></Compile>
     <Compile Include="tray_learning_tests.cs" />
     <Compile Include="update_package_tests.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\SessionRecoveryState.cs" />

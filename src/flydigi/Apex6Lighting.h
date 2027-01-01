@@ -2,6 +2,7 @@
 
 #include "flydigi/Apex6Protocol.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -55,6 +56,13 @@ struct RamCommit {
 [[nodiscard]] std::vector<std::uint8_t> buildSolidLightingRam(
     std::uint8_t red, std::uint8_t green, std::uint8_t blue,
     std::uint8_t brightness, bool vibration);
+// Palette order is temporal or spatial at the firmware's discretion.
+[[nodiscard]] std::vector<std::uint8_t> buildTwoColorGradientRam(
+    std::array<std::uint8_t, 3> first, std::array<std::uint8_t, 3> second,
+    std::uint8_t brightness, std::uint8_t speed, bool vibration);
+[[nodiscard]] std::vector<std::uint8_t> buildFadeThroughBlackLightingRam(
+    std::array<std::uint8_t, 3> first, std::array<std::uint8_t, 3> second,
+    std::uint8_t brightness, std::uint8_t speed, bool vibration);
 [[nodiscard]] std::optional<LightingConfig> parseLightingRam(
     std::span<const std::uint8_t> ram) noexcept;
 

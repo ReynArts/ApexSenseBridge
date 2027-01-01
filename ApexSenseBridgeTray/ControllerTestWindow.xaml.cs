@@ -41,6 +41,7 @@ namespace ApexSenseBridgeTray
         private readonly SolidColorBrush activeBtnBrush = new SolidColorBrush(Color.FromRgb(41, 121, 255));
         private readonly SolidColorBrush defaultBtnBrush = new SolidColorBrush(Color.FromRgb(37, 41, 52));
         private readonly SolidColorBrush defaultBdrBrush = new SolidColorBrush(Color.FromRgb(58, 64, 80));
+        private bool lightbarIdleSuspended;
 
         public ControllerTestWindow(TraySettings settings)
         {
@@ -62,6 +63,18 @@ namespace ApexSenseBridgeTray
             Activated += OnWindowActivated;
             Deactivated += OnWindowDeactivated;
 
+            // Direct controller tests and the idle RGB helper both own the
+            // same APEX 6 Pro HID interface when no bridge is running. Pause
+            // the helper for the lifetime of this window so RGB stays on the
+            // chosen test colour and trigger/vibration CLI tests get exclusive
+            // access instead of racing the helper's restore/reapply cycle.
+            try
+            {
+                LightbarIdleService.SuspendForControllerTest();
+                lightbarIdleSuspended = true;
+            }
+            catch { }
+
             UpdatePersistenceView();
         }
 
@@ -78,6 +91,11 @@ namespace ApexSenseBridgeTray
             CancelLatencyTest();
             testService.StopGyroStream();
             testService.Dispose();
+            if (lightbarIdleSuspended)
+            {
+                lightbarIdleSuspended = false;
+                try { LightbarIdleService.ResumeAfterControllerTest(); } catch { }
+            }
         }
 
         private void OnWindowActivated(object sender, EventArgs e)

@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <ctime>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <span>
 #include <string>
@@ -151,6 +153,12 @@ public:
     std::vector<std::vector<std::uint8_t>> writes;
 
     [[nodiscard]] const auto& rgbConfig() const noexcept { return rgbConfig_; }
+    // Simulates another HID writer (for example Flydigi Space Station)
+    // changing the lighting while the bridge owns it.
+    void overwriteRgbConfigExternally(
+        const std::array<std::uint8_t, asb::flydigi::kRgbConfigSize>& config) {
+        rgbConfig_ = config;
+    }
 
 private:
     asb::HidDeviceInfo info_{};
@@ -158,6 +166,122 @@ private:
     std::uint8_t rgbWriteStart_ = 0;
     std::deque<std::vector<std::uint8_t>> replies_;
 };
+
+template <typename Predicate>
+bool waitUntil(Predicate&& predicate,
+               std::chrono::milliseconds timeout = std::chrono::milliseconds(1500)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!predicate()) {
+        if (std::chrono::steady_clock::now() >= deadline) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return true;
+}
+
+bool waitForLightbarWrites(const asb::dualsense::LightbarBridge& bridge,
+                           std::uint64_t expectedWrites) {
+    return waitUntil([&bridge, expectedWrites] {
+        return bridge.stats().writes >= expectedWrites;
+    });
+}
+
+std::array<std::uint8_t, 3> lightbarColor(
+    const FakeTransport& transport, const asb::dualsense::LightbarBridge& bridge) {
+    // stats() takes the same mutex the worker unlocks after recording a write,
+    // so reading the transport's RGB configuration afterwards is synchronized.
+    (void)bridge.stats();
+    const auto& config = transport.rgbConfig();
+    return {config[20], config[21], config[22]};
+}
+
+class LiveStateFile {
+public:
+    LiveStateFile() {
+        static int sequence = 0;
+        const auto unique =
+            std::chrono::steady_clock::now().time_since_epoch().count();
+        path_ = std::filesystem::current_path() /
+                ("asb-lightbar-live-" + std::to_string(unique) + "-" +
+                 std::to_string(sequence++) + ".txt");
+        std::error_code error;
+        std::filesystem::remove(path_, error);
+    }
+    ~LiveStateFile() {
+        std::error_code error;
+        std::filesystem::remove(path_, error);
+        std::filesystem::remove(tempPath(), error);
+        std::filesystem::remove(restoreRequestPath(), error);
+    }
+    LiveStateFile(const LiveStateFile&) = delete;
+    LiveStateFile& operator=(const LiveStateFile&) = delete;
+
+    [[nodiscard]] const std::filesystem::path& path() const noexcept {
+        return path_;
+    }
+
+    [[nodiscard]] std::filesystem::path restoreRequestPath() const {
+        return path_.parent_path() / "lightbar_restore.request";
+    }
+
+    void writeRestoreRequest(const std::string& token) const {
+        std::ofstream output(restoreRequestPath(),
+                             std::ios::binary | std::ios::trunc);
+        output.write(token.data(), static_cast<std::streamsize>(token.size()));
+        assert(output.good());
+    }
+
+    void write(const std::string& text) const {
+        const auto temp = tempPath();
+        {
+            std::ofstream output(temp, std::ios::binary | std::ios::trunc);
+            output.write(text.data(),
+                         static_cast<std::streamsize>(text.size()));
+            assert(output.good());
+        }
+        std::error_code error;
+        std::filesystem::rename(temp, path_, error);
+        if (error) {
+            std::error_code ignored;
+            std::filesystem::remove(path_, ignored);
+            error.clear();
+            std::filesystem::rename(temp, path_, error);
+            assert(!error);
+        }
+    }
+
+private:
+    [[nodiscard]] std::filesystem::path tempPath() const {
+        auto temp = path_;
+        temp += L".tmp";
+        return temp;
+    }
+
+    std::filesystem::path path_;
+};
+
+std::string livePolicyState(bool defaultEnabled, const char* defaultColor,
+                            bool gameRunning, const char* activeGameColor,
+                            int apex5Brightness = 100,
+                            int apex6Brightness = 100) {
+    std::string text = "version=1\ndefaultEnabled=";
+    text += defaultEnabled ? "1" : "0";
+    text += "\n";
+    if (defaultColor != nullptr) {
+        text += "default=";
+        text += defaultColor;
+        text += "\n";
+    }
+    text += "apex5Brightness=" + std::to_string(apex5Brightness) +
+            "\napex6Brightness=" + std::to_string(apex6Brightness) + "\n";
+    text += gameRunning ? "gameRunning=1\n" : "gameRunning=0\n";
+    if (activeGameColor != nullptr) {
+        text += "activeGameColor=";
+        text += activeGameColor;
+        text += "\n";
+    }
+    text += "game=0000FF|never-running-pattern.exe\n";
+    return text;
+}
 
 } // namespace
 
@@ -300,6 +424,557 @@ void testLiveRumbleStrength() {
     assert(transport->writes.back()[5] == scaleRumbleStrength(100, 200));
 }
 
+void testLightbarColorPolicy() {
+    using namespace asb::dualsense;
+    assert(LightbarBridge::Apex6StoredWriteLimit >= 10000);
+    const auto expectedBackup =
+        asb::flydigi::buildStaticRgbPayload(32, 48, 64, 70);
+    const std::array<std::uint8_t, 3> defaultColor{12, 34, 56};
+    const std::array<std::uint8_t, 3> gameColor{200, 100, 50};
+
+    {
+        // Default-only: the worker writes the default immediately without any
+        // feedback. Black or color-less feedback keeps it; non-black feedback
+        // switches to the game color, and black falls back to the default
+        // again (the game is not supplying a color at that moment).
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 40, std::nullopt,
+                                LightbarColor{12, 34, 56});
+        assert(!lightbar.failed());
+        assert(waitForLightbarWrites(lightbar, 1));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 40);
+        assert(lightbar.stats().updates == 0);
+        assert(lightbar.stats().deduplicated == 0);
+
+        const auto afterDefaultWrite = lightbar.stats().writes;
+        DualSenseFeedback black{};
+        black.hasLightbar = true;
+        lightbar.handle(black);
+        DualSenseFeedback noLightbarColor{};
+        noLightbarColor.hasLightbar = false;
+        noLightbarColor.lightbarRed = 1;
+        noLightbarColor.lightbarGreen = 2;
+        noLightbarColor.lightbarBlue = 3;
+        lightbar.handle(noLightbarColor);
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        assert(lightbar.stats().writes == afterDefaultWrite);
+        assert(lightbar.stats().updates == 0);
+        assert(lightbar.stats().deduplicated == 0);
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+
+        DualSenseFeedback game{};
+        game.hasLightbar = true;
+        game.lightbarRed = gameColor[0];
+        game.lightbarGreen = gameColor[1];
+        game.lightbarBlue = gameColor[2];
+        lightbar.handle(game);
+        assert(waitForLightbarWrites(lightbar, afterDefaultWrite + 1));
+        assert(lightbarColor(*transport, lightbar) == gameColor);
+        assert(lightbar.stats().updates == 1);
+
+        DualSenseFeedback gameBlack{};
+        gameBlack.hasLightbar = true;
+        lightbar.handle(gameBlack);
+        assert(waitForLightbarWrites(lightbar, afterDefaultWrite + 2));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        assert(lightbar.stats().updates == 2);
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // A protected static target is re-asserted if another HID writer
+        // changes the lighting (Space Station turning the lightbar off), but
+        // without periodic writes while the device still matches.
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 40, std::nullopt,
+                                LightbarColor{12, 34, 56});
+        assert(!lightbar.failed());
+        assert(waitForLightbarWrites(lightbar, 1));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        // No drift: remain at one stored write over more than one check period.
+        std::this_thread::sleep_for(std::chrono::milliseconds(3200));
+        assert(lightbar.stats().writes == 1);
+        assert(lightbar.stats().driftRestores == 0);
+
+        transport->overwriteRgbConfigExternally(
+            asb::flydigi::buildStaticRgbPayload(0, 0, 0, 0));
+        assert(waitUntil([&] { return lightbar.stats().writes >= 2; },
+                         std::chrono::milliseconds(7000)));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        assert(lightbar.stats().driftRestores >= 1);
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // A per-game color overrides the default as the fallback, but
+        // non-black game feedback still drives the lightbar; black feedback
+        // returns to the per-game fallback (not the global default).
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, LightbarColor{7, 8, 9},
+                                LightbarColor{1, 2, 3}, true);
+        assert(!lightbar.failed());
+        assert(waitForLightbarWrites(lightbar, 1));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{7, 8, 9}));
+        const auto afterFallbackWrite = lightbar.stats().writes;
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = 250;
+        feedback.lightbarGreen = 240;
+        feedback.lightbarBlue = 230;
+        lightbar.handle(feedback);
+        assert(waitForLightbarWrites(lightbar, afterFallbackWrite + 1));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{250, 240, 230}));
+        assert(lightbar.stats().updates == 1);
+        feedback.lightbarRed = 0;
+        feedback.lightbarGreen = 0;
+        feedback.lightbarBlue = 0;
+        lightbar.handle(feedback);
+        assert(waitForLightbarWrites(lightbar, afterFallbackWrite + 2));
+        assert(lightbar.stats().updates == 2);
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{7, 8, 9}));
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // syncGameColors=false keeps the default static and ignores feedback.
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt,
+                                LightbarColor{11, 22, 33}, false);
+        assert(!lightbar.failed());
+        assert(waitForLightbarWrites(lightbar, 1));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{11, 22, 33}));
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = 90;
+        feedback.lightbarGreen = 80;
+        feedback.lightbarBlue = 70;
+        lightbar.handle(feedback);
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        assert(lightbar.stats().writes == 1);
+        assert(lightbar.stats().updates == 0);
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{11, 22, 33}));
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // syncGameColors=false without a configured color also ignores
+        // feedback and never writes (BridgeCommand does not construct this).
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt, std::nullopt, false);
+        assert(!lightbar.failed());
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = 60;
+        feedback.lightbarGreen = 50;
+        feedback.lightbarBlue = 40;
+        lightbar.handle(feedback);
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        assert(lightbar.stats().writes == 0);
+        assert(lightbar.stats().updates == 0);
+        assert(transport->rgbConfig() == expectedBackup);
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // setSolidColor forces a fresh write even when the color is unchanged.
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, LightbarColor{4, 5, 6});
+        assert(waitForLightbarWrites(lightbar, 1));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{4, 5, 6}));
+        lightbar.setSolidColor(9, 8, 7);
+        assert(waitForLightbarWrites(lightbar, 2));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{9, 8, 7}));
+        lightbar.setSolidColor(9, 8, 7);
+        assert(waitForLightbarWrites(lightbar, 3));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{9, 8, 7}));
+        assert(lightbar.stats().updates == 0);
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+}
+
+void testLightbarLivePolicy() {
+    using namespace asb::dualsense;
+    const auto expectedBackup =
+        asb::flydigi::buildStaticRgbPayload(32, 48, 64, 70);
+    const std::array<std::uint8_t, 3> backupColor{32, 48, 64};
+    const std::array<std::uint8_t, 3> blue{0, 0, 0x7C};
+    const std::array<std::uint8_t, 3> green{0, 0xFF, 0};
+    const std::array<std::uint8_t, 3> defaultColor{0x11, 0x22, 0x33};
+    const std::array<std::uint8_t, 3> feedbackColor{0x44, 0x55, 0x66};
+    const std::array<std::uint8_t, 3> changedDefault{0x77, 0x88, 0x99};
+    const std::array<std::uint8_t, 3> liveFeedback{0xAA, 0xBB, 0xCC};
+    constexpr auto kLiveWait = std::chrono::milliseconds(4500);
+    const auto waitForWrites = [&](const LightbarBridge& bridge,
+                                   std::uint64_t expected) {
+        return waitUntil(
+            [&] { return bridge.stats().writes >= expected; }, kLiveWait);
+    };
+
+    {
+        // A manual bridge starts with no startup colors: the live state file
+        // supplies the running game's per-game color immediately.
+        LiveStateFile state;
+        state.write(livePolicyState(false, "112233", true, "00007C"));
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt, std::nullopt, true,
+                                state.path());
+        assert(!lightbar.failed());
+        assert(waitForWrites(lightbar, 1));
+        assert(lightbarColor(*transport, lightbar) == blue);
+        assert(lightbar.stats().writes == 1);
+        assert(lightbar.stats().updates == 0);
+        assert(lightbar.stats().originalRestores == 0);
+        assert(lightbar.stats().livePolicyUpdates == 1);
+
+        // The active per-game color is a fallback, not a lock: non-black game
+        // feedback drives the lightbar even when it is configured.
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = 200;
+        feedback.lightbarGreen = 10;
+        feedback.lightbarBlue = 20;
+        lightbar.handle(feedback);
+        assert(waitForWrites(lightbar, 2));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{200, 10, 20}));
+        assert(lightbar.stats().writes == 2);
+        assert(lightbar.stats().updates == 1);
+
+        // Black feedback returns to the per-game fallback.
+        DualSenseFeedback blackForFallback{};
+        blackForFallback.hasLightbar = true;
+        lightbar.handle(blackForFallback);
+        assert(waitForWrites(lightbar, 3));
+        assert(lightbarColor(*transport, lightbar) == blue);
+        assert(lightbar.stats().writes == 3);
+        assert(lightbar.stats().updates == 2);
+
+        // Changing the live active game color applies to the fallback without
+        // a restart (the fallback is currently displayed).
+        state.write(livePolicyState(false, "112233", true, "00FF00"));
+        assert(waitForWrites(lightbar, 4));
+        assert(lightbarColor(*transport, lightbar) == green);
+        assert(lightbar.stats().writes == 4);
+        assert(lightbar.stats().livePolicyUpdates == 2);
+        assert(lightbar.stats().originalRestores == 0);
+
+        // Removing the active color and ending the game restores the original
+        // backup while the bridge worker keeps running.
+        state.write(livePolicyState(false, "112233", false, nullptr));
+        assert(waitUntil(
+            [&] { return lightbar.stats().originalRestores >= 1; }, kLiveWait));
+        (void)lightbar.stats();
+        assert(lightbarColor(*transport, lightbar) == backupColor);
+        assert(transport->rgbConfig() == expectedBackup);
+        assert(!lightbar.failed());
+        const auto writesAfterRestore = lightbar.stats().writes;
+        assert(writesAfterRestore == 4);
+        // No stale target is rewritten after the original lighting restore.
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        assert(lightbar.stats().writes == writesAfterRestore);
+        assert(lightbarColor(*transport, lightbar) == backupColor);
+
+        // Enabling the live default after the restore writes it normally.
+        state.write(livePolicyState(true, "112233", false, nullptr));
+        assert(waitForWrites(lightbar, writesAfterRestore + 1));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        const auto writesAfterDefault = lightbar.stats().writes;
+        assert(writesAfterDefault == writesAfterRestore + 1);
+        assert(lightbar.stats().originalRestores == 1);
+
+        // Changing the live default color applies, and the default remains
+        // the fallback for black feedback while non-black feedback shows the
+        // game color.
+        state.write(livePolicyState(true, "778899", false, nullptr));
+        assert(waitForWrites(lightbar, writesAfterDefault + 1));
+        const auto writesAfterDefaultChange = lightbar.stats().writes;
+        assert(writesAfterDefaultChange == writesAfterDefault + 1);
+        assert(lightbarColor(*transport, lightbar) == changedDefault);
+        DualSenseFeedback nonBlackFeedback{};
+        nonBlackFeedback.hasLightbar = true;
+        nonBlackFeedback.lightbarRed = liveFeedback[0];
+        nonBlackFeedback.lightbarGreen = liveFeedback[1];
+        nonBlackFeedback.lightbarBlue = liveFeedback[2];
+        lightbar.handle(nonBlackFeedback);
+        assert(waitForWrites(lightbar, writesAfterDefaultChange + 1));
+        assert(lightbarColor(*transport, lightbar) == liveFeedback);
+        DualSenseFeedback blackFeedback{};
+        blackFeedback.hasLightbar = true;
+        lightbar.handle(blackFeedback);
+        assert(waitForWrites(lightbar, writesAfterDefaultChange + 2));
+        assert(lightbarColor(*transport, lightbar) == changedDefault);
+        const auto steadyWrites = lightbar.stats().writes;
+        assert(steadyWrites == writesAfterDefaultChange + 2);
+        assert(lightbar.stats().originalRestores == 1);
+
+        // A malformed/partial snapshot must not clear the policy in effect.
+        state.write("version=1\ndefaultEnabled=1\ndefault=112233\n"
+                    "gameRunning=0\nactiveGameColor=ZZZZZZ\n");
+        const auto updatesBeforeInvalid =
+            lightbar.stats().livePolicyUpdates;
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        assert(lightbarColor(*transport, lightbar) == changedDefault);
+        assert(lightbar.stats().writes == steadyWrites);
+        assert(lightbar.stats().livePolicyUpdates == updatesBeforeInvalid);
+        assert(lightbar.stats().originalRestores == 1);
+
+        // A transiently missing file keeps the last known policy too.
+        std::error_code removeError;
+        std::filesystem::remove(state.path(), removeError);
+        std::this_thread::sleep_for(std::chrono::milliseconds(700));
+        assert(lightbarColor(*transport, lightbar) == changedDefault);
+        assert(lightbar.stats().writes == steadyWrites);
+        assert(lightbar.stats().originalRestores == 1);
+
+        // Disabling the default again restores the original lighting.
+        state.write(livePolicyState(false, "112233", false, nullptr));
+        assert(waitUntil(
+            [&] { return lightbar.stats().originalRestores >= 2; }, kLiveWait));
+        (void)lightbar.stats();
+        assert(transport->rgbConfig() == expectedBackup);
+        assert(!lightbar.failed());
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // gameRunning 1 -> 0 without any per-game/default override restores
+        // the original lighting even after feedback-only color writes.
+        LiveStateFile state;
+        state.write(livePolicyState(false, "112233", true, nullptr));
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt, std::nullopt, true,
+                                state.path());
+        assert(!lightbar.failed());
+        assert(lightbar.stats().writes == 0);
+
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = feedbackColor[0];
+        feedback.lightbarGreen = feedbackColor[1];
+        feedback.lightbarBlue = feedbackColor[2];
+        lightbar.handle(feedback);
+        assert(waitForWrites(lightbar, 1));
+        assert(lightbarColor(*transport, lightbar) == feedbackColor);
+        assert(lightbar.stats().originalRestores == 0);
+
+        state.write(livePolicyState(false, "112233", false, nullptr));
+        assert(waitUntil(
+            [&] { return lightbar.stats().originalRestores >= 1; }, kLiveWait));
+        (void)lightbar.stats();
+        assert(lightbarColor(*transport, lightbar) == backupColor);
+        assert(transport->rgbConfig() == expectedBackup);
+        assert(lightbar.stats().writes == 1);
+        assert(!lightbar.failed());
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // A controller-test restore request clears temporary RGB feedback
+        // while idle: with no configured fallback it restores the original
+        // Space Station lighting; with a default it returns to that default.
+        LiveStateFile state;
+        state.write(livePolicyState(false, "112233", false, nullptr));
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt, std::nullopt, true,
+                                state.path());
+        assert(!lightbar.failed());
+        assert(lightbar.stats().writes == 0);
+
+        DualSenseFeedback testBlue{};
+        testBlue.hasLightbar = true;
+        testBlue.lightbarRed = 0;
+        testBlue.lightbarGreen = 55;
+        testBlue.lightbarBlue = 145;
+        lightbar.handle(testBlue);
+        assert(waitForWrites(lightbar, 1));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{0, 55, 145}));
+        state.writeRestoreRequest("controller-test-1");
+        assert(waitUntil(
+            [&] { return lightbar.stats().originalRestores >= 1; }, kLiveWait));
+        (void)lightbar.stats();
+        assert(transport->rgbConfig() == expectedBackup);
+        assert(lightbar.stats().writes == 1);
+        assert(!std::filesystem::exists(state.restoreRequestPath()));
+
+        state.write(livePolicyState(true, "112233", false, nullptr));
+        assert(waitForWrites(lightbar, 2));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        lightbar.handle(testBlue);
+        assert(waitForWrites(lightbar, 3));
+        assert((lightbarColor(*transport, lightbar) ==
+                std::array<std::uint8_t, 3>{0, 55, 145}));
+        state.writeRestoreRequest("controller-test-2");
+        assert(waitForWrites(lightbar, 4));
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+        assert(lightbar.stats().originalRestores == 1);
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+
+    {
+        // The Lightbar brightness slider is live for the running bridge too:
+        // it re-renders the default/per-game fallback and the current game
+        // feedback with the new brightness.
+        LiveStateFile state;
+        state.write(livePolicyState(true, "112233", false, nullptr, 40, 100));
+        auto* transport = new FakeTransport();
+        asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+        std::string error;
+        assert(device.verifyIdentity(error));
+        LightbarBridge lightbar(device, 0, 100, std::nullopt, std::nullopt, true,
+                                state.path());
+        assert(!lightbar.failed());
+        assert(waitForWrites(lightbar, 1));
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 40);
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+
+        state.write(livePolicyState(true, "112233", false, nullptr, 70, 100));
+        assert(waitForWrites(lightbar, 2));
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 70);
+        assert(lightbarColor(*transport, lightbar) == defaultColor);
+
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = 0xAA;
+        feedback.lightbarGreen = 0xBB;
+        feedback.lightbarBlue = 0xCC;
+        lightbar.handle(feedback);
+        assert(waitForWrites(lightbar, 3));
+        assert(lightbarColor(*transport, lightbar) == liveFeedback);
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 70);
+
+        state.write(livePolicyState(true, "112233", false, nullptr, 30, 100));
+        assert(waitForWrites(lightbar, 4));
+        assert(lightbarColor(*transport, lightbar) == liveFeedback);
+        assert(transport->rgbConfig()[asb::flydigi::kRgbBrightnessOffset] == 30);
+
+        lightbar.restore();
+        assert(!lightbar.failed());
+        assert(transport->rgbConfig() == expectedBackup);
+    }
+}
+
+void testApex5GameGradient() {
+    using namespace asb::dualsense;
+    using namespace std::chrono_literals;
+    auto* transport = new FakeTransport();
+    asb::flydigi::Apex5Device device{asb::flydigi::TransportPtr(transport)};
+    std::string error;
+    assert(device.verifyIdentity(error));
+    const auto original = transport->rgbConfig();
+    LightbarBridge lightbar(device, 0, 15);
+    auto send = [&](LightbarColor color) {
+        DualSenseFeedback feedback{};
+        feedback.hasLightbar = true;
+        feedback.lightbarRed = color.red;
+        feedback.lightbarGreen = color.green;
+        feedback.lightbarBlue = color.blue;
+        lightbar.handle(feedback);
+    };
+    const LightbarColor red{255, 0, 0}, blue{0, 0, 255}, green{0, 255, 0};
+    send(red);
+    assert(waitForLightbarWrites(lightbar, 1));
+    send(blue);
+    std::this_thread::sleep_for(600ms);
+    assert(lightbar.stats().writes == 1);
+    send(red);
+    assert(waitForLightbarWrites(lightbar, 2));
+    const auto config = transport->rgbConfig();
+    assert(config[2] == 0 && config[3] == 0 && config[4] == 7);
+    assert(config[5] == 2 && config[6] == 15 && config[7] == 12 && config[8] == 3);
+    constexpr std::array<std::uint8_t, 10> expectedRed{
+        255, 128, 0, 0, 0, 0, 0, 128, 255, 128};
+    constexpr std::array<std::uint8_t, 10> expectedBlue{
+        0, 0, 0, 128, 255, 128, 0, 0, 0, 0};
+    for (std::size_t frame = 0; frame < 10; ++frame) {
+        for (std::size_t led = 0; led < 12; ++led) {
+            const auto offset = 20 + frame * 36 + led * 3;
+            assert(config[offset] == expectedRed[frame]);
+            assert(config[offset + 1] == 0);
+            assert(config[offset + 2] == expectedBlue[frame]);
+        }
+    }
+    for (int i = 0; i < 6; ++i) {
+        send(i % 2 ? red : blue);
+        std::this_thread::sleep_for(450ms);
+        assert(lightbar.stats().writes == 2);
+    }
+    // A competing write during an active gradient must be detected and
+    // repaired exactly once without interrupting the color-cycle detector.
+    transport->overwriteRgbConfigExternally(original);
+    for (int i = 0; i < 10 && lightbar.stats().writes == 2; ++i) {
+        send(i % 2 ? red : blue);
+        std::this_thread::sleep_for(400ms);
+    }
+    assert(lightbar.stats().writes == 3);
+    assert(lightbar.stats().driftRestores == 1);
+    assert(transport->rgbConfig() == config);
+    send(green);
+    assert(waitForLightbarWrites(lightbar, 4));
+    assert((lightbarColor(*transport, lightbar) == std::array<std::uint8_t, 3>{0, 255, 0}));
+    lightbar.restore();
+    assert(!lightbar.failed() && transport->rgbConfig() == original);
+}
+
 void testWaveformFramesDoNotReachRumble() {
     using namespace asb::dualsense;
     auto* transport = new FakeTransport();
@@ -338,6 +1013,9 @@ int main() {
     testWaveformFramesDoNotReachRumble();
     testThresholdAndTriggerIndependence();
     testLiveRumbleStrength();
+    testLightbarColorPolicy();
+    testLightbarLivePolicy();
+    testApex5GameGradient();
     using namespace asb::dualsense;
 
     auto* transport = new FakeTransport();
@@ -423,11 +1101,11 @@ int main() {
     {
         LightbarBridge lightbar(device);
         assert(!lightbar.failed());
-        // The brightness saved by Flydigi Space Station (70 here) is kept; the
-        // default limit of 100 does not raise it.
+        // The Tray brightness slider (100 here) is the actual LED brightness;
+        // the Space Station value (70) is still read and reported.
         assert(lightbar.storedBrightness() == 70);
         assert(lightbar.maxBrightness() == 100);
-        assert(lightbar.brightness() == 70);
+        assert(lightbar.brightness() == 100);
         const auto writesBeforeLightbarUpdate = transport->writes.size();
         DualSenseFeedback lightbarFeedback{};
         lightbarFeedback.hasLightbar = true;
@@ -474,7 +1152,7 @@ int main() {
         assert((latchValues == std::vector<std::uint8_t>{1, 0}));
         assert(writtenConfig[3] == 0);
         assert(writtenConfig[4] == 9);
-        assert(writtenConfig[asb::flydigi::kRgbBrightnessOffset] == 70);
+        assert(writtenConfig[asb::flydigi::kRgbBrightnessOffset] == 100);
         assert(writtenConfig[8] == 4);
         for (std::size_t offset = 20; offset + 2 < writtenConfig.size();
              offset += 3) {
@@ -497,8 +1175,8 @@ int main() {
         }
         const auto cpuMilliseconds = processCpuMilliseconds() - cpuStartedAt;
         const auto lightbarStats = lightbar.stats();
-        assert(lightbarStats.writes >= 3);
-        assert(lightbarStats.writes <= 5);
+        assert(lightbarStats.writes >= 2);
+        assert(lightbarStats.writes <= 3);
         assert(lightbarStats.writeFailures == 0);
         assert(cpuMilliseconds < 150.0);
 
@@ -533,14 +1211,14 @@ int main() {
     }
 
     {
-        // A limit below the saved brightness caps every synchronized color; a
-        // limit above it leaves the saved brightness alone. Restore always
-        // puts the original configuration back.
+        // The slider value is written as the actual brightness; 255 is clamped
+        // to 100. Restore always puts the original Space Station configuration
+        // (including its 70% brightness) back.
         const auto expectedBackup =
             asb::flydigi::buildStaticRgbPayload(32, 48, 64, 70);
         for (const auto& [limit, expected] :
              std::initializer_list<std::pair<std::uint8_t, std::uint8_t>>{
-                 {40, 40}, {100, 70}, {0, 0}, {255, 70}}) {
+                 {40, 40}, {100, 100}, {0, 0}, {255, 100}}) {
             LightbarBridge limited(device, 0, limit);
             assert(!limited.failed());
             assert(limited.storedBrightness() == 70);

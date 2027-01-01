@@ -36,6 +36,26 @@ bool parseBoundedPercent(const char* text, unsigned minimum, unsigned maximum,
     }
 }
 
+std::optional<std::array<std::uint8_t, 3>> parseLightbarHexColor(
+    std::string_view text) noexcept {
+    if (text.size() == 7 && text.front() == '#') text.remove_prefix(1);
+    if (text.size() != 6) return std::nullopt;
+    const auto hexValue = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+        if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+        return -1;
+    };
+    std::array<std::uint8_t, 3> color{};
+    for (std::size_t channel = 0; channel < color.size(); ++channel) {
+        const int high = hexValue(text[channel * 2]);
+        const int low = hexValue(text[channel * 2 + 1]);
+        if (high < 0 || low < 0) return std::nullopt;
+        color[channel] = static_cast<std::uint8_t>((high << 4) | low);
+    }
+    return color;
+}
+
 } // namespace
 
 bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
@@ -158,6 +178,31 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
                 error = "--lightbar-brightness requires an integer percentage from 0 to 100.";
                 return false;
             }
+        } else if (value == "--lightbar-game-color" ||
+                   value == "--lightbar-default-color") {
+            const std::string optionError =
+                std::string(value) +
+                " requires a 6-digit hex RGB color (RRGGBB or #RRGGBB).";
+            if (++i >= argc) {
+                error = optionError;
+                return false;
+            }
+            const auto color = parseLightbarHexColor(argv[i]);
+            if (!color) {
+                error = optionError;
+                return false;
+            }
+            if (value == "--lightbar-game-color") {
+                options.lightbarGameColor = *color;
+            } else {
+                options.lightbarDefaultColor = *color;
+            }
+        } else if (value == "--lightbar-state-file") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                error = "--lightbar-state-file requires a path.";
+                return false;
+            }
+            options.lightbarStateFile = argv[i];
         } else if (value == "--zone-emulation") {
             options.zoneEmulation = true;
         } else if (value == "--no-zone-emulation") {
@@ -464,6 +509,10 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
            "[--no-zone-emulation] [--sync-lightbar] [--lightbar-brightness 0..100] "
+           "[--lightbar-game-color RRGGBB|#RRGGBB] "
+           "[--lightbar-default-color RRGGBB|#RRGGBB] "
+           "[--lightbar-state-file PATH] "
+           "[--dock-profile-sync] "
            "[--haptic-threshold 0..95] "
            "[--trigger-strength 0..100] [--vibration-strength 0..200] "
            "[--apex6-haptic-gain 100..200] [--apex6-rate 1000|2000] "
