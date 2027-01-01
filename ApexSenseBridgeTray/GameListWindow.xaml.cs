@@ -510,7 +510,8 @@ namespace ApexSenseBridgeTray
             var items = new FrameworkElement[]
             {
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
-                TileSettingNotifications, TileSettingRecentGames, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingNotifications, TileSettingRecentGames, TileSettingAutostart, TileSettingStartBridge,
+                TileSettingVersionStats, TileSettingLanguage,
                 BtnOpenControllerTest, BtnPreparedLaunch, BtnReportBug, BtnCheckUpdates
             }.Where(item => item != null);
             return (navigableOnly ? items.Where(IsNavigable) : items).ToArray();
@@ -1092,6 +1093,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingAdaptive) OnSettingAdaptiveToggled(null, null);
                 else if (item == TileSettingHaptic) OnSettingHapticToggled(null, null);
                 else if (item == TileSettingNotifications) OnSettingNotificationsToggled(null, null);
+                else if (item == TileSettingAutostart) OnSettingAutostartToggled(null, null);
+                else if (item == TileSettingStartBridge) OnSettingStartBridgeToggled(null, null);
                 else if (item == TileSettingRecentGames) OnSettingRecentGamesToggled(null, null);
                 else if (item == TileSettingVersionStats) OnSettingVersionStatsToggled(null, null);
                 else if (item == TileSettingSyncLightbar) OnSettingSyncLightbarToggled(null, null);
@@ -3207,6 +3210,8 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingAdaptive, DotSettingAdaptive, settings.TriggerOnAdaptiveTriggers);
             UpdateSettingToggle(BadgeSettingHaptic, DotSettingHaptic, settings.TriggerOnHapticFeedback);
             UpdateSettingToggle(BadgeSettingNotifications, DotSettingNotifications, settings.EnableNotifications);
+            UpdateSettingToggle(BadgeSettingAutostart, DotSettingAutostart, settings.LaunchAtStartup);
+            UpdateSettingToggle(BadgeSettingStartBridge, DotSettingStartBridge, settings.StartBridgeAtStartup);
             UpdateSettingToggle(BadgeSettingRecentGames, DotSettingRecentGames, !settings.HideRecentGames);
             UpdateSettingToggle(BadgeSettingVersionStats, DotSettingVersionStats, settings.SendVersionStats);
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
@@ -3668,6 +3673,32 @@ namespace ApexSenseBridgeTray
         {
             if (settings == null) return;
             settings.EnableNotifications = !settings.EnableNotifications;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingAutostartToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            bool wanted = !settings.LaunchAtStartup;
+            string error;
+            if (!StartupRegistrationService.TrySetEnabled(wanted, out error))
+            {
+                MessageBox.Show(this,
+                    LocalizationManager.Format("Loc_AutostartError", error ?? string.Empty),
+                    LocalizationManager.Get("Loc_AutostartTitle"),
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            settings.LaunchAtStartup = wanted;
+            settings.Save();
+            UpdateSettingsView();
+        }
+
+        private void OnSettingStartBridgeToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            settings.StartBridgeAtStartup = !settings.StartBridgeAtStartup;
             settings.Save();
             UpdateSettingsView();
         }
