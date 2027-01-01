@@ -16,6 +16,9 @@ namespace ApexSenseBridgeTray.Services
     {
         private const int SchemaVersion = 1;
         private const int MaximumBindings = 2048;
+        // Marker for a learned-executable row created immediately for a user's
+        // custom game ("Своя игра"), before the game has ever been launched.
+        public const string ManualCustomGameDetectionMethod = "manual:custom-game";
 
         private readonly string storagePath;
         private readonly string logDirectory;
@@ -133,6 +136,77 @@ namespace ApexSenseBridgeTray.Services
                 .ThenBy(x => x.Executable, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+        }
+
+        public static bool IsManualCustomBinding(LearnedExecutableBinding binding)
+        {
+            return binding != null &&
+                   string.Equals(binding.DetectionMethod, ManualCustomGameDetectionMethod,
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Adds the learned-executable row for a custom game immediately after it
+        // is added. An existing binding for the exact path is left untouched:
+        // if it already belongs to this custom game the method returns true so
+        // the caller can mark the one-time seed as done; a binding owned by a
+        // different game is never reassigned.
+        public bool EnsureManualBinding(string executablePath, string gameTitle, string gameNormalized)
+        {
+            var path = NormalizeStoredPath(executablePath);
+            var normalized = CloudGameListService.Normalize(gameNormalized ?? string.Empty);
+            var title = (gameTitle ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) ||
+                !string.Equals(Path.GetExtension(path), ".exe", StringComparison.OrdinalIgnoreCase) ||
+                normalized.Length == 0)
+            {
+                return false;
+            }
+
+            bool changed = false;
+            lock (mutationLock)
+            {
+                if (isDisposed) return false;
+                var current = Volatile.Read(ref snapshot);
+                LearnedExecutableBinding existing;
+                if (current.TryGetValue(path, out existing) && existing != null)
+                {
+                    return string.Equals(existing.GameNormalized ?? string.Empty, normalized,
+                        StringComparison.OrdinalIgnoreCase);
+                }
+
+                var now = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
+                var replacement = new Dictionary<string, LearnedExecutableBinding>(
+                    current, StringComparer.OrdinalIgnoreCase);
+                replacement[path] = new LearnedExecutableBinding
+                {
+                    Path = path,
+                    Executable = Path.GetFileName(path),
+                    GameTitle = title,
+                    GameNormalized = normalized,
+                    SteamAppId = 0,
+                    DetectionMethod = ManualCustomGameDetectionMethod,
+                    FirstSeenUtc = now,
+                    LastSeenUtc = now,
+                    SuccessfulSessions = 0
+                };
+                TrimToCapacity(replacement);
+                // Mark dirty before publishing, like UpsertValidatedBinding, so
+                // Dispose cannot miss a pending manual write.
+                Interlocked.Increment(ref persistenceDirty);
+                Volatile.Write(ref snapshot, replacement);
+                changed = true;
+            }
+
+            if (changed)
+            {
+                Log(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "learning seeded manually: custom game '{0}', executable '{1}'",
+                    title, path));
+                ThreadPool.QueueUserWorkItem(_ => PersistCurrentSnapshot());
+                RaiseBindingsChanged();
+            }
+            return true;
         }
 
         public void BeginObservation(
@@ -536,8 +610,10 @@ namespace ApexSenseBridgeTray.Services
                 var path = NormalizeStoredPath(ReadString(item, "path"));
                 var normalized = CloudGameListService.Normalize(ReadString(item, "gameNormalized"));
                 var steamAppId = ReadInt(item, "steamAppId");
+                var detectionMethod = ReadString(item, "detectionMethod");
                 var firstSeen = NormalizeTimestamp(ReadString(item, "firstSeenUtc"));
                 var lastSeen = NormalizeTimestamp(ReadString(item, "lastSeenUtc"));
+                var sessions = ReadInt(item, "successfulSessions");
 
                 if (string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) ||
                     (string.IsNullOrWhiteSpace(normalized) && steamAppId <= 0) ||
@@ -553,10 +629,13 @@ namespace ApexSenseBridgeTray.Services
                     GameTitle = ReadString(item, "gameTitle"),
                     GameNormalized = normalized,
                     SteamAppId = steamAppId,
-                    DetectionMethod = ReadString(item, "detectionMethod"),
+                    DetectionMethod = detectionMethod,
                     FirstSeenUtc = firstSeen,
                     LastSeenUtc = lastSeen,
-                    SuccessfulSessions = Math.Max(1, ReadInt(item, "successfulSessions"))
+                    SuccessfulSessions = string.Equals(detectionMethod,
+                        ManualCustomGameDetectionMethod, StringComparison.OrdinalIgnoreCase)
+                        ? Math.Max(0, sessions)
+                        : Math.Max(1, sessions)
                 };
 
             }

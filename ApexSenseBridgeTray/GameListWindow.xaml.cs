@@ -46,6 +46,11 @@ namespace ApexSenseBridgeTray
         private readonly GamepadNavigationService gamepadNav;
         private int currentTabIndex = 0;
         private int selectedGameIndex = -1;
+        private LearnedItemViewModel selectedLearnedItem;
+        private GameItemViewModel selectedLearnedGame;
+        private bool ensuringCustomGameLearnings;
+        private string pendingSelectNormalized = string.Empty;
+        private string filterPreferredNormalized;
         private GameItemViewModel detailCoverViewModel;
         private bool coverRefreshPending;
         private bool initialControllerStatus = true;
@@ -229,11 +234,16 @@ namespace ApexSenseBridgeTray
         private int settingsRow1 = 0; // row in Right column
 
         // Learned navigation
-        // section 0 = Toolbar (col 0: SelectAll, col 1: Export, col 2: Delete)
+        // section 0 = Toolbar (col 0: Add custom game, col 1: SelectAll, col 2: Export, col 3: Delete)
         // section 1 = Cards list (index 0..N)
         private int learnedSection = 1;
         private int learnedToolbarIndex = 0;
         private int learnedNavIndex = -1;
+
+        private Button[] GetLearnedToolbarButtons()
+        {
+            return new Button[] { BtnAddCustomGameLearned, BtnSelectAllLearned, BtnExportLearned, BtnDeleteLearned };
+        }
 
         private void OnGamepadModeChanged(bool isGamepad)
         {
@@ -328,7 +338,12 @@ namespace ApexSenseBridgeTray
             else if (currentTabIndex == 1) { if (selectedGameIndex < 0 && filteredGames.Count > 0) SelectGame(0); }
             else if (currentTabIndex == 2)
             {
-                if (filteredLearned.Count > 0) SetLearnedNav(learnedNavIndex >= 0 ? learnedNavIndex : 0);
+                if (filteredLearned.Count > 0)
+                {
+                    int index = selectedLearnedItem != null ? filteredLearned.IndexOf(selectedLearnedItem) : -1;
+                    if (index < 0) index = learnedNavIndex >= 0 ? learnedNavIndex : 0;
+                    SetLearnedNav(index);
+                }
                 else SetLearnedToolbarNav(0);
             }
             else if (currentTabIndex == 3) SetSettingsNav(settingsCol, settingsCol == 0 ? settingsRow0 : settingsRow1);
@@ -596,6 +611,10 @@ namespace ApexSenseBridgeTray
             {
                 learnedNavIndex = -1;
                 learnedSection = 0;
+                selectedLearnedItem = null;
+                selectedLearnedGame = null;
+                UpdateLearnedDetailSelectionFlags();
+                if (currentTabIndex == 2) UpdateDetailPane();
                 SetLearnedToolbarNav(0);
                 return;
             }
@@ -604,6 +623,10 @@ namespace ApexSenseBridgeTray
             learnedNavIndex = clamped;
             for (int i = 0; i < filteredLearned.Count; i++)
                 filteredLearned[i].IsGamepadFocused = (i == learnedNavIndex);
+
+            selectedLearnedItem = filteredLearned[clamped];
+            selectedLearnedGame = ResolveLearnedGame(selectedLearnedItem);
+            UpdateLearnedDetailSelectionFlags();
 
             if (ScrollLearned != null)
             {
@@ -618,6 +641,25 @@ namespace ApexSenseBridgeTray
                 else if (targetOffset + itemHeight > currentOffset + viewHeight)
                     ScrollLearned.ScrollToVerticalOffset(targetOffset - viewHeight + itemHeight + 16);
             }
+
+            if (currentTabIndex == 2) UpdateDetailPane();
+        }
+
+        private void UpdateLearnedDetailSelectionFlags()
+        {
+            foreach (var item in allLearnedViewModels)
+                item.IsDetailSelected = ReferenceEquals(item, selectedLearnedItem);
+        }
+
+        private void EnsureLearnedSelection()
+        {
+            if (selectedLearnedItem == null || !filteredLearned.Contains(selectedLearnedItem))
+            {
+                selectedLearnedItem = filteredLearned.Count > 0 ? filteredLearned[0] : null;
+            }
+            learnedNavIndex = selectedLearnedItem != null ? filteredLearned.IndexOf(selectedLearnedItem) : -1;
+            selectedLearnedGame = ResolveLearnedGame(selectedLearnedItem);
+            UpdateLearnedDetailSelectionFlags();
         }
 
         private void SetLearnedToolbarNav(int index)
@@ -625,8 +667,8 @@ namespace ApexSenseBridgeTray
             ClearLearnedCardHighlights();
             ClearLearnedToolbarHighlights();
             learnedSection = 0;
-            learnedToolbarIndex = Math.Max(0, Math.Min(2, index));
-            Button[] btns = new Button[] { BtnSelectAllLearned, BtnExportLearned, BtnDeleteLearned };
+            Button[] btns = GetLearnedToolbarButtons();
+            learnedToolbarIndex = Math.Max(0, Math.Min(btns.Length - 1, index));
             if (learnedToolbarIndex < btns.Length && btns[learnedToolbarIndex] != null)
             {
                 ApplyHighlight(btns[learnedToolbarIndex]);
@@ -639,7 +681,7 @@ namespace ApexSenseBridgeTray
 
         private void ClearLearnedToolbarHighlights()
         {
-            Button[] btns = new Button[] { BtnSelectAllLearned, BtnExportLearned, BtnDeleteLearned };
+            Button[] btns = GetLearnedToolbarButtons();
             foreach (var b in btns)
             {
                 if (b != null) ClearElementHighlight(b);
@@ -860,7 +902,7 @@ namespace ApexSenseBridgeTray
                 {
                     if (learnedSection == 0)
                     {
-                        if (learnedToolbarIndex < 2)
+                        if (learnedToolbarIndex < GetLearnedToolbarButtons().Length - 1)
                         {
                             SetLearnedToolbarNav(learnedToolbarIndex + 1);
                         }
@@ -927,7 +969,7 @@ namespace ApexSenseBridgeTray
                                 var item = filteredLearned[learnedNavIndex];
                                 DeleteLearnedItemPrompt(item);
                             }
-                            else if (learnedSection == 0 && learnedToolbarIndex == 2)
+                            else if (learnedSection == 0 && learnedToolbarIndex == 3)
                             {
                                 OnDeleteLearnedClick(null, null);
                             }
@@ -1025,7 +1067,7 @@ namespace ApexSenseBridgeTray
 
         private void CycleGameFilter()
         {
-            var filters = new[] { RadAll, RadAdaptive, RadHaptic, RadExcluded };
+            var filters = new[] { RadAll, RadMyGames, RadAdaptive, RadHaptic, RadExcluded };
             int current = Array.FindIndex(filters, f => f != null && f.IsChecked == true);
             var next = filters[(current + 1) % filters.Length];
             if (next != null) next.IsChecked = true;
@@ -1069,9 +1111,10 @@ namespace ApexSenseBridgeTray
             {
                 if (learnedSection == 0)
                 {
-                    if (learnedToolbarIndex == 0) OnSelectAllLearnedClick(null, null);
-                    else if (learnedToolbarIndex == 1) OnExportLearnedClick(null, null);
-                    else if (learnedToolbarIndex == 2) OnDeleteLearnedClick(null, null);
+                    if (learnedToolbarIndex == 0) OnAddCustomGameClick(null, null);
+                    else if (learnedToolbarIndex == 1) OnSelectAllLearnedClick(null, null);
+                    else if (learnedToolbarIndex == 2) OnExportLearnedClick(null, null);
+                    else if (learnedToolbarIndex == 3) OnDeleteLearnedClick(null, null);
                 }
                 else if (learnedSection == 1)
                 {
@@ -1164,11 +1207,21 @@ namespace ApexSenseBridgeTray
 
         #region Navigation Tabs
 
+        private void AttachDetailPanelForTab(int index)
+        {
+            if (CertifiedDetailHost == null || LearnedDetailHost == null || DetailPanel == null) return;
+            CertifiedDetailHost.Content = null;
+            LearnedDetailHost.Content = null;
+            if (index == 2) LearnedDetailHost.Content = DetailPanel;
+            else CertifiedDetailHost.Content = DetailPanel;
+        }
+
         private void SetCurrentTab(int index)
         {
             // XAML raises Checked while named controls are still being created.
             // The constructor selects the initial tab once the whole view exists.
             if (!viewInitialized) return;
+            int previousTab = currentTabIndex;
             bool changed = currentTabIndex != index;
             currentTabIndex = index;
             if (NavTabDashboard != null) NavTabDashboard.IsChecked = (index == 0);
@@ -1180,6 +1233,7 @@ namespace ApexSenseBridgeTray
             if (PanelCertifiedGames != null) PanelCertifiedGames.Visibility = (index == 1) ? Visibility.Visible : Visibility.Collapsed;
             if (PanelLearnedExecutables != null) PanelLearnedExecutables.Visibility = (index == 2) ? Visibility.Visible : Visibility.Collapsed;
             if (ScrollSettings != null) ScrollSettings.Visibility = (index == 3) ? Visibility.Visible : Visibility.Collapsed;
+            AttachDetailPanelForTab(index);
             UpdateContextualGamepadHints();
             if (changed)
             {
@@ -1193,7 +1247,16 @@ namespace ApexSenseBridgeTray
             }
             else if (index == 1)
             {
-                if (selectedGameIndex < 0 && filteredGames.Count > 0)
+                // Coming from Learned executables, keep the game being edited in
+                // view: the same certified row reflects the settings just changed.
+                int linkedIndex = previousTab == 2 && selectedLearnedGame != null
+                    ? filteredGames.IndexOf(selectedLearnedGame)
+                    : -1;
+                if (linkedIndex >= 0)
+                {
+                    SelectGame(linkedIndex);
+                }
+                else if (selectedGameIndex < 0 && filteredGames.Count > 0)
                 {
                     SelectGame(0);
                 }
@@ -1201,6 +1264,12 @@ namespace ApexSenseBridgeTray
                 {
                     EnsureSelectedGameVisible();
                 }
+                UpdateDetailPane();
+            }
+            else if (index == 2)
+            {
+                EnsureLearnedSelection();
+                UpdateDetailPane();
             }
             ScheduleCoverRefresh();
             if (isGamepadMode) InitTabNavigation();
@@ -1805,10 +1874,66 @@ namespace ApexSenseBridgeTray
         #region Certified Games (Master-Detail)
 
         public GameItemViewModel SelectedGame =>
-            (selectedGameIndex >= 0 && selectedGameIndex < filteredGames.Count) ? filteredGames[selectedGameIndex] : null;
+            currentTabIndex == 2
+                ? selectedLearnedGame
+                : (selectedGameIndex >= 0 && selectedGameIndex < filteredGames.Count) ? filteredGames[selectedGameIndex] : null;
+
+        private GameItemViewModel ResolveLearnedGame(LearnedItemViewModel item)
+        {
+            if (item == null) return null;
+
+            SupportedGame game = null;
+            if (gameListService != null)
+            {
+                if (!gameListService.TryFindExactGame(item.Binding.GameNormalized, out game) &&
+                    item.Binding.SteamAppId > 0)
+                {
+                    gameListService.TryFindBySteamAppId(item.Binding.SteamAppId, out game);
+                }
+            }
+
+            if (game != null)
+            {
+                GameItemViewModel linked = allGameViewModels.FirstOrDefault(vm => ReferenceEquals(vm.Game, game));
+                if (linked == null)
+                {
+                    linked = allGameViewModels.FirstOrDefault(vm =>
+                        string.Equals(vm.Normalized, game.Normalized, StringComparison.OrdinalIgnoreCase));
+                }
+                if (linked != null) return linked;
+            }
+
+            GameItemViewModel byBinding = allGameViewModels.FirstOrDefault(vm =>
+                string.Equals(vm.Normalized, item.Binding.GameNormalized, StringComparison.OrdinalIgnoreCase));
+            if (byBinding != null) return byBinding;
+
+            // A learned executable can outlive its catalogue entry (for example a
+            // certified game removed from the cloud list). Still allow its settings
+            // to be edited through a temporary view model that is not in the catalogue.
+            var synthetic = new SupportedGame
+            {
+                Title = item.GameTitle,
+                Normalized = item.Binding.GameNormalized ?? string.Empty,
+                Profile = "standard"
+            };
+            return new GameItemViewModel
+            {
+                Game = synthetic,
+                IsExcluded = settings != null && settings.IsGameExcluded(synthetic.Normalized),
+                IsManualFixAllowed = settings != null && settings.IsManualFixAllowed(synthetic.Normalized),
+                SelectedApexProfileSlot = settings != null ? settings.GetApexProfileSlot(synthetic.Normalized) : 0
+            };
+        }
 
         private void LoadGames()
         {
+            // Consume the custom-game selection request before the list is rebuilt.
+            // Otherwise the asynchronous GamesUpdated refresh would lose the new row.
+            string preferredNormalized = pendingSelectNormalized;
+            pendingSelectNormalized = string.Empty;
+            filterPreferredNormalized = preferredNormalized;
+
+            foreach (var oldGame in allGameViewModels) oldGame.ReleaseCover();
             allGameViewModels.Clear();
             var list = gameListService?.GetAllGames() ?? new List<SupportedGame>();
 
@@ -1899,6 +2024,7 @@ namespace ApexSenseBridgeTray
             if (game.AdaptiveTriggers) score += 4;
             if (game.HapticFeedback) score += 4;
             if (game.HasCustomRemapping) score += 2;
+            if (game.IsCustom) score += 3;
             if (!string.IsNullOrWhiteSpace(game.IconUrl)) score += 1;
             return score;
         }
@@ -1923,13 +2049,29 @@ namespace ApexSenseBridgeTray
             bool filterAdaptive = RadAdaptive?.IsChecked == true;
             bool filterHaptic = RadHaptic?.IsChecked == true;
             bool filterExcluded = RadExcluded?.IsChecked == true;
+            bool filterMyGames = RadMyGames?.IsChecked == true;
+
+            string preferred = filterPreferredNormalized;
+            filterPreferredNormalized = null;
+            GameItemViewModel currentlySelected =
+                selectedGameIndex >= 0 && selectedGameIndex < filteredGames.Count
+                    ? filteredGames[selectedGameIndex] : null;
+            if (string.IsNullOrEmpty(preferred) && currentlySelected != null)
+                preferred = currentlySelected.Normalized;
 
             var matching = allGameViewModels.Where(g =>
             {
-                if (filterExcluded && !g.IsExcluded) return false;
-                if (!filterExcluded && g.IsExcluded && RadAll?.IsChecked != true) return false;
-                if (filterAdaptive && !g.AdaptiveTriggers) return false;
-                if (filterHaptic && !g.HapticFeedback) return false;
+                if (filterMyGames)
+                {
+                    if (!g.IsCustom) return false;
+                }
+                else
+                {
+                    if (filterExcluded && !g.IsExcluded) return false;
+                    if (!filterExcluded && g.IsExcluded && RadAll?.IsChecked != true) return false;
+                    if (filterAdaptive && !g.AdaptiveTriggers) return false;
+                    if (filterHaptic && !g.HapticFeedback) return false;
+                }
 
                 if (!string.IsNullOrEmpty(query))
                 {
@@ -1937,7 +2079,12 @@ namespace ApexSenseBridgeTray
                            g.Normalized.ToLowerInvariant().Contains(query);
                 }
                 return true;
-            }).OrderBy(g => g.Title).ToList();
+            })
+            // "Мои игры" always lead the Certified games list; the rest follow
+            // alphabetically. The RadMyGames filter shows only this first group.
+            .OrderBy(g => g.IsCustom ? 0 : 1)
+            .ThenBy(g => g.Title)
+            .ToList();
 
             filteredGames.Clear();
             foreach (var item in matching)
@@ -1953,7 +2100,17 @@ namespace ApexSenseBridgeTray
 
             if (filteredGames.Count > 0)
             {
-                SelectGame(0);
+                int targetIndex = 0;
+                if (!string.IsNullOrEmpty(preferred))
+                {
+                    for (int i = 0; i < filteredGames.Count; i++)
+                    {
+                        if (!string.Equals(filteredGames[i].Normalized, preferred, StringComparison.OrdinalIgnoreCase)) continue;
+                        targetIndex = i;
+                        break;
+                    }
+                }
+                SelectGame(targetIndex);
             }
             else
             {
@@ -2018,6 +2175,9 @@ namespace ApexSenseBridgeTray
             }
             if (game == null)
             {
+                if (PnlDetailLearnedHint != null) PnlDetailLearnedHint.Visibility = Visibility.Collapsed;
+                if (BadgeDetailCustom != null) BadgeDetailCustom.Visibility = Visibility.Collapsed;
+                if (BtnDeleteCustomGame != null) BtnDeleteCustomGame.Visibility = Visibility.Collapsed;
                 if (TxtDetailEmpty != null) TxtDetailEmpty.Visibility = Visibility.Visible;
                 if (ScrollDetail != null) ScrollDetail.Visibility = Visibility.Collapsed;
                 return;
@@ -2026,13 +2186,24 @@ namespace ApexSenseBridgeTray
             if (TxtDetailEmpty != null) TxtDetailEmpty.Visibility = Visibility.Collapsed;
             if (ScrollDetail != null) ScrollDetail.Visibility = Visibility.Visible;
 
+            bool learnedMode = currentTabIndex == 2;
+            if (PnlDetailLearnedHint != null)
+            {
+                PnlDetailLearnedHint.Visibility = learnedMode ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (TxtDetailLearnedHint != null && learnedMode)
+            {
+                TxtDetailLearnedHint.Text = LocalizationManager.Format("Loc_LearnedDetailSettingsHint", game.Title);
+            }
+
             if (TxtDetailTitle != null) TxtDetailTitle.Text = game.Title;
             if (TxtDetailInitials != null) TxtDetailInitials.Text = game.Initials;
             if (PnlDetailMonogram != null) PnlDetailMonogram.Background = game.MonogramBackground;
 
-            game.EnsureCoverLoaded();
+            if (currentTabIndex == 1 || currentTabIndex == 2) game.EnsureCoverLoaded();
             UpdateDetailCover(game);
 
+            if (BadgeDetailCustom != null) BadgeDetailCustom.Visibility = game.CustomVisibility;
             if (BadgeDetailAdaptive != null) BadgeDetailAdaptive.Visibility = game.AdaptiveVisibility;
             if (BadgeDetailHaptic != null) BadgeDetailHaptic.Visibility = game.HapticVisibility;
             if (BadgeDetailTouchpad != null) BadgeDetailTouchpad.Visibility = game.RemappingVisibility;
@@ -2062,6 +2233,10 @@ namespace ApexSenseBridgeTray
                     game.IsManualFixAllowed
                         ? "Loc_BtnManualFixBlock"
                         : "Loc_BtnManualFixAllow");
+            }
+            if (BtnDeleteCustomGame != null)
+            {
+                BtnDeleteCustomGame.Visibility = game.IsCustom ? Visibility.Visible : Visibility.Collapsed;
             }
             UpdateManualFixGuide(game);
             UpdateTouchpadGuide(game);
@@ -2166,7 +2341,7 @@ namespace ApexSenseBridgeTray
         {
             if (item == null) return false;
             if (dashboardFeaturedGames.Contains(item)) return true;
-            if (ReferenceEquals(SelectedGame, item)) return true;
+            if ((currentTabIndex == 1 || currentTabIndex == 2) && ReferenceEquals(SelectedGame, item)) return true;
             if (sessionManager != null && sessionManager.IsSessionActive &&
                 !string.IsNullOrEmpty(sessionManager.ActiveGameTitle) &&
                 string.Equals(item.Title, sessionManager.ActiveGameTitle, StringComparison.OrdinalIgnoreCase))
@@ -2179,7 +2354,23 @@ namespace ApexSenseBridgeTray
         private void UpdateExecutableChoices()
         {
             if (BtnGameExecutable == null || SelectedGame == null || settings == null) return;
-            var configured = settings.GetGameExecutable(SelectedGame.Normalized);
+            var selectedGame = SelectedGame;
+
+            if (selectedGame.IsCustom)
+            {
+                // Custom games are bound to the exact path chosen in the add dialog;
+                // the generic executable association stays hidden and read-only.
+                string customPath = selectedGame.Game != null ? selectedGame.Game.CustomExecutable ?? string.Empty : string.Empty;
+                TxtGameExecutableLabel.Text = LocalizationManager.Get("Loc_CustomGameExecutableLabel");
+                TxtExecutablePath.Text = customPath;
+                TxtExecutablePath.Visibility = string.IsNullOrWhiteSpace(customPath) ? Visibility.Collapsed : Visibility.Visible;
+                BtnGameExecutable.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            TxtGameExecutableLabel.Text = LocalizationManager.Get("Loc_GameExecutable");
+            BtnGameExecutable.Visibility = Visibility.Visible;
+            var configured = settings.GetGameExecutable(selectedGame.Normalized);
             bool hasExecutable = !string.IsNullOrWhiteSpace(configured);
             TxtExecutablePath.Visibility = hasExecutable ? Visibility.Visible : Visibility.Collapsed;
             TxtExecutablePath.Text = configured + (hasExecutable && !File.Exists(configured)
@@ -2190,7 +2381,7 @@ namespace ApexSenseBridgeTray
 
         private void OnGameExecutableButtonClick(object sender, RoutedEventArgs e)
         {
-            if (SelectedGame == null || settings == null) return;
+            if (SelectedGame == null || settings == null || SelectedGame.IsCustom) return;
             string path = string.Empty;
             if (string.IsNullOrWhiteSpace(settings.GetGameExecutable(SelectedGame.Normalized)))
             {
@@ -2214,6 +2405,219 @@ namespace ApexSenseBridgeTray
                     SelectGame(idx);
                 }
             }
+        }
+
+        private const int CustomGameTitleMaxLength = 100;
+
+        private void OnAddCustomGameClick(object sender, RoutedEventArgs e)
+        {
+            if (settings == null || gameListService == null) return;
+
+            string title;
+            string path;
+            gamepadNav?.Stop();
+            try
+            {
+                var dialog = new CustomGameWindow
+                {
+                    Owner = this,
+                    Validator = ValidateCustomGameInput
+                };
+                if (dialog.ShowDialog() != true) return;
+                title = (dialog.GameTitle ?? string.Empty).Trim();
+                path = (dialog.ExecutablePath ?? string.Empty).Trim();
+            }
+            finally
+            {
+                gamepadNav?.Start();
+            }
+
+            string normalized = CloudGameListService.Normalize(title);
+            string fullPath;
+            if (!TryNormalizeCustomExecutablePath(path, out fullPath))
+            {
+                MessageBox.Show(
+                    this,
+                    ValidateCustomGameInput(title, path) ?? LocalizationManager.Get("Loc_CustomGameExecutableInvalid"),
+                    LocalizationManager.Get("Loc_AddCustomGame"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            var custom = new CustomGame
+            {
+                Title = title,
+                Normalized = normalized,
+                Executable = fullPath,
+                CreatedUtc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture)
+            };
+
+            if (!settings.AddCustomGame(custom))
+            {
+                string error = ValidateCustomGameInput(title, fullPath) ??
+                    LocalizationManager.Get("Loc_CustomGameDuplicateName");
+                MessageBox.Show(
+                    this,
+                    error,
+                    LocalizationManager.Get("Loc_AddCustomGame"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            settings.Save();
+            // Seed the Learned executables entry now, so the freshly added game
+            // is visible there immediately (and was persisted with its path).
+            LoadLearnedItems();
+            // LoadGames consumes this so both the direct reload below and the
+            // asynchronous GamesUpdated refresh keep the newly added row selected.
+            pendingSelectNormalized = normalized;
+            gameListService.SetCustomGames(settings.GetCustomGames());
+            if (RadAll != null) RadAll.IsChecked = true;
+            if (TxtSearch != null && !string.IsNullOrEmpty(TxtSearch.Text)) TxtSearch.Text = string.Empty;
+            SetCurrentTab(1);
+            LoadGames();
+            monitorService?.ForceCheck();
+        }
+
+        private string ValidateCustomGameInput(string title, string path)
+        {
+            title = (title ?? string.Empty).Trim();
+            path = (path ?? string.Empty).Trim();
+
+            if (title.Length == 0 || title.Length > CustomGameTitleMaxLength)
+                return LocalizationManager.Get("Loc_CustomGameTitleRequired");
+
+            string normalized = CloudGameListService.Normalize(title);
+            if (normalized.Length == 0)
+                return LocalizationManager.Get("Loc_CustomGameTitleRequired");
+
+            if (gameListService != null && gameListService.TryFindExactGame(normalized, out SupportedGame existingGame))
+                return LocalizationManager.Get("Loc_CustomGameDuplicateName");
+
+            if (settings != null)
+            {
+                foreach (var customGame in settings.GetCustomGames())
+                {
+                    if (customGame == null) continue;
+                    if (string.Equals(customGame.Normalized, normalized, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(CloudGameListService.Normalize(customGame.Title), normalized, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return LocalizationManager.Get("Loc_CustomGameDuplicateName");
+                    }
+                }
+            }
+
+            if (path.Length == 0)
+                return LocalizationManager.Get("Loc_CustomGameExecutableRequired");
+
+            string fullPath;
+            if (!TryNormalizeCustomExecutablePath(path, out fullPath))
+                return LocalizationManager.Get("Loc_CustomGameExecutableInvalid");
+
+            if (settings != null)
+            {
+                CustomGame customByExecutable;
+                if (settings.TryGetCustomGameForExecutable(fullPath, out customByExecutable))
+                    return LocalizationManager.Get("Loc_CustomGameDuplicateExecutable");
+                string mappedGame;
+                if (settings.TryGetGameForExecutable(fullPath, out mappedGame))
+                    return LocalizationManager.Get("Loc_CustomGameDuplicateExecutable");
+            }
+
+            if (learningService != null)
+            {
+                foreach (var binding in learningService.GetBindings())
+                {
+                    if (binding != null && PathsReferToSameFile(binding.Path, fullPath))
+                        return LocalizationManager.Get("Loc_CustomGameDuplicateExecutable");
+                }
+            }
+
+            return null;
+        }
+
+        private static bool TryNormalizeCustomExecutablePath(string path, out string fullPath)
+        {
+            fullPath = null;
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            try
+            {
+                string trimmed = path.Trim();
+                if (!System.IO.Path.IsPathRooted(trimmed)) return false;
+                string candidate = System.IO.Path.GetFullPath(trimmed);
+                if (!string.Equals(System.IO.Path.GetExtension(candidate), ".exe", StringComparison.OrdinalIgnoreCase)) return false;
+                if (!File.Exists(candidate)) return false;
+                fullPath = candidate;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool PathsReferToSameFile(string left, string right)
+        {
+            if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+            string normalizedLeft = left.Trim();
+            string normalizedRight = right.Trim();
+            try
+            {
+                normalizedLeft = System.IO.Path.GetFullPath(normalizedLeft);
+                normalizedRight = System.IO.Path.GetFullPath(normalizedRight);
+            }
+            catch
+            {
+            }
+            return string.Equals(normalizedLeft, normalizedRight, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void OnDeleteCustomGameClick(object sender, RoutedEventArgs e)
+        {
+            var selected = SelectedGame;
+            if (selected == null || selected.Game == null || !selected.IsCustom || settings == null) return;
+
+            string title = selected.Title;
+            string normalized = selected.Normalized;
+            string executable = selected.Game.CustomExecutable ?? string.Empty;
+
+            var result = MessageBox.Show(
+                this,
+                LocalizationManager.Format("Loc_CustomGameDeleteConfirm", title),
+                LocalizationManager.Get("Loc_CustomGameDeleteTitle"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes) return;
+
+            settings.RemoveCustomGame(normalized);
+            settings.Save();
+
+            if (learningService != null)
+            {
+                try
+                {
+                    var paths = learningService.GetBindings()
+                        .Where(b => b != null &&
+                            (string.Equals(b.GameNormalized, normalized, StringComparison.OrdinalIgnoreCase) ||
+                             PathsReferToSameFile(b.Path, executable)))
+                        .Select(b => b.Path)
+                        .Where(p => !string.IsNullOrWhiteSpace(p))
+                        .ToArray();
+                    if (paths.Length > 0) learningService.DeleteBindings(paths);
+                }
+                catch
+                {
+                }
+            }
+
+            if (gameListService != null)
+                gameListService.SetCustomGames(settings.GetCustomGames());
+
+            LoadGames();
+            LoadLearnedItems();
+            monitorService?.ForceCheck();
         }
 
         private void OnCycleProfileLeftClick(object sender, RoutedEventArgs e)
@@ -3007,6 +3411,7 @@ namespace ApexSenseBridgeTray
 
         private void LoadLearnedItems()
         {
+            EnsureCustomGameLearnedBindings();
             allLearnedViewModels.Clear();
             var bindings = learningService?.GetBindings() ?? new List<LearnedExecutableBinding>();
 
@@ -3019,8 +3424,50 @@ namespace ApexSenseBridgeTray
             UpdateTabTitles();
         }
 
+        // A custom game ("Своя игра") must also be visible in Learned executables
+        // right after it is added, not only after its first validated session.
+        // New custom games get their binding immediately in OnAddCustomGameClick.
+        // Existing custom games saved by an earlier 1.2.5 build lack that binding;
+        // seed it once and persist a per-game flag so a row the user deletes from
+        // Learned executables is not silently recreated on the next window open.
+        private void EnsureCustomGameLearnedBindings()
+        {
+            if (settings == null || learningService == null || ensuringCustomGameLearnings) return;
+            ensuringCustomGameLearnings = true;
+            bool settingsChanged = false;
+            try
+            {
+                var existingBindings = learningService.GetBindings();
+                foreach (var custom in settings.GetCustomGames())
+                {
+                    if (custom == null || custom.LearnedBindingSeeded ||
+                        string.IsNullOrWhiteSpace(custom.Executable)) continue;
+
+                    bool alreadyBound = existingBindings.Any(binding =>
+                        binding != null && PathsReferToSameFile(binding.Path, custom.Executable));
+                    bool bound = alreadyBound ||
+                        learningService.EnsureManualBinding(
+                            custom.Executable, custom.Title, custom.Normalized);
+                    if (bound && settings.MarkCustomGameLearnedBindingSeeded(custom.Normalized))
+                    {
+                        settingsChanged = true;
+                    }
+                }
+                if (settingsChanged) settings.Save();
+            }
+            catch
+            {
+                // Never let a learning-cache glitch hide the rest of the list.
+            }
+            finally
+            {
+                ensuringCustomGameLearnings = false;
+            }
+        }
+
         private void ApplyLearnedFilter()
         {
+            string previousPath = selectedLearnedItem != null ? selectedLearnedItem.Path : null;
             string query = TxtSearchLearned?.Text?.Trim()?.ToLowerInvariant() ?? "";
 
             var matching = allLearnedViewModels.Where(b =>
@@ -3037,6 +3484,23 @@ namespace ApexSenseBridgeTray
                 filteredLearned.Add(item);
             }
 
+            LearnedItemViewModel nextSelection = null;
+            if (!string.IsNullOrEmpty(previousPath))
+            {
+                nextSelection = filteredLearned.FirstOrDefault(x =>
+                    string.Equals(x.Path, previousPath, StringComparison.OrdinalIgnoreCase));
+            }
+            if (nextSelection == null && filteredLearned.Count > 0) nextSelection = filteredLearned[0];
+            selectedLearnedItem = nextSelection;
+            selectedLearnedGame = ResolveLearnedGame(nextSelection);
+            learnedNavIndex = nextSelection != null ? filteredLearned.IndexOf(nextSelection) : -1;
+            UpdateLearnedDetailSelectionFlags();
+            if (isGamepadMode && learnedSection == 1)
+            {
+                for (int i = 0; i < filteredLearned.Count; i++)
+                    filteredLearned[i].IsGamepadFocused = (i == learnedNavIndex);
+            }
+
             bool hasItems = filteredLearned.Count > 0;
             if (PnlLearnedEmpty != null) PnlLearnedEmpty.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
             if (LstLearned != null) LstLearned.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
@@ -3046,6 +3510,7 @@ namespace ApexSenseBridgeTray
                 TxtLearnedStats.Text = string.Format("{0} / {1}", filteredLearned.Count, allLearnedViewModels.Count);
             }
             UpdateLearnedButtons();
+            if (currentTabIndex == 2) UpdateDetailPane();
         }
 
         private void OnSearchLearnedTextChanged(object sender, TextChangedEventArgs e)
@@ -3076,6 +3541,14 @@ namespace ApexSenseBridgeTray
             {
                 item.IsSelected = !allSelected;
             }
+            UpdateLearnedButtons();
+        }
+
+        private void OnLearnedSelectionChanged(object sender, RoutedEventArgs e)
+        {
+            // The row body selects a file for the detail pane; only the
+            // checkbox toggles bulk selection. Its binding updates IsSelected,
+            // so refresh the Delete/Export enabled state explicitly.
             UpdateLearnedButtons();
         }
 
@@ -4067,8 +4540,13 @@ namespace ApexSenseBridgeTray
         public string GameTitle => !string.IsNullOrWhiteSpace(Binding.GameTitle) ? Binding.GameTitle : Binding.GameNormalized;
         public string Executable => Binding.Executable;
         public string Path => Binding.Path;
-        public string DetectionMethod => !string.IsNullOrWhiteSpace(Binding.DetectionMethod) ? Binding.DetectionMethod : LocalizationManager.Get("Loc_DetectionMethodAuto");
-        public string SessionsDisplay => LocalizationManager.Format(Binding.SuccessfulSessions > 1 ? "Loc_SessionCountPlural" : "Loc_SessionCountSingular", Binding.SuccessfulSessions);
+        public bool IsManualCustomBinding => ExecutableLearningService.IsManualCustomBinding(Binding);
+        public string DetectionMethod => IsManualCustomBinding
+            ? LocalizationManager.Get("Loc_DetectionMethodManual")
+            : (!string.IsNullOrWhiteSpace(Binding.DetectionMethod) ? Binding.DetectionMethod : LocalizationManager.Get("Loc_DetectionMethodAuto"));
+        public string SessionsDisplay => IsManualCustomBinding
+            ? LocalizationManager.Get("Loc_BadgeCustomGame")
+            : LocalizationManager.Format(Binding.SuccessfulSessions > 1 ? "Loc_SessionCountPlural" : "Loc_SessionCountSingular", Binding.SuccessfulSessions);
         public string LastSeenDisplay { get; private set; }
 
         private bool isSelected;
@@ -4095,6 +4573,20 @@ namespace ApexSenseBridgeTray
                 {
                     isGamepadFocused = value;
                     OnPropertyChanged("IsGamepadFocused");
+                }
+            }
+        }
+
+        private bool isDetailSelected;
+        public bool IsDetailSelected
+        {
+            get => isDetailSelected;
+            set
+            {
+                if (isDetailSelected != value)
+                {
+                    isDetailSelected = value;
+                    OnPropertyChanged("IsDetailSelected");
                 }
             }
         }
@@ -4138,8 +4630,10 @@ namespace ApexSenseBridgeTray
         public bool AdaptiveTriggers => Game != null && Game.AdaptiveTriggers;
         public bool HapticFeedback => Game != null && Game.HapticFeedback;
         public bool RequiresManualFix => Game != null && Game.RequiresManualFix;
+        public bool IsCustom => Game != null && Game.IsCustom;
         public bool HasReadyFeature => Game != null &&
-            ((Game.AdaptiveTriggers && !Game.AdaptiveTriggersManualFix) ||
+            (Game.IsCustom ||
+             (Game.AdaptiveTriggers && !Game.AdaptiveTriggersManualFix) ||
              (Game.HapticFeedback && !Game.HapticFeedbackManualFix));
         public string Profile => Game != null ? Game.Profile : "standard";
         public string IconUrl => Game != null ? Game.IconUrl : string.Empty;
@@ -4246,6 +4740,7 @@ namespace ApexSenseBridgeTray
         public Visibility HapticVisibility => HapticFeedback ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ManualFixVisibility => RequiresManualFix ? Visibility.Visible : Visibility.Collapsed;
         public Visibility RemappingVisibility => HasCustomRemapping ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility CustomVisibility => IsCustom ? Visibility.Visible : Visibility.Collapsed;
 
         public string SelectedApexProfileDisplay
         {

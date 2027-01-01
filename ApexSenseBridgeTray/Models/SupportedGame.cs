@@ -53,6 +53,10 @@ namespace ApexSenseBridgeTray.Models
         public int SteamAppId { get; set; }
         public bool SteamAppIdVerified { get; set; }
         public string[] Executables { get; set; }
+        /// <summary>True for user-defined "custom game" entries that are not part of the certified catalogue.</summary>
+        public bool IsCustom { get; set; }
+        /// <summary>The configured absolute executable path of a custom game; empty for certified games.</summary>
+        public string CustomExecutable { get; set; }
         /// <summary>Date the game first entered the catalogue (UTC calendar date), when known.</summary>
         public DateTime? AddedAt { get; set; }
 
@@ -64,6 +68,7 @@ namespace ApexSenseBridgeTray.Models
             IconUrl = string.Empty;
             ManualFixUrl = string.Empty;
             Executables = new string[0];
+            CustomExecutable = string.Empty;
         }
 
         public override string ToString()

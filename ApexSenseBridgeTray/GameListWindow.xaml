@@ -531,18 +531,25 @@
                                 </Border>
 
                                 <DockPanel>
-                                    <TextBlock x:Name="TxtStats" Text="" FontSize="11.5"
-                                               Foreground="{DynamicResource TextMuted}" DockPanel.Dock="Right" VerticalAlignment="Center"/>
-                                    <StackPanel Orientation="Horizontal">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtStats" Text="" FontSize="11.5"
+                                                   Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                        <Button x:Name="BtnAddCustomGameCertified" Content="{DynamicResource Loc_AddCustomGame}"
+                                                ToolTip="{DynamicResource Loc_AddCustomGameHint}" Style="{StaticResource BtnSecondary}"
+                                                Padding="12,0" Click="OnAddCustomGameClick"/>
+                                    </StackPanel>
+                                    <WrapPanel Orientation="Horizontal">
                                         <RadioButton x:Name="RadAll" Content="{DynamicResource Loc_TabAll}" Style="{StaticResource FilterTabButton}"
                                                      IsChecked="True" Checked="OnFilterTabChanged"/>
+                                        <RadioButton x:Name="RadMyGames" Content="{DynamicResource Loc_TabMyGames}" Style="{StaticResource FilterTabButton}"
+                                                     Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadAdaptive" Content="{DynamicResource Loc_TabTriggers}" Style="{StaticResource FilterTabButton}"
                                                      Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadHaptic" Content="{DynamicResource Loc_TabHaptics}" Style="{StaticResource FilterTabButton}"
                                                      Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadExcluded" Content="{DynamicResource Loc_TabExcluded}" Style="{StaticResource FilterTabButton}"
                                                      Checked="OnFilterTabChanged"/>
-                                    </StackPanel>
+                                    </WrapPanel>
                                 </DockPanel>
                             </StackPanel>
 
@@ -576,6 +583,10 @@
                                                     </Border>
 
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,4,0">
+                                                        <Border Style="{StaticResource StatusTag}" Background="#262A6BFF"
+                                                                ToolTip="{DynamicResource Loc_CustomGameExecuted}" Visibility="{Binding CustomVisibility}">
+                                                            <TextBlock Text="{DynamicResource Loc_BadgeCustomGame}" FontSize="10.5" Foreground="#9DBBFF" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                        </Border>
                                                         <Border Style="{StaticResource StatusTag}" Background="{DynamicResource SupportGradient}"
                                                                 ToolTip="{Binding AddedTooltip}" Visibility="{Binding NewBadgeVisibility}">
                                                             <TextBlock Text="{DynamicResource Loc_BadgeNew}" FontSize="10.5" Foreground="White" FontWeight="Bold"/>
@@ -613,9 +624,12 @@
                             </ScrollViewer>
                         </Grid>
 
-                        <!-- Detail of the selected game -->
-                        <Border Grid.Column="2" CornerRadius="20" Background="{DynamicResource CardBackground}"
-                                Padding="20,20,20,14">
+                        <!-- Detail of the selected game; moved between the Certified and Learned tabs. -->
+                        <ContentControl x:Name="CertifiedDetailHost" Grid.Column="2"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                        Focusable="False" IsTabStop="False">
+                            <Border x:Name="DetailPanel" CornerRadius="20" Background="{DynamicResource CardBackground}"
+                                    Padding="20,20,20,14">
                             <Grid>
                                 <TextBlock x:Name="TxtDetailEmpty" Text="{DynamicResource Loc_DetailNoGame}"
                                            FontSize="13" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" TextAlignment="Center"
@@ -623,6 +637,13 @@
 
                                 <ScrollViewer x:Name="ScrollDetail" VerticalScrollBarVisibility="Auto" Focusable="False">
                                     <StackPanel x:Name="PnlDetailContent">
+                                        <Border x:Name="PnlDetailLearnedHint" CornerRadius="12" Background="#1F2A6BFF"
+                                                BorderBrush="#665B8CFF" BorderThickness="1" Padding="12,9" Margin="0,0,0,16"
+                                                Visibility="Collapsed">
+                                            <TextBlock x:Name="TxtDetailLearnedHint" FontSize="11.5" Foreground="#CFE0FF"
+                                                       TextWrapping="Wrap" LineHeight="17"/>
+                                        </Border>
+
                                         <Grid Margin="0,0,0,18">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
@@ -646,6 +667,10 @@
                                                 <TextBlock x:Name="TxtDetailTitle" Text="Game Title" FontSize="20" FontWeight="SemiBold"
                                                            Foreground="White" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                                 <WrapPanel>
+                                                    <Border x:Name="BadgeDetailCustom" Style="{StaticResource FeaturePill}" Background="#262A6BFF"
+                                                            ToolTip="{DynamicResource Loc_CustomGameExecuted}" Visibility="Collapsed">
+                                                        <TextBlock Text="{DynamicResource Loc_BadgeCustomGame}" Style="{StaticResource FeaturePillText}" Foreground="#9DBBFF" FontWeight="SemiBold"/>
+                                                    </Border>
                                                     <Border x:Name="BadgeDetailAdaptive" Style="{StaticResource FeaturePill}" ToolTip="{DynamicResource Loc_CriteriaAdaptive}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <ContentControl Template="{StaticResource TriggerGlyph}" Width="18" Height="15" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -803,7 +828,7 @@
 
 
                                         <!-- Advanced: optional executable association -->
-                                        <TextBlock Text="{DynamicResource Loc_GameExecutable}" ToolTip="{DynamicResource Loc_GameExecutableHint}"
+                                        <TextBlock x:Name="TxtGameExecutableLabel" Text="{DynamicResource Loc_GameExecutable}" ToolTip="{DynamicResource Loc_GameExecutableHint}"
                                                    FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}" Margin="4,0,0,6"/>
                                         <TextBlock x:Name="TxtExecutablePath" Foreground="{DynamicResource TextMuted}" FontSize="10.5"
                                                    TextWrapping="Wrap" Margin="4,0,0,8" Visibility="Collapsed"/>
@@ -811,10 +836,16 @@
                                                 HorizontalAlignment="Left" FontSize="11.5" Click="OnGameExecutableButtonClick">
                                             <TextBlock x:Name="TxtGameExecutableAction" FontSize="11.5"/>
                                         </Button>
+                                        <Button x:Name="BtnDeleteCustomGame" Content="{DynamicResource Loc_CustomGameDelete}"
+                                                Style="{StaticResource BtnDanger}" MinHeight="42" Padding="14,0"
+                                                HorizontalAlignment="Stretch" Margin="0,16,0,0" Visibility="Collapsed"
+                                                ToolTip="{DynamicResource Loc_CustomGameDeleteTitle}"
+                                                Click="OnDeleteCustomGameClick"/>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
-                        </Border>
+                            </Border>
+                        </ContentControl>
                     </Grid>
 
                     <!-- ────────── TAB 2 : LEARNED EXECUTABLES ────────── -->
@@ -823,8 +854,13 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="18"/>
+                            <ColumnDefinition Width="380"/>
+                        </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
                             <Border CornerRadius="20" Height="40" Background="#14FFFFFF" Padding="16,0,12,0" Margin="0,0,0,10">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -853,7 +889,10 @@
                             <DockPanel LastChildFill="False">
                                 <TextBlock x:Name="TxtLearnedStats" Text="" FontSize="11.5"
                                            Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="4,0,0,0"/>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="BtnAddCustomGameLearned" Content="{DynamicResource Loc_AddCustomGame}"
+                                            ToolTip="{DynamicResource Loc_AddCustomGameHint}" Style="{StaticResource BtnSecondary}"
+                                            Margin="0,0,8,0" Click="OnAddCustomGameClick"/>
                                     <Button x:Name="BtnSelectAllLearned" Content="{DynamicResource Loc_BtnSelectAll}" Style="{StaticResource BtnSecondary}"
                                             Margin="0,0,8,0" Click="OnSelectAllLearnedClick"/>
                                     <Button x:Name="BtnExportLearned" Content="{DynamicResource Loc_BtnExportLearned}"
@@ -861,11 +900,11 @@
                                             IsEnabled="False" Click="OnExportLearnedClick"/>
                                     <Button x:Name="BtnDeleteLearned" Content="{DynamicResource Loc_BtnDeleteLearned}"
                                             Style="{StaticResource BtnDanger}" IsEnabled="False" Click="OnDeleteLearnedClick"/>
-                                </StackPanel>
+                                </WrapPanel>
                             </DockPanel>
                         </StackPanel>
 
-                        <ScrollViewer x:Name="ScrollLearned" Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                        <ScrollViewer x:Name="ScrollLearned" Grid.Row="1" Grid.Column="0" VerticalScrollBarVisibility="Auto" Focusable="False">
                             <Grid>
                                 <ItemsControl x:Name="LstLearned" Margin="8,8,4,8">
                                     <ItemsControl.ItemsPanel>
@@ -887,6 +926,10 @@
                                                             <Trigger Property="IsMouseOver" Value="True">
                                                                 <Setter Property="Background" Value="#17FFFFFF"/>
                                                             </Trigger>
+                                                            <DataTrigger Binding="{Binding IsDetailSelected}" Value="True">
+                                                                <Setter Property="Background" Value="#1B2C55"/>
+                                                                <Setter Property="BorderBrush" Value="#5B8CFF"/>
+                                                            </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsGamepadFocused}" Value="True">
                                                                 <Setter Property="Background" Value="{DynamicResource GamepadFocusFill}"/>
                                                             </DataTrigger>
@@ -895,6 +938,7 @@
                                                 </Border.Style>
                                                 <DockPanel LastChildFill="True">
                                                     <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" Style="{StaticResource ModernCheckBox}"
+                                                              Click="OnLearnedSelectionChanged"
                                                               VerticalAlignment="Center" Margin="0,0,14,0" DockPanel.Dock="Left"/>
                                                     <Button Style="{StaticResource BtnDanger}" Width="36" Height="36" Padding="0" DockPanel.Dock="Right"
                                                             VerticalAlignment="Center" Margin="10,0,0,0"
@@ -937,6 +981,10 @@
                                 </StackPanel>
                             </Grid>
                         </ScrollViewer>
+
+                        <ContentControl x:Name="LearnedDetailHost" Grid.RowSpan="2" Grid.Column="2"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                        Focusable="False" IsTabStop="False"/>
                     </Grid>
 
                     <!-- ────────── TAB 3 : SETTINGS ────────── -->
