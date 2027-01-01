@@ -52,21 +52,9 @@
         <Setter Property="IsHitTestVisible" Value="False"/>
     </Style>
 
-    <LinearGradientBrush x:Key="ConsoleBackdrop" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#0E1D45" Offset="0"/>
-        <GradientStop Color="#081128" Offset="0.45"/>
-        <GradientStop Color="#04060E" Offset="1"/>
-    </LinearGradientBrush>
-    <!-- Deep raspberry → ember: white bold text keeps a readable contrast on both ends. -->
-    <LinearGradientBrush x:Key="SupportGradient" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#D61F5B" Offset="0"/>
-        <GradientStop Color="#E5501C" Offset="1"/>
-    </LinearGradientBrush>
-    <LinearGradientBrush x:Key="SupportGradientHover" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#E8336D" Offset="0"/>
-        <GradientStop Color="#F2632C" Offset="1"/>
-    </LinearGradientBrush>
-    <SolidColorBrush x:Key="SupportAccent" Color="#E0285F"/>
+    <SolidColorBrush x:Key="ConsoleBackdrop" Color="#070D1F"/>
+    <SolidColorBrush x:Key="SupportAccent" Color="#D61F5B"/>
+    <SolidColorBrush x:Key="SupportAccentHover" Color="#B91A4E"/>
 
     <!-- Window frame: margin larger than the shadow so the blur never gets clipped by the window bounds. -->
     <Style x:Key="ConsoleWindowFrame" TargetType="Border">
@@ -708,16 +696,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="bg" CornerRadius="19" Padding="6,0,16,0" Background="{DynamicResource SupportGradient}">
-                        <ContentPresenter VerticalAlignment="Center">
-                            <ContentPresenter.Effect>
-                                <DropShadowEffect BlurRadius="4" ShadowDepth="1" Direction="270" Color="#5A0A1E" Opacity="0.6"/>
-                            </ContentPresenter.Effect>
-                        </ContentPresenter>
+                    <Border x:Name="bg" CornerRadius="19" Padding="6,0,16,0" Background="{DynamicResource SupportAccent}">
+                        <ContentPresenter VerticalAlignment="Center"/>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="bg" Property="Background" Value="{DynamicResource SupportGradientHover}"/>
+                            <Setter TargetName="bg" Property="Background" Value="{DynamicResource SupportAccentHover}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -812,6 +796,9 @@
         <Setter Property="Padding" Value="18,16,18,10"/>
         <Setter Property="Margin" Value="0,0,0,14"/>
     </Style>
+    <Style x:Key="SettingsSection" TargetType="Border">
+        <Setter Property="Margin" Value="0,0,0,16"/>
+    </Style>
     <Style x:Key="SectionTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
@@ -884,14 +871,9 @@
         <Setter Property="Height" Value="22"/>
         <Setter Property="CornerRadius" Value="11"/>
         <Setter Property="Padding" Value="9,0"/>
-        <Setter Property="Background" Value="{DynamicResource SupportGradient}"/>
+        <Setter Property="Background" Value="{DynamicResource SupportAccent}"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="VerticalAlignment" Value="Top"/>
-        <Setter Property="Effect">
-            <Setter.Value>
-                <DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Color="#000000" Opacity="0.45"/>
-            </Setter.Value>
-        </Setter>
     </Style>
     <Style x:Key="NewBadgeText" TargetType="TextBlock">
         <Setter Property="FontSize" Value="10.5"/>

@@ -236,16 +236,18 @@ namespace ApexSenseBridgeTray
 
             // Thumbsticks (in 896x512 drawing space) and precise pads
             UpdateStick(state.ThumbLX / 32768.0, state.ThumbLY / 32768.0, state.L3,
-                TransStickL, TrailStickL, BorderStickL, GlowStickL, TxtStickL, TransDotL, PadTrailL, TxtTelemetryStickL);
+                TransStickL, TiltStickL, MaskStickL, CapStickL, TopStickL, GlowStickL, TransDotL, PadTrailL, TxtTelemetryStickL);
             UpdateStick(state.ThumbRX / 32768.0, state.ThumbRY / 32768.0, state.R3,
-                TransStickR, TrailStickR, BorderStickR, GlowStickR, TxtStickR, TransDotR, PadTrailR, TxtTelemetryStickR);
+                TransStickR, TiltStickR, MaskStickR, CapStickR, TopStickR, GlowStickR, TransDotR, PadTrailR, TxtTelemetryStickR);
             HandleGamepadShortcuts(state);
         }
 
         #region Stick rendering
 
         private const double TriggerGaugeHeight = 88.0;
-        private const double StickTravel = 24.0;   // cap travel inside its well (drawing pixels)
+        private const double StickTravelX = 16.0;
+        private const double StickTravelY = 12.0;
+        private const double StickTilt = 0.35;
         private const double PadRadius = 37.0;     // dot travel inside the precise pad
         private string lastTouchpadText = string.Empty;
 
@@ -310,12 +312,9 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private static readonly Brush CapIdleFill = Frozen(Color.FromRgb(0x16, 0x20, 0x3A));
-        private static readonly Brush CapPressedFill = Frozen(Color.FromRgb(0x1E, 0x6F, 0xE8));
-        private static readonly Brush CapIdleStroke = Frozen(Color.FromRgb(0xAE, 0xB9, 0xD3));
-        private static readonly Brush CapActiveStroke = Frozen(Color.FromRgb(0xE6, 0xEC, 0xFA));
-        private static readonly Brush LabelIdle = Frozen(Color.FromRgb(0x7F, 0x8D, 0xAD));
-        private static readonly Brush LabelActive = Frozen(Color.FromRgb(0xC9, 0xD5, 0xEE));
+        private static readonly Brush StickPressedFill = Frozen(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF));
+        private static readonly Brush StickIdleLine = Frozen(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF));
+        private static readonly Brush StickMovedLine = Frozen(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF));
 
         private static Brush Frozen(Color color)
         {
@@ -325,7 +324,8 @@ namespace ApexSenseBridgeTray
         }
 
         private static void UpdateStick(double x, double y, bool pressed,
-            TranslateTransform cap, System.Windows.Shapes.Line trail, Border capBorder, DropShadowEffect glow, TextBlock label,
+            TranslateTransform cap, TranslateTransform tilt, TranslateTransform mask,
+            System.Windows.Shapes.Ellipse capShape, System.Windows.Shapes.Ellipse topShape, DropShadowEffect glow,
             TranslateTransform dot, System.Windows.Shapes.Line padTrail, TextBlock readout)
         {
             // Square-ish raw ranges are clamped to the unit circle so the cap never leaves its well.
@@ -335,15 +335,13 @@ namespace ApexSenseBridgeTray
             double strength = Math.Min(1.0, magnitude);
             bool deflected = strength > 0.08;
 
-            cap.X = cx * StickTravel;
-            cap.Y = -cy * StickTravel;
-            trail.X2 = trail.X1 + cap.X;
-            trail.Y2 = trail.Y1 + cap.Y;
-            trail.Opacity = deflected ? 0.35 + 0.55 * strength : 0.0;
-            glow.Opacity = pressed ? 1.0 : (deflected ? 0.2 + 0.45 * strength : 0.0);
-            capBorder.Background = pressed ? CapPressedFill : CapIdleFill;
-            capBorder.BorderBrush = pressed ? Brushes.White : (deflected ? CapActiveStroke : CapIdleStroke);
-            label.Foreground = pressed ? Brushes.White : (deflected ? LabelActive : LabelIdle);
+            cap.X = mask.X = cx * StickTravelX;
+            cap.Y = mask.Y = -cy * StickTravelY;
+            tilt.X = cap.X * StickTilt;
+            tilt.Y = cap.Y * StickTilt;
+            capShape.Stroke = topShape.Stroke = pressed ? Brushes.White : (deflected ? StickMovedLine : StickIdleLine);
+            capShape.Fill = pressed ? StickPressedFill : null;
+            glow.Opacity = pressed ? 1.0 : 0.0;
 
             dot.X = cx * PadRadius;
             dot.Y = -cy * PadRadius;
@@ -498,7 +496,15 @@ namespace ApexSenseBridgeTray
             int count;
             return ControllerDetectionService.TryParseSeveralControllers(error, out count)
                 ? LocalizationManager.Format("Loc_ControllerTestMultiple", Math.Max(2, count))
-                : error;
+                : SessionErrorMessage.Localize(error);
+        }
+
+        private static string StandaloneErrorText(string error)
+        {
+            string text = EngineErrorText(error);
+            return string.Equals(text, error, StringComparison.Ordinal)
+                ? LocalizationManager.Format("Loc_ErrUnexpected", error)
+                : text;
         }
 
         private string ResetText(bool ok, string successKey)
@@ -547,7 +553,7 @@ namespace ApexSenseBridgeTray
             }
             catch (Exception ex)
             {
-                TxtTestFeedback.Text = "Erreur : " + ex.Message;
+                TxtTestFeedback.Text = StandaloneErrorText(ex.Message);
             }
             finally
             {
@@ -607,7 +613,7 @@ namespace ApexSenseBridgeTray
             }
             catch (Exception ex)
             {
-                TxtTestFeedback.Text = "Erreur : " + ex.Message;
+                TxtTestFeedback.Text = StandaloneErrorText(ex.Message);
             }
             finally
             {
@@ -677,7 +683,7 @@ namespace ApexSenseBridgeTray
             }
             catch (Exception ex)
             {
-                TxtTestFeedback.Text = "Erreur : " + ex.Message;
+                TxtTestFeedback.Text = StandaloneErrorText(ex.Message);
             }
             finally
             {
@@ -755,7 +761,7 @@ namespace ApexSenseBridgeTray
             }
             catch (Exception ex)
             {
-                TxtTestFeedback.Text = "Erreur vérification persistance : " + ex.Message;
+                TxtTestFeedback.Text = StandaloneErrorText(ex.Message);
             }
         }
 
@@ -886,7 +892,7 @@ namespace ApexSenseBridgeTray
         private static string AudioFailureText(string fallbackKey, string detail)
         {
             string text = LocalizationManager.Get(fallbackKey);
-            return string.IsNullOrWhiteSpace(detail) ? text : text + " " + detail.Trim();
+            return string.IsNullOrWhiteSpace(detail) ? text : text + " " + EngineErrorText(detail.Trim());
         }
 
         private async void OnTestAudioOutputClick(object sender, RoutedEventArgs e)
@@ -1161,13 +1167,26 @@ namespace ApexSenseBridgeTray
             });
         }
 
+        private void ShowGyroUnavailable()
+        {
+            BadgeGyroMotion.SetResourceReference(Border.BackgroundProperty, "SurfaceHover");
+            TxtGyroMotion.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondary");
+            TxtGyroMotion.Text = LocalizationManager.Get("Loc_StatusUnavailable");
+            foreach (var readout in new[] { TxtGyroPitch, TxtGyroRoll, TxtGyroX, TxtGyroY, TxtGyroZ, TxtAccelX, TxtAccelY, TxtAccelZ })
+                readout.Text = "\u2014";
+            foreach (var bar in new[] { ProgGyroX, ProgGyroY, ProgGyroZ, ProgAccelX, ProgAccelY, ProgAccelZ })
+                bar.Value = bar.Minimum;
+            TransHorizonPitch.Y = 0;
+            RotHorizonRoll.Angle = 0;
+        }
+
         private void UpdateGyroUi(GyroMotionState sample)
         {
             if (PanelGyro == null || !IsVisible || TabGyro.IsChecked != true) return;
             if (!sample.Connected)
             {
-                TxtGyroMotion.Text = LocalizationManager.Get("Loc_StatusUnavailable");
-                TxtTestFeedback.Text = sample.Error != null ? EngineErrorText(sample.Error) : LocalizationManager.Get("Loc_ControllerUnavailable");
+                ShowGyroUnavailable();
+                TxtTestFeedback.Text = sample.Error != null ? StandaloneErrorText(sample.Error) : LocalizationManager.Get("Loc_ControllerUnavailable");
                 return;
             }
 
@@ -1191,14 +1210,12 @@ namespace ApexSenseBridgeTray
             if (sample.MotionDetected)
             {
                 BadgeGyroMotion.Background = new SolidColorBrush(Color.FromArgb(50, 41, 121, 255));
-                TxtGyroMotionIcon.Foreground = new SolidColorBrush(Color.FromRgb(41, 121, 255));
                 TxtGyroMotion.Foreground = new SolidColorBrush(Color.FromRgb(147, 197, 253));
                 TxtGyroMotion.Text = LocalizationManager.Get("Loc_GyroStatusActive");
             }
             else
             {
                 BadgeGyroMotion.Background = new SolidColorBrush(Color.FromArgb(40, 72, 187, 120));
-                TxtGyroMotionIcon.Foreground = new SolidColorBrush(Color.FromRgb(72, 187, 120));
                 TxtGyroMotion.Foreground = new SolidColorBrush(Color.FromRgb(154, 230, 180));
                 TxtGyroMotion.Text = LocalizationManager.Get("Loc_GyroStatusStill");
             }
@@ -1233,7 +1250,7 @@ namespace ApexSenseBridgeTray
                 var res = await testService.TestGyroAsync(3);
                 if (!string.IsNullOrWhiteSpace(res.Error))
                 {
-                    TxtTestFeedback.Text = EngineErrorText(res.Error);
+                    TxtTestFeedback.Text = StandaloneErrorText(res.Error);
                     return;
                 }
                 string stateStr = res.MotionDetected
@@ -1243,7 +1260,7 @@ namespace ApexSenseBridgeTray
             }
             catch (Exception ex)
             {
-                TxtTestFeedback.Text = "Erreur : " + ex.Message;
+                TxtTestFeedback.Text = StandaloneErrorText(ex.Message);
             }
             finally
             {

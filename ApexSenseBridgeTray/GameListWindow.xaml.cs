@@ -135,8 +135,7 @@ namespace ApexSenseBridgeTray
             controllerDetection.StatusChanged += OnDetectionStatusChanged;
             controllerDetection.BatteryChanged += OnDetectionBatteryChanged;
             UpdateControllerStatus("disconnected");
-            statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateClock(); UpdateAudioHapticsStatus(); };
-            UpdateClock();
+            statusTimer.Tick += (s, e) => { UpdateDashboardStatus(); UpdateAudioHapticsStatus(); };
             IsVisibleChanged += (s, e) => UpdateStatusTimer();
             StateChanged += (s, e) => UpdateStatusTimer();
             UpdateStatusTimer();
@@ -396,8 +395,6 @@ namespace ApexSenseBridgeTray
             if (!navigableOnly || PnlSessionRecovery == null || PnlSessionRecovery.Visibility != Visibility.Visible)
             {
                 if (TileManualBridge != null) items.Add(TileManualBridge);
-                if (TileJumpGames != null) items.Add(TileJumpGames);
-                if (TileJumpLearned != null) items.Add(TileJumpLearned);
             }
             return navigableOnly ? items.Where(IsNavigable).ToArray() : items.ToArray();
         }
@@ -1136,8 +1133,6 @@ namespace ApexSenseBridgeTray
                     var items = GetDashboardActionItems();
                     var item = dashboardJumpCol >= 0 && dashboardJumpCol < items.Length ? items[dashboardJumpCol] : null;
                     if (item == TileManualBridge) OnToggleManualBridgeClick(null, null);
-                    else if (item == TileJumpGames) SetCurrentTab(1);
-                    else if (item == TileJumpLearned) SetCurrentTab(2);
                     else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
                 else
@@ -1342,27 +1337,12 @@ namespace ApexSenseBridgeTray
             slide.BeginAnimation(TranslateTransform.YProperty, slideIn);
         }
 
-        private void UpdateClock()
-        {
-            if (TxtClock != null) TxtClock.Text = DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
-        }
-
         private void OnNavTabChanged(object sender, RoutedEventArgs e)
         {
             if (NavTabDashboard != null && NavTabDashboard.IsChecked == true) SetCurrentTab(0);
             else if (NavTabCertified != null && NavTabCertified.IsChecked == true) SetCurrentTab(1);
             else if (NavTabLearned != null && NavTabLearned.IsChecked == true) SetCurrentTab(2);
             else if (NavTabSettings != null && NavTabSettings.IsChecked == true) SetCurrentTab(3);
-        }
-
-        private void OnJumpToGamesClick(object sender, MouseButtonEventArgs e)
-        {
-            SetCurrentTab(1);
-        }
-
-        private void OnJumpToLearnedClick(object sender, MouseButtonEventArgs e)
-        {
-            SetCurrentTab(2);
         }
 
         #endregion
@@ -4069,7 +4049,7 @@ namespace ApexSenseBridgeTray
                 ? Visibility.Visible : Visibility.Collapsed;
             TxtAudioRoutingStatus.Text = LocalizationManager.Get(key);
             TxtAudioRoutingStatus.ToolTip = string.IsNullOrEmpty(audioDevicesError)
-                ? null : audioDevicesError;
+                ? null : SessionErrorMessage.Localize(audioDevicesError);
         }
 
         private void OnSpeakerAudioRoutingRowClick(object sender, MouseButtonEventArgs e)
@@ -4619,8 +4599,6 @@ namespace ApexSenseBridgeTray
         {
             if (TxtNavCertifiedCount != null) TxtNavCertifiedCount.Text = allGameViewModels.Count.ToString();
             if (TxtNavLearnedCount != null) TxtNavLearnedCount.Text = allLearnedViewModels.Count.ToString();
-            if (TxtDashCountGames != null) TxtDashCountGames.Text = allGameViewModels.Count.ToString();
-            if (TxtDashCountLearned != null) TxtDashCountLearned.Text = allLearnedViewModels.Count.ToString();
             UpdateShelfTitle();
         }
 
@@ -4635,7 +4613,6 @@ namespace ApexSenseBridgeTray
             {
                 if (statusTimer.IsEnabled) return;
                 UpdateDashboardStatus();
-                UpdateClock();
                 statusTimer.Start();
             }
             else

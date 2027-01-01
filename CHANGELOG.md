@@ -15,6 +15,11 @@
 - **`tray_bridge.log` records trigger and vibration strength changes made during a
   session**, once the slider has stayed still for a second. It helps to check tests such as
   "triggers only" for [#116](https://github.com/ReynArts/ApexSenseBridge/issues/116).
+- **Simpler Tray windows.** Flat colors replace the gradients and halos, and settings are no
+  longer boxes inside boxes. Long explanations are shorter in every language. The home page
+  drops its clock and the two tiles that repeated the tabs.
+- **The DualSense in the controller test has sticks drawn like the rest of the picture.** They
+  move in their wells and light up when pressed.
 
 ### Fixes
 
@@ -34,6 +39,11 @@
   both during such a silence, it can be seen up to one second late. The log counts these
   moments in `input_trigger_silence_holds`. **Found with simulated silences, not yet checked
   on an APEX 5 or proven to be the cause of this report.**
+- **The controller test no longer shows values that were not measured.** The fixed "~300 Hz"
+  rate is gone, and the motion readings stay empty until the controller sends data. The green
+  dot next to "Unavailable" is gone too.
+- **Known errors of the controller test follow the Tray language** instead of appearing in
+  English, or in French for everyone.
 
 ## 1.3.0-beta.2
 

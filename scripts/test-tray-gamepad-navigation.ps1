@@ -116,7 +116,7 @@ try {
     if ((Get-Names (Call "GetDashboardActionItems" @($true))) -ne "") { throw "Hidden home tab is navigable" }
     Call "SetCurrentTab" @([int]0)
     $names = Get-Names (Call "GetDashboardActionItems" @($true))
-    if ($names -ne "TileManualBridge,TileJumpGames,TileJumpLearned") { throw "Home actions: $names" }
+    if ($names -ne "TileManualBridge") { throw "Home actions: $names" }
     (Get-Control "PnlSessionRecovery").Visibility = "Visible"
     $names = Get-Names (Call "GetDashboardActionItems" @($true))
     if ($names -ne "BtnResumeSession,BtnDismissRecovery") { throw "Recovery actions: $names" }

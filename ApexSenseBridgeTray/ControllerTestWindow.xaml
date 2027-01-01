@@ -23,6 +23,8 @@
             </Style>
             <Style x:Key="SegmentButton" TargetType="RadioButton" BasedOn="{StaticResource FilterTabButton}"/>
 
+            <SolidColorBrush x:Key="DrawingLine" Color="#40FFFFFF"/>
+
             <Style x:Key="FieldLabel" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
@@ -39,11 +41,9 @@
                 <Setter Property="Foreground" Value="White"/>
                 <Setter Property="HorizontalAlignment" Value="Right"/>
             </Style>
-            <Style x:Key="InnerCard" TargetType="Border">
-                <Setter Property="CornerRadius" Value="16"/>
-                <Setter Property="Background" Value="{DynamicResource SurfaceSubtle}"/>
-                <Setter Property="Padding" Value="16,14"/>
-                <Setter Property="Margin" Value="0,0,0,12"/>
+            <Style x:Key="TestGroup" TargetType="Border">
+                <Setter Property="Padding" Value="2,0"/>
+                <Setter Property="Margin" Value="0,0,0,20"/>
             </Style>
 
             <Style x:Key="ColorCircleButton" TargetType="Button">
@@ -77,18 +77,6 @@
 
     <Border Style="{StaticResource ConsoleWindowFrameFlat}" MouseLeftButtonDown="OnWindowDrag">
         <Grid>
-            <!-- Ambient halos clipped to the rounded frame -->
-            <Grid x:Name="Backdrop" IsHitTestVisible="False" ClipToBounds="True">
-                <Rectangle>
-                    <Rectangle.Fill>
-                        <RadialGradientBrush Center="0.1,0" GradientOrigin="0.1,0" RadiusX="0.45" RadiusY="0.65">
-                            <GradientStop Color="#4D2A6BFF" Offset="0"/>
-                            <GradientStop Color="#002A6BFF" Offset="1"/>
-                        </RadialGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
-            </Grid>
-
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -166,8 +154,37 @@
 
                             <Viewbox Grid.Row="1" Stretch="Uniform" Margin="0,6">
                                 <Grid Width="896" Height="512">
-                                    <Image Source="Resources/dualsense/controller_front.png" Width="896" Height="512" Stretch="Uniform"
-                                           RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.92"/>
+                                    <Grid Width="896" Height="512" Opacity="0.92" IsHitTestVisible="False">
+                                        <Grid.Clip>
+                                            <CombinedGeometry GeometryCombineMode="Exclude">
+                                                <CombinedGeometry.Geometry1>
+                                                    <RectangleGeometry Rect="0,0,896,512"/>
+                                                </CombinedGeometry.Geometry1>
+                                                <CombinedGeometry.Geometry2>
+                                                    <GeometryGroup FillRule="Nonzero">
+                                                        <EllipseGeometry Center="301,391.3" RadiusX="52.7" RadiusY="45.7">
+                                                            <EllipseGeometry.Transform><TranslateTransform x:Name="MaskStickL"/></EllipseGeometry.Transform>
+                                                        </EllipseGeometry>
+                                                        <EllipseGeometry Center="594.6,391.3" RadiusX="52.7" RadiusY="45.7">
+                                                            <EllipseGeometry.Transform><TranslateTransform x:Name="MaskStickR"/></EllipseGeometry.Transform>
+                                                        </EllipseGeometry>
+                                                    </GeometryGroup>
+                                                </CombinedGeometry.Geometry2>
+                                            </CombinedGeometry>
+                                        </Grid.Clip>
+                                        <Image Source="Resources/dualsense/controller_front.png" Width="896" Height="512" Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                        <Path Stroke="{StaticResource DrawingLine}" StrokeThickness="2.2">
+                                            <Path.Data>
+                                                <GeometryGroup>
+                                                    <PathGeometry Figures="M 262.5,325.9 A 68,56.5 0 0 1 345,327.3 M 361.8,399 A 68,56.5 0 0 1 240.4,394.6"/>
+                                                    <EllipseGeometry Center="302.3,371.5" RadiusX="54.2" RadiusY="45.7"/>
+                                                    <PathGeometry Figures="M 551.4,327 A 68,56.5 0 0 1 632.8,325.7 M 655.3,394.6 A 68,56.5 0 0 1 533.9,399"/>
+                                                    <EllipseGeometry Center="593.4,371.5" RadiusX="54.2" RadiusY="45.7"/>
+                                                </GeometryGroup>
+                                            </Path.Data>
+                                        </Path>
+                                    </Grid>
 
                                     <Image x:Name="OverlayTouchpad" Source="Resources/dualsense/focus_touchpad.png" Width="896" Height="512"
                                            Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Opacity="0.85">
@@ -234,58 +251,39 @@
                                         </Ellipse>
                                     </Canvas>
 
-                                    <!-- Thumbsticks L3 / R3: line-art wells matching the drawing, deflection trail, glow on press -->
-                                    <Canvas Width="896" Height="512" IsHitTestVisible="False">
-                                        <Grid Canvas.Left="240" Canvas.Top="314" Width="124" Height="124">
-                                            <Ellipse Fill="#F20B1226" Stroke="#6B7A9C" StrokeThickness="3"/>
-                                            <Ellipse Width="34" Height="34" Stroke="#2E3B5A" StrokeThickness="1.5" StrokeDashArray="2 3"/>
-                                            <Line x:Name="TrailStickL" X1="62" Y1="62" X2="62" Y2="62" Stroke="#1E6FE8" StrokeThickness="9"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0"/>
-                                            <Grid x:Name="StickCapL" Width="80" Height="80" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Grid.RenderTransform>
-                                                    <TranslateTransform x:Name="TransStickL" X="0" Y="0"/>
-                                                </Grid.RenderTransform>
-                                                <Border x:Name="BorderStickL" CornerRadius="40" Background="#16203A" BorderBrush="#AEB9D3" BorderThickness="3">
-                                                    <Border.Effect>
-                                                        <DropShadowEffect x:Name="GlowStickL" BlurRadius="22" ShadowDepth="0" Color="#3D86FF" Opacity="0"/>
-                                                    </Border.Effect>
-                                                    <Grid>
-                                                        <Ellipse Width="54" Height="54" Stroke="#3F4C6B" StrokeThickness="2"/>
-                                                        <TextBlock x:Name="TxtStickL" Text="L3" FontSize="16" FontWeight="SemiBold" Foreground="#7F8DAD"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                </Border>
-                                            </Grid>
-                                        </Grid>
-                                        <Grid Canvas.Left="531" Canvas.Top="314" Width="124" Height="124">
-                                            <Ellipse Fill="#F20B1226" Stroke="#6B7A9C" StrokeThickness="3"/>
-                                            <Ellipse Width="34" Height="34" Stroke="#2E3B5A" StrokeThickness="1.5" StrokeDashArray="2 3"/>
-                                            <Line x:Name="TrailStickR" X1="62" Y1="62" X2="62" Y2="62" Stroke="#1E6FE8" StrokeThickness="9"
-                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" Opacity="0"/>
-                                            <Grid x:Name="StickCapR" Width="80" Height="80" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Grid.RenderTransform>
-                                                    <TranslateTransform x:Name="TransStickR" X="0" Y="0"/>
-                                                </Grid.RenderTransform>
-                                                <Border x:Name="BorderStickR" CornerRadius="40" Background="#16203A" BorderBrush="#AEB9D3" BorderThickness="3">
-                                                    <Border.Effect>
-                                                        <DropShadowEffect x:Name="GlowStickR" BlurRadius="22" ShadowDepth="0" Color="#3D86FF" Opacity="0"/>
-                                                    </Border.Effect>
-                                                    <Grid>
-                                                        <Ellipse Width="54" Height="54" Stroke="#3F4C6B" StrokeThickness="2"/>
-                                                        <TextBlock x:Name="TxtStickR" Text="R3" FontSize="16" FontWeight="SemiBold" Foreground="#7F8DAD"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                    </Grid>
-                                                </Border>
-                                            </Grid>
-                                        </Grid>
+                                    <Canvas Width="896" Height="512" IsHitTestVisible="False" Opacity="0.92">
+                                        <Canvas Width="896" Height="512">
+                                            <Canvas.RenderTransform><TranslateTransform x:Name="TransStickL"/></Canvas.RenderTransform>
+                                            <Ellipse x:Name="CapStickL" Canvas.Left="247.2" Canvas.Top="344.5" Width="107.6" Height="93.6"
+                                                     Stroke="{StaticResource DrawingLine}" StrokeThickness="2.2">
+                                                <Ellipse.Effect>
+                                                    <DropShadowEffect x:Name="GlowStickL" BlurRadius="14" ShadowDepth="0" Color="#1E6FE8" Opacity="0"/>
+                                                </Ellipse.Effect>
+                                            </Ellipse>
+                                            <Ellipse x:Name="TopStickL" Canvas.Left="263.5" Canvas.Top="367.9" Width="74" Height="60.2"
+                                                     Stroke="{StaticResource DrawingLine}" StrokeThickness="2.2">
+                                                <Ellipse.RenderTransform><TranslateTransform x:Name="TiltStickL"/></Ellipse.RenderTransform>
+                                            </Ellipse>
+                                        </Canvas>
+                                        <Canvas Width="896" Height="512">
+                                            <Canvas.RenderTransform><TranslateTransform x:Name="TransStickR"/></Canvas.RenderTransform>
+                                            <Ellipse x:Name="CapStickR" Canvas.Left="540.8" Canvas.Top="344.5" Width="107.6" Height="93.6"
+                                                     Stroke="{StaticResource DrawingLine}" StrokeThickness="2.2">
+                                                <Ellipse.Effect>
+                                                    <DropShadowEffect x:Name="GlowStickR" BlurRadius="14" ShadowDepth="0" Color="#1E6FE8" Opacity="0"/>
+                                                </Ellipse.Effect>
+                                            </Ellipse>
+                                            <Ellipse x:Name="TopStickR" Canvas.Left="557.6" Canvas.Top="367.9" Width="74" Height="60.2"
+                                                     Stroke="{StaticResource DrawingLine}" StrokeThickness="2.2">
+                                                <Ellipse.RenderTransform><TranslateTransform x:Name="TiltStickR"/></Ellipse.RenderTransform>
+                                            </Ellipse>
+                                        </Canvas>
                                     </Canvas>
                                 </Grid>
                             </Viewbox>
 
-                            <Border Grid.Row="2" Background="{DynamicResource SurfaceSubtle}" CornerRadius="10" Padding="10,6" Margin="6,2,6,2">
-                                <TextBlock x:Name="TxtTouchpadLive" Text="{DynamicResource Loc_TouchpadLiveIdle}"
-                                           FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                            </Border>
+                            <TextBlock x:Name="TxtTouchpadLive" Grid.Row="2" Text="{DynamicResource Loc_TouchpadLiveIdle}" Margin="6,8,6,8"
+                                       FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
 
                             <!-- Precise readouts: trigger travel gauges and stick pads -->
                             <Grid Grid.Row="3" Margin="6,10,6,2">
@@ -299,14 +297,8 @@
                                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Width="44">
                                     <Grid Width="16" Height="88" HorizontalAlignment="Center" Background="{DynamicResource TrackBackground}">
                                         <Grid.Clip><RectangleGeometry Rect="0,0,16,88" RadiusX="8" RadiusY="8"/></Grid.Clip>
-                                        <Border x:Name="FillL2" Height="0" VerticalAlignment="Bottom" BorderBrush="#B3FFFFFF" BorderThickness="0,2,0,0">
-                                            <Border.Background>
-                                                <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-                                                    <GradientStop Color="#1E6FE8" Offset="0"/>
-                                                    <GradientStop Color="#8DB7FF" Offset="1"/>
-                                                </LinearGradientBrush>
-                                            </Border.Background>
-                                        </Border>
+                                        <Border x:Name="FillL2" Height="0" VerticalAlignment="Bottom" BorderBrush="#B3FFFFFF" BorderThickness="0,2,0,0"
+                                                Background="{DynamicResource PlayStationBlue}"/>
                                     </Grid>
                                     <TextBlock x:Name="TxtL2Val" Text="L2 0%" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"
                                                HorizontalAlignment="Center" Margin="0,8,0,0"/>
@@ -321,7 +313,6 @@
                                               StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         <Ellipse x:Name="PadDotL" Width="14" Height="14" Fill="White">
                                             <Ellipse.RenderTransform><TranslateTransform x:Name="TransDotL"/></Ellipse.RenderTransform>
-                                            <Ellipse.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#3D86FF" Opacity="0.9"/></Ellipse.Effect>
                                         </Ellipse>
                                     </Grid>
                                     <TextBlock x:Name="TxtTelemetryStickL" Text="X 0   Y 0" FontSize="11" HorizontalAlignment="Center" Margin="0,8,0,0"
@@ -337,7 +328,6 @@
                                               StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                                         <Ellipse x:Name="PadDotR" Width="14" Height="14" Fill="White">
                                             <Ellipse.RenderTransform><TranslateTransform x:Name="TransDotR"/></Ellipse.RenderTransform>
-                                            <Ellipse.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#3D86FF" Opacity="0.9"/></Ellipse.Effect>
                                         </Ellipse>
                                     </Grid>
                                     <TextBlock x:Name="TxtTelemetryStickR" Text="X 0   Y 0" FontSize="11" HorizontalAlignment="Center" Margin="0,8,0,0"
@@ -346,14 +336,8 @@
                                 <StackPanel Grid.Column="4" VerticalAlignment="Center" Width="44">
                                     <Grid Width="16" Height="88" HorizontalAlignment="Center" Background="{DynamicResource TrackBackground}">
                                         <Grid.Clip><RectangleGeometry Rect="0,0,16,88" RadiusX="8" RadiusY="8"/></Grid.Clip>
-                                        <Border x:Name="FillR2" Height="0" VerticalAlignment="Bottom" BorderBrush="#B3FFFFFF" BorderThickness="0,2,0,0">
-                                            <Border.Background>
-                                                <LinearGradientBrush StartPoint="0,1" EndPoint="0,0">
-                                                    <GradientStop Color="#1E6FE8" Offset="0"/>
-                                                    <GradientStop Color="#8DB7FF" Offset="1"/>
-                                                </LinearGradientBrush>
-                                            </Border.Background>
-                                        </Border>
+                                        <Border x:Name="FillR2" Height="0" VerticalAlignment="Bottom" BorderBrush="#B3FFFFFF" BorderThickness="0,2,0,0"
+                                                Background="{DynamicResource PlayStationBlue}"/>
                                     </Grid>
                                     <TextBlock x:Name="TxtR2Val" Text="R2 0%" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"
                                                HorizontalAlignment="Center" Margin="0,8,0,0"/>
@@ -427,7 +411,7 @@
                             <!-- 2. Rumble -->
                             <ScrollViewer x:Name="PanelVibration" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                                 <StackPanel>
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <StackPanel>
                                             <DockPanel>
                                                 <TextBlock x:Name="TxtValMotorL" DockPanel.Dock="Right" Text="50%" Style="{StaticResource ValueLabel}"/>
@@ -436,7 +420,7 @@
                                             <Slider x:Name="SliderMotorL" Style="{StaticResource EffectSlider}" Minimum="0" Maximum="255" Value="128" Margin="0,6,0,0" ValueChanged="OnMotorSliderChanged"/>
                                         </StackPanel>
                                     </Border>
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <StackPanel>
                                             <DockPanel>
                                                 <TextBlock x:Name="TxtValMotorR" DockPanel.Dock="Right" Text="50%" Style="{StaticResource ValueLabel}"/>
@@ -476,7 +460,7 @@
                                         <Button Tag="#FFFFFF" Style="{StaticResource ColorCircleButton}" Background="#FFFFFF" Click="OnColorPresetClick"/>
                                     </WrapPanel>
 
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -516,7 +500,7 @@
                             <!-- 4. Mapping & persistence -->
                             <ScrollViewer x:Name="PanelMapping" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                                 <StackPanel>
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,10">
                                                 <TextBlock x:Name="TxtCurrentProfileBadge" DockPanel.Dock="Right" Text="Standard" Style="{StaticResource ValueLabel}"/>
@@ -540,7 +524,7 @@
                             <!-- 5. Gyroscope & accelerometer -->
                             <ScrollViewer x:Name="PanelGyro" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                                 <StackPanel>
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
@@ -578,29 +562,25 @@
 
                                             <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                                 <DockPanel Margin="0,0,0,6">
-                                                    <TextBlock x:Name="TxtGyroPitch" DockPanel.Dock="Right" Text="0.0°" FontSize="18" FontWeight="SemiBold" Foreground="White"/>
+                                                    <TextBlock x:Name="TxtGyroPitch" DockPanel.Dock="Right" Text="—" FontSize="18" FontWeight="SemiBold" Foreground="White"/>
                                                     <TextBlock Text="{DynamicResource Loc_GyroPitch}" Style="{StaticResource MetricLabel}" VerticalAlignment="Center"/>
                                                 </DockPanel>
                                                 <DockPanel Margin="0,0,0,10">
-                                                    <TextBlock x:Name="TxtGyroRoll" DockPanel.Dock="Right" Text="0.0°" FontSize="18" FontWeight="SemiBold" Foreground="White"/>
+                                                    <TextBlock x:Name="TxtGyroRoll" DockPanel.Dock="Right" Text="—" FontSize="18" FontWeight="SemiBold" Foreground="White"/>
                                                     <TextBlock Text="{DynamicResource Loc_GyroRoll}" Style="{StaticResource MetricLabel}" VerticalAlignment="Center"/>
                                                 </DockPanel>
                                                 <DockPanel>
-                                                    <Border x:Name="BadgeGyroMotion" CornerRadius="13" Height="26" Background="#1E293B" Padding="10,0" DockPanel.Dock="Left">
-                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock x:Name="TxtGyroMotionIcon" Text="●" FontSize="10" Foreground="#48BB78" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                                            <TextBlock x:Name="TxtGyroMotion" Text="{DynamicResource Loc_GyroStatusStill}" FontSize="11.5" FontWeight="SemiBold"
-                                                                       Foreground="#94A3B8" VerticalAlignment="Center"/>
-                                                        </StackPanel>
+                                                    <Border x:Name="BadgeGyroMotion" CornerRadius="13" Height="26" Background="{DynamicResource SurfaceHover}" Padding="12,0"
+                                                            HorizontalAlignment="Left">
+                                                        <TextBlock x:Name="TxtGyroMotion" Text="{DynamicResource Loc_ControllerChecking}" FontSize="11.5" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
                                                     </Border>
-                                                    <TextBlock x:Name="TxtGyroRate" Text="~300 Hz" FontSize="11" Foreground="{DynamicResource TextMuted}"
-                                                               HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="{DynamicResource Loc_GyroRate}"/>
                                                 </DockPanel>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
 
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -610,22 +590,22 @@
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock Text="{DynamicResource Loc_GyroAngularVelocity}" FontSize="11" FontWeight="SemiBold"
                                                            Foreground="#82AFFF" Margin="0,0,0,8" TextTrimming="CharacterEllipsis"/>
-                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtGyroX" DockPanel.Dock="Right" Text="0 °/s" Style="{StaticResource MetricValue}"/><TextBlock Text="X" Style="{StaticResource MetricLabel}"/></DockPanel>
-                                                <ProgressBar x:Name="ProgGyroX" Style="{StaticResource ConsoleProgressBar}" Minimum="-500" Maximum="500" Value="0" Margin="0,0,0,8"/>
-                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtGyroY" DockPanel.Dock="Right" Text="0 °/s" Style="{StaticResource MetricValue}"/><TextBlock Text="Y" Style="{StaticResource MetricLabel}"/></DockPanel>
-                                                <ProgressBar x:Name="ProgGyroY" Style="{StaticResource ConsoleProgressBar}" Minimum="-500" Maximum="500" Value="0" Margin="0,0,0,8"/>
-                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtGyroZ" DockPanel.Dock="Right" Text="0 °/s" Style="{StaticResource MetricValue}"/><TextBlock Text="Z" Style="{StaticResource MetricLabel}"/></DockPanel>
-                                                <ProgressBar x:Name="ProgGyroZ" Style="{StaticResource ConsoleProgressBar}" Minimum="-500" Maximum="500" Value="0"/>
+                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtGyroX" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/><TextBlock Text="X" Style="{StaticResource MetricLabel}"/></DockPanel>
+                                                <ProgressBar x:Name="ProgGyroX" Style="{StaticResource ConsoleProgressBar}" Minimum="-500" Maximum="500" Value="-500" Margin="0,0,0,8"/>
+                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtGyroY" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/><TextBlock Text="Y" Style="{StaticResource MetricLabel}"/></DockPanel>
+                                                <ProgressBar x:Name="ProgGyroY" Style="{StaticResource ConsoleProgressBar}" Minimum="-500" Maximum="500" Value="-500" Margin="0,0,0,8"/>
+                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtGyroZ" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/><TextBlock Text="Z" Style="{StaticResource MetricLabel}"/></DockPanel>
+                                                <ProgressBar x:Name="ProgGyroZ" Style="{StaticResource ConsoleProgressBar}" Minimum="-500" Maximum="500" Value="-500"/>
                                             </StackPanel>
                                             <StackPanel Grid.Column="2">
                                                 <TextBlock Text="{DynamicResource Loc_GyroAcceleration}" FontSize="11" FontWeight="SemiBold"
                                                            Foreground="#5CD6FF" Margin="0,0,0,8" TextTrimming="CharacterEllipsis"/>
-                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtAccelX" DockPanel.Dock="Right" Text="0.00 G" Style="{StaticResource MetricValue}"/><TextBlock Text="X" Style="{StaticResource MetricLabel}"/></DockPanel>
-                                                <ProgressBar x:Name="ProgAccelX" Style="{StaticResource ConsoleProgressBar}" Foreground="#38BDF8" Minimum="-200" Maximum="200" Value="0" Margin="0,0,0,8"/>
-                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtAccelY" DockPanel.Dock="Right" Text="0.00 G" Style="{StaticResource MetricValue}"/><TextBlock Text="Y" Style="{StaticResource MetricLabel}"/></DockPanel>
-                                                <ProgressBar x:Name="ProgAccelY" Style="{StaticResource ConsoleProgressBar}" Foreground="#38BDF8" Minimum="-200" Maximum="200" Value="0" Margin="0,0,0,8"/>
-                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtAccelZ" DockPanel.Dock="Right" Text="1.00 G" Style="{StaticResource MetricValue}"/><TextBlock Text="Z" Style="{StaticResource MetricLabel}"/></DockPanel>
-                                                <ProgressBar x:Name="ProgAccelZ" Style="{StaticResource ConsoleProgressBar}" Foreground="#38BDF8" Minimum="-200" Maximum="200" Value="100"/>
+                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtAccelX" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/><TextBlock Text="X" Style="{StaticResource MetricLabel}"/></DockPanel>
+                                                <ProgressBar x:Name="ProgAccelX" Style="{StaticResource ConsoleProgressBar}" Foreground="#38BDF8" Minimum="-200" Maximum="200" Value="-200" Margin="0,0,0,8"/>
+                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtAccelY" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/><TextBlock Text="Y" Style="{StaticResource MetricLabel}"/></DockPanel>
+                                                <ProgressBar x:Name="ProgAccelY" Style="{StaticResource ConsoleProgressBar}" Foreground="#38BDF8" Minimum="-200" Maximum="200" Value="-200" Margin="0,0,0,8"/>
+                                                <DockPanel Margin="0,0,0,3"><TextBlock x:Name="TxtAccelZ" DockPanel.Dock="Right" Text="—" Style="{StaticResource MetricValue}"/><TextBlock Text="Z" Style="{StaticResource MetricLabel}"/></DockPanel>
+                                                <ProgressBar x:Name="ProgAccelZ" Style="{StaticResource ConsoleProgressBar}" Foreground="#38BDF8" Minimum="-200" Maximum="200" Value="-200"/>
                                             </StackPanel>
                                         </Grid>
                                     </Border>
@@ -647,11 +627,11 @@
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="24"/>
                                             <ColumnDefinition Width="*"/>
                                         </Grid.ColumnDefinitions>
 
-                                        <Border Grid.Column="0" Style="{StaticResource InnerCard}" Margin="0">
+                                        <Border Grid.Column="0" Style="{StaticResource TestGroup}" Margin="0">
                                             <StackPanel>
                                                 <TextBlock Text="{DynamicResource Loc_LatencyNativeTitle}" Style="{StaticResource RowLabel}" FontWeight="SemiBold"
                                                            ToolTip="{DynamicResource Loc_LatencyNativeDesc}"/>
@@ -664,7 +644,7 @@
                                             </StackPanel>
                                         </Border>
 
-                                        <Border Grid.Column="2" Style="{StaticResource InnerCard}" Margin="0">
+                                        <Border Grid.Column="2" Style="{StaticResource TestGroup}" Margin="0">
                                             <StackPanel>
                                                 <TextBlock Text="{DynamicResource Loc_LatencyBridgeTitle}" Style="{StaticResource RowLabel}" FontWeight="SemiBold"
                                                            ToolTip="{DynamicResource Loc_LatencyBridgeDesc}"/>
@@ -682,10 +662,7 @@
 
                             <ScrollViewer x:Name="PanelAudio" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                                 <StackPanel>
-                                    <TextBlock Text="{DynamicResource Loc_AudioTestIntro}" FontSize="11.5"
-                                               Foreground="#A9C8FF" TextWrapping="Wrap" Margin="2,0,0,12"/>
-
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_AudioTestOutputTitle}" Style="{StaticResource RowLabel}"
                                                        FontSize="13" FontWeight="SemiBold"/>
@@ -699,7 +676,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Border Style="{StaticResource InnerCard}">
+                                    <Border Style="{StaticResource TestGroup}">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_AudioTestMicTitle}" Style="{StaticResource RowLabel}"
                                                        FontSize="13" FontWeight="SemiBold"/>
@@ -724,14 +701,11 @@
                                                     Click="OnTestAudioMicClick"/>
                                         </StackPanel>
                                     </Border>
-
-                                    <TextBlock Text="{DynamicResource Loc_AudioTestHint}" FontSize="10.5"
-                                               Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="2,0,0,2"/>
                                 </StackPanel>
                             </ScrollViewer>
 
                             <!-- Status line -->
-                            <Border Grid.Row="1" Margin="0,12,0,0" Height="34" CornerRadius="17" Background="{DynamicResource SurfaceSubtle}" Padding="14,0">
+                            <Border Grid.Row="1" Margin="0,12,0,0" Height="34" Padding="2,0">
                                 <TextBlock x:Name="TxtTestFeedback" Text="{DynamicResource Loc_ReadyForTesting}" FontSize="11.5"
                                            Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis"

@@ -79,26 +79,6 @@
         </Border.Style>
 
         <Grid>
-            <!-- Ambient light: soft blue halos. -->
-            <Grid x:Name="Backdrop" IsHitTestVisible="False" ClipToBounds="True">
-                <Rectangle>
-                    <Rectangle.Fill>
-                        <RadialGradientBrush Center="0.88,0" GradientOrigin="0.88,0" RadiusX="0.45" RadiusY="0.7">
-                            <GradientStop Color="#552A6BFF" Offset="0"/>
-                            <GradientStop Color="#002A6BFF" Offset="1"/>
-                        </RadialGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
-                <Rectangle>
-                    <Rectangle.Fill>
-                        <RadialGradientBrush Center="0,1" GradientOrigin="0,1" RadiusX="0.4" RadiusY="0.55">
-                            <GradientStop Color="#33163C9E" Offset="0"/>
-                            <GradientStop Color="#00163C9E" Offset="1"/>
-                        </RadialGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
-            </Grid>
-
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -162,9 +142,6 @@
                                                Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
-
-                            <TextBlock x:Name="TxtClock" FontSize="15" Foreground="{DynamicResource TextPrimary}"
-                                       VerticalAlignment="Center" Margin="0,0,14,0"/>
 
                             <Button Content="&#xE921;" Style="{StaticResource CaptionButton}" ToolTip="{DynamicResource Loc_WindowMinimize}" Click="OnMinimizeClick"/>
                             <Button x:Name="BtnMaximize" Style="{StaticResource MaximizeButton}" Click="OnMaximizeClick"/>
@@ -306,17 +283,8 @@
                                             Click="OnRetryStartClick" HorizontalAlignment="Left" Margin="2,6,0,0" Visibility="Collapsed"/>
                                 </StackPanel>
 
-                                <!-- Larger than its slot (negative margins) so the halo and shadow fade out instead of being clipped. -->
+                                <!-- Larger than its slot (negative margins) so the shadow fades out instead of being clipped. -->
                                 <Grid Grid.Column="1" Width="360" Height="260" Margin="-30,-40,-30,-40" VerticalAlignment="Center">
-                                    <Ellipse Width="340" Height="230" IsHitTestVisible="False"
-                                             Visibility="{Binding Visibility, ElementName=ImgDashboardController}">
-                                        <Ellipse.Fill>
-                                            <RadialGradientBrush>
-                                                <GradientStop Color="#702C74FF" Offset="0"/>
-                                                <GradientStop Color="#002C74FF" Offset="1"/>
-                                            </RadialGradientBrush>
-                                        </Ellipse.Fill>
-                                    </Ellipse>
                                     <!-- Faint silhouette while no exact controller picture is available. -->
                                     <Image x:Name="ImgDashboardPlaceholder" Source="Resources/controller-placeholder.png"
                                            Width="250" Height="167" Stretch="Uniform" IsHitTestVisible="False"
@@ -359,16 +327,8 @@
                             </Grid>
                         </Border>
 
-                        <Grid x:Name="PnlDashboardCounts" Grid.Row="1" Margin="0,0,0,16" Height="88">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.5*"/>
-                                <ColumnDefinition Width="12"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="12"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-
-                            <Border x:Name="TileManualBridge" Grid.Column="0" Style="{StaticResource ConsoleTile}"
+                        <Grid x:Name="PnlDashboardCounts" Grid.Row="1" Margin="0,0,0,16" Height="68">
+                            <Border x:Name="TileManualBridge" Style="{StaticResource ConsoleTile}"
                                     MouseLeftButtonDown="OnToggleManualBridgeClick">
                                 <DockPanel LastChildFill="True">
                                     <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0" Background="#331E6FE8">
@@ -382,36 +342,6 @@
                                     <TextBlock Text="{DynamicResource Loc_ManualBridge}" FontSize="14" Foreground="White"
                                                TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"
                                                ToolTip="{DynamicResource Loc_ManualBridgeHint}"/>
-                                </DockPanel>
-                            </Border>
-
-                            <Border x:Name="TileJumpGames" Grid.Column="2" Style="{StaticResource ConsoleTile}"
-                                    MouseLeftButtonDown="OnJumpToGamesClick">
-                                <DockPanel>
-                                    <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0">
-                                        <Path Data="M 3,3 L 10,3 L 10,10 L 3,10 Z M 14,3 L 21,3 L 21,10 L 14,10 Z M 3,14 L 10,14 L 10,21 L 3,21 Z M 14,14 L 21,14 L 21,21 L 14,21 Z"
-                                              Style="{StaticResource IconPath}" Width="16" Height="16"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="TxtDashCountGames" Text="0" FontSize="24" FontWeight="SemiBold" Foreground="White"/>
-                                        <TextBlock Text="{DynamicResource Loc_NavCertifiedGames}" FontSize="12" Foreground="{DynamicResource TextSecondary}"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
-                                </DockPanel>
-                            </Border>
-
-                            <Border x:Name="TileJumpLearned" Grid.Column="4" Style="{StaticResource ConsoleTile}"
-                                    MouseLeftButtonDown="OnJumpToLearnedClick">
-                                <DockPanel>
-                                    <Border Style="{StaticResource IconBubble}" DockPanel.Dock="Left" Margin="0,0,14,0">
-                                        <Path Data="M 9,11 L 12,14 L 21,4 M 20,12 L 20,19 C 20,20 19,21 18,21 L 5,21 C 4,21 3,20 3,19 L 3,6 C 3,5 4,4 5,4 L 15,4"
-                                              Style="{StaticResource IconPath}" Width="16" Height="16"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="TxtDashCountLearned" Text="0" FontSize="24" FontWeight="SemiBold" Foreground="White"/>
-                                        <TextBlock Text="{DynamicResource Loc_NavLearnedExecutables}" FontSize="12" Foreground="{DynamicResource TextSecondary}"
-                                                   TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
                                 </DockPanel>
                             </Border>
                         </Grid>
@@ -608,7 +538,7 @@
                                                                 Visibility="{Binding CustomVisibility}">
                                                             <TextBlock Text="{DynamicResource Loc_BadgeCustomGame}" FontSize="10.5" Foreground="{DynamicResource TextPrimary}" FontWeight="SemiBold"/>
                                                         </Border>
-                                                        <Border Style="{StaticResource StatusTag}" Background="{DynamicResource SupportGradient}"
+                                                        <Border Style="{StaticResource StatusTag}" Background="{DynamicResource SupportAccent}"
                                                                 ToolTip="{Binding AddedTooltip}" Visibility="{Binding NewBadgeVisibility}">
                                                             <TextBlock Text="{DynamicResource Loc_BadgeNew}" FontSize="10.5" Foreground="White" FontWeight="Bold"/>
                                                         </Border>
@@ -1029,7 +959,7 @@
                                     <ColumnDefinition Width="*" MaxWidth="960"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel x:Name="PageSettingsGeneral">
-                                    <Border Style="{StaticResource SectionCard}">
+                                    <Border Style="{StaticResource SettingsSection}">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_SectionDetectionEngine}" Style="{StaticResource SectionTitle}"/>
 
@@ -1076,7 +1006,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Border Style="{StaticResource SectionCard}">
+                                    <Border Style="{StaticResource SettingsSection}">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_SectionSystemPreferences}" Style="{StaticResource SectionTitle}"/>
 
@@ -1196,7 +1126,7 @@
                                 </StackPanel>
 
                                 <StackPanel x:Name="PageSettingsController" Visibility="Collapsed">
-                                    <Border Style="{StaticResource SectionCard}">
+                                    <Border Style="{StaticResource SettingsSection}">
                                         <StackPanel>
                                             <DockPanel>
                                                 <TextBlock x:Name="TxtControllerModel" DockPanel.Dock="Right" Style="{StaticResource SectionTitle}" Margin="0,0,4,12"/>
@@ -1283,7 +1213,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Border Style="{StaticResource SectionCard}" x:Name="CardControllerLighting">
+                                    <Border Style="{StaticResource SettingsSection}" x:Name="CardControllerLighting">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_SettingsLighting}" Style="{StaticResource SectionTitle}"/>
                                             <Border x:Name="TileSettingSyncLightbar" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
@@ -1326,7 +1256,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Border Style="{StaticResource SectionCard}" x:Name="CardControllerMotion">
+                                    <Border Style="{StaticResource SettingsSection}" x:Name="CardControllerMotion">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_SettingsMotion}" Style="{StaticResource SectionTitle}"/>
                                             <StackPanel x:Name="PnlApex4GyroSettings" Visibility="Collapsed">
@@ -1374,7 +1304,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Border Style="{StaticResource SectionCard}" x:Name="CardControllerDual">
+                                    <Border Style="{StaticResource SettingsSection}" x:Name="CardControllerDual">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_DualBridgeSection}" Style="{StaticResource SectionTitle}"/>
                                             <Border x:Name="TileSettingDualBridge" Style="{StaticResource SettingRow}" Cursor="Hand"
@@ -1404,7 +1334,7 @@
                                 </StackPanel>
 
                                 <StackPanel x:Name="PageSettingsSound" Visibility="Collapsed">
-                                    <Border Style="{StaticResource SectionCard}" x:Name="CardAudioHaptics">
+                                    <Border Style="{StaticResource SettingsSection}" x:Name="CardAudioHaptics">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_Experimental}" Style="{StaticResource SectionTitle}"/>
                                             <Border x:Name="TileAudioHaptics" Style="{StaticResource SettingRow}" Cursor="Hand"
@@ -1464,7 +1394,7 @@
                                 </StackPanel>
 
                                 <StackPanel x:Name="PageSettingsAudio" Visibility="Collapsed">
-                                    <Border Style="{StaticResource SectionCard}">
+                                    <Border Style="{StaticResource SettingsSection}">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_SpeakerAudioRouting}" Style="{StaticResource SectionTitle}"/>
                                             <Border x:Name="TileSpeakerAudioRouting" Style="{StaticResource SettingRow}" Cursor="Hand"
@@ -1506,7 +1436,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <Border Style="{StaticResource SectionCard}">
+                                    <Border Style="{StaticResource SettingsSection}">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_MicrophoneRouting}" Style="{StaticResource SectionTitle}"/>
                                             <Border x:Name="TileMicrophoneAudioRouting" Style="{StaticResource SettingRow}" Cursor="Hand"
@@ -1538,11 +1468,11 @@
                                         </StackPanel>
                                     </Border>
                                     <TextBlock x:Name="TxtAudioRoutingStatus" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"
-                                               TextWrapping="Wrap" Margin="22,0,4,4"/>
+                                               TextWrapping="Wrap" Margin="4,0,4,4"/>
                                 </StackPanel>
 
                                 <StackPanel x:Name="PageSettingsHelp" Visibility="Collapsed">
-                                    <Border Style="{StaticResource SectionCard}">
+                                    <Border Style="{StaticResource SettingsSection}">
                                         <StackPanel>
                                             <TextBlock Text="{DynamicResource Loc_SectionControllerDiagnostic}" Style="{StaticResource SectionTitle}"/>
                                             <WrapPanel Margin="0,0,0,10">
@@ -1644,7 +1574,7 @@
                     </Border.Effect>
                     <StackPanel>
                         <DockPanel>
-                            <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource SupportGradient}" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource SupportAccent}" Margin="0,0,12,0" VerticalAlignment="Center">
                                 <Path Data="M 12,21 C 10,19 3,14 3,8.5 C 3,5.5 5.2,3.5 8,3.5 C 9.8,3.5 11.2,4.5 12,5.8 C 12.8,4.5 14.2,3.5 16,3.5 C 18.8,3.5 21,5.5 21,8.5 C 21,14 14,19 12,21 Z"
                                       Fill="White" Width="17" Height="17" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,1,0,0"/>
                             </Border>

@@ -133,8 +133,6 @@
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock x:Name="TxtHeaderTitle" Text="{DynamicResource Loc_BugReportWindowTitle}" FontSize="19" FontWeight="SemiBold" Foreground="White"/>
-                    <TextBlock Text="{DynamicResource Loc_BugReportWindowSubtitle}" FontSize="12"
-                               Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </DockPanel>
 

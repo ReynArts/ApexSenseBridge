@@ -59,6 +59,9 @@ namespace ApexSenseBridgeTray.Common
             if (text.StartsWith("No APEX 4/5/6 vendor HID interface found", StringComparison.Ordinal))
                 return LocalizationManager.Get("Loc_ErrNoApexHid");
 
+            string testKey = ControllerTestErrorKey(text);
+            if (testKey != null) return LocalizationManager.Get(testKey);
+
             if (text == "Manual bridge disabled")
                 return LocalizationManager.Get("Loc_ManualBridgeDisabled");
             if (text == "Bridge initialization started.")
@@ -67,6 +70,38 @@ namespace ApexSenseBridgeTray.Common
                 return LocalizationManager.Get("Loc_ErrBridgeCleanupInterrupted");
 
             return text;
+        }
+
+        private static string ControllerTestErrorKey(string text)
+        {
+            switch (text)
+            {
+                case "ApexSenseBridge.exe was not found.":
+                    return "Loc_ErrEngineMissing";
+                case "The bridge could not start.":
+                    return "Loc_ErrBridgeStartFailed";
+                case "The controller disconnected during the test.":
+                    return "Loc_ErrControllerLostDuringTest";
+                case "The virtual DualSense controller is not ready yet.":
+                case "The virtual DualSense feedback channel is not available.":
+                    return "Loc_ErrVirtualControllerNotReady";
+                case "No native input sample was collected.":
+                case "No virtual DualSense motion reports arrived.":
+                case "The bridge did not produce latency telemetry.":
+                case "The bridge completed without forwarding input samples.":
+                    return "Loc_LatencyNoResult";
+            }
+            if (text.StartsWith("No XInput controller is available", StringComparison.Ordinal))
+                return "Loc_ControllerTestInputXInputOnly";
+            if (text.StartsWith("A bridge session is active.", StringComparison.Ordinal) ||
+                text.StartsWith("A bridge session is already active.", StringComparison.Ordinal))
+                return "Loc_ControllerTestSessionActive";
+            if (text.StartsWith("Invalid bridge telemetry:", StringComparison.Ordinal))
+                return "Loc_LatencyNoResult";
+            if (text.StartsWith("The audio device command ", StringComparison.Ordinal) ||
+                text.StartsWith("The audio device response ", StringComparison.Ordinal))
+                return "Loc_AudioDevicesFailed";
+            return null;
         }
     }
 }
