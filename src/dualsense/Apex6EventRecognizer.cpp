@@ -5,6 +5,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <utility>
 
 namespace asb::dualsense {
@@ -18,6 +19,7 @@ constexpr std::uint32_t kEffectVersion = 3;
 constexpr std::uint32_t kSecondActionVersion = 4;
 constexpr std::uint32_t kRainVersion = 5;
 constexpr std::uint32_t kVoteVersion = 6;
+constexpr std::uint32_t kHalfVersion = 7;
 constexpr std::size_t kFirstEffects = static_cast<std::size_t>(Apex6Effect::Rain);
 constexpr std::uint32_t kMaximumWidth = 512;
 constexpr std::uint32_t kMaximumNetworks = 8;
@@ -95,6 +97,20 @@ void addColumns(float* __restrict output, const std::array<const float*, kColumn
 void addColumn(float* __restrict output, const float* __restrict column, float scale, std::size_t first,
                std::size_t last) {
     for (std::size_t row = first; row < last; ++row) output[row] += column[row] * scale;
+}
+
+float halfToFloat(std::uint16_t bits) {
+    const int exponent = (bits >> 10) & 0x1F;
+    const int fraction = bits & 0x3FF;
+    float value = 0.0F;
+    if (exponent == 0x1F) {
+        value = fraction == 0 ? std::numeric_limits<float>::infinity() : std::numeric_limits<float>::quiet_NaN();
+    } else if (exponent == 0) {
+        value = std::ldexp(static_cast<float>(fraction), -24);
+    } else {
+        value = std::ldexp(static_cast<float>(fraction + 0x400), exponent - 25);
+    }
+    return (bits & 0x8000) != 0 ? -value : value;
 }
 
 } // namespace
@@ -227,10 +243,11 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     };
     if (bytes.size() < kSmallestHeader + sizeof(std::uint32_t) ||
         !std::equal(kMagic.begin(), kMagic.end(), bytes.begin()) ||
-        word(4) < kSingleVersion || word(4) > kVoteVersion) {
+        word(4) < kSingleVersion || word(4) > kHalfVersion) {
         error = "this is not a sound recognition model";
         return false;
     }
+    const bool half = word(4) >= kHalfVersion;
     const bool vote = word(4) >= kVoteVersion;
     const bool rain = word(4) >= kRainVersion;
     const bool secondAction = word(4) >= kSecondActionVersion;
@@ -307,7 +324,8 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     sizes.insert(sizes.end(), {outputs * hidden, outputs});
     std::size_t count = 0;
     for (const auto size : sizes) count += size;
-    if (bytes.size() != header + count * sizeof(float)) {
+    const std::size_t weightSize = half ? sizeof(std::uint16_t) : sizeof(float);
+    if (bytes.size() != header + count * weightSize) {
         error = "the sound recognition model is truncated";
         return false;
     }
@@ -316,8 +334,9 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     for (std::size_t index = 0; index < sizes.size(); ++index) {
         values[index].resize(sizes[index]);
         for (auto& value : values[index]) {
-            value = real(offset);
-            offset += sizeof(float);
+            value = half ? halfToFloat(static_cast<std::uint16_t>(bytes[offset] | bytes[offset + 1] << 8))
+                         : real(offset);
+            offset += weightSize;
             if (!std::isfinite(value)) {
                 error = "the sound recognition model holds invalid numbers";
                 return false;

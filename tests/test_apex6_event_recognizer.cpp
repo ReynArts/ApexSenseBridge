@@ -1171,6 +1171,55 @@ void testNetworksInOneFileStayApart() {
     }
 }
 
+void halve(std::vector<std::uint8_t>& bytes, std::size_t header) {
+    std::vector<std::uint8_t> halves(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(header));
+    halves[4] = 7;
+    for (std::size_t at = header; at < bytes.size(); at += sizeof(float)) {
+        float value = 0.0F;
+        std::memcpy(&value, bytes.data() + at, sizeof(value));
+        int exponent = 0;
+        const float fraction = std::frexp(std::abs(value), &exponent);
+        const long scaled = value == 0.0F || exponent < -13 ? std::lround(std::ldexp(std::abs(value), 24))
+                                           : std::lround(std::ldexp(fraction, 11)) + (exponent + 13) * 1024L;
+        const auto bits = static_cast<std::uint16_t>(scaled | (std::signbit(value) ? 0x8000L : 0L));
+        halves.push_back(static_cast<std::uint8_t>(bits & 0xFF));
+        halves.push_back(static_cast<std::uint8_t>(bits >> 8));
+    }
+    bytes = std::move(halves);
+}
+
+void testHalfWeightsAnswerAlike() {
+    const auto input = noise(24000);
+    const std::vector<Network> networks{network(9, 7, 0.0F), network(6, 13, 50.0F)};
+    const std::size_t header = 68 + 4 + 8 * networks.size();
+    const auto whole = votingModel(networks, 0);
+    auto half = whole;
+    halve(half, header);
+    assert(half.size() - header == (whole.size() - header) / 2);
+    std::vector<std::vector<float>> scores;
+    for (const auto& bytes : {whole, half}) {
+        Apex6EventRecognizer recognizer;
+        std::string error;
+        assert(recognizer.parse(bytes, error));
+        recognizer.process(input.data(), input.size() / 2, scores.emplace_back());
+    }
+    assert(scores[0].size() > 40 && scores[0].size() == scores[1].size());
+    for (std::size_t index = 0; index < scores[0].size(); ++index) {
+        assert(std::abs(scores[0][index] - scores[1][index]) < 0.005F);
+    }
+    auto truncated = half;
+    truncated.pop_back();
+    auto invalid = half;
+    invalid[header] = 0x00;
+    invalid[header + 1] = 0x7C;
+    for (const auto& bytes : {truncated, invalid}) {
+        Apex6EventRecognizer recognizer;
+        std::string error;
+        assert(!recognizer.parse(bytes, error));
+        assert(!error.empty() && !recognizer.loaded());
+    }
+}
+
 void testRainPatters() {
     Apex6EventRecognizer recognizer;
     std::string error;
@@ -1332,6 +1381,7 @@ int main() {
     testTheFarHandIsSofter();
     testJoinedNetworksAnswerLikeEachOne();
     testNetworksInOneFileStayApart();
+    testHalfWeightsAnswerAlike();
     testReadsTheEffectOutputs();
     testSecondActionOutputAlsoOpens();
     testEachEffectPlaysOnce();
