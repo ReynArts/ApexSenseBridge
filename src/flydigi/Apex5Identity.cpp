@@ -69,13 +69,24 @@ std::optional<Apex5Identity> Apex5Identity::parseReply(
     }
 
     const auto rawBattery = report[12];
-    const bool charging = (rawBattery >> 4U) != 0;
+    const auto rawStatus = static_cast<std::uint8_t>(rawBattery >> 4U);
+    const bool charging = rawStatus != 0;
     const auto rawLevel = static_cast<std::uint8_t>(rawBattery & 0x0F);
     const auto level = rawLevel != 0
         ? (rawLevel > 6 ? static_cast<std::uint8_t>(6) : rawLevel)
         : (charging ? static_cast<std::uint8_t>(5) : static_cast<std::uint8_t>(0));
-    return Apex5Identity(ApexProtocol::CurrentV2, report[6], report[7],
-                         level, charging, 0);
+    // APEX 5 GetInfo carries the main firmware as big-endian 16-bit at raw
+    // report bytes 16..17 (after the report-ID byte; SDL reads it as
+    // LOAD16(data[16], data[15]) on the shifted frame). 0x7045 = 7.0.4.5.
+    const auto firmware = report.size() > 17
+        ? static_cast<std::uint16_t>((static_cast<std::uint16_t>(report[16]) << 8U) | report[17])
+        : std::uint16_t{0};
+    Apex5Identity identity(ApexProtocol::CurrentV2, report[6], report[7],
+                           level, charging, firmware);
+    // Keep the raw charging nibble so the Tray can tell "charging" from
+    // "fully charged" (2 = full) for its battery tooltip.
+    identity.chargingStatus_ = rawStatus;
+    return identity;
 }
 
 std::uint8_t Apex5Identity::batteryPercent() const noexcept {

@@ -241,6 +241,9 @@ int main() {
     reply[6] = 128;
     reply[7] = 2;
     reply[12] = 5;
+    // APEX 5 GetInfo main firmware: big-endian at raw report bytes 16..17.
+    reply[16] = 0x70;
+    reply[17] = 0x45;
     const auto parsed = Apex5Identity::parseReply(reply);
     assert(parsed);
     assert(parsed->isApex5());
@@ -248,6 +251,8 @@ int main() {
     assert(parsed->batteryLevel() == 5);
     assert(parsed->batteryPercent() == 100);
     assert(parsed->chargeState() == 0);
+    assert(parsed->firmwareVersion() == 0x7045);
+    assert(parsed->chargingStatus() == 0);
 
     reply[12] = 0x15;
     const auto parsedCharging = Apex5Identity::parseReply(reply);
@@ -256,6 +261,8 @@ int main() {
     assert(parsedCharging->batteryLevel() == 5);
     assert(parsedCharging->batteryPercent() == 100);
     assert(parsedCharging->chargeState() == 4);
+    assert(parsedCharging->chargingStatus() == 1);
+    assert(parsedCharging->firmwareVersion() == 0x7045);
 
     reply[12] = 0x13;
     const auto parsedChargingMid = Apex5Identity::parseReply(reply);

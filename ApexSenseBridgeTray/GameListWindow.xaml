@@ -205,6 +205,9 @@
 
                         <!-- HERO: active game over its blurred cover art + controller -->
                         <Grid Grid.Row="0" MinHeight="176" Margin="0,0,0,14">
+                            <Image x:Name="SeasonArt" IsHitTestVisible="False" Stretch="Uniform"
+                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-26,-14"
+                                   Visibility="Collapsed"/>
                             <Border x:Name="PnlDashboardActiveCover" Visibility="Collapsed" IsHitTestVisible="False" Margin="-26,-40,-26,-10">
                                 <Border.OpacityMask>
                                     <RadialGradientBrush Center="0.3,0.5" GradientOrigin="0.3,0.5" RadiusX="0.7" RadiusY="0.8">
@@ -287,7 +290,7 @@
 
                                 <!-- Larger than its slot (negative margins) so the halo and shadow fade out instead of being clipped. -->
                                 <Grid Grid.Column="1" Width="360" Height="260" Margin="-30,-40,-30,-40" VerticalAlignment="Center">
-                                    <Ellipse Width="340" Height="230" IsHitTestVisible="False"
+                                    <Ellipse x:Name="ControllerHalo" Width="340" Height="230" IsHitTestVisible="False"
                                              Visibility="{Binding Visibility, ElementName=ImgDashboardController}">
                                         <Ellipse.Fill>
                                             <RadialGradientBrush>
@@ -1014,6 +1017,48 @@
                                                       Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
                                                 <TextBlock Text="{DynamicResource Loc_Notifications}" Style="{StaticResource RowLabel}"/>
                                             </DockPanel>
+                                        </Border>
+
+                                        <Border x:Name="TileSettingSeason" Style="{StaticResource SettingRow}">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,7">
+                                                    <TextBlock x:Name="TxtThemeModel" DockPanel.Dock="Right" FontWeight="SemiBold" FontSize="12"
+                                                               VerticalAlignment="Center" Foreground="{DynamicResource PlayStationBlue}"/>
+                                                    <Path Data="M3,20 L16,7 M6,17 C-1,4 14,6 21,2 C21,14 17,22 6,17 Z"
+                                                          Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_SeasonTheme}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                                <ComboBox x:Name="CmbSeason" Style="{StaticResource ExecutableCombo}" FontSize="13"
+                                                          SelectedValuePath="Mode" TextSearch.TextPath="Label"
+                                                          SelectionChanged="OnSeasonChanged" AutomationProperties.Name="{DynamicResource Loc_SeasonTheme}">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <Image Source="{Binding Picture}" Height="29" Width="44" Margin="0,0,10,0"
+                                                                       Visibility="{Binding PreviewVisibility}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                                <StackPanel VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding Model}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}"
+                                                                               Visibility="{Binding PreviewVisibility}"/>
+                                                                    <TextBlock Text="{Binding Label}" FontSize="13"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <Border x:Name="ThemePreview" Visibility="Collapsed" Height="74" CornerRadius="9" Margin="0,8,0,0">
+                                                    <Grid>
+                                                        <Image Source="{Binding Source, ElementName=SeasonArt}" Stretch="Uniform"
+                                                               HorizontalAlignment="Right" Margin="0,0,8,0" IsHitTestVisible="False"/>
+                                                        <Image x:Name="ThemeController" Height="60" Margin="0,0,13,0" HorizontalAlignment="Right"
+                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                        <TextBlock x:Name="TxtThemeName" FontSize="13" FontWeight="SemiBold" Foreground="White"
+                                                                   Margin="12,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                                   MaxWidth="154" TextWrapping="Wrap"/>
+                                                    </Grid>
+                                                </Border>
+                                                <TextBlock x:Name="TxtThemeAutoHint" Text="{DynamicResource Loc_SeasonAutoHint}" FontSize="11" Foreground="{DynamicResource TextSecondary}"
+                                                           Visibility="Collapsed" Margin="2,6,2,1"/>
+                                            </StackPanel>
                                         </Border>
 
                                         <Border x:Name="TileSettingRecentGames" Style="{StaticResource SettingRow}" Cursor="Hand"
