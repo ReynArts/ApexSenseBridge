@@ -19,6 +19,7 @@ namespace ApexSenseBridgeTray.Services
                 return false;
             }
             if (game.IsCustom) return true;
+            if (game.IsUncatalogued) return settings.IsAudioHapticsEnabled(game.Normalized);
 
             bool fixApplied = settings.IsManualFixAllowed(game.Normalized);
             return (settings.TriggerOnAdaptiveTriggers && game.AdaptiveTriggers &&

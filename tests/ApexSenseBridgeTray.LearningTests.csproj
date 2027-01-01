@@ -26,6 +26,7 @@
     <Reference Include="System.Management" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xml" />
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
   <ItemGroup>
@@ -104,6 +105,9 @@
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\InstalledGameDetector.cs">
       <Link>Production\InstalledGameDetector.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Services\InstalledGameLibrary.cs">
+      <Link>Production\InstalledGameLibrary.cs</Link>
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Services\GameProcessSessionTracker.cs">
       <Link>Production\GameProcessSessionTracker.cs</Link>

@@ -144,6 +144,9 @@ internal static class TrayLearningTests
             TestForegroundSwitchesNeverRestartSession();
             TestManualModeGameTuning();
             TestPreparedLaunchLifecycle();
+            TestStoreLaunchLifecycle();
+            TestInstalledGameStores(testRoot);
+            TestInstalledGameSelection(testRoot);
             TestProcessLivenessClassification();
             TestProtectedGameProcessStaysAttached(testRoot);
             TestEngineMainEntry(testRoot);
@@ -5332,6 +5335,174 @@ internal static class TrayLearningTests
             }
         }
         finally { manager.Dispose(); }
+    }
+
+    private static void TestStoreLaunchLifecycle()
+    {
+        var t0 = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var launch = GameLaunch.FromStore("steam://rungameid/42", null, null, @"D:\Steam\steamapps\common\Some Game\");
+        var running = new Dictionary<uint, string> { { 4, null }, { 10, @"C:\Program Files (x86)\Steam\steam.exe" } };
+        Func<uint, string> path = pid => { string value; return running.TryGetValue(pid, out value) ? value : null; };
+
+        var tracker = new PreparedLaunchTracker();
+        tracker.BeginStore(launch, "Some Game", t0);
+        tracker.Update(running.Keys.ToArray(), path, t0.AddSeconds(1));
+        Assert(tracker.IsActive && !tracker.ShouldEnd(t0.AddSeconds(179)) && tracker.ProcessCount == 0,
+            "A store that takes time to open the game lost the bridge, or the store itself was taken for the game.");
+        Assert(tracker.ShouldEnd(t0.AddMinutes(3)), "A game the store never opened kept the bridge on.");
+
+        running[20] = @"D:\Steam\steamapps\common\Some Game 2\other.exe";
+        tracker.Update(running.Keys.ToArray(), path, t0.AddSeconds(50));
+        Assert(tracker.ProcessCount == 0, "A game in a folder with a similar name was followed.");
+        running[21] = @"d:\steam\steamapps\common\some game\bin\game.exe";
+        tracker.Update(running.Keys.ToArray(), path, t0.AddSeconds(60));
+        Assert(tracker.GetProcessIds().SequenceEqual(new uint[] { 21 }) && !tracker.ShouldEnd(t0.AddHours(3)),
+            "The game opened by the store was not followed.");
+        running.Remove(21);
+        tracker.Update(running.Keys.ToArray(), path, t0.AddSeconds(100));
+        Assert(!tracker.ShouldEnd(t0.AddSeconds(114)) && tracker.ShouldEnd(t0.AddSeconds(115)),
+            "Closing a game opened by a store did not use the normal exit delay.");
+
+        tracker.Begin(@"C:\Games\Solo\solo.exe", "Solo", 0, t0);
+        Assert(tracker.GracePeriod == PreparedLaunchTracker.ExitGracePeriod && !tracker.Matches(@"D:\Steam\steamapps\common\Some Game\bin\game.exe"),
+            "A direct launch kept the folders of the previous store launch.");
+    }
+
+    private static void TestInstalledGameStores(string testRoot)
+    {
+        var root = Path.Combine(testRoot, "stores");
+        Func<string, string, string> write = (relative, content) =>
+        {
+            var file = Path.Combine(root, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, content, Encoding.UTF8);
+            return file;
+        };
+        Func<int, string, int, string, string> app = (id, name, state, folder) =>
+            "\"AppState\"\n{\n\t\"appid\"\t\t\"" + id + "\"\n\t\"name\"\t\t\"" + name + "\"\n\t\"StateFlags\"\t\t\"" + state +
+            "\"\n\t\"installdir\"\t\t\"" + folder + "\"\n}";
+
+        var second = Path.Combine(root, "Second Library");
+        write(@"Steam\steamapps\libraryfolders.vdf", "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"" +
+            Path.Combine(root, "Steam").Replace("\\", "\\\\") + "\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"" + second.Replace("\\", "\\\\") + "\"\n\t}\n}");
+        write(@"Steam\steamapps\appmanifest_10.acf", app(10, "First", 4, "First Folder"));
+        write(@"Steam\steamapps\common\First Folder\first.exe", "");
+        write(@"Steam\steamapps\appmanifest_11.acf", app(11, "Downloading", 1026, "Downloading"));
+        write(@"Steam\steamapps\common\Downloading\game.exe", "");
+        write(@"Steam\steamapps\appmanifest_12.acf", app(12, "Removed", 4, "Removed"));
+        write(@"Second Library\steamapps\appmanifest_20.acf", app(20, "The \\\"Quoted\\\" Game", 6, "Quoted"));
+        write(@"Second Library\steamapps\common\Quoted\quoted.exe", "");
+        var steam = InstalledGameLibrary.ReadSteam(Path.Combine(root, "Steam").Replace('\\', '/')).OrderBy(g => g.SteamAppId).ToArray();
+        Assert(steam.Select(g => g.SteamAppId).SequenceEqual(new[] { 10, 20 }),
+            "Steam games were missed, or a missing or unfinished one was listed: " + string.Join(", ", steam.Select(g => g.Title)));
+        Assert(steam[1].Title == "The \"Quoted\" Game" && steam[1].Launch.FileName == "steam://rungameid/20" && !steam[1].Launch.IsDirect &&
+               steam[1].Contains(Path.Combine(second, @"steamapps\common\quoted\bin\quoted.exe")), "A Steam game is launched or followed incorrectly.");
+        write(@"Steam\steamapps\appmanifest_228980.acf", app(228980, "Steamworks Common Redistributables", 4, "Steamworks Shared"));
+        write(@"Steam\steamapps\common\Steamworks Shared\setup.exe", "");
+        Assert(InstalledGameLibrary.ReadSteam(Path.Combine(root, "Steam")).Count() == 2, "Steam components were listed as a game.");
+        Assert(!InstalledGameLibrary.ReadSteam("").Any() && !InstalledGameLibrary.ReadSteam(Path.Combine(root, "absent")).Any(),
+            "A missing Steam folder was not ignored.");
+
+        var epicGame = Path.GetDirectoryName(write(@"Epic Games\Hero\Hero.exe", ""));
+        Func<string, string, string, string> epic = (name, appName, extra) => "{\"DisplayName\":\"" + name + "\",\"InstallLocation\":\"" +
+            epicGame.Replace("\\", "\\\\") + "\",\"LaunchExecutable\":\"Binaries/Hero.exe\",\"CatalogNamespace\":\"ns\",\"CatalogItemId\":\"item\",\"AppName\":\"" +
+            appName + "\"" + extra + "}";
+        write(@"Manifests\a.item", epic("Hero", "HeroApp", ",\"MainGameAppName\":\"HeroApp\",\"bIsIncompleteInstall\":false"));
+        write(@"Manifests\b.item", epic("Hero DLC", "HeroDlc", ",\"MainGameAppName\":\"HeroApp\""));
+        write(@"Manifests\c.item", epic("Partial", "PartialApp", ",\"bIsIncompleteInstall\":true"));
+        write(@"Manifests\d.item", "{ broken");
+        var epicFound = InstalledGameLibrary.ReadEpic(Path.Combine(root, "Manifests")).ToArray();
+        Assert(epicFound.Length == 1 && epicFound[0].Title == "Hero" && epicFound[0].Executables.Contains("hero.exe") &&
+               epicFound[0].Launch.FileName == "com.epicgames.launcher://apps/ns%3Aitem%3AHeroApp?action=launch&silent=true",
+            "Epic games were read incorrectly.");
+
+        var gogGame = write(@"GOG\Tale\tale.exe", "");
+        var gogFolder = Path.GetDirectoryName(gogGame);
+        var galaxy = InstalledGameLibrary.CreateGog("7", "Tale", gogFolder + "\\", gogGame, "", "", @"C:\GOG\GalaxyClient.exe");
+        var alone = InstalledGameLibrary.CreateGog("7", "Tale", gogFolder, gogGame, "-x", "", "");
+        Assert(galaxy.Launch.Arguments == "/command=runGame /gameId=7 /path=\"" + gogFolder + "\"" && galaxy.Contains(gogGame) &&
+               alone.Launch.FileName == gogGame && alone.Launch.Arguments == "-x" && alone.Launch.WorkingDirectory == gogFolder &&
+               InstalledGameLibrary.CreateGog("8", "Tale DLC", gogFolder, "", "", "", "") == null, "GOG games were read incorrectly.");
+        Assert(InstalledGameLibrary.CreateUbisoft("5", gogFolder + "/").Title == "Tale" &&
+               InstalledGameLibrary.CreateUbisoft("5", gogFolder).Launch.FileName == "uplay://launch/5/0" &&
+               InstalledGameLibrary.CreateUbisoft("6", Path.Combine(root, "absent")) == null, "Ubisoft games were read incorrectly.");
+
+        Assert(InstalledGameLibrary.PublisherId("CN=07A9AC0F-5502-4D92-BA69-01D5D39D1E92") == "5bkah9njm3e9g" &&
+               InstalledGameLibrary.PublisherId("CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US") == "8wekyb3d8bbwe",
+            "The Xbox publisher identifier is wrong.");
+        const string identity = "<Identity Name=\"Maker.Game\" Publisher=\"CN=07A9AC0F-5502-4D92-BA69-01D5D39D1E92\"/>";
+        write(@"XboxGames\Shooter\Content\MicrosoftGame.config", "<Game>" + identity +
+            "<ExecutableList><Executable Name=\"dev.exe\" Id=\"Dev\" IsDevOnly=\"true\"/><Executable Name=\"boot.exe\" Id=\"Ship\" TargetDeviceFamily=\"PC\"/></ExecutableList>" +
+            "<ShellVisuals DefaultDisplayName=\"Shooter\u00ae\"/></Game>");
+        write(@"XboxGames\Named\Content\MicrosoftGame.config", "<Game>" + identity +
+            "<ExecutableList><Executable Name=\"Named.exe\"/></ExecutableList><ShellVisuals DefaultDisplayName=\"ms-resource:title\"/></Game>");
+        write(@"XboxGames\Named\Content\appxmanifest.xml",
+            "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Applications><Application Id=\"App.Real\"/></Applications></Package>");
+        write(@"XboxGames\Extra\Content\MicrosoftGame.config", "<Game>" + identity + "</Game>");
+        Directory.CreateDirectory(Path.Combine(root, @"XboxGames\GameSave"));
+        var xbox = InstalledGameLibrary.ReadXbox(Path.Combine(root, "XboxGames")).OrderBy(g => g.Title).ToArray();
+        Assert(xbox.Length == 2 && xbox[0].Title == "Named" && xbox[0].Launch.FileName == @"shell:AppsFolder\Maker.Game_5bkah9njm3e9g!App.Real" &&
+               xbox[1].Title == "Shooter\u00ae" && xbox[1].Launch.FileName == @"shell:AppsFolder\Maker.Game_5bkah9njm3e9g!Ship" &&
+               xbox[1].Contains(Path.Combine(root, @"XboxGames\Shooter\Content\boot.exe")) &&
+               xbox[1].Contains(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"WindowsApps\Maker.Game_1.0_x64__5bkah9njm3e9g\boot.exe")),
+            "Xbox games were read incorrectly, or an add-on was listed.");
+        File.WriteAllBytes(Path.Combine(root, ".GamingRoot"),
+            Encoding.ASCII.GetBytes("RGBX").Concat(new byte[] { 1, 0, 0, 0 }).Concat(Encoding.Unicode.GetBytes("My Games\0")).ToArray());
+        Assert(InstalledGameLibrary.XboxFolders(root).SequenceEqual(new[] { Path.Combine(root, "XboxGames"), Path.Combine(root, "My Games") }),
+            "The Xbox folder chosen by the user was not read.");
+    }
+
+    private static void TestInstalledGameSelection(string testRoot)
+    {
+        Func<string, int, string, string, InstalledGame> installed = (title, steamId, folder, executable) =>
+        {
+            var game = new InstalledGame { Title = title, SteamAppId = steamId, Folder = folder, Launch = GameLaunch.FromStore("store://" + title, null, null, folder + "\\") };
+            game.Executables.Add(executable);
+            return game;
+        };
+        var library = new InstalledGameLibrary(new[]
+        {
+            installed("Renamed On Steam", 42, @"D:\Lib\A", "a.exe"),
+            installed("Shooter\u00ae", 0, @"D:\Lib\B", "sp26-shooter.exe"),
+            installed("Shooter: Add-on", 0, @"D:\Lib\C", "c.exe")
+        }, path => !path.Contains("missing"));
+        Func<SupportedGame, string, string[], string> find = (game, configured, learned) =>
+        {
+            var launch = library.Find(game, configured, learned);
+            return launch == null ? null : launch.FileName;
+        };
+        var byId = new SupportedGame { Title = "Official Name", Normalized = "officialname", SteamAppId = 42, SteamAppIdVerified = true };
+        var shooter = new SupportedGame { Title = "Shooter", Normalized = "shooter" };
+        var sequel = new SupportedGame { Title = "Shooter: New War", Normalized = "shooternewwar", Executables = new[] { "SP26-Shooter.exe" } };
+        var other = new SupportedGame { Title = "Shoot", Normalized = "shoot" };
+
+        Assert(find(byId, null, null) == "store://Renamed On Steam", "A Steam game was not found by its identifier.");
+        byId.SteamAppIdVerified = false;
+        Assert(find(byId, null, null) == null, "An unverified Steam identifier was trusted.");
+        Assert(find(shooter, null, null) == "store://Shooter\u00ae" && find(sequel, null, null) == "store://Shooter\u00ae" && find(other, null, null) == null,
+            "Installed games were matched incorrectly by title or executable.");
+        Assert(find(other, @"D:\Lib\A\bin\a.exe", null) == "store://Renamed On Steam" && find(shooter, @"E:\Solo\solo.exe", null) == @"E:\Solo\solo.exe" &&
+               find(other, @"E:\missing\solo.exe", null) == null, "The executable chosen by the user was not respected.");
+        Assert(find(other, null, new[] { @"E:\missing\x.exe", @"E:\Solo\solo.exe" }) == @"E:\Solo\solo.exe" &&
+               find(other, null, new[] { @"C:\Program Files\WindowsApps\X\x.exe" }) == null, "A recognized executable was used incorrectly.");
+        var listed = new[] { shooter, other };
+        var outside = library.FindUncatalogued(listed, listed.Select(g => library.Find(g, null, null)));
+        Assert(outside.Select(g => g.Title).SequenceEqual(new[] { "Renamed On Steam", "Shooter: Add-on" }) &&
+               outside.All(g => g.IsUncatalogued && library.Find(g, null, null).FileName == "store://" + g.Title) &&
+               outside[0].SteamAppId == 42 && outside[0].IconUrl.Contains("/42/") && outside[1].IconUrl.Length == 0,
+            "Installed games missing from the list were found incorrectly.");
+        var settings = new TraySettings { AudioHapticsEnabled = false };
+        Assert(!GameActivationPolicy.ShouldActivate(outside[0], settings, null, null, null), "An unlisted game starts the bridge without Resonance.");
+        settings.AudioHapticsEnabled = true;
+        Assert(GameActivationPolicy.ShouldActivate(outside[0], settings, null, null, null), "An unlisted game does not start the bridge with Resonance.");
+        settings.SetGameAudioHaptics(outside[0].Normalized, outside[0].Title, false);
+        Assert(!GameActivationPolicy.ShouldActivate(outside[0], settings, null, null, null), "Turning Resonance off for an unlisted game is ignored.");
+        settings.SetGameAudioHaptics(outside[0].Normalized, outside[0].Title, null);
+        settings.SetGameExcluded(outside[0].Normalized, true);
+        Assert(!GameActivationPolicy.ShouldActivate(outside[0], settings, null, null, null), "An excluded unlisted game starts the bridge.");
+
+        Assert(library.Find(shooter, @"E:\Solo\solo.exe", null).IsDirect && !library.Find(shooter, null, null).IsDirect &&
+               library.Find(null, null, null) == null && new InstalledGameLibrary(null).Find(shooter, null, null) == null, "Launch kinds are wrong.");
     }
 
     private static void TestPreparedLaunchLifecycle()

@@ -98,6 +98,8 @@ namespace ApexSenseBridgeTray
             PreviewKeyDown += OnWindowPreviewKeyDown;
             Loaded += (sender, args) => ScheduleSupportHint();
             Loaded += async (sender, args) => await RefreshAudioDevicesAsync();
+            Loaded += (sender, args) => RefreshInstalledGames();
+            Activated += (sender, args) => { if (IsLoaded) RefreshInstalledGames(); };
 
             UpdateGamepadHudVisibility(gamepadNav.IsGamepadActive);
             UpdateGamepadConnectionVisibility(gamepadNav.IsControllerConnected);
@@ -1117,7 +1119,7 @@ namespace ApexSenseBridgeTray
 
         private void CycleGameFilter()
         {
-            var filters = new[] { RadAll, RadCustom, RadAdaptive, RadHaptic, RadExcluded }
+            var filters = new[] { RadAll, RadInstalled, RadCustom, RadAdaptive, RadHaptic, RadExcluded }
                 .Where(f => f != null && f.Visibility == Visibility.Visible).ToArray();
             int current = Array.FindIndex(filters, f => f.IsChecked == true);
             var next = filters[(current + 1) % filters.Length];
@@ -1147,7 +1149,11 @@ namespace ApexSenseBridgeTray
             else if (currentTabIndex == 1)
             {
                 var game = SelectedGame;
-                if (addGameFocused || (game != null && game.IsCustom))
+                if (!addGameFocused && SelectPlaysGame(game))
+                {
+                    PlaySelectedGame();
+                }
+                else if (addGameFocused || (game != null && game.IsCustom))
                 {
                     OpenCustomGameDialog(addGameFocused ? null : game);
                 }
@@ -1362,6 +1368,11 @@ namespace ApexSenseBridgeTray
             bool isApex6 = string.Equals(status, "apex6", StringComparison.OrdinalIgnoreCase);
             bool isConnected = isApex4 || isApex5 || isApex6;
             sessionManager?.UpdateRecoveryController(isConnected);
+            if (isConnected && resonanceController != isApex6)
+            {
+                resonanceController = isApex6;
+                UpdateGameLaunches();
+            }
             UpdateSettingsView();
             UpdateApexProfileSelector();
 
@@ -1839,6 +1850,19 @@ namespace ApexSenseBridgeTray
             };
             if (picker.ShowDialog(this) != true) return;
 
+            SupportedGame launchGame = null;
+            string gameKey;
+            if (settings.TryGetGameForExecutable(picker.FileName, out gameKey))
+                gameListService.TryFindConfiguredGame(gameKey, out launchGame);
+            if (launchGame == null && learningService != null)
+                learningService.TryResolve(picker.FileName, gameListService, out launchGame);
+            var title = launchGame != null ? launchGame.Title : System.IO.Path.GetFileNameWithoutExtension(picker.FileName);
+            await StartBridgeThenGameAsync(title, launchGame, GameLaunch.Direct(picker.FileName), replaceCurrent, false);
+        }
+
+        private async Task StartBridgeThenGameAsync(string title, SupportedGame game, GameLaunch launch,
+            bool replaceCurrent, bool offerWithoutBridge)
+        {
             (Application.Current as App)?.CancelStartupBridge();
             monitorService?.CancelPreparedLaunch();
             if (replaceCurrent && sessionManager.IsSessionActive)
@@ -1854,15 +1878,8 @@ namespace ApexSenseBridgeTray
                 }
             }
 
-            SupportedGame launchGame = null;
-            string gameKey;
-            if (settings.TryGetGameForExecutable(picker.FileName, out gameKey))
-                gameListService.TryFindConfiguredGame(gameKey, out launchGame);
-            if (launchGame == null && learningService != null)
-                learningService.TryResolve(picker.FileName, gameListService, out launchGame);
-            var title = launchGame != null ? launchGame.Title : System.IO.Path.GetFileNameWithoutExtension(picker.FileName);
-            var profile = launchGame != null ? launchGame.Profile : "standard";
-            var slot = launchGame != null ? settings.GetApexProfileSlot(launchGame.Normalized) : 0;
+            var profile = game != null ? game.Profile : "standard";
+            var slot = game != null ? settings.GetApexProfileSlot(game.Normalized) : 0;
             settings.ForcedProfile = "standard";
             preparedLaunchPending = true;
             string error = null;
@@ -1875,25 +1892,19 @@ namespace ApexSenseBridgeTray
             if (!started)
             {
                 settings.ForcedProfile = "none";
-                MessageBox.Show(this, SessionErrorMessage.Localize(error), "ApexSenseBridge",
-                    MessageBoxButton.OK, MessageBoxImage.Warning);
                 UpdateManualBridgeTile();
+                var message = SessionErrorMessage.Localize(error);
+                if (!offerWithoutBridge)
+                    MessageBox.Show(this, message, "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+                else if (MessageBox.Show(this, LocalizationManager.Format("Loc_PlayWithoutBridge", message),
+                             "ApexSenseBridge", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                    StartGameOnly(title, launch, false);
                 return;
             }
 
             try
             {
-                uint launchedProcessId = 0;
-                using (var launched = Process.Start(new ProcessStartInfo
-                {
-                    FileName = picker.FileName,
-                    WorkingDirectory = System.IO.Path.GetDirectoryName(picker.FileName),
-                    UseShellExecute = true
-                }))
-                {
-                    if (launched != null) launchedProcessId = (uint)launched.Id;
-                }
-                monitorService?.TrackPreparedLaunch(picker.FileName, title, launchedProcessId);
+                StartGameProcess(title, launch, true);
             }
             catch (Exception ex)
             {
@@ -1906,6 +1917,161 @@ namespace ApexSenseBridgeTray
             }
             UpdateManualBridgeTile();
             UpdateDashboardStatus();
+        }
+
+        private void StartGameProcess(string title, GameLaunch launch, bool track)
+        {
+            uint processId = 0;
+            using (var launched = Process.Start(new ProcessStartInfo
+            {
+                FileName = launch.FileName,
+                Arguments = launch.Arguments,
+                WorkingDirectory = launch.WorkingDirectory,
+                UseShellExecute = true
+            }))
+            {
+                if (launched != null && launch.IsDirect) processId = (uint)launched.Id;
+            }
+            lastPlayedTitle = title;
+            lastPlayedUtc = DateTime.UtcNow;
+            if (!track) return;
+            if (launch.IsDirect) monitorService?.TrackPreparedLaunch(launch.FileName, title, processId);
+            else monitorService?.TrackStoreLaunch(launch, title);
+        }
+
+        private void StartGameOnly(string title, GameLaunch launch, bool track)
+        {
+            try
+            {
+                StartGameProcess(title, launch, track);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, LocalizationManager.Format("Loc_PreparedLaunchError", ex.Message),
+                    "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private static readonly TimeSpan PlayRepeatDelay = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan InstalledGamesLifetime = TimeSpan.FromSeconds(30);
+        private InstalledGameLibrary installedGames = new InstalledGameLibrary(null);
+        private bool installedGamesLoading;
+        private bool resonanceController;
+        private DateTime installedGamesReadUtc = DateTime.MinValue;
+        private DateTime lastPlayedUtc = DateTime.MinValue;
+        private string lastPlayedTitle;
+
+        private async void RefreshInstalledGames()
+        {
+            if (installedGamesLoading || windowClosed || DateTime.UtcNow - installedGamesReadUtc < InstalledGamesLifetime) return;
+            installedGamesLoading = true;
+            try
+            {
+                installedGames = await Task.Run(() => InstalledGameLibrary.Scan());
+            }
+            finally
+            {
+                installedGamesLoading = false;
+                installedGamesReadUtc = DateTime.UtcNow;
+            }
+            if (!windowClosed) UpdateGameLaunches();
+        }
+
+        private void UpdateGameLaunches()
+        {
+            var learned = (learningService != null ? learningService.GetBindings() : new LearnedExecutableBinding[0])
+                .ToLookup(binding => binding.GameNormalized ?? string.Empty, binding => binding.Path, StringComparer.OrdinalIgnoreCase);
+            bool changed = false;
+            foreach (var game in allGameViewModels)
+            {
+                bool wasInstalled = game.IsInstalled;
+                game.Launch = installedGames.Find(game.Game, settings.GetGameExecutable(game.Normalized), learned[game.Normalized]);
+                changed |= wasInstalled != game.IsInstalled;
+            }
+            bool listChanged = UpdateUncataloguedGames();
+            bool any = allGameViewModels.Any(g => g.IsInstalled);
+            RadInstalled.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            if (!any && RadInstalled.IsChecked == true) RadAll.IsChecked = true;
+            else if (listChanged || (changed && RadInstalled.IsChecked == true))
+            {
+                var selected = SelectedGame;
+                ApplyFilter();
+                int index = filteredGames.IndexOf(selected);
+                if (index > 0) SelectGame(index);
+            }
+            UpdatePlayButton();
+        }
+
+        private bool UpdateUncataloguedGames()
+        {
+            var listed = allGameViewModels.Where(g => !g.IsUncatalogued).ToList();
+            var wanted = settings.AudioHapticsEnabled && resonanceController
+                ? installedGames.FindUncatalogued(listed.Select(g => g.Game), listed.Select(g => g.Launch))
+                : new List<SupportedGame>();
+            var keys = new HashSet<string>(wanted.Select(g => g.Normalized));
+            bool changed = allGameViewModels.RemoveAll(g => g.IsUncatalogued && !keys.Contains(g.Normalized)) > 0;
+            foreach (var game in wanted)
+            {
+                if (allGameViewModels.Any(g => g.IsUncatalogued && g.Normalized == game.Normalized)) continue;
+                allGameViewModels.Add(new GameItemViewModel
+                {
+                    Game = game,
+                    IsExcluded = settings.IsGameExcluded(game.Normalized),
+                    SelectedApexProfileSlot = settings.GetApexProfileSlot(game.Normalized),
+                    Launch = installedGames.Find(game, null, null)
+                });
+                changed = true;
+            }
+            return changed;
+        }
+
+        private bool SelectPlaysGame(GameItemViewModel game)
+        {
+            return game != null && game.IsInstalled &&
+                   (game.IsManualFixAllowed || !GameActivationPolicy.CanToggleManualFix(game.Game, game.IsExcluded));
+        }
+
+        private void UpdatePlayButton()
+        {
+            var game = SelectedGame;
+            BtnDetailPlay.Visibility = game != null && game.IsInstalled ? Visibility.Visible : Visibility.Collapsed;
+            PnlDetailPlayGlyph.Visibility = SelectPlaysGame(game) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void OnDetailPlayClick(object sender, RoutedEventArgs e)
+        {
+            PlaySelectedGame();
+        }
+
+        private async void PlaySelectedGame()
+        {
+            var item = SelectedGame;
+            if (item == null || item.Launch == null || settings == null) return;
+            var title = item.Title;
+            var launch = item.Launch;
+            if (title == lastPlayedTitle && DateTime.UtcNow - lastPlayedUtc < PlayRepeatDelay) return;
+            if (preparedLaunchPending || controllerSwitchPending || (sessionManager != null && sessionManager.IsBusy))
+            {
+                MessageBox.Show(this, LocalizationManager.Get("Loc_PreparedLaunchBusy"),
+                    "ApexSenseBridge", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            bool prepared = monitorService != null && monitorService.HasPreparedLaunch;
+            bool keptOn = settings.ForcedProfile == "standard" && !prepared;
+            bool active = sessionManager != null && sessionManager.IsSessionActive;
+            bool sameGame = active && string.Equals(sessionManager.ActiveGameTitle, title, StringComparison.OrdinalIgnoreCase);
+            if (sessionManager == null || keptOn || sameGame ||
+                !GameActivationPolicy.ShouldActivate(item.Game, settings, null, null, null))
+            {
+                StartGameOnly(title, launch, sameGame && prepared);
+                return;
+            }
+            if (active && MessageBox.Show(this,
+                    LocalizationManager.Format("Loc_PlayStopCurrent", sessionManager.ActiveGameTitle, title),
+                    "ApexSenseBridge", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+            await StartBridgeThenGameAsync(title, item.Game, launch, active, true);
         }
 
         private void ToggleManualBridge()
@@ -2009,6 +2175,7 @@ namespace ApexSenseBridgeTray
             RadCustom.Visibility = hasCustomGames ? Visibility.Visible : Visibility.Collapsed;
             if (!hasCustomGames && RadCustom.IsChecked == true) RadAll.IsChecked = true;
             ApplyFilter();
+            UpdateGameLaunches();
             UpdateTabTitles();
 
             // Issue #29: the home shelf leads with the latest catalogue additions.
@@ -2108,12 +2275,14 @@ namespace ApexSenseBridgeTray
             bool filterHaptic = RadHaptic?.IsChecked == true;
             bool filterExcluded = RadExcluded?.IsChecked == true;
             bool filterCustom = RadCustom?.IsChecked == true;
+            bool filterInstalled = RadInstalled?.IsChecked == true;
 
             var matching = allGameViewModels.Where(g =>
             {
                 if (filterExcluded && !g.IsExcluded) return false;
-                if (!filterExcluded && !filterCustom && g.IsExcluded && RadAll?.IsChecked != true) return false;
+                if (!filterExcluded && !filterCustom && !filterInstalled && g.IsExcluded && RadAll?.IsChecked != true) return false;
                 if (filterCustom && !g.IsCustom) return false;
+                if (filterInstalled && !g.IsInstalled) return false;
                 if (filterAdaptive && !g.AdaptiveTriggers) return false;
                 if (filterHaptic && !g.HapticFeedback) return false;
 
@@ -2221,7 +2390,10 @@ namespace ApexSenseBridgeTray
             game.EnsureCoverLoaded();
             UpdateDetailCover(game);
 
+            UpdatePlayButton();
             BadgeDetailCustom.Visibility = game.CustomVisibility;
+            BadgeDetailResonance.Visibility = game.IsUncatalogued ? Visibility.Visible : Visibility.Collapsed;
+            RowGameExecutable.Visibility = game.IsUncatalogued ? Visibility.Collapsed : Visibility.Visible;
             if (BadgeDetailAdaptive != null) BadgeDetailAdaptive.Visibility = game.AdaptiveVisibility;
             if (BadgeDetailHaptic != null) BadgeDetailHaptic.Visibility = game.HapticVisibility;
             if (BadgeDetailTouchpad != null) BadgeDetailTouchpad.Visibility = game.RemappingVisibility;
@@ -2401,6 +2573,7 @@ namespace ApexSenseBridgeTray
             settings.SetGameExecutable(SelectedGame.Normalized, path);
             settings.Save();
             UpdateExecutableChoices();
+            UpdateGameLaunches();
             monitorService?.ForceCheck();
         }
 
@@ -3833,6 +4006,7 @@ namespace ApexSenseBridgeTray
             SaveAudioHaptics();
             UpdateAudioHapticsLabels();
             UpdateGameTuningPanel();
+            UpdateGameLaunches();
         }
 
         private void OnAudioHapticsRowClick(object sender, MouseButtonEventArgs e)
@@ -4597,7 +4771,8 @@ namespace ApexSenseBridgeTray
 
         private void UpdateTabTitles()
         {
-            if (TxtNavCertifiedCount != null) TxtNavCertifiedCount.Text = allGameViewModels.Count.ToString();
+            int listedGames = allGameViewModels.Count(g => !g.IsUncatalogued);
+            if (TxtNavCertifiedCount != null) TxtNavCertifiedCount.Text = listedGames.ToString();
             if (TxtNavLearnedCount != null) TxtNavLearnedCount.Text = allLearnedViewModels.Count.ToString();
             UpdateShelfTitle();
         }
@@ -4767,6 +4942,9 @@ namespace ApexSenseBridgeTray
         public bool HapticFeedback => Game != null && Game.HapticFeedback;
         public bool RequiresManualFix => Game != null && Game.RequiresManualFix;
         public bool IsCustom => Game != null && Game.IsCustom;
+        public bool IsUncatalogued => Game != null && Game.IsUncatalogued;
+        internal GameLaunch Launch { get; set; }
+        public bool IsInstalled => Launch != null;
         public bool HasReadyFeature => Game != null &&
             ((Game.AdaptiveTriggers && !Game.AdaptiveTriggersManualFix) ||
              (Game.HapticFeedback && !Game.HapticFeedbackManualFix));

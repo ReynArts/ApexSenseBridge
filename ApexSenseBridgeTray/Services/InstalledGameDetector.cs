@@ -17,7 +17,7 @@ namespace ApexSenseBridgeTray.Services
             @"\EA Games\", @"\Origin Games\", @"\Ubisoft Game Launcher\games\", @"\Rockstar Games\"
         };
 
-        private static readonly HashSet<string> OtherFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        internal static readonly HashSet<string> OtherFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Launcher", "Social Club", "DirectXRedist", "SteamVR", "wallpaper_engine", "Steamworks Shared"
         };

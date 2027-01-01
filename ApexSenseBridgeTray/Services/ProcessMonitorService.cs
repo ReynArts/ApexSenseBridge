@@ -91,6 +91,17 @@ namespace ApexSenseBridgeTray.Services
                 executablePath, processId, PreparedLaunchTracker.ExitGracePeriod.TotalSeconds));
         }
 
+        internal void TrackStoreLaunch(GameLaunch launch, string sessionTitle)
+        {
+            lock (sessionStateLock) preparedLaunch.BeginStore(launch, sessionTitle, DateTime.UtcNow);
+            nextPreparedLaunchCheckUtc = DateTime.UtcNow.AddSeconds(1);
+            LogDetection(string.Format(
+                CultureInfo.InvariantCulture,
+                "Tracking store launch '{0}' in '{1}'. The bridge waits {2:F0} s for the game, then stops {3:F0} s after its last process exits.",
+                launch.FileName, string.Join("', '", launch.ProcessFolders),
+                PreparedLaunchTracker.StoreStartGracePeriod.TotalSeconds, PreparedLaunchTracker.ExitGracePeriod.TotalSeconds));
+        }
+
         public void CancelPreparedLaunch()
         {
             lock (sessionStateLock) preparedLaunch.Clear();
@@ -1119,6 +1130,7 @@ namespace ApexSenseBridgeTray.Services
         {
             string path;
             string title;
+            double grace;
             lock (sessionStateLock)
             {
                 if (!preparedLaunch.IsActive) return false;
@@ -1128,6 +1140,7 @@ namespace ApexSenseBridgeTray.Services
                 if (!preparedLaunch.ShouldEnd(nowUtc)) return false;
                 path = preparedLaunch.ExecutablePath;
                 title = preparedLaunch.SessionTitle;
+                grace = preparedLaunch.GracePeriod.TotalSeconds;
                 preparedLaunch.Clear();
             }
 
@@ -1138,7 +1151,7 @@ namespace ApexSenseBridgeTray.Services
             LogDetection(string.Format(
                 CultureInfo.InvariantCulture,
                 "The game started with the bridge ('{0}') has no process left after {1:F0} s; leaving forced activation.",
-                path, PreparedLaunchTracker.ExitGracePeriod.TotalSeconds));
+                path, grace));
             if (settings != null) settings.ForcedProfile = "none";
             if (sessionManager.IsSessionActive) sessionManager.StopSession("The game started with the bridge has exited");
             var handler = GameExited;

@@ -492,6 +492,8 @@
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton x:Name="RadAll" Content="{DynamicResource Loc_TabAll}" Style="{StaticResource FilterTabButton}"
                                                      IsChecked="True" Checked="OnFilterTabChanged"/>
+                                        <RadioButton x:Name="RadInstalled" Content="{DynamicResource Loc_TabInstalled}" Style="{StaticResource FilterTabButton}"
+                                                     Visibility="Collapsed" Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadCustom" Content="{DynamicResource Loc_TabMyGames}" Style="{StaticResource FilterTabButton}"
                                                      Visibility="Collapsed" Checked="OnFilterTabChanged"/>
                                         <RadioButton x:Name="RadAdaptive" Content="{DynamicResource Loc_TabTriggers}" Style="{StaticResource FilterTabButton}"
@@ -611,6 +613,9 @@
                                                     <Border x:Name="BadgeDetailCustom" Style="{StaticResource FeaturePill}" Background="#331E6FE8" Visibility="Collapsed">
                                                         <TextBlock Text="{DynamicResource Loc_BadgeCustomGame}" Style="{StaticResource FeaturePillText}"/>
                                                     </Border>
+                                                    <Border x:Name="BadgeDetailResonance" Style="{StaticResource FeaturePill}" Background="#331E6FE8" Visibility="Collapsed">
+                                                        <TextBlock Text="{DynamicResource Loc_AudioHapticsTitle}" Style="{StaticResource FeaturePillText}"/>
+                                                    </Border>
                                                     <Border x:Name="BadgeDetailAdaptive" Style="{StaticResource FeaturePill}" ToolTip="{DynamicResource Loc_CriteriaAdaptive}">
                                                         <StackPanel Orientation="Horizontal">
                                                             <ContentControl Template="{StaticResource TriggerGlyph}" Width="18" Height="15" Focusable="False" IsTabStop="False" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -656,6 +661,18 @@
                                                 </WrapPanel>
                                             </StackPanel>
                                         </Grid>
+
+                                        <Button x:Name="BtnDetailPlay" Style="{StaticResource BtnPrimary}" MinHeight="46" Margin="0,0,0,18"
+                                                HorizontalAlignment="Stretch" Visibility="Collapsed" Click="OnDetailPlayClick">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                <StackPanel x:Name="PnlDetailPlayGlyph">
+                                                    <Border Style="{StaticResource XboxBtnA}" Margin="0,0,8,0">
+                                                        <Rectangle Style="{StaticResource XboxTextA}" Fill="White"/>
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{DynamicResource Loc_Play}" FontSize="14" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
 
                                         <Border x:Name="PnlTouchpadGuide" Style="{StaticResource SettingRow}" Margin="0,-6,0,14"
                                                 Visibility="Collapsed">
@@ -788,7 +805,7 @@
 
 
                                         <!-- Advanced: optional executable association -->
-                                        <DockPanel Margin="14,0,0,0" ToolTip="{DynamicResource Loc_GameExecutableHint}">
+                                        <DockPanel x:Name="RowGameExecutable" Margin="14,0,0,0" ToolTip="{DynamicResource Loc_GameExecutableHint}">
                                             <Button x:Name="BtnGameExecutable" Style="{StaticResource BtnSecondary}" DockPanel.Dock="Right"
                                                     VerticalAlignment="Center" Margin="12,0,0,0" Click="OnGameExecutableButtonClick">
                                                 <TextBlock x:Name="TxtGameExecutableAction" FontSize="11.5"/>

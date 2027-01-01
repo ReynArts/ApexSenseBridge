@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- **Launch your games from ApexSenseBridge.** Installed games in the list now have a
+  **Play** button (A on the controller), and an **Installed** filter shows only those. The
+  Tray finds Steam, Epic Games, GOG, Ubisoft Connect and Xbox games by itself; for any
+  other game, choose its `.exe` file. The bridge starts first, then the game opens through
+  its store, and the bridge stops about 15 s after the game closes. If the store takes more
+  than three minutes to open the game, the bridge stops and normal detection takes over.
+  Excluded games start without the bridge, and a bridge you keep on stays on. When
+  Resonance is on with an APEX 6 Pro, installed games that are not in the list appear too,
+  so you can play them with its vibrations. **Checked with a simulated controller and game
+  only, not yet with a real game.**
+
 ### Changed
 
 - **Resonance 1 prev 13 (experimental, APEX 6 Pro)**, with an updated sound recognition

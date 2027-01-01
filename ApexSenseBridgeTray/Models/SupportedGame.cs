@@ -54,6 +54,7 @@ namespace ApexSenseBridgeTray.Models
         public bool SteamAppIdVerified { get; set; }
         public string[] Executables { get; set; }
         public bool IsCustom { get; set; }
+        public bool IsUncatalogued { get; set; }
         /// <summary>Date the game first entered the catalogue (UTC calendar date), when known.</summary>
         public DateTime? AddedAt { get; set; }
 

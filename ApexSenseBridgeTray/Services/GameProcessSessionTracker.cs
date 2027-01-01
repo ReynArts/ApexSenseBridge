@@ -192,10 +192,20 @@ namespace ApexSenseBridgeTray.Services
 
         private readonly Dictionary<uint, string> processes = new Dictionary<uint, string>();
 
+        internal static readonly TimeSpan StoreStartGracePeriod = TimeSpan.FromMinutes(3);
+
+        private string[] processFolders = new string[0];
+        private bool awaitingStore;
+
         public string ExecutablePath { get; private set; }
         public string InstallFolder { get; private set; }
         public string SessionTitle { get; private set; }
         public DateTime? MissingSinceUtc { get; private set; }
+
+        public TimeSpan GracePeriod
+        {
+            get { return awaitingStore ? StoreStartGracePeriod : ExitGracePeriod; }
+        }
 
         public bool IsActive
         {
@@ -225,6 +235,18 @@ namespace ApexSenseBridgeTray.Services
             MissingSinceUtc = null;
             if (processId != 0) processes[processId] = executablePath;
             else MissingSinceUtc = nowUtc;
+            processFolders = new string[0];
+            awaitingStore = false;
+        }
+
+        public void BeginStore(GameLaunch launch, string sessionTitle, DateTime nowUtc)
+        {
+            if (launch == null) throw new ArgumentNullException("launch");
+
+            Begin(launch.FileName, sessionTitle, 0, nowUtc);
+            InstallFolder = null;
+            processFolders = launch.ProcessFolders;
+            awaitingStore = true;
         }
 
         public bool Matches(string candidatePath)
@@ -232,7 +254,9 @@ namespace ApexSenseBridgeTray.Services
             if (!IsActive || string.IsNullOrWhiteSpace(candidatePath)) return false;
             return string.Equals(candidatePath, ExecutablePath, StringComparison.OrdinalIgnoreCase) ||
                    (InstallFolder != null &&
-                    candidatePath.StartsWith(InstallFolder, StringComparison.OrdinalIgnoreCase));
+                    candidatePath.StartsWith(InstallFolder, StringComparison.OrdinalIgnoreCase)) ||
+                   Array.Exists(processFolders,
+                       folder => candidatePath.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
         }
 
         public void Update(ICollection<uint> runningProcessIds, Func<uint, string> processPath, DateTime nowUtc)
@@ -266,13 +290,17 @@ namespace ApexSenseBridgeTray.Services
                 }
             }
 
-            if (processes.Count > 0) MissingSinceUtc = null;
+            if (processes.Count > 0)
+            {
+                MissingSinceUtc = null;
+                awaitingStore = false;
+            }
             else if (!MissingSinceUtc.HasValue) MissingSinceUtc = nowUtc;
         }
 
         public bool ShouldEnd(DateTime nowUtc)
         {
-            return IsActive && MissingSinceUtc.HasValue && nowUtc - MissingSinceUtc.Value >= ExitGracePeriod;
+            return IsActive && MissingSinceUtc.HasValue && nowUtc - MissingSinceUtc.Value >= GracePeriod;
         }
 
         public void Clear()
@@ -280,6 +308,8 @@ namespace ApexSenseBridgeTray.Services
             processes.Clear();
             ExecutablePath = null;
             InstallFolder = null;
+            processFolders = new string[0];
+            awaitingStore = false;
             SessionTitle = null;
             MissingSinceUtc = null;
         }

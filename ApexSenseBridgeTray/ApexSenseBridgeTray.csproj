@@ -166,6 +166,7 @@
     <Compile Include="Services\AudioHapticsText.cs" />
     <Compile Include="Services\GameAudioProcess.cs" />
     <Compile Include="Services\InstalledGameDetector.cs" />
+    <Compile Include="Services\InstalledGameLibrary.cs" />
     <Compile Include="Services\GameProcessSessionTracker.cs" />
     <Compile Include="Services\GameActivationPolicy.cs" />
     <Compile Include="Services\ManualFixGuide.cs" />
