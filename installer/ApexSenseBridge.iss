@@ -97,6 +97,7 @@ Source: "..\APEX6_DUALSENSE_VALIDATION.md"; DestDir: "{app}\Docs"; Flags: ignore
 Source: "..\RELEASE_NOTES_1.2.2.md"; DestDir: "{app}\Docs"; Flags: ignoreversion
 Source: "..\build-win\Release\ApexSenseBridge.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-win\Release\ApexSenseBridgeControl.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build-win\Release\ApexSenseBridgeRecovery.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-win\Release\ApexSenseBridgeTray.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-win\Release\ApexSenseBridgeTray.exe.config"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-win\Release\ApexSenseBridgeUpdater.exe"; DestDir: "{app}"; Flags: ignoreversion

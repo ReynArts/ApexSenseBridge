@@ -1734,6 +1734,19 @@ bool recoverPendingImpl(detail::ApexRecoveryMode mode,
         report.visibilityRestored = false;
         return false;
     }
+    // A RunOnce restore-controller-visibility helper from an earlier login can
+    // run after the new Tray has already started a bridge (for example with
+    // "Start bridge" enabled). Never tear down isolation that is still owned
+    // by a live bridge process: that would clear the marker underneath the
+    // active session and break the next controller reconnect.
+    if (exists && mode == detail::ApexRecoveryMode::StaleSession &&
+        snapshot.ownerProcessId != 0 &&
+        processIsRunning(snapshot.ownerProcessId)) {
+        report.recovered = false;
+        report.visibilityRestored = false;
+        error = "Another ApexSenseBridge process owns the active controller isolation.";
+        return false;
+    }
     bool deferredNow = false;
     const bool recovered =
         !exists || recoverSnapshot(snapshot, mode, report, deferredNow, error);
@@ -1843,6 +1856,22 @@ bool TemporaryPhysicalControllerIsolation::activate(
     if (!containsCaseInsensitive(temporaryWhitelist, ntExecutable)) {
         temporaryWhitelist.push_back(ntExecutable);
     }
+    // Standalone builds can still use the engine for recovery. In a full
+    // installation the dedicated watchdog needs the same temporary device
+    // access to release parked triggers before restoring the original list.
+    auto watchdog = executable;
+    if (_wcsicmp(std::filesystem::path(executable).filename().c_str(), L"ApexSenseBridge.exe") == 0) {
+        const auto helper = std::filesystem::path(executable).parent_path() / L"ApexSenseBridgeRecovery.exe";
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(helper, ec)) {
+            watchdog = helper.wstring();
+            const auto ntWatchdog = imageNtPath(watchdog, error);
+            if (ntWatchdog.empty()) return false;
+            if (!containsCaseInsensitive(temporaryWhitelist, ntWatchdog)) {
+                temporaryWhitelist.push_back(ntWatchdog);
+            }
+        }
+    }
     // Flydigi's service turns the auxiliary buttons configured in Space
     // Station into virtual keyboard/mouse shortcuts. It must retain read
     // access to the selected physical APEX while HidHide keeps that controller
@@ -1870,7 +1899,7 @@ bool TemporaryPhysicalControllerIsolation::activate(
 
     if (!writeRecoverySnapshot(snapshot, error)) return false;
     if (!registerRunOnce(executable, error) ||
-        !startWatchdog(executable, snapshot.ownerProcessId, sessionToken, error) ||
+        !startWatchdog(watchdog, snapshot.ownerProcessId, sessionToken, error) ||
         !setRecoveryPhase(kPhaseConfigurationMayHaveChanged, error)) {
         clearRecoveryRegistration();
         return false;
@@ -2205,19 +2234,35 @@ int TemporaryPhysicalControllerIsolation::watchAndRecover(
         return 1;
     }
 
-    // An unexpected engine exit must remain fail-closed while its Playnite
-    // game session is active. Normal shutdown has already signalled this event,
-    // so it passes through without adding latency.
-    if (playniteStopEvent.valid() &&
-        WaitForSingleObject(playniteStopEvent.get(), INFINITE) != WAIT_OBJECT_0) {
-        error = windowsError("Waiting for the Playnite game to stop", GetLastError());
-        return 1;
+    // A normal engine shutdown removes its marker, even when it exits
+    // without setting the launcher's stop event. Never wait for a signal
+    // that may no longer have a sender, or restore a later session's state.
+    const bool parked = apex6TriggerPark.valid() &&
+        WaitForSingleObject(apex6TriggerPark.get(), 0) == WAIT_OBJECT_0;
+    if (!recoveryMarkerOwnedBy(ownerProcessId)) {
+        // A crash between removing the HidHide marker and releasing the
+        // physical trigger still needs a neutral frame. A newer session wins.
+        if (parked && !recoveryMarkerExists()) releaseParkedApex6Triggers();
+        return 0;
     }
 
-    if (apex6TriggerPark.valid() &&
-        WaitForSingleObject(apex6TriggerPark.get(), 0) == WAIT_OBJECT_0) {
-        releaseParkedApex6Triggers();
+    // After a crash keep the controller hidden until Playnite ends the game.
+    // Another recovery path can consume this marker while we wait. Recheck
+    // only after engine exit, never poll while the bridge is running.
+    if (playniteStopEvent.valid()) {
+        for (;;) {
+            const DWORD result = WaitForSingleObject(playniteStopEvent.get(), 15000);
+            if (result == WAIT_OBJECT_0) break;
+            if (result != WAIT_TIMEOUT) {
+                error = windowsError("Waiting for the Playnite game to stop", GetLastError());
+                return 1;
+            }
+            if (!recoveryMarkerOwnedBy(ownerProcessId)) return 0;
+        }
     }
+
+    if (!recoveryMarkerOwnedBy(ownerProcessId)) return 0;
+    if (parked) releaseParkedApex6Triggers();
 
     ControllerRecoveryReport report;
     return recoverPending(report, error) ? 0 : 2;
