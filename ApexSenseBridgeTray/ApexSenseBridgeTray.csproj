@@ -61,6 +61,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Page Include="TriggerProcessWindow.xaml" />
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -93,6 +94,26 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="TriggerEffectStudioWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Compile Include="TriggerEffectStudioWindow.Presets.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.Rhythm.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.ZoneSteps.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="TriggerEffectStudioWindow.Ranges.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Services\TriggerPresetLibrary.cs" />
+    <Compile Include="TriggerProcessWindow.xaml.cs">
+      <DependentUpon>TriggerProcessWindow.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
@@ -126,6 +147,10 @@
       <DependentUpon>ControllerTestWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="TriggerEffectStudioWindow.xaml.cs">
+      <DependentUpon>TriggerEffectStudioWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
     <Compile Include="Models\LearnedExecutableBinding.cs" />
     <Compile Include="Models\AudioDeviceOption.cs" />
     <Compile Include="Models\SupportedGame.cs" />
@@ -135,6 +160,8 @@
     <Compile Include="Services\AudioDeviceService.cs" />
     <Compile Include="Services\ControllerSelection.cs" />
     <Compile Include="Services\ControllerTestService.cs" />
+    <Compile Include="Services\TriggerEffectStudioService.cs" />
+    <Compile Include="Services\TriggerGameDetector.cs" />
     <Compile Include="Services\DiagnosticReportService.cs" />
     <Compile Include="Services\ExecutableLearningService.cs" />
     <Compile Include="Services\GameProcessSessionTracker.cs" />
@@ -179,6 +206,7 @@
     </Compile>
     <Compile Include="Common\NativeMethods.cs" />
     <Compile Include="Common\AppLog.cs" />
+    <Compile Include="Common\TriggerStudioPaths.cs" />
     <Compile Include="Common\StartupDiagnostics.cs" />
     <Compile Include="Common\TrayStartupOptions.cs" />
     <Compile Include="Common\ThemeManager.cs" />

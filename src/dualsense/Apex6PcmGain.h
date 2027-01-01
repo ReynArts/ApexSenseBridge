@@ -1,6 +1,6 @@
 #pragma once
 
-#include "dualsense/EffectStrength.h"
+#include "dualsense/Apex6HapticShaping.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -24,14 +24,20 @@ namespace asb::dualsense {
 }
 
 [[nodiscard]] inline std::int8_t scaleApex6GripPcm(
-    std::int16_t sample, unsigned strengthPercent, unsigned pcmGainPercent) noexcept {
-    const auto gained = scaleApex6Pcm(sample, pcmGainPercent);
-    if (strengthPercent <= 100) return scaleEffectStrength(gained, strengthPercent);
+    std::int16_t sample, unsigned vibrationStrengthPercent, unsigned pcmGainPercent) noexcept {
+    if (vibrationStrengthPercent <= 100) {
+        return scaleEffectStrength(scaleApex6Pcm(sample, pcmGainPercent), vibrationStrengthPercent);
+    }
+
     const int fullScale = sample < 0 ? 32768 : 32767;
-    const int magnitude = sample < 0 ? -int{sample} : int{sample};
-    const int boosted = boostApex6Magnitude(magnitude, strengthPercent, fullScale) * 127 / fullScale;
-    const int stronger = (std::max)(boosted, sample < 0 ? -int{gained} : int{gained});
-    return static_cast<std::int8_t>(sample < 0 ? -stronger : stronger);
+    const int magnitude = sample < 0 ? -static_cast<int>(sample) : sample;
+    const int boosted = boostApex6Magnitude(magnitude, vibrationStrengthPercent, fullScale) * 127 / fullScale;
+    const int signedBoosted = sample < 0 ? -boosted : boosted;
+    const int pcmGain = scaleApex6Pcm(sample, pcmGainPercent);
+    // An explicit PCM gain and the vibration control can both be supplied.
+    // Use the stronger result so the two gain stages do not compound.
+    return static_cast<std::int8_t>(sample < 0 ? (std::min)(signedBoosted, pcmGain)
+                                               : (std::max)(signedBoosted, pcmGain));
 }
 
 } // namespace asb::dualsense

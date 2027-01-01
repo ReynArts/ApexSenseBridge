@@ -1,0 +1,54 @@
+<Window x:Class="ApexSenseBridgeTray.TriggerProcessWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="500" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Background="#0E162A"
+        FontFamily="Segoe UI" Foreground="#F3F7FF">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/ApexSenseBridgeTray;component/Themes/ConsoleTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Border Background="#0E162A" BorderBrush="#354769" BorderThickness="1" CornerRadius="9" Padding="24,20">
+        <StackPanel>
+            <DockPanel Margin="0,0,0,16">
+                <Button DockPanel.Dock="Right" Content="&#x2715;" Style="{StaticResource WindowCloseBtn}"
+                        IsCancel="True" ToolTip="{DynamicResource Loc_Cancel}"/>
+                <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                           FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border CornerRadius="8" Background="#192948" Padding="14,11">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="ChooseSource" Style="{StaticResource BtnSecondary}"
+                            Content="&#x25BE;" Click="OnChooseSource" Margin="8,0,0,0" Padding="12,0"/>
+                    <TextBlock x:Name="SourceInfo" Foreground="#C3D9FF" FontSize="13"
+                               VerticalAlignment="Center" TextWrapping="Wrap"/>
+                </DockPanel>
+            </Border>
+            <TextBlock x:Name="Hint" Margin="0,12,0,16" TextWrapping="Wrap" Foreground="#B0BED9" FontSize="13"/>
+            <Label x:Name="FieldLabel" Target="{Binding ElementName=Process}" Foreground="White"
+                   FontWeight="SemiBold" FontSize="13" Padding="0,0,0,6"/>
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Click="OnBrowse" Content="{DynamicResource Loc_TriggerStudioBrowse}"
+                        Style="{StaticResource BtnSecondary}" Focusable="True" Margin="8,0,0,0"/>
+                <Button DockPanel.Dock="Right" x:Name="ChooseTarget" Click="OnChooseTarget"
+                        ToolTip="{DynamicResource Loc_TriggerStudioGameLabel}" Content="&#x25BE;"
+                        Style="{StaticResource BtnSecondary}" Padding="12,0" Focusable="True" Margin="6,0,0,0"/>
+                <Border CornerRadius="7" Background="#090F20" BorderBrush="#508DFF" BorderThickness="1">
+                    <TextBox x:Name="Process" TextChanged="OnChanged" Foreground="White" Background="Transparent"
+                             BorderThickness="0" FontSize="15" VerticalContentAlignment="Center"
+                             Padding="10,7" CaretBrush="White" SelectionBrush="#397DFF"/>
+                </Border>
+            </DockPanel>
+            <TextBlock x:Name="Result" Margin="0,9,0,18" FontSize="12.5" TextWrapping="Wrap"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="{DynamicResource Loc_Cancel}" IsCancel="True" Style="{StaticResource BtnSecondary}"
+                        Focusable="True" MinWidth="100" Margin="0,0,10,0"/>
+                <Button x:Name="Accept" Click="OnAccept" Style="{StaticResource BtnPrimary}"
+                        Focusable="True" MinWidth="126"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
