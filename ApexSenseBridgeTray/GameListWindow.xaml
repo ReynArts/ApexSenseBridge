@@ -142,6 +142,18 @@
                                 </Border>
                             </Button>
 
+                            <Button x:Name="BtnHeaderFirmwareUpdate" Style="{StaticResource HeaderControllerButton}"
+                                    Margin="0,0,14,0" VerticalAlignment="Center" Click="OnOpenFirmwareUpdateClick"
+                                    ToolTip="{DynamicResource Loc_FirmwareUpdateHint}" Focusable="False"
+                                    AutomationProperties.Name="{DynamicResource Loc_FirmwareUpdateTitle}">
+                                <Border x:Name="BadgeHeaderFirmwareUpdate" CornerRadius="17" Height="34"
+                                        Background="#262F80FF" BorderBrush="#553B82F6" BorderThickness="1" Padding="13,0">
+                                    <TextBlock x:Name="TxtHeaderFirmwareVersion" Text="—" FontSize="12"
+                                               FontWeight="SemiBold" Foreground="#DCE8FF" VerticalAlignment="Center"/>
+                                </Border>
+                            </Button>
+
+
                             <TextBlock x:Name="TxtClock" FontSize="15" Foreground="{DynamicResource TextPrimary}"
                                        VerticalAlignment="Center" Margin="0,0,14,0"/>
 

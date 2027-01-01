@@ -128,6 +128,10 @@ namespace ApexSenseBridgeTray.Services
         internal void Scan(object state)
         {
             if (Volatile.Read(ref disposed) != 0) return;
+            // Firmware/utility mode: do not open the controller HID or run the
+            // identify probe while Flydigi Space Station / FirmwareConsole owns
+            // the device for a firmware update.
+            if (FirmwareUpdateGuard.IsActive) return;
             if (Interlocked.Exchange(ref scanRunning, 1) != 0) return;
             try
             {

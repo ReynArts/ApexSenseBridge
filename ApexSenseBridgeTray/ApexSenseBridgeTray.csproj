@@ -61,6 +61,7 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Page Include="FirmwareUpdateWindow.xaml" />
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -93,6 +94,11 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Compile Include="FirmwareUpdateWindow.xaml.cs">
+      <DependentUpon>FirmwareUpdateWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Services\FirmwareUpdateService.cs" />
+    <Compile Include="Services\FirmwareUpdateGuard.cs" />
     <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>

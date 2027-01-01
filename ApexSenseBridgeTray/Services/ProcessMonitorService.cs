@@ -695,6 +695,14 @@ namespace ApexSenseBridgeTray.Services
             bool learnExecutable = true)
         {
             if (game == null) return;
+            // Do not start a bridge automatically while the controller is in
+            // firmware-update/utility mode. ForceCheck() after the pause ends
+            // retries detection for a game that is already running.
+            if (FirmwareUpdateGuard.IsActive)
+            {
+                LogDetection("Automatic start suppressed: firmware/utility mode is active.");
+                return;
+            }
 
             try
             {
