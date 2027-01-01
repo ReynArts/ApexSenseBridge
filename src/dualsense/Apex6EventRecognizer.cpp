@@ -71,6 +71,24 @@ constexpr double kTailRangeDb = 18.0;
 constexpr double kThumpGrain = 0.35;
 constexpr double kBlastGrain = 0.4;
 constexpr double kBlastFollowMs = 12.0;
+constexpr double kRumbleNowMs = 30.0;
+constexpr double kRumbleUsualMs = 1500.0;
+constexpr double kRumbleForgetMs = 3000.0;
+constexpr double kBangForgetMs = 12000.0;
+constexpr double kRumblePeakMs = 1500.0;
+constexpr double kRumbleRise = 2.0;
+constexpr double kRumbleStart = 0.05;
+constexpr double kRumbleEnd = 0.02;
+constexpr double kFaintRumble = 1e-6;
+constexpr double kRumbleStrength = 24.0;
+constexpr double kRumbleInMs = 20.0;
+constexpr double kRumbleOutMs = 90.0;
+constexpr double kRumbleBang = 0.4;
+constexpr double kBangDeep = 3.0;
+constexpr double kRumbleRebound = 2.0;
+constexpr std::uint64_t kShortestBangMs = 300;
+constexpr std::uint64_t kRumbleWaitMs = 320;
+constexpr std::uint64_t kLongestRumbleMs = 3000;
 
 double melScale(double frequency) { return 1127.0 * std::log(1.0 + frequency / 700.0); }
 
@@ -563,6 +581,17 @@ void Apex6EventGate::reset() {
     nextThump_ = 0;
     for (auto& grain : blastGrain_) grain.reset();
     blastLevel_ = {};
+    for (auto& grain : rumbleGrain_) grain.reset();
+    powerNow_ = 0.0;
+    powerUsual_ = 0.0;
+    powerBefore_ = 0.0;
+    powerPeak_ = 0.0;
+    deepPeak_ = 0.0;
+    ceiling_ = 0.0;
+    rumble_ = 0.0;
+    bang_ = 0;
+    bangMs_ = 0;
+    rumbling_ = false;
     usual_.reset();
     gearShifts_.clear();
 }
@@ -746,6 +775,50 @@ void Apex6EventGate::followCertainty(double open, double level) noexcept {
                         : certainSamples_ >= kCertainSamples && strictLevel_ < config_.activeLevel;
 }
 
+void Apex6EventGate::startRumble() noexcept {
+    if (bang_ == 0) {
+        powerBefore_ = powerUsual_;
+        powerPeak_ = powerNow_;
+        deepPeak_ = 0.0;
+        bangMs_ = 0;
+    }
+    ceiling_ = powerNow_ * kRumbleRebound;
+    if (bang_ != sample_ + 1) ++bangMs_;
+    bang_ = sample_ + 1;
+}
+
+void Apex6EventGate::followRumble() noexcept {
+    const double power = textures_.empty() ? 0.0
+        : (std::max)(0.0, textures_.front().power[0] + textures_.front().power[1] - textures_.front().deep);
+    powerNow_ += (power - powerNow_) / kRumbleNowMs;
+    const double deep = textures_.empty() ? 0.0 : textures_.front().deep;
+    double wanted = 0.0;
+    if (bang_ == 0) {
+        powerUsual_ += (powerNow_ - powerUsual_) / kRumbleUsualMs;
+    } else {
+        const auto since = sample_ + 1 - bang_;
+        powerPeak_ = (std::max)(powerNow_, powerPeak_ - powerPeak_ / kRumblePeakMs);
+        deepPeak_ = (std::max)(deep, deepPeak_ - deepPeak_ / kRumblePeakMs);
+        ceiling_ = (std::min)(ceiling_, powerNow_ * kRumbleRebound);
+        powerBefore_ += (std::max)(0.0, powerNow_ - powerBefore_) / (since > 1 ? kRumbleForgetMs : kBangForgetMs);
+        const double least = (std::max)({kRumbleRise * powerBefore_, kFaintRumble,
+                                         (rumbling_ ? kRumbleEnd : kRumbleStart) * powerPeak_});
+        const bool blast = bangMs_ >= kShortestBangMs && deepPeak_ >= kBangDeep * powerPeak_;
+        const double level = (std::min)(powerNow_, ceiling_);
+        rumbling_ = !voices_.driving() && since < kLongestRumbleMs && level >= least && blast &&
+                    (rumbling_ || since < kRumbleWaitMs);
+        if (rumbling_) {
+            const double fade = 1.0 - static_cast<double>(since) / static_cast<double>(kLongestRumbleMs);
+            wanted = std::sqrt((level - powerBefore_) / (std::max)(powerPeak_ - powerBefore_, kFaintRumble) * fade);
+        } else if (since >= kRumbleWaitMs) {
+            bang_ = 0;
+            powerUsual_ = powerBefore_;
+        }
+    }
+    wanted = (std::min)(wanted, 1.0);
+    rumble_ += (wanted - rumble_) / (wanted > rumble_ ? kRumbleInMs : kRumbleOutMs);
+}
+
 void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
     const auto [left, right] = loudness(pending, index);
     const double level = (std::max)(left, right);
@@ -765,6 +838,8 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
             auto& left = feedback.leftHapticSamples[index];
             auto& right = feedback.rightHapticSamples[index];
             const double level = motorLevel(left, right);
+            if (opening() >= kRumbleBang) startRumble();
+            followRumble();
             const double open = voices_.blasting() ? 1.0 : opening();
             const double wanted = config_.floor + (1.0 - config_.floor) * open;
             if (level >= config_.activeLevel) {
@@ -798,6 +873,10 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                     const double force = *effect == Apex6Effect::Step ? 1.0 : usual_.force(sound_);
                     voices_.play(*effect, effectLeft, effectRight, force, timbre());
                     if (*effect == Apex6Effect::Step) footUntil_ = sample_ + kStepMs;
+                    if (*effect == Apex6Effect::Shot || *effect == Apex6Effect::Strike ||
+                        *effect == Apex6Effect::Clash) {
+                        startRumble();
+                    }
                 }
             }
             rhythmHistory_.push_back({pending.rhythm.leftHapticSamples[index] * kMotorFullScale / kWaveformFullScale,
@@ -825,7 +904,9 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                     ? static_cast<double>(action)
                     : static_cast<double>(action) * (1.0 - blast_) +
                           (static_cast<double>(soft) + kBlastGrain * loud * blastGrain_[hand].next()) * blast_;
-                const double value = sound * current_ + beat * (1.0 - current_) + voice * effectScale;
+                const double rumble = rumble_ < kFaintBlast ? 0.0
+                    : rumble_ * kRumbleStrength * rumbleGrain_[hand].next() * effectScale;
+                const double value = sound * current_ + (beat + rumble) * (1.0 - current_) + voice * effectScale;
                 return static_cast<std::int16_t>(std::clamp(value, -kWaveformFullScale, kWaveformFullScale));
             };
             left = mix(0, left, pending.rhythm.leftHapticSamples[index], beatLeft, effect[0]);

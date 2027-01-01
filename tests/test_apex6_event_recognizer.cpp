@@ -1331,6 +1331,47 @@ void testALongSoundRingsLonger() {
     assert(late(0.5) > late(0.0));
 }
 
+void testAnExplosionRumblesOn() {
+    const auto felt = [](int bang, double tail, int from, int to, double deep = 0.2) {
+        Apex6EventGateConfig config;
+        config.delayMs = 104.0;
+        config.floor = 0.0;
+        Apex6EventGate gate(config);
+        int time = 0;
+        int released = 0;
+        int scored = 0;
+        double power = 0.0;
+        for (std::uint32_t index = 0; index < 700; ++index) {
+            for (; scored <= time; scored += 10) {
+                gate.addScores({scored >= 2000 && scored < 2000 + bang ? 1.0F : 0.0F}, {}, {Apex6EffectScores{}});
+            }
+            for (int sample = 0; sample < 8; ++sample, ++time) {
+                const double level = time >= 2000 && time < 2400 ? 0.04 : time >= 2400 && time < 3200 ? tail : 1e-5;
+                const double low = time >= 2000 && time < 2400 ? deep : 0.0;
+                gate.addSound(0.0, 0.0);
+                gate.addTexture({{(level + low) / 2.0, (level + low) / 2.0}, low, level, {level / 2.0, level / 2.0}});
+            }
+            const auto silent = block(index, 0);
+            gate.handle(silent, [&](const DualSenseFeedback& feedback) {
+                for (const auto sample : feedback.leftHapticSamples) {
+                    if (released >= from && released < to) power += static_cast<double>(sample) * sample;
+                    ++released;
+                }
+            }, &silent);
+        }
+        return std::sqrt(power / (to - from));
+    };
+    const double early = felt(400, 0.01, 2500, 2800);
+    const double late = felt(400, 0.01, 2900, 3150);
+    assert(early > 800.0 && late > 500.0);
+    assert(felt(400, 0.0045, 2500, 2800) < 0.8 * early);
+    assert(felt(400, 0.01, 2500, 2800, 0.02) < 50.0);
+    assert(felt(400, 0.01, 3900, 4400) < 5.0);
+    assert(felt(400, 1e-5, 2900, 3150) < 50.0);
+    assert(felt(150, 0.01, 2500, 2800) < 50.0);
+    assert(felt(0, 0.01, 2500, 2800) < 1.0);
+}
+
 void testTheFarHandIsSofter() {
     const auto felt = [](double level, std::array<double, 2> power, std::array<double, 2> crisp, std::uint32_t hitAt,
                          int walkingFrom = -1) {
@@ -1422,6 +1463,7 @@ int main() {
     testAGearShiftCutsThenKicks();
     testEffectsReachTheGate();
     testACertainEventIsNeverSilent();
+    testAnExplosionRumblesOn();
     testASecondEventFollowsALoudOne();
     testLonelyBeatsAreSteps();
     testRainPatters();

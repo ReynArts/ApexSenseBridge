@@ -142,6 +142,7 @@ public:
     void handle(const DualSenseFeedback& feedback, const Sink& sink, const DualSenseFeedback* rhythm = nullptr);
     [[nodiscard]] double delayMs() const noexcept;
     [[nodiscard]] double side() const noexcept { return side_; }
+    [[nodiscard]] bool rumbling() const noexcept { return rumbling_; }
     [[nodiscard]] double openPercent() const noexcept;
     [[nodiscard]] double beatsPerSecond() const noexcept;
     [[nodiscard]] const Apex6EffectVoices& voices() const noexcept { return voices_; }
@@ -174,6 +175,8 @@ private:
     [[nodiscard]] Apex6Timbre timbre() const noexcept;
     void leanToSide(std::int16_t& left, std::int16_t& right) noexcept;
     void startThump(const Pending& pending, std::size_t index);
+    void startRumble() noexcept;
+    void followRumble() noexcept;
     [[nodiscard]] bool followsGallop() noexcept;
     void followCertainty(double open, double level) noexcept;
     [[nodiscard]] std::array<double, 2> loudness(const Pending& pending, std::size_t index) const;
@@ -208,6 +211,18 @@ private:
     std::size_t nextThump_ = 0;
     std::array<Apex6GrainNoise, 2> blastGrain_{Apex6GrainNoise(0x2545F491U), Apex6GrainNoise(0x5BD1E995U)};
     std::array<double, 2> blastLevel_{};
+    std::array<Apex6GrainNoise, 2> rumbleGrain_{Apex6GrainNoise(0x41C64E6DU, 60.0, 170.0),
+                                                Apex6GrainNoise(0x6C078965U, 60.0, 170.0)};
+    double powerNow_ = 0.0;
+    double powerUsual_ = 0.0;
+    double powerBefore_ = 0.0;
+    double powerPeak_ = 0.0;
+    double deepPeak_ = 0.0;
+    double ceiling_ = 0.0;
+    double rumble_ = 0.0;
+    std::uint64_t bang_ = 0;
+    std::uint64_t bangMs_ = 0;
+    bool rumbling_ = false;
     std::vector<Thump> thumps_;
     Apex6EffectVoices voices_;
     std::deque<std::array<double, 2>> rhythmHistory_;
