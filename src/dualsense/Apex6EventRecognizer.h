@@ -163,13 +163,15 @@ private:
     static constexpr std::size_t kThumpSamples = 70;
     static constexpr std::size_t kThumpShapes = 4;
     static constexpr std::size_t kCrispSamples = 40;
+    static constexpr std::size_t kTimbreSamples = 100;
+    static constexpr std::size_t kTailFrom = 50;
     static constexpr std::size_t kLevelBefore = 15;
     static constexpr std::size_t kLevelAfter = 50;
     static constexpr std::size_t kSideAhead = 30;
 
     void release(Pending pending, const Sink& sink);
     void followSide() noexcept;
-    [[nodiscard]] double crispness() const noexcept;
+    [[nodiscard]] Apex6Timbre timbre() const noexcept;
     void leanToSide(std::int16_t& left, std::int16_t& right) noexcept;
     void startThump(const Pending& pending, std::size_t index);
     [[nodiscard]] bool followsGallop() noexcept;

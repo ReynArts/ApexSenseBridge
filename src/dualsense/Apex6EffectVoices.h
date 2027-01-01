@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dualsense/Apex6GrainNoise.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -13,22 +15,14 @@ enum class Apex6Effect : std::uint8_t { Clash, Strike, Swing, Shot, Step, Engine
 
 inline constexpr std::size_t kApex6EffectCount = 7;
 
+struct Apex6Timbre {
+    double crisp = 0.5;
+    double tail = 0.5;
+};
+
 using Apex6EffectScores = std::array<float, kApex6EffectCount>;
 
 [[nodiscard]] double apex6Grain(double lowestHz, double highestHz, std::size_t seed, double timeMs) noexcept;
-
-class Apex6GrainNoise {
-public:
-    explicit Apex6GrainNoise(std::uint32_t seed = 1) noexcept : seed_(seed), state_(seed) {}
-
-    [[nodiscard]] double next() noexcept;
-    void reset() noexcept { *this = Apex6GrainNoise(seed_); }
-
-private:
-    std::uint32_t seed_;
-    std::uint32_t state_;
-    std::array<std::array<double, 2>, 2> memory_{};
-};
 
 class Apex6BeatDetector {
 public:
@@ -156,7 +150,7 @@ public:
     explicit Apex6EffectVoices(const Apex6EffectVoicesConfig& config = {});
 
     [[nodiscard]] std::optional<Apex6Effect> add(const Apex6EffectScores& scores, double opening, bool hooves);
-    void play(Apex6Effect effect, double left, double right, double force = 1.0, double crisp = 0.5);
+    void play(Apex6Effect effect, double left, double right, double force = 1.0, const Apex6Timbre& timbre = {});
     void shiftGear(std::size_t lateMs) noexcept;
     [[nodiscard]] std::array<double, 2> next(const std::array<double, 2>* sound = nullptr) noexcept;
     [[nodiscard]] std::uint64_t gearShifts() const noexcept { return gearShifts_; }
@@ -228,7 +222,11 @@ private:
     struct Voice {
         std::size_t shape = 0;
         std::size_t variant = 0;
-        std::size_t age = 0;
+        double age = 0.0;
+        double speed = 1.0;
+        double tail = 0.0;
+        double fade = 1.0;
+        double fadeStep = 1.0;
         std::size_t cut = 0;
         double grain = 1.0;
         double left = 0.0;
@@ -293,6 +291,9 @@ private:
     bool leftFoot_ = false;
     std::array<std::array<double, kDropSamples>, kDropShapes> dropShapes_{};
     std::array<Drop, 2> drops_{};
+    std::array<Drop, 4> debris_{};
+    double debrisLevel_ = 0.0;
+    Apex6GrainNoise tailNoise_{0x3C6EF372U, 110.0, 330.0};
     double rain_ = 0.0;
     double rainWanted_ = 0.0;
     double rainLevel_ = 0.0;

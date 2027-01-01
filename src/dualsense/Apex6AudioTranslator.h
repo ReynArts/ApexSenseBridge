@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dualsense/Apex6GrainNoise.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +41,7 @@ struct Apex6TranslatorConfig {
     double midHighHz = 420.0;
     double midGainDb = 0.0;
     bool midEnabled = false;
+    double grainAfterMs = 0.0;
 };
 
 class Apex6AudioTranslator {
@@ -110,6 +113,8 @@ private:
         Background background{};
         double phase = 0.0;
         bool active = false;
+        double smooth = 0.0;
+        Apex6GrainNoise grain{};
     };
 
     static Biquad makeLowPass(double sampleRate, double frequency, double q) noexcept;

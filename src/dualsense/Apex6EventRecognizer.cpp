@@ -66,6 +66,8 @@ constexpr double kStepFade = 0.1;
 constexpr std::uint64_t kStepMs = 90;
 constexpr double kDullSoundDb = -14.0;
 constexpr double kCrispRangeDb = 20.0;
+constexpr double kShortTailDb = -24.0;
+constexpr double kTailRangeDb = 18.0;
 constexpr double kThumpGrain = 0.35;
 constexpr double kBlastGrain = 0.4;
 constexpr double kBlastFollowMs = 12.0;
@@ -630,17 +632,34 @@ void Apex6EventGate::leanToSide(std::int16_t& left, std::int16_t& right) noexcep
     right = play(right, near * (side_ > 0.0 ? far : 1.0));
 }
 
-double Apex6EventGate::crispness() const noexcept {
-    const auto samples = (std::min)(kCrispSamples, textures_.size());
+Apex6Timbre Apex6EventGate::timbre() const noexcept {
+    Apex6Timbre result;
+    const auto samples = (std::min)(kTimbreSamples, textures_.size());
     double deep = 0.0;
     double crisp = 0.0;
+    double loudest = 0.0;
+    double after = 0.0;
+    std::size_t lasting = 0;
     for (std::size_t index = 0; index < samples; ++index) {
-        deep = (std::max)(deep, textures_[index].deep - usualTexture_.deep);
-        crisp = (std::max)(crisp, textures_[index].crisp - usualTexture_.crisp);
+        const double low = (std::max)(0.0, textures_[index].deep - usualTexture_.deep);
+        const double high = (std::max)(0.0, textures_[index].crisp - usualTexture_.crisp);
+        if (index < kCrispSamples) {
+            deep = (std::max)(deep, low);
+            crisp = (std::max)(crisp, high);
+        }
+        if (index < kTailFrom) loudest = (std::max)(loudest, low + high);
+        else {
+            after += low + high;
+            ++lasting;
+        }
     }
-    if (deep + crisp <= kSideFaintest) return 0.5;
+    if (deep + crisp <= kSideFaintest) return result;
     const double apart = 10.0 * std::log10((crisp + kSideFaintest) / (deep + kSideFaintest));
-    return std::clamp((apart - kDullSoundDb) / kCrispRangeDb, 0.0, 1.0);
+    result.crisp = std::clamp((apart - kDullSoundDb) / kCrispRangeDb, 0.0, 1.0);
+    if (lasting < kTailFrom / 2) return result;
+    const double fall = 10.0 * std::log10((after / static_cast<double>(lasting) + kSideFaintest) / (loudest + kSideFaintest));
+    result.tail = std::clamp((fall - kShortTailDb) / kTailRangeDb, 0.0, 1.0);
+    return result;
 }
 
 void Apex6EventGate::addGearShift(std::uint64_t atMs) { gearShifts_.push_back(atMs + kGearCutAfterMs); }
@@ -777,7 +796,7 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 if (effect) {
                     const auto [effectLeft, effectRight] = loudness(pending, index);
                     const double force = *effect == Apex6Effect::Step ? 1.0 : usual_.force(sound_);
-                    voices_.play(*effect, effectLeft, effectRight, force, crispness());
+                    voices_.play(*effect, effectLeft, effectRight, force, timbre());
                     if (*effect == Apex6Effect::Step) footUntil_ = sample_ + kStepMs;
                 }
             }

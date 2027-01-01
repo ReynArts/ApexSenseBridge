@@ -54,9 +54,16 @@ constexpr double kShapeFadeMs = 40.0;
 constexpr double kToeAfterMs = 28.0;
 constexpr double kLeastGrain = 0.5;
 constexpr double kGrainRange = 1.0;
-constexpr double kGrainLowestHz = 200.0;
-constexpr double kGrainHighestHz = 420.0;
-constexpr double kGrainNoiseGain = 2.6;
+constexpr double kSlowestVoice = 0.8;
+constexpr double kVoiceSpeedRange = 0.45;
+constexpr double kShortFadeMs = 45.0;
+constexpr double kTailLevel = 0.3;
+constexpr double kTailRiseMs = 12.0;
+constexpr double kTailFallMs = 85.0;
+constexpr double kDebrisChance = 0.035;
+constexpr double kDebrisSmallest = 5.0;
+constexpr double kDebrisRange = 17.0;
+constexpr double kDebrisFall = 1.0 / 700.0;
 constexpr double kEngineGrain = 0.45;
 constexpr double kLeastEngineEffort = 0.6;
 constexpr double kMostEngineEffort = 1.6;
@@ -138,35 +145,6 @@ double apex6Grain(double lowestHz, double highestHz, std::size_t seed, double ti
         sum += std::sin(2.0 * kPi * (hertz * timeMs / 1000.0 + phase));
     }
     return sum / 2.0;
-}
-
-double Apex6GrainNoise::next() noexcept {
-    static const auto stages = [] {
-        std::array<std::array<double, 5>, 2> result{};
-        for (std::size_t index = 0; index < result.size(); ++index) {
-            const bool high = index == 0;
-            const double w0 = 2.0 * kPi * (high ? kGrainLowestHz : kGrainHighestHz) / 1000.0;
-            const double cosine = std::cos(w0);
-            const double alpha = std::sin(w0) / (2.0 * 0.7071);
-            const double a0 = 1.0 + alpha;
-            const double edge = (high ? 1.0 + cosine : 1.0 - cosine) / a0;
-            result[index] = {edge / 2.0, high ? -edge : edge, edge / 2.0, -2.0 * cosine / a0, (1.0 - alpha) / a0};
-        }
-        return result;
-    }();
-    state_ ^= state_ << 13;
-    state_ ^= state_ >> 17;
-    state_ ^= state_ << 5;
-    double value = static_cast<double>(state_) / 2147483648.0 - 1.0;
-    for (std::size_t index = 0; index < stages.size(); ++index) {
-        const auto& stage = stages[index];
-        auto& memory = memory_[index];
-        const double result = stage[0] * value + memory[0];
-        memory[0] = stage[1] * value - stage[3] * result + memory[1];
-        memory[1] = stage[2] * value - stage[4] * result;
-        value = result;
-    }
-    return value * kGrainNoiseGain;
 }
 
 void Apex6UsualLoudness::add(double left, double right) noexcept {
@@ -502,6 +480,9 @@ void Apex6EffectVoices::reset() {
     driving_ = false;
     leftFoot_ = false;
     drops_ = {};
+    debris_ = {};
+    debrisLevel_ = 0.0;
+    tailNoise_.reset();
     rain_ = 0.0;
     rainWanted_ = 0.0;
     rainLevel_ = 0.0;
@@ -689,7 +670,7 @@ std::optional<Apex6Effect> Apex6EffectVoices::add(const Apex6EffectScores& score
     return std::nullopt;
 }
 
-void Apex6EffectVoices::play(Apex6Effect effect, double left, double right, double force, double crisp) {
+void Apex6EffectVoices::play(Apex6Effect effect, double left, double right, double force, const Apex6Timbre& timbre) {
     const auto index = static_cast<std::size_t>(effect);
     if (index >= kShapes) return;
     const double level = (std::max)(left, right);
@@ -713,8 +694,17 @@ void Apex6EffectVoices::play(Apex6Effect effect, double left, double right, doub
             if (voice.shape != static_cast<std::size_t>(Apex6Effect::Step) && voice.cut == 0) voice.cut = kCutSamples;
         }
     }
-    const double grain = kLeastGrain + kGrainRange * std::clamp(crisp, 0.0, 1.0);
-    voices_.push_back({index, variant, 0, 0, grain, strength * force * leftShare, strength * force * rightShare});
+    const double crisp = std::clamp(timbre.crisp, 0.0, 1.0);
+    const double tail = std::clamp(timbre.tail, 0.0, 1.0);
+    const bool small = effect == Apex6Effect::Step || effect == Apex6Effect::Swing;
+    voices_.push_back({.shape = index,
+                       .variant = variant,
+                       .speed = kSlowestVoice + kVoiceSpeedRange * crisp,
+                       .tail = small ? 0.0 : kTailLevel * tail,
+                       .fadeStep = small ? 1.0 : std::exp(-(std::max)(0.0, 0.5 - tail) / kShortFadeMs),
+                       .grain = kLeastGrain + kGrainRange * crisp,
+                       .left = strength * force * leftShare,
+                       .right = strength * force * rightShare});
     ++played_[index];
 }
 
@@ -726,18 +716,29 @@ void Apex6EffectVoices::shiftGear(std::size_t lateMs) noexcept {
 
 std::array<double, 2> Apex6EffectVoices::next(const std::array<double, 2>* sound) noexcept {
     std::array<double, 2> output{};
+    const double tailNoise = tailNoise_.next();
     for (auto& voice : voices_) {
-        double value = bodies_[voice.shape][voice.variant][voice.age] +
-                       voice.grain * grains_[voice.shape][voice.variant][voice.age];
-        ++voice.age;
+        const auto at = static_cast<std::size_t>(voice.age);
+        const double part = voice.age - static_cast<double>(at);
+        const auto& deep = bodies_[voice.shape][voice.variant];
+        const auto& fine = grains_[voice.shape][voice.variant];
+        const auto next = (std::min)(at + 1, kShapeSamples - 1);
+        double value = (deep[at] + voice.grain * fine[at]) * (1.0 - part) + (deep[next] + voice.grain * fine[next]) * part;
+        value *= voice.fade;
+        voice.fade *= voice.fadeStep;
+        if (voice.tail > 0.0) {
+            value += voice.tail * tailNoise * (1.0 - std::exp(-voice.age / kTailRiseMs)) *
+                     std::exp(-voice.age / kTailFallMs) * std::clamp((kShapeEndMs - voice.age) / kShapeFadeMs, 0.0, 1.0);
+        }
+        voice.age += voice.speed;
         if (voice.cut > 0) {
             value *= static_cast<double>(--voice.cut) / static_cast<double>(kCutSamples);
-            if (voice.cut == 0) voice.age = kShapeSamples;
+            if (voice.cut == 0) voice.age = kShapeEndMs;
         }
         output[0] += voice.left * value;
         output[1] += voice.right * value;
     }
-    std::erase_if(voices_, [](const Voice& voice) { return voice.age >= kShapeSamples; });
+    std::erase_if(voices_, [](const Voice& voice) { return voice.age >= kShapeEndMs; });
     engineLevel_ += (engineWanted_ - engineLevel_) * (engineWanted_ > engineLevel_ ? kEngineRise : kEngineFall);
     const auto engineSound = sound ? engineSound_.next(*sound) : std::array<double, 2>{};
     const double gearWanted = gearAge_ < kGearCut ? 0.0 : 1.0;
@@ -757,6 +758,20 @@ std::array<double, 2> Apex6EffectVoices::next(const std::array<double, 2>* sound
         const double value = (std::sin(phase_) + 0.35 * std::sin(0.5 * phase_)) / 1.2 * amplitude;
         output[0] += value;
         output[1] += value;
+    }
+    debrisLevel_ = blasting() ? 1.0 : (std::max)(0.0, debrisLevel_ - kDebrisFall);
+    if (debrisLevel_ > 0.0) {
+        for (std::size_t index = 0; index < debris_.size(); ++index) {
+            auto& bit = debris_[index];
+            if (bit.age >= kDropSamples) {
+                if (chance() >= kDebrisChance * debrisLevel_ * debrisLevel_) continue;
+                bit = {0, static_cast<std::size_t>(chance() * kDropShapes) % kDropShapes,
+                       (kDebrisSmallest + kDebrisRange * chance() * chance()) * debrisLevel_};
+            }
+            const double value = bit.strength * dropShapes_[bit.shape][bit.age++];
+            output[index % 2] += value;
+            output[1 - index % 2] += value * kFarFoot;
+        }
     }
     rainLevel_ += (rainWanted_ - rainLevel_) * (rainWanted_ > rainLevel_ ? kRainRise : kRainFall);
     if (rainLevel_ > 0.02) {

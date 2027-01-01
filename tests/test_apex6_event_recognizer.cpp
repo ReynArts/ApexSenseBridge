@@ -1289,7 +1289,7 @@ void testTheEngineIsGrainy() {
 
 void testStepsAreNotAllTheSame() {
     const auto step = [](Apex6EffectVoices& voices, double crisp) {
-        voices.play(Apex6Effect::Step, 40.0, 40.0, 1.0, crisp);
+        voices.play(Apex6Effect::Step, 40.0, 40.0, 1.0, {.crisp = crisp});
         std::vector<double> output;
         for (int sample = 0; sample < 400; ++sample) {
             const auto value = voices.next();
@@ -1314,6 +1314,21 @@ void testStepsAreNotAllTheSame() {
         crisp += metal[at] * metal[at];
     }
     assert(crisp > quiet);
+}
+
+void testALongSoundRingsLonger() {
+    const auto late = [](double tail) {
+        Apex6EffectVoices voices;
+        voices.play(Apex6Effect::Strike, 60.0, 60.0, 1.0, {.crisp = 0.5, .tail = tail});
+        double power = 0.0;
+        for (int sample = 0; sample < 300; ++sample) {
+            const double value = voices.next()[0];
+            if (sample >= 60) power += value * value;
+        }
+        return power;
+    };
+    assert(late(1.0) > 1.5 * late(0.5));
+    assert(late(0.5) > late(0.0));
 }
 
 void testTheFarHandIsSofter() {
@@ -1378,6 +1393,7 @@ void testTheFarHandIsSofter() {
 int main() {
     testTheEngineIsGrainy();
     testStepsAreNotAllTheSame();
+    testALongSoundRingsLonger();
     testTheFarHandIsSofter();
     testJoinedNetworksAnswerLikeEachOne();
     testNetworksInOneFileStayApart();

@@ -14,6 +14,8 @@ constexpr std::array<double, 4> kButterworth8Q{
     0.50979557910415917, 0.60134488693504528, 0.89997622313641570, 2.56291544774150617};
 constexpr double kOutputRate = 1000.0;
 constexpr double kPunchPhase = 0.25;
+constexpr double kGrainShare = 0.75;
+constexpr std::array<std::array<double, 2>, 3> kGrainBands{{{70.0, 190.0}, {150.0, 300.0}, {240.0, 430.0}}};
 constexpr double kBackgroundFloor = 0.001;
 constexpr double kBackgroundLearnMs = 300.0;
 constexpr double kAboveBackground = 1.25;
@@ -97,6 +99,8 @@ Apex6AudioTranslator::Apex6AudioTranslator(const Apex6TranslatorConfig& config)
         band.releaseCoefficient = followerCoefficient(spec.releaseMs, rate);
         band.gain = decibelsToGain(spec.gainDb);
         band.carrierStep = spec.carrierHz / kOutputRate;
+        band.grain = Apex6GrainNoise(0x9E3779B9U + static_cast<std::uint32_t>(index) * 0x7F4A7C15U, kGrainBands[index][0],
+                                     kGrainBands[index][1]);
     }
 }
 
@@ -130,6 +134,8 @@ void Apex6AudioTranslator::reset() noexcept {
         band.background = {};
         band.phase = 0.0;
         band.active = false;
+        band.smooth = 0.0;
+        band.grain.reset();
     }
 }
 
@@ -150,11 +156,18 @@ double Apex6AudioTranslator::emit(const Moment& moment) noexcept {
             if (!band.active && level >= config_.punchThreshold) {
                 band.phase = kPunchPhase;
                 band.active = true;
+                band.smooth = 1.0;
             } else if (band.active && level < config_.punchThreshold * 0.5) {
                 band.active = false;
             }
         }
-        sum += level * band.gain * std::sin(2.0 * kPi * band.phase);
+        const double carrier = std::sin(2.0 * kPi * band.phase);
+        if (config_.grainAfterMs > 0.0) {
+            sum += level * band.gain * (carrier * band.smooth + kGrainShare * band.grain.next() * (1.0 - band.smooth));
+            band.smooth -= band.smooth / config_.grainAfterMs;
+        } else {
+            sum += level * band.gain * carrier;
+        }
         band.phase += band.carrierStep;
         band.phase -= std::floor(band.phase);
     }

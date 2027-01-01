@@ -12,11 +12,13 @@ Apex6AudioHapticConfig Apex6RecognizedHaptics::rhythmConfig(const Apex6Recognize
 namespace {
 
 constexpr double kGrainGainDb = 9.0;
+constexpr double kPunchMs = 25.0;
 
 Apex6AudioHapticConfig actionConfig(const Apex6RecognizedHapticsConfig& config) {
     auto haptics = config.haptics;
     haptics.translator.midEnabled = true;
     haptics.translator.midGainDb = kGrainGainDb;
+    haptics.translator.grainAfterMs = kPunchMs;
     return haptics;
 }
 
