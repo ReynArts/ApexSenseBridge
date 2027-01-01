@@ -67,6 +67,9 @@ std::vector<asb::HidDeviceInfo> orderedCandidates(std::string& error);
 std::string severalControllersError(std::size_t count);
 std::string describeCandidateSelection(const CandidateSelection& selection,
                                        const asb::flydigi::Apex5Device& device);
+std::optional<asb::flydigi::Apex5Device> openSelectedPath(
+    const std::string& path, const std::function<bool()>& shouldStop,
+    std::string& error, DeviceOpenFailure& failure);
 std::optional<asb::flydigi::Apex5Device> openFirstVerifiedCandidate(
     const std::function<bool()>& shouldStop, std::string& error,
     DeviceOpenFailure& failure, CandidateSelection& selection);

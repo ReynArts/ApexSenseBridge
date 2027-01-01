@@ -1159,6 +1159,36 @@
                                             </DockPanel>
                                         </Border>
 
+                                        <Border x:Name="TileSettingDualBridge" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingDualBridgeToggled" ToolTip="{DynamicResource Loc_DualBridgeTooltip}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingDualBridge" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingDualBridge" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 9,2 L 2,11 L 6,11 L 5,18 L 12,9 L 8,9 Z M 19,4 L 12,13 L 16,13 L 15,20 L 22,11 L 18,11 Z"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_DualBridge}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock x:Name="TxtDualBridgeHint" Text="{DynamicResource Loc_DualBridgeHint}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="6,0,6,6"/>
+                                        <Border x:Name="TileSettingDualRumbleMirror" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnSettingDualRumbleMirrorToggled" ToolTip="{DynamicResource Loc_DualRumbleMirrorTooltip}">
+                                            <DockPanel>
+                                                <Border x:Name="BadgeSettingDualRumbleMirror" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                        Background="{DynamicResource ControlBackground}" BorderBrush="{DynamicResource ControlBorder}"
+                                                        BorderThickness="1.5" VerticalAlignment="Center">
+                                                    <Ellipse x:Name="DotSettingDualRumbleMirror" Width="16" Height="16" HorizontalAlignment="Left" Margin="3,0,0,0"
+                                                             Fill="{DynamicResource TextMuted}"/>
+                                                </Border>
+                                                <Path DockPanel.Dock="Left" Data="M 3,9 L 8,9 L 8,5 L 13,12 L 8,19 L 8,15 L 3,15 Z M 21,9 L 16,9 L 16,5 L 11,12 L 16,19 L 16,15 L 21,15 Z"
+                                                      Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{DynamicResource Loc_DualRumbleMirror}" Style="{StaticResource RowLabel}"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock x:Name="TxtDualRumbleMirrorHint" Text="{DynamicResource Loc_DualRumbleMirrorHint}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="6,0,6,6"/>
                                         <Border x:Name="TileStickTouchpadMode" Style="{StaticResource SettingRow}" Cursor="Hand" Visibility="Collapsed"
                                                 MouseLeftButtonDown="OnStickTouchpadModeClick" ToolTip="{DynamicResource Loc_StickTouchpadHint}">
                                             <DockPanel>

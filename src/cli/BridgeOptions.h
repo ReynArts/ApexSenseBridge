@@ -33,6 +33,7 @@ struct ControllerCalibration {
 
 struct BridgeCommandOptions {
     std::optional<std::size_t> deviceIndex;
+    std::optional<std::string> devicePath;
     std::optional<std::chrono::seconds> duration;
     std::chrono::seconds reattachWindow = kDefaultReattachWindow;
     std::filesystem::path viiperExecutable;
@@ -75,6 +76,17 @@ struct BridgeCommandOptions {
     std::optional<unsigned int> xinputIndex;
     std::optional<std::string> sessionToken;
     std::optional<std::uint32_t> sessionOwnerProcessId;
+    // Experimental dual-bridge child mode: the bridge-dual supervisor owns
+    // session ownership and physical isolation for every controller, so the
+    // child skips both and watches the supervisor process and stop file.
+    bool parallelChild = false;
+    std::filesystem::path stopFile;
+    std::optional<std::uint32_t> parentProcessId;
+    // Stable per-controller identity for the virtual DualSense serial/MAC.
+    std::string virtualIdentity;
+    // Internal bridge-dual rumble mirroring channel; empty in normal sessions.
+    std::string rumbleMirrorName;
+    int rumbleMirrorSlot = -1;
     std::optional<std::uint8_t> apexProfileSlot;
     std::filesystem::path telemetryJson;
     // APEX4, APEX5, APEX6. Applied only after the device identity is verified.

@@ -58,6 +58,12 @@ namespace ApexSenseBridgeTray.Models
 
     public class TraySettings
     {
+        public bool DualBridgeEnabled { get; set; }
+        // Experimental dual bridge: mirror rumble from one virtual DualSense to
+        // the other when only one controller receives it (games such as
+        // Fortnite rumble only the primary pad). On by default.
+        public bool DualRumbleMirrorEnabled { get; set; }
+
         public bool AutoDetectGames { get; set; }
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
@@ -198,6 +204,7 @@ namespace ApexSenseBridgeTray.Models
 
         public TraySettings()
         {
+            DualRumbleMirrorEnabled = true;
             AutoDetectGames = true;
             TriggerOnAdaptiveTriggers = true;
             TriggerOnHapticFeedback = true;

@@ -7,10 +7,12 @@
 #include "core/ApexProfileRestoreGuard.h"
 #include "core/Apex4GyroValidation.h"
 #include "core/TriggerResetGuard.h"
+#include "core/DualRumbleMirror.h"
 #include "core/RumbleResetGuard.h"
 #include "diagnostics/HidDiagnostics.h"
 #include "cli/PhysicalReattach.h"
 #include "dualsense/DualSenseFirmware.h"
+#include "dualsense/DualSenseInput.h"
 #include "dualsense/FeedbackRouter.h"
 #include "dualsense/VirtualDualSense.h"
 #include "dualsense/VirtualDualSenseStartup.h"
@@ -39,6 +41,7 @@
 #include "platform/XInputGamepad.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -55,8 +58,72 @@
 #include <string_view>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace asb::cli {
 
+namespace {
+#ifdef _WIN32
+// A dual-bridge child exits when its supervisor disappears, even if the
+// supervisor could not write the stop file before dying.
+class ParentProcessWatch {
+public:
+    explicit ParentProcessWatch(std::optional<std::uint32_t> processId) {
+        if (!processId || *processId == 0) return;
+        handle_ = OpenProcess(SYNCHRONIZE, FALSE, *processId);
+        if (handle_ == nullptr) exited_ = true;
+    }
+    ~ParentProcessWatch() {
+        if (handle_ != nullptr) CloseHandle(handle_);
+    }
+    ParentProcessWatch(const ParentProcessWatch&) = delete;
+    ParentProcessWatch& operator=(const ParentProcessWatch&) = delete;
+    [[nodiscard]] bool exited() {
+        if (exited_) return true;
+        if (handle_ == nullptr) return false;
+        if (WaitForSingleObject(handle_, 0) == WAIT_OBJECT_0) {
+            exited_ = true;
+            return true;
+        }
+        return false;
+    }
+
+private:
+    HANDLE handle_ = nullptr;
+    bool exited_ = false;
+};
+
+class StopFileWatch {
+public:
+    explicit StopFileWatch(const std::filesystem::path& path) : path_(path) {}
+    [[nodiscard]] bool exists() {
+        if (path_.empty()) return false;
+        const auto now = std::chrono::steady_clock::now();
+        if (!checked_ || now - checkedAt_ >= std::chrono::milliseconds(50)) {
+            checked_ = true;
+            checkedAt_ = now;
+            std::error_code ignored;
+            stopped_ = std::filesystem::exists(path_, ignored);
+        }
+        return stopped_;
+    }
+
+private:
+    std::filesystem::path path_;
+    bool checked_ = false;
+    bool stopped_ = false;
+    std::chrono::steady_clock::time_point checkedAt_{};
+};
+#endif
+} // namespace
 int commandBridgeTriggers(int argc, char** argv) {
     const auto initializationStartedAt = std::chrono::steady_clock::now();
     g_stopRequested.store(false, std::memory_order_relaxed);
@@ -67,13 +134,25 @@ int commandBridgeTriggers(int argc, char** argv) {
         return 1;
     }
 
+#ifdef _WIN32
+    ParentProcessWatch parentWatch(options.parallelChild ? options.parentProcessId
+                                                        : std::nullopt);
+    StopFileWatch stopFileWatch(options.parallelChild ? options.stopFile
+                                                      : std::filesystem::path{});
+#endif
     StartupPhaseTracker startup(std::cout, initializationStartedAt);
     StartupStallWatchdog startupWatchdog(startup, std::cerr, std::chrono::seconds(12));
 
-    auto globalSessionStop = asb::platform::createGlobalSessionStop(error);
-    if (!globalSessionStop) {
-        std::cerr << "Bridge session ownership failed: " << error << '\n';
-        return 13;
+    std::unique_ptr<asb::platform::GlobalSessionStop> globalSessionStop;
+    if (!options.parallelChild) {
+        globalSessionStop = asb::platform::createGlobalSessionStop(error);
+        if (!globalSessionStop) {
+            std::cerr << "Bridge session ownership failed: " << error << '\n';
+            return 13;
+        }
+    } else {
+        std::cerr << "Parallel bridge child: session ownership and physical "
+                     "isolation are managed by the dual-bridge supervisor.\n";
     }
     startup.enter("recovery");
 
@@ -82,19 +161,21 @@ int commandBridgeTriggers(int argc, char** argv) {
     // recovery here as well before enumerating a freshly-woken controller.
     // Pending profile/transport restoration may still need the controller to
     // finish waking; activate() retries that recovery once identity is back.
-    asb::platform::ControllerRecoveryReport previousIsolation;
-    std::string previousIsolationError;
-    if (!asb::platform::TemporaryPhysicalControllerIsolation::recoverPending(
-            previousIsolation, previousIsolationError)) {
-        std::cerr << "Warning: pending controller recovery is incomplete: "
-                  << previousIsolationError << '\n';
-    }
-    if (!previousIsolation.notice.empty()) {
-        std::cout << previousIsolation.notice << '\n';
+    if (!options.parallelChild) {
+        asb::platform::ControllerRecoveryReport previousIsolation;
+        std::string previousIsolationError;
+        if (!asb::platform::TemporaryPhysicalControllerIsolation::recoverPending(
+                previousIsolation, previousIsolationError)) {
+            std::cerr << "Warning: pending controller recovery is incomplete: "
+                      << previousIsolationError << '\n';
+        }
+        if (!previousIsolation.notice.empty()) {
+            std::cout << previousIsolation.notice << '\n';
+        }
     }
 
     std::unique_ptr<asb::platform::SessionControl> sessionControl;
-    if (options.sessionToken) {
+    if (options.sessionToken && !options.parallelChild) {
         sessionControl = asb::platform::connectSessionControl(
             *options.sessionToken, options.sessionOwnerProcessId, error);
         if (!sessionControl) {
@@ -145,17 +226,23 @@ int commandBridgeTriggers(int argc, char** argv) {
     asb::cli::CandidateSelection candidateSelection{};
     const auto stopRequested = [&]() {
         return g_stopRequested.load(std::memory_order_relaxed) ||
-               globalSessionStop->stopRequested() ||
+#ifdef _WIN32
+               stopFileWatch.exists() || parentWatch.exited() ||
+#endif
+               (globalSessionStop && globalSessionStop->stopRequested()) ||
                (sessionControl && sessionControl->stopRequested());
     };
     (void)asb::cli::retryDeviceOpen(
         asb::cli::DeviceOpenRetryPolicy{},
         [&](asb::cli::DeviceOpenFailure& failure) {
             error.clear();
-            device = options.deviceIndex
-                ? openSelectedIndex(options.deviceIndex, stopRequested, error, failure)
-                : asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
-                                                       candidateSelection);
+            if (options.devicePath)
+                device = asb::cli::openSelectedPath(*options.devicePath, stopRequested, error, failure);
+            else if (options.deviceIndex)
+                device = openSelectedIndex(options.deviceIndex, stopRequested, error, failure);
+            else
+                device = asb::cli::openFirstVerifiedCandidate(stopRequested, error, failure,
+                                                              candidateSelection);
             return device.has_value();
         },
         stopRequested);
@@ -333,6 +420,29 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cout << "Apex 5 input transport snapshot: "
                   << asb::flydigi::describeInputTransport(*originalInputTransport)
                   << std::endl;
+    }
+    if (stopRequested()) return cancelStartup();
+    const auto isolationStartedAt = std::chrono::steady_clock::now();
+    startup.enter("isolation");
+    asb::platform::TemporaryPhysicalControllerIsolation physicalIsolation;
+    if (!options.parallelChild) {
+        if (!physicalIsolation.activate(
+                device->info(), options.sessionToken.value_or(""),
+                profileSwitchRequired
+                    ? std::optional<std::uint8_t>(originalProfile->slot)
+                    : std::nullopt,
+                error, stopRequested)) {
+            if (stopRequested()) return cancelStartup();
+            std::cerr << "Temporary APEX isolation failed: " << error << '\n';
+            return failSession(11, "Temporary APEX isolation failed: " + error);
+        }
+    } else {
+        std::cout << "Physical controller isolation is managed by the dual-bridge "
+                     "supervisor.\n";
+    }
+    const auto isolationReadyAt = std::chrono::steady_clock::now();
+    if (sessionControl) {
+        sessionControl->markProgress(asb::platform::SessionProgress::IsolationVerified);
     }
     std::unique_ptr<asb::TriggerResetGuard> resetOnExit;
     if (stopRequested()) return cancelStartup();
@@ -523,14 +633,37 @@ int commandBridgeTriggers(int argc, char** argv) {
     backendOptions.captureAudioHapticsWaveform = true;
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
+    backendOptions.virtualIdentity = options.virtualIdentity;
+    if (backendOptions.virtualIdentity.empty()) {
+        // Keep the same Steam identity across sessions for the selected
+        // physical controller (serial when exposed, otherwise model/PID).
+        const auto& info = device->info();
+        std::string identity = "apex-" + hex16(info.vendorId) + "-" +
+                               hex16(info.productId);
+        if (!info.serial.empty()) identity += "-" + narrowAscii(info.serial);
+        backendOptions.virtualIdentity = std::move(identity);
+    }
     auto virtualDualSense = asb::dualsense::createVirtualDualSense(std::move(backendOptions));
     std::unique_ptr<asb::platform::VirtualDualSenseAudioRouter> audioRouter;
     asb::dualsense::FeedbackRouter feedbackRouter;
+    asb::core::DualRumbleMirror dualRumbleMirror;
+    const bool dualRumbleMirrorActive =
+        !options.rumbleMirrorName.empty() && options.rumbleMirrorSlot >= 0 &&
+        dualRumbleMirror.open(options.rumbleMirrorName, options.rumbleMirrorSlot);
+    if (dualRumbleMirrorActive) {
+        std::cout << "Dual rumble mirroring enabled (slot "
+                  << options.rumbleMirrorSlot << ").\n";
+    }
     const auto makeFeedbackSink = [&]() -> asb::dualsense::FeedbackRouter::Sink {
         return [apex6 = apex6Bridge.get(),
                 adaptive = adaptiveBridge.get(),
                 rumble = rumbleBridge.get(),
-                lightbar = lightbarBridge.get()](const asb::dualsense::DualSenseFeedback& feedback) {
+                lightbar = lightbarBridge.get(),
+                mirror = dualRumbleMirrorActive ? &dualRumbleMirror : nullptr](
+                   const asb::dualsense::DualSenseFeedback& feedback) {
+            if (mirror && feedback.requestsRumbleUpdate()) {
+                mirror->publish(feedback.rumbleLeft, feedback.rumbleRight);
+            }
             if (apex6) apex6->handle(feedback);
             if (adaptive) adaptive->handle(feedback);
             if (rumble) rumble->handle(feedback);
@@ -666,22 +799,7 @@ int commandBridgeTriggers(int argc, char** argv) {
         virtualDualSense->close();
         return cancelStartup();
     }
-    startup.enter("isolation");
-    asb::platform::TemporaryPhysicalControllerIsolation physicalIsolation;
     if (sessionControl) sessionControl->markProgress(asb::platform::SessionProgress::VirtualReady);
-    if (!physicalIsolation.activate(
-            device->info(), options.sessionToken.value_or(""),
-            profileSwitchRequired
-                ? std::optional<std::uint8_t>(originalProfile->slot)
-                : std::nullopt,
-            error, stopRequested)) {
-        virtualDualSense->close();
-        if (stopRequested()) return cancelStartup();
-        std::cerr << "Temporary APEX isolation failed: " << error << '\n';
-        return failSession(11, "Temporary APEX isolation failed: " + error);
-    }
-    const auto isolationReadyAt = std::chrono::steady_clock::now();
-    if (sessionControl) sessionControl->markProgress(asb::platform::SessionProgress::IsolationVerified);
 
     std::unique_ptr<asb::ApexProfileRestoreGuard> profileRestoreOnExit;
     const auto restoreTemporaryApexProfile =
@@ -694,24 +812,55 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
             return true;
         };
+    bool parallelInputTransportRestoreRequired = false;
+    const auto restoreParallelInputTransport = [&](std::string& restoreError) {
+        restoreError.clear();
+        if (!options.parallelChild || !parallelInputTransportRestoreRequired ||
+            !originalInputTransport) {
+            return true;
+        }
+        std::string transportError;
+        for (int attempt = 1; attempt <= 3; ++attempt) {
+            if (device->setInputTransport(originalInputTransport->controllerData,
+                                          originalInputTransport->rawData,
+                                          transportError)) {
+                parallelInputTransportRestoreRequired = false;
+                return true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(120));
+        }
+        restoreError = "could not restore the original Apex 5 input transport: " +
+                       transportError;
+        return false;
+    };
     const auto rollbackFailedProfileStartup =
         [&virtualDualSense, &profileRestoreOnExit, &physicalIsolation,
-         &restoreTemporaryApexProfile, &failSession](int exitCode,
-                                                     std::string message) {
+         &restoreTemporaryApexProfile, &restoreParallelInputTransport,
+         &options, &failSession](int exitCode, std::string message) {
             virtualDualSense->close();
             std::string profileRollbackError;
             bool profileRolledBack =
                 restoreTemporaryApexProfile(profileRollbackError);
+            std::string transportRollbackError;
+            const bool transportRolledBack =
+                restoreParallelInputTransport(transportRollbackError);
             std::string isolationRollbackError;
-            const bool isolationRolledBack =
-                physicalIsolation.restore(isolationRollbackError);
-            if (isolationRolledBack && profileRestoreOnExit) {
+            bool isolationRolledBack = true;
+            if (!options.parallelChild) {
+                isolationRolledBack =
+                    physicalIsolation.restore(isolationRollbackError);
+            }
+            if (!options.parallelChild && isolationRolledBack && profileRestoreOnExit) {
                 profileRolledBack = true;
                 profileRestoreOnExit->dismiss();
             }
             if (!profileRolledBack) {
                 message += "; original profile rollback failed: " +
                            profileRollbackError;
+            }
+            if (!transportRolledBack) {
+                message += "; Apex 5 input-transport rollback failed: " +
+                           transportRollbackError;
             }
             if (!isolationRolledBack) {
                 message += "; controller session rollback failed: " +
@@ -732,6 +881,11 @@ int commandBridgeTriggers(int argc, char** argv) {
             error = "The original Apex 5 input transport is unknown; LT/RT recovery "
                     "was refused to preserve controller settings.";
             return false;
+        }
+        if (options.parallelChild) {
+            parallelInputTransportRestoreRequired = true;
+            inputTransportRecoveryArmed = true;
+            return true;
         }
         if (!physicalIsolation.armApexInputTransportRestore(
                 originalInputTransport->controllerData,
@@ -942,6 +1096,13 @@ int commandBridgeTriggers(int argc, char** argv) {
         virtualDualSense->close();
         return failSession(11, "Could not start the APEX feedback writer: " + error);
     }
+    if (apex6Pro) {
+        // A previous session (or an interrupted one) may have left the
+        // voice-coil stream latched. Clear it before enabling a new stream so
+        // a bridge restart cannot immediately resume a stuck vibration.
+        std::string clearError;
+        (void)device->disableApex6Haptics(clearError);
+    }
     if (apex6Bridge && !apex6Bridge->start(error)) {
         virtualDualSense->close();
         return failSession(11, "Could not start the Apex 6 haptic stream: " + error);
@@ -1098,7 +1259,7 @@ int commandBridgeTriggers(int argc, char** argv) {
             firmwareCheckedAt - virtualInputReadyAt).count();
     const auto isolationInitializationMilliseconds =
         std::chrono::duration_cast<std::chrono::milliseconds>(
-            isolationReadyAt - firmwareCheckedAt).count();
+            isolationReadyAt - isolationStartedAt).count();
     const auto processUsageStarted = processUsageSnapshot();
 
     std::cout << "APEX verified: " << device->identity()->describe()
@@ -1156,7 +1317,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                                  : " (already active).\n")
                       : "")
               << (physicalIsolation.active()
-                      ? "The original APEX game interface is hidden for this bridge session only.\n"
+                      ? "The original APEX game and vendor HID interfaces are hidden for this bridge session only.\n"
                       : "")
               << (sessionControl ? "Bridge session IPC is ready.\n" : "")
               << (rumbleBridge
@@ -1291,7 +1452,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             bool& fatal) -> bool {
         fatal = false;
         std::string isolationError;
-        if (!physicalIsolation.refreshTargets(device->info(), isolationError)) {
+        if (!options.parallelChild &&
+            !physicalIsolation.refreshTargets(device->info(), isolationError)) {
             bringUpError = "controller isolation could not be refreshed: " + isolationError;
             fatal = isolationRefreshGrace.exhausted();
             return false;
@@ -1449,6 +1611,8 @@ int commandBridgeTriggers(int argc, char** argv) {
             auto writer = makeApex6Bridge();
             writer->updateTriggerPositions(fresh.l2, fresh.r2);
             device->setApex6ParkingEnabled(inputBackend.find("vendor") != std::string::npos);
+            std::string clearError;
+            (void)device->disableApex6Haptics(clearError);
             if (!writer->start(bringUpError)) return false;
             apex6Bridge = std::move(writer);
         }
@@ -1668,9 +1832,9 @@ int commandBridgeTriggers(int argc, char** argv) {
     };
     publishTuning(0);
 
-    while (!g_stopRequested.load(std::memory_order_relaxed) &&
-           !globalSessionStop->stopRequested() &&
-           (!sessionControl || !sessionControl->stopRequested())) {
+    std::uint8_t mirroredRumbleLeft = 0;
+    std::uint8_t mirroredRumbleRight = 0;
+    while (!stopRequested()) {
         if (sessionTuning) {
             asb::platform::SessionTuningRequest tuningRequest;
             if (sessionTuning->poll(tuningRequest)) applyTuning(tuningRequest);
@@ -1708,6 +1872,24 @@ int commandBridgeTriggers(int argc, char** argv) {
             }
         }
         if (rumbleBridge) rumbleBridge->poll();
+        if (dualRumbleMirrorActive) {
+            const auto nowMs = asb::core::DualRumbleMirror::nowMs();
+            const auto other = dualRumbleMirror.other();
+            const auto own = dualRumbleMirror.own();
+            const auto fresh = [nowMs](const asb::core::DualRumbleSample& sample) {
+                return sample.timestampMs != 0 && nowMs - sample.timestampMs <= 200 &&
+                       (sample.left != 0 || sample.right != 0);
+            };
+            const bool mirrorWanted = fresh(other) && !fresh(own);
+            const std::uint8_t targetLeft = mirrorWanted ? other.left : 0;
+            const std::uint8_t targetRight = mirrorWanted ? other.right : 0;
+            if (targetLeft != mirroredRumbleLeft || targetRight != mirroredRumbleRight) {
+                if (rumbleBridge) rumbleBridge->setMirroredRumble(targetLeft, targetRight);
+                if (apex6Bridge) apex6Bridge->setMirroredRumble(targetLeft, targetRight);
+                mirroredRumbleLeft = targetLeft;
+                mirroredRumbleRight = targetRight;
+            }
+        }
         asb::dualsense::DualSenseInputState input{};
         const auto inputWait = inputSource->eventDriven()
             ? std::chrono::milliseconds(8)
@@ -1958,8 +2140,7 @@ int commandBridgeTriggers(int argc, char** argv) {
     // Only classify it as physical loss after a successful enumeration proves
     // that this exact selected interface disappeared. Never infer it from an
     // arbitrary write error, nor from an explicit owner/user stop.
-    if (sessionControl && !g_stopRequested.load(std::memory_order_relaxed) &&
-        !globalSessionStop->stopRequested() && !sessionControl->stopRequested() &&
+    if (sessionControl && !stopRequested() &&
         (inputProxyFailed || (adaptiveBridge && adaptiveBridge->failed()) ||
          (apex6Bridge && apex6Bridge->failed()) || (rumbleBridge && rumbleBridge->failed()) || !asyncWriteError.empty())) {
         std::string enumerationError;
@@ -2039,14 +2220,23 @@ int commandBridgeTriggers(int argc, char** argv) {
     std::string profileRestoreError;
     bool profileRestored =
         restoreTemporaryApexProfile(profileRestoreError);
+    std::string transportRestoreError;
+    const bool transportRestored =
+        restoreParallelInputTransport(transportRestoreError);
     std::string isolationRestoreError;
-    const bool isolationRestored =
-        physicalIsolation.restore(isolationRestoreError, physicalAbsent);
+    bool isolationRestored = true;
+    if (!options.parallelChild) {
+        isolationRestored =
+            physicalIsolation.restore(isolationRestoreError, physicalAbsent);
+    }
     // A successful watchdog-backed session restore also proves the saved
     // onboard profile was restored, even if the first in-process attempt failed.
-    if (isolationRestored && profileRestoreOnExit) {
+    if (!options.parallelChild && isolationRestored && profileRestoreOnExit) {
         profileRestored = true;
         profileRestoreOnExit->dismiss();
+    }
+    if (!transportRestored) {
+        std::cerr << "Warning: " << transportRestoreError << '\n';
     }
     auto inputSourceStats = retiredInputStats;
     if (inputSource) accumulatePhysicalInputStats(inputSourceStats, inputSource->stats());
@@ -2417,6 +2607,7 @@ int commandBridgeTriggers(int argc, char** argv) {
               << "apex6_rumble_updates=" << apex6Stats.rumbleUpdates << '\n'
               << "apex6_rumble_active_updates=" << apex6Stats.rumbleActiveUpdates << '\n'
               << "apex6_rumble_ignored_reports=" << apex6Stats.rumbleIgnoredReports << '\n'
+              << "apex6_mirrored_rumble_updates=" << apex6Stats.mirroredRumbleUpdates << '\n'
               << "apex6_rumble_ignored_last_flags="
               << static_cast<unsigned>(apex6Stats.lastIgnoredRumbleEnableBits) << '\n'
               << "apex6_audio_envelope_reports=" << apex6Stats.audioEnvelopeReports << '\n'
@@ -2481,6 +2672,7 @@ int commandBridgeTriggers(int argc, char** argv) {
                       ? "enabled" : "disabled") << '\n';
     if (!apex6Pro) {
         std::cout << "rumble_updates=" << rumbleStats.updates << '\n'
+                  << "mirrored_rumble_updates=" << rumbleStats.mirroredUpdates << '\n'
               << "rumble_writes=" << rumbleStats.writes << '\n'
               << "rumble_stops=" << rumbleStats.stops << '\n'
               << "rumble_deduplicated=" << rumbleStats.deduplicated << '\n'

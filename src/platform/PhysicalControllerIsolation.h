@@ -67,6 +67,37 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
+// Experimental dual-bridge owner: hides the physical HID/XInput collections of
+// one or more selected APEX controllers (plus Flydigi Space Station's virtual
+// gamepad proxies) behind one snapshot of the original HidHide configuration.
+// The dual-bridge supervisor uses it before starting its per-controller child
+// bridges; the children keep ownership of their own APEX onboard-profile and
+// input-transport restores. Recovery is marker based only (no RunOnce entry or
+// crash watchdog): a stale marker is restored by the next activate() or
+// recoverPending() call.
+class TemporaryDualControllerIsolation {
+public:
+    TemporaryDualControllerIsolation();
+    ~TemporaryDualControllerIsolation();
+
+    TemporaryDualControllerIsolation(const TemporaryDualControllerIsolation&) = delete;
+    TemporaryDualControllerIsolation& operator=(const TemporaryDualControllerIsolation&) = delete;
+
+    bool activate(const std::vector<HidDeviceInfo>& apexInterfaces,
+                  std::string& error,
+                  const std::function<bool()>& stopRequested = {});
+    bool restore(std::string& error) noexcept;
+    [[nodiscard]] bool active() const noexcept;
+
+    // Restores the original HidHide configuration when a previous dual-bridge
+    // session left its marker behind and its owner process is gone. Fails when
+    // the owner process is still running.
+    static bool recoverPending(std::string& error) noexcept;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 namespace detail {
 
 // Kept separate from registry enumeration so the third-party application
@@ -139,6 +170,8 @@ inline constexpr std::wstring_view kRecoveryRegistryKey =
     L"Software\\ApexSenseBridge\\PhysicalControllerIsolation";
 inline constexpr std::wstring_view kDeferredApexRestoreRegistryKey =
     L"Software\\ApexSenseBridge\\DeferredApexRestore";
+inline constexpr std::wstring_view kDualRecoveryRegistryKey =
+    L"Software\\ApexSenseBridge\\DualIsolation";
 
 [[nodiscard]] ApexRestoreTarget locateApexRestoreTarget(
     const ApexSettingsRestore& settings,
@@ -196,6 +229,17 @@ inline constexpr std::chrono::milliseconds kHidHideRefreshOpenWindow{3000};
     int failedAttempts,
     std::chrono::milliseconds elapsed,
     std::chrono::milliseconds window) noexcept;
+
+// Checks whether a device-class UpperFilters REG_MULTI_SZ entry list contains
+// "HidHide" (case-insensitive).
+[[nodiscard]] bool upperFiltersContainHidHide(
+    const std::vector<std::wstring>& filters) noexcept;
+
+// Actionable message when HidHide is running but missing from UpperFilters on
+// one or more required device classes (HIDClass / XnaComposite), which causes
+// cloaking to silently fail and exposes both the physical and virtual pads.
+[[nodiscard]] std::string describeMissingHidHideUpperFilters(
+    const std::vector<std::string>& missingClasses);
 
 } // namespace detail
 

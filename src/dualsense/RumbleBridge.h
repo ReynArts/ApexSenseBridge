@@ -20,6 +20,7 @@ struct RumbleBridgeStats {
     std::uint64_t writes = 0;
     std::uint64_t stops = 0;
     std::uint64_t deduplicated = 0;
+    std::uint64_t mirroredUpdates = 0;
     std::uint64_t writeFailures = 0;
     std::uint64_t audioFrames = 0;
     std::uint64_t audioActiveFrames = 0;
@@ -46,6 +47,9 @@ public:
                           haptics::HapticConfig hapticConfig = {}, unsigned strengthPercent = 100);
 
     void handle(const DualSenseFeedback& feedback);
+    // Rumble mirrored from the other bridge-dual controller when this virtual
+    // DualSense receives no rumble of its own.
+    void setMirroredRumble(std::uint8_t left, std::uint8_t right);
     void poll();
     void setStrengthPercent(unsigned percent);
     [[nodiscard]] bool failed() const noexcept;
@@ -67,6 +71,7 @@ private:
     unsigned strengthPercent_ = 100;
     RumbleLevels standard_{};
     RumbleLevels audio_{};
+    RumbleLevels mirrored_{};
     std::optional<RumbleLevels> previous_{RumbleLevels{}};
     Clock::time_point lastWriteAt_{Clock::now()};
     Clock::time_point lastAudioAt_{};
@@ -80,6 +85,7 @@ private:
     std::atomic_uint64_t writes_{0};
     std::atomic_uint64_t stops_{0};
     std::atomic_uint64_t deduplicated_{0};
+    std::atomic_uint64_t mirroredUpdates_{0};
     std::atomic_uint64_t writeFailures_{0};
     std::atomic_uint64_t audioFrames_{0};
     std::atomic_uint64_t audioActiveFrames_{0};
