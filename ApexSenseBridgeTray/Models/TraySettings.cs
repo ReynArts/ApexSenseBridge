@@ -61,6 +61,8 @@ namespace ApexSenseBridgeTray.Models
         public bool AutoDetectGames { get; set; }
         public bool TriggerOnAdaptiveTriggers { get; set; }
         public bool TriggerOnHapticFeedback { get; set; }
+        // Check GitHub for a newer release silently when the Tray starts.
+        public bool CheckUpdatesOnStartup { get; set; }
         public bool HideRecentGames { get; set; }
         public bool EnableNotifications { get; set; }
         public bool EnableRumble { get; set; }
@@ -201,6 +203,7 @@ namespace ApexSenseBridgeTray.Models
             AutoDetectGames = true;
             TriggerOnAdaptiveTriggers = true;
             TriggerOnHapticFeedback = true;
+            CheckUpdatesOnStartup = true;
             EnableNotifications = true;
             EnableRumble = true;
             SyncLightbar = false;

@@ -54,6 +54,7 @@
     <Reference Include="PresentationFramework" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Management" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
   <ItemGroup>
@@ -61,6 +62,14 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </ApplicationDefinition>
+    <Page Include="PortableUpdateWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Include="UpdateDialogWindow.xaml">
+      <SubType>Designer</SubType>
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
     <Page Include="MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -93,6 +102,13 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Compile Include="PortableUpdateWindow.xaml.cs">
+      <DependentUpon>PortableUpdateWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="UpdateDialogWindow.xaml.cs">
+      <DependentUpon>UpdateDialogWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Services\PortableUpdateService.cs" />
     <Compile Include="Common\SessionErrorMessage.cs" />
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>

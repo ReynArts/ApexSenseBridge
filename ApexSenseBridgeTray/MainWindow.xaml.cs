@@ -420,11 +420,13 @@ namespace ApexSenseBridgeTray
             }
         }
 
-        private void OnDownloadUpdateClick(object sender, RoutedEventArgs e)
+        private async void OnDownloadUpdateClick(object sender, RoutedEventArgs e)
         {
             if (updateChecker != null && latestUpdateInfo != null)
             {
-                updateChecker.DownloadOrOpenRelease(latestUpdateInfo);
+                // Show the same update prompt (with NEW!/FIX! release highlights
+                // from the GitHub release) before starting the download.
+                await updateChecker.PromptForUpdateAsync(latestUpdateInfo);
             }
         }
 
