@@ -182,7 +182,7 @@ void testThumpFollowsTheLoudnessOfTheSound() {
     assert(highest(thumps(beats, 0.0F, 0)) == 0);
     assert(highest(thumps(beats, 0.0F, 8000)) > highest(thumps(beats, 0.0F, 2000)) + 4000);
     assert(highest(thumps(beats, 0.0F, 32767)) <= 22706);
-    assert(highest(thumps(beats, 1.0F, 8000)) <= 8000);
+    assert(highest(thumps(beats, 1.0F, 8000)) <= highest(thumps(std::vector<float>(beats.size(), 0.0F), 1.0F, 8000)) + 1);
     assert(highest(thumps(beats, 0.0F, 8000, 0.0)) == 0);
 }
 
@@ -633,7 +633,7 @@ void testEffectsKeepTheirOrderOfStrength() {
     for (std::size_t index = 0; index < order.size(); ++index) {
         Apex6EffectVoices voices;
         voices.play(order[index], 40.0, 40.0);
-        strength[index] = loudest(voices, 240);
+        strength[index] = loudest(voices, 360);
         assert(loudest(voices, 100) == 0.0);
     }
     assert(strength[0] >= 11.0 && strength[0] <= 21.5);
@@ -686,6 +686,35 @@ void testStepsAlternateBetweenTheGrips() {
         }
         assert(step % 2 == 0 ? left > right : right > left);
     }
+}
+
+void testEngineResumesSooner() {
+    const auto drive = [](Apex6EffectVoices& voices, float score, int count) {
+        int first = -1;
+        for (int index = 0; index < count; ++index) {
+            (void)voices.add(only(Apex6Effect::Engine, score), 0.0, false);
+            if (first < 0 && voices.driving()) first = index;
+        }
+        return first;
+    };
+    Apex6EffectVoices fresh;
+    const int cold = drive(fresh, 0.8F, 500);
+    assert(cold > 300);
+    Apex6EffectVoices back;
+    (void)drive(back, 1.0F, 400);
+    (void)drive(back, 0.0F, 500);
+    assert(!back.driving());
+    const int warm = drive(back, 0.8F, 500);
+    assert(warm > 40 && warm < 80);
+    Apex6EffectVoices late;
+    (void)drive(late, 1.0F, 400);
+    (void)drive(late, 0.0F, 2200);
+    assert(drive(late, 0.8F, 500) == cold);
+    Apex6EffectVoices glimpse;
+    (void)drive(glimpse, 1.0F, 100);
+    (void)drive(glimpse, 0.0F, 500);
+    assert(!glimpse.driving());
+    assert(drive(glimpse, 0.8F, 500) > 300);
 }
 
 void testEngineNeedsToLast() {
@@ -875,7 +904,7 @@ void testAGearShiftCutsThenKicks() {
     };
     const auto [shifts, before, cut, kick, after] = play(true);
     assert(shifts == 1 && before > 25.0 && cut < 0.5 && kick > 75.0 && kick <= 110.0);
-    assert(std::fabs(after - before) < 1.0);
+    assert(after > 0.8 * before && after <= 58.0);
     const auto [none, quiet, still, silent, end] = play(false);
     assert(none == 0 && quiet + still + silent + end == 0.0);
 }
@@ -1187,9 +1216,120 @@ void testRainPatters() {
     assert(fall(0.9F, 0.0, 0.0)[0] == 0.0);
 }
 
+void testTheEngineIsGrainy() {
+    const auto roughness = [](double loud) {
+        Apex6EffectVoices voices;
+        double fine = 0.0;
+        double whole = 0.0;
+        std::array<double, 2> before{};
+        for (int sample = 0; sample < 8000; ++sample) {
+            if (sample % 10 == 0) (void)voices.add(only(Apex6Effect::Engine), 0.0, false);
+            const double value = loud * std::sin(2.0 * 3.14159265358979323846 * 40.0 * sample / 1000.0);
+            const std::array<double, 2> sound{value, value};
+            const double output = voices.next(&sound)[0];
+            const double bend = output - 2.0 * std::cos(2.0 * 3.14159265358979323846 * 40.0 / 1000.0) * before[0] + before[1];
+            before = {output, before[0]};
+            if (sample < 5000) continue;
+            fine += bend * bend;
+            whole += output * output;
+        }
+        return std::sqrt(fine / whole);
+    };
+    assert(roughness(0.05) > 0.2 && roughness(0.05) < 1.5);
+}
+
+void testStepsAreNotAllTheSame() {
+    const auto step = [](Apex6EffectVoices& voices, double crisp) {
+        voices.play(Apex6Effect::Step, 40.0, 40.0, 1.0, crisp);
+        std::vector<double> output;
+        for (int sample = 0; sample < 400; ++sample) {
+            const auto value = voices.next();
+            output.push_back((std::fabs(value[0]) > std::fabs(value[1]) ? value[0] : value[1]));
+        }
+        return output;
+    };
+    Apex6EffectVoices voices;
+    const auto first = step(voices, 0.5);
+    const auto second = step(voices, 0.5);
+    assert(first != second);
+    Apex6EffectVoices again;
+    assert(step(again, 0.5) == first);
+    Apex6EffectVoices soft;
+    Apex6EffectVoices hard;
+    const auto grass = step(soft, 0.0);
+    const auto metal = step(hard, 1.0);
+    double quiet = 0.0;
+    double crisp = 0.0;
+    for (std::size_t at = 25; at < 60; ++at) {
+        quiet += grass[at] * grass[at];
+        crisp += metal[at] * metal[at];
+    }
+    assert(crisp > quiet);
+}
+
+void testTheFarHandIsSofter() {
+    const auto felt = [](double level, std::array<double, 2> power, std::array<double, 2> crisp, std::uint32_t hitAt,
+                         int walkingFrom = -1) {
+        Apex6EventGateConfig config;
+        config.delayMs = 104.0;
+        config.farHandLevel = level;
+        Apex6EventGate gate(config);
+        std::array<int, 2> highest{};
+        int time = 0;
+        std::uint32_t released = 0;
+        for (std::uint32_t index = 0; index < 2200; ++index) {
+            gate.addScores(std::vector<float>(index % 4 == 3 ? 2 : 1, 1.0F), {},
+                           std::vector<Apex6EffectScores>(index % 4 == 3 ? 2 : 1));
+            for (int sample = 0; sample < 8; ++sample, ++time) {
+                const bool loud = time >= 2000 && time < 2300;
+                gate.addSound(0.0, 0.0);
+                gate.addTexture({{loud ? power[0] : 1e-5, loud ? power[1] : 1e-5}, 0.0, 0.0,
+                                 time >= walkingFrom ? crisp : std::array<double, 2>{}});
+            }
+            auto message = block(index, 0);
+            for (std::size_t at = 0; at < message.leftHapticSamples.size(); ++at) {
+                message.leftHapticSamples[at] = message.rightHapticSamples[at] = 10000;
+            }
+            gate.handle(message, [&](const DualSenseFeedback& feedback) {
+                for (std::size_t at = 0; at < feedback.leftHapticSamples.size(); ++at, ++released) {
+                    if (released != hitAt) continue;
+                    highest = {feedback.leftHapticSamples[at], feedback.rightHapticSamples[at]};
+                }
+            });
+        }
+        return highest;
+    };
+    const std::array<double, 2> still{1e-5, 1e-5};
+    const auto left = felt(0.25, {0.04, 0.0004}, {}, 2150);
+    assert(left[0] > 13000 && left[1] > 3000 && left[1] < 4000);
+    const auto right = felt(0.25, {0.0004, 0.04}, {}, 2150);
+    assert(std::abs(right[1] - left[0]) <= 2 && std::abs(right[0] - left[1]) <= 2);
+    const auto middle = felt(0.25, {0.04, 0.04}, {}, 2150);
+    assert(middle[0] == middle[1] && std::abs(middle[0] - 10000) < 10);
+    const auto off = felt(1.0, {0.04, 0.0004}, {}, 2150);
+    assert(off[0] == off[1]);
+    const auto passing = felt(0.25, still, {1e-6, 1e-4}, 4000, 3000);
+    assert(passing[1] > 13000 && passing[0] < 4000);
+    const auto around = felt(0.25, still, {1e-4, 1.2e-4}, 4000, 3000);
+    assert(around[0] == around[1]);
+    const auto staying = felt(0.25, still, {1e-6, 1e-4}, 7500, 3000);
+    assert(staying[1] > 13000 && staying[0] < 4000);
+    std::array<int, 2> before{14000, 0};
+    for (std::uint32_t at = 6500; at <= 12500; at += 500) {
+        const auto now = felt(0.25, still, {1e-6, 1e-4}, at, 1000);
+        assert(now[1] <= before[0] + 2 && now[0] >= before[1] - 2 && now[0] - before[1] < (before[1] == 0 ? 6000 : 1500));
+        before = {now[1], now[0]};
+    }
+    const auto settled = felt(0.25, still, {1e-6, 1e-4}, 13000, 1000);
+    assert(settled[0] > 9000 && settled[1] < 11000);
+}
+
 } // namespace
 
 int main() {
+    testTheEngineIsGrainy();
+    testStepsAreNotAllTheSame();
+    testTheFarHandIsSofter();
     testJoinedNetworksAnswerLikeEachOne();
     testNetworksInOneFileStayApart();
     testReadsTheEffectOutputs();
@@ -1200,6 +1340,7 @@ int main() {
     testEffectsKeepTheirOrderOfStrength();
     testStepsAlternateBetweenTheGrips();
     testEngineNeedsToLast();
+    testEngineResumesSooner();
     testSwordFightsHaveNoEngine();
     testFaintStepsCountOnlyWhileWalking();
     testARunKeepsItsPace();

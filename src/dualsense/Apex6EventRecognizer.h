@@ -117,6 +117,7 @@ struct Apex6EventGateConfig {
     double rhythmFrequencyHz = 70.0;
     double rhythmDecayMs = 16.0;
     double effectStrength = 1.0;
+    double farHandLevel = 0.25;
     Apex6EffectVoicesConfig effects{};
 };
 
@@ -124,14 +125,23 @@ class Apex6EventGate {
 public:
     using Sink = std::function<void(const DualSenseFeedback&)>;
 
+    struct Texture {
+        std::array<double, 2> power{};
+        double deep = 0.0;
+        double crisp = 0.0;
+        std::array<double, 2> crispSides{};
+    };
+
     explicit Apex6EventGate(const Apex6EventGateConfig& config = {});
 
     void addScores(const std::vector<float>& scores, const std::vector<float>& rhythm = {},
                    const std::vector<Apex6EffectScores>& effects = {});
     void addSound(double left, double right);
+    void addTexture(const Texture& texture) { textures_.push_back(texture); }
     void addGearShift(std::uint64_t atMs);
     void handle(const DualSenseFeedback& feedback, const Sink& sink, const DualSenseFeedback* rhythm = nullptr);
     [[nodiscard]] double delayMs() const noexcept;
+    [[nodiscard]] double side() const noexcept { return side_; }
     [[nodiscard]] double openPercent() const noexcept;
     [[nodiscard]] double beatsPerSecond() const noexcept;
     [[nodiscard]] const Apex6EffectVoices& voices() const noexcept { return voices_; }
@@ -144,16 +154,23 @@ private:
     };
 
     struct Thump {
+        std::size_t shape = 0;
         std::size_t age = 0;
         double left = 0.0;
         double right = 0.0;
     };
 
     static constexpr std::size_t kThumpSamples = 70;
+    static constexpr std::size_t kThumpShapes = 4;
+    static constexpr std::size_t kCrispSamples = 40;
     static constexpr std::size_t kLevelBefore = 15;
     static constexpr std::size_t kLevelAfter = 50;
+    static constexpr std::size_t kSideAhead = 30;
 
     void release(Pending pending, const Sink& sink);
+    void followSide() noexcept;
+    [[nodiscard]] double crispness() const noexcept;
+    void leanToSide(std::int16_t& left, std::int16_t& right) noexcept;
     void startThump(const Pending& pending, std::size_t index);
     [[nodiscard]] bool followsGallop() noexcept;
     void followCertainty(double open, double level) noexcept;
@@ -185,11 +202,25 @@ private:
     std::uint64_t certainSamples_ = 0;
     bool starved_ = false;
     Apex6BeatDetector detector_;
-    std::array<double, kThumpSamples> thumpShape_{};
+    std::array<std::array<double, kThumpSamples>, kThumpShapes> thumpShapes_{};
+    std::size_t nextThump_ = 0;
+    std::array<Apex6GrainNoise, 2> blastGrain_{Apex6GrainNoise(0x2545F491U), Apex6GrainNoise(0x5BD1E995U)};
+    std::array<double, 2> blastLevel_{};
     std::vector<Thump> thumps_;
     Apex6EffectVoices voices_;
     std::deque<std::array<double, 2>> rhythmHistory_;
     std::deque<std::array<double, 2>> sound_;
+    std::deque<Texture> textures_;
+    Texture usualTexture_{};
+    std::array<double, 2> sideNear_{};
+    std::array<double, 2> sideLasting_{};
+    double side_ = 0.0;
+    double sideFree_ = 1.0;
+    double stepFree_ = 1.0;
+    double stayed_ = 0.0;
+    double stayedSide_ = 0.0;
+    std::uint64_t lastFelt_ = 0;
+    std::uint64_t footUntil_ = 0;
     Apex6UsualLoudness usual_;
     std::deque<std::uint64_t> gearShifts_;
 };

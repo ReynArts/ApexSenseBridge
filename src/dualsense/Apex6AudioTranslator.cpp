@@ -68,6 +68,12 @@ Apex6AudioTranslator::Apex6AudioTranslator(const Apex6TranslatorConfig& config)
     for (std::size_t stage = 0; stage < low_.size(); ++stage) {
         low_[stage] = makeLowPass(rate, config_.lowPassHz, kButterworth8Q[stage]);
     }
+    for (std::size_t stage = 0; stage < midLowPass_.size(); ++stage) {
+        midLowPass_[stage] = makeLowPass(rate, config_.midHighHz, kButterworth8Q[stage]);
+    }
+    midHighPass_[0] = makeHighPass(rate, config_.lowPassHz, kButterworth4Q1);
+    midHighPass_[1] = makeHighPass(rate, config_.lowPassHz, kButterworth4Q2);
+    midGain_ = decibelsToGain(config_.midGainDb);
     lowGain_ = decibelsToGain(config_.lowGainDb);
     attackCoefficient_ = followerCoefficient(config_.attackMs, rate);
     lowReleaseCoefficient_ = followerCoefficient(config_.lowEnvelopeReleaseMs, rate);
@@ -115,6 +121,8 @@ void Apex6AudioTranslator::reset() noexcept {
     lowEnvelope_ = 0.0;
     lowBackground_ = {};
     for (auto& biquad : low_) biquad.z1 = biquad.z2 = 0.0;
+    for (auto& biquad : midHighPass_) biquad.z1 = biquad.z2 = 0.0;
+    for (auto& biquad : midLowPass_) biquad.z1 = biquad.z2 = 0.0;
     for (auto& band : bands_) {
         for (auto& biquad : band.highPass) biquad.z1 = biquad.z2 = 0.0;
         for (auto& biquad : band.lowPass) biquad.z1 = biquad.z2 = 0.0;
@@ -127,7 +135,7 @@ void Apex6AudioTranslator::reset() noexcept {
 
 double Apex6AudioTranslator::emit(const Moment& moment) noexcept {
     const bool focused = config_.eventFocus > 0.0;
-    double sum = moment.low * lowGain_;
+    double sum = moment.low * lowGain_ + (config_.midEnabled ? moment.mid * midGain_ : 0.0);
     if (focused) {
         sum *= lowBackground_.keep(moment.lowEnvelope, tracker_);
     }
@@ -170,10 +178,13 @@ void Apex6AudioTranslator::analyse(const float* input, std::size_t count, std::v
     if (!valid()) return;
     moments.reserve(moments.size() + count / decimation_ + 1);
     double lowValue = 0.0;
+    double midValue = 0.0;
     for (std::size_t index = 0; index < count; ++index) {
         const double x = static_cast<double>(input[index]);
         lowValue = x;
         for (auto& biquad : low_) lowValue = biquad.step(lowValue);
+        midValue = midHighPass_[1].step(midHighPass_[0].step(x));
+        for (auto& biquad : midLowPass_) midValue = biquad.step(midValue);
         const double lowRectified = std::fabs(lowValue);
         lowEnvelope_ += (lowRectified > lowEnvelope_ ? attackCoefficient_ : lowReleaseCoefficient_) *
                         (lowRectified - lowEnvelope_);
@@ -188,7 +199,7 @@ void Apex6AudioTranslator::analyse(const float* input, std::size_t count, std::v
         if (++counter_ == decimation_) {
             counter_ = 0;
             moments.push_back({lowValue, lowEnvelope_,
-                               {bands_[0].envelope, bands_[1].envelope, bands_[2].envelope}});
+                               {bands_[0].envelope, bands_[1].envelope, bands_[2].envelope}, midValue});
         }
     }
 }

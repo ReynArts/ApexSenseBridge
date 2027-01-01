@@ -36,6 +36,9 @@ struct Apex6TranslatorConfig {
     double backgroundFallDbPerSecond = 12.0;
     double sustainedMs = 2500.0;
     double lowEnvelopeReleaseMs = 60.0;
+    double midHighHz = 420.0;
+    double midGainDb = 0.0;
+    bool midEnabled = false;
 };
 
 class Apex6AudioTranslator {
@@ -50,6 +53,7 @@ public:
         double low = 0.0;
         double lowEnvelope = 0.0;
         std::array<double, 3> envelopes{};
+        double mid = 0.0;
     };
 
     void render(const float* input, std::size_t count, std::vector<double>& output);
@@ -116,6 +120,9 @@ private:
     std::size_t decimation_ = 0;
     std::size_t counter_ = 0;
     std::array<Biquad, 4> low_{};
+    std::array<Biquad, 2> midHighPass_{};
+    std::array<Biquad, 4> midLowPass_{};
+    double midGain_ = 1.0;
     double lowGain_ = 1.0;
     double attackCoefficient_ = 0.0;
     double lowEnvelope_ = 0.0;
