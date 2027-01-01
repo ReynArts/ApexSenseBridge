@@ -34,10 +34,12 @@ namespace ApexSenseBridgeTray
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
         private RegisteredWaitHandle showDashboardWait;
+        private volatile bool sessionEnding;
 
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            SessionEnding += OnSessionEnding;
 
             AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {
@@ -234,6 +236,7 @@ namespace ApexSenseBridgeTray
 
                 sessionManager.SessionStopped += (reason) =>
                 {
+                    if (sessionEnding) return;
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try
@@ -879,6 +882,38 @@ namespace ApexSenseBridgeTray
             if (notifyIcon != null) notifyIcon.Dispose();
             if (singleInstanceMutex != null) singleInstanceMutex.Dispose();
             base.OnExit(e);
+        }
+
+        // Windows logoff/shutdown terminates processes before the engine's
+        // watchdog can restore HidHide. Stop the bridge synchronously so the
+        // engine restores the previous HidHide state before the session ends;
+        // otherwise the next boot can start with the session blacklist active,
+        // hiding the physical Apex while Windows installs or binds its drivers.
+        private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+        {
+            sessionEnding = true;
+            try
+            {
+                if (sessionManager != null && sessionManager.IsSessionActive)
+                {
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[Shutdown] Windows session ending; stopping the bridge to restore HidHide.");
+                    sessionManager.StopSession("Windows session ending");
+                    AppLog.WriteLine(
+                        "tray_detection.log",
+                        "[Shutdown] Bridge stop completed.");
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[Shutdown] Could not stop the bridge cleanly: " + ex.Message);
+                }
+                catch { }
+            }
         }
         private static void ModernizeMenuWindow(ToolStripDropDown menu)
         {
