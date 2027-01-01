@@ -18,6 +18,13 @@
 
 ### Fixes
 
+- **The bridge stops normally when a game closes while Resonance listens to it.** When
+  Windows did not let ApexSenseBridge watch the game process, which seems to be the case
+  with Call of Duty, the bridge kept reading empty sound without end, used a whole processor
+  core and ignored the stop request. The Tray then had to end it after 15 seconds. Resonance
+  now notices that the sound has ended. 1.3.0-beta.2 has this problem too. **Reproduced and
+  fixed with simulated games, not yet checked with Call of Duty.**
+- **The Tray shows the right Resonance version.** It still said prev 11.
 - **APEX 5: triggers held together no longer let go by themselves during a short input
   silence** ([#80](https://github.com/ReynArts/ApexSenseBridge/issues/80), reported by
   lenfr1). When the controller stopped sending its separate trigger values for more than a

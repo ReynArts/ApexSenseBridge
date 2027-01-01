@@ -603,7 +603,7 @@
   "Loc_AudioDeviceUnavailable": "保存的设备未连接",
   "Loc_AudioDevicesFailed": "无法加载音频设备",
   "Loc_AudioHapticsTitle": "Resonance",
-  "Loc_AudioHapticsIntro": "Resonance 1 prev 11. 仅限 APEX 6 Pro。不会录制或发送任何内容。受支持的游戏默认关闭，可在该游戏的选项中更改。",
+  "Loc_AudioHapticsIntro": "Resonance 1 prev 13. 仅限 APEX 6 Pro。不会录制或发送任何内容。受支持的游戏默认关闭，可在该游戏的选项中更改。",
   "Loc_AudioHapticsEnable": "把游戏声音转换为振动",
   "Loc_AudioHapticsStrength": "强度",
   "Loc_AudioHapticsDelay": "延迟",

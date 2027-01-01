@@ -603,7 +603,7 @@
   "Loc_AudioDeviceUnavailable": "El dispositivo guardado no está conectado",
   "Loc_AudioDevicesFailed": "No se pudieron cargar los dispositivos de audio",
   "Loc_AudioHapticsTitle": "Resonance",
-  "Loc_AudioHapticsIntro": "Resonance 1 prev 11. APEX 6 Pro. No se graba ni se envía nada. Juegos compatibles: desactivado por defecto, se cambia en las opciones del juego.",
+  "Loc_AudioHapticsIntro": "Resonance 1 prev 13. APEX 6 Pro. No se graba ni se envía nada. Juegos compatibles: desactivado por defecto, se cambia en las opciones del juego.",
   "Loc_AudioHapticsEnable": "Convertir el sonido del juego en vibraciones",
   "Loc_AudioHapticsStrength": "Intensidad",
   "Loc_AudioHapticsDelay": "Retardo",

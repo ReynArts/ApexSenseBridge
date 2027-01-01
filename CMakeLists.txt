@@ -581,6 +581,18 @@ if(BUILD_TESTING)
     add_test(NAME physical_input_freshness
              COMMAND ApexSenseBridgePhysicalInputFreshnessTests)
 
+    add_executable(ApexSenseBridgeAudioFloodDetectorTests
+        tests/test_audio_flood_detector.cpp
+    )
+    target_include_directories(ApexSenseBridgeAudioFloodDetectorTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgeAudioFloodDetectorTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgeAudioFloodDetectorTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME audio_flood_detector
+             COMMAND ApexSenseBridgeAudioFloodDetectorTests)
+
     add_executable(ApexSenseBridgeStrengthChangeLogTests
         tests/test_strength_change_log.cpp
     )

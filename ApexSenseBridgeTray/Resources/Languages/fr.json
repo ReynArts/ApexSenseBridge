@@ -603,7 +603,7 @@
   "Loc_AudioDeviceUnavailable": "Le périphérique enregistré n'est pas connecté",
   "Loc_AudioDevicesFailed": "Impossible de charger les périphériques audio",
   "Loc_AudioHapticsTitle": "Resonance",
-  "Loc_AudioHapticsIntro": "Resonance 1 prev 11. APEX 6 Pro. Rien n'est enregistré ni envoyé. Jeux pris en charge : désactivé par défaut, à changer dans les options du jeu.",
+  "Loc_AudioHapticsIntro": "Resonance 1 prev 13. APEX 6 Pro. Rien n'est enregistré ni envoyé. Jeux pris en charge : désactivé par défaut, à changer dans les options du jeu.",
   "Loc_AudioHapticsEnable": "Transformer le son du jeu en vibrations",
   "Loc_AudioHapticsStrength": "Force",
   "Loc_AudioHapticsDelay": "Décalage",

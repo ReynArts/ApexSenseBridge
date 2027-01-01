@@ -1,5 +1,7 @@
 #include "platform/ProcessAudioCapture.h"
 
+#include "platform/AudioFloodDetector.h"
+
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -127,6 +129,7 @@ struct ProcessAudioCapture::Impl {
     std::thread worker;
     std::atomic_bool running{false};
     std::atomic_bool exited{false};
+    AudioFloodDetector flood{kSampleRate};
     mutable std::mutex errorMutex;
     std::string error;
     std::atomic_uint64_t packets{0};
@@ -178,7 +181,18 @@ struct ProcessAudioCapture::Impl {
         return client->Start();
     }
 
-    [[nodiscard]] HRESULT drain() {
+    [[nodiscard]] bool ending() const noexcept {
+        if (WaitForSingleObject(stopEvent.get(), 0) == WAIT_OBJECT_0) return true;
+        return process && WaitForSingleObject(process.get(), 0) == WAIT_OBJECT_0;
+    }
+
+    void soundEnded(std::uint32_t processId) {
+        UniqueHandle found(OpenProcess(SYNCHRONIZE, FALSE, processId));
+        if (!found && GetLastError() == ERROR_INVALID_PARAMETER) exited.store(true);
+        else recordError("the game stopped sending its sound");
+    }
+
+    [[nodiscard]] HRESULT drain(bool& flooded) {
         UINT32 available = 0;
         HRESULT result = capture->GetNextPacketSize(&available);
         while (SUCCEEDED(result) && available != 0) {
@@ -215,6 +229,8 @@ struct ProcessAudioCapture::Impl {
                     std::chrono::steady_clock::now() - startedAt).count()));
             result = capture->ReleaseBuffer(count);
             if (!handled) return E_FAIL;
+            flooded = flood.observe(count, std::chrono::steady_clock::now());
+            if (flooded || ending()) return result;
             if (SUCCEEDED(result)) result = capture->GetNextPacketSize(&available);
         }
         return result;
@@ -250,9 +266,14 @@ struct ProcessAudioCapture::Impl {
                                      HRESULT_FROM_WIN32(GetLastError())));
                 break;
             }
-            const HRESULT result = drain();
+            bool flooded = false;
+            const HRESULT result = drain(flooded);
             if (FAILED(result)) {
                 recordError(describe("reading process audio", result));
+                break;
+            }
+            if (flooded) {
+                soundEnded(processId);
                 break;
             }
         }
