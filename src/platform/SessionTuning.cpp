@@ -33,6 +33,18 @@ SessionTuningChange interpretSessionTuningRequest(
     change.triggerEffectsOff = flagValue(request.triggerEffectsOff);
     change.touchpadProfile = boundedValue(request.touchpadProfile, limits.maxTouchpadProfile);
     change.apexProfileSlot = boundedValue(request.apexProfileSlot, limits.maxApexSlot);
+    if (request.touchpadStickConfig != 0 &&
+        request.touchpadStickConfig != kSessionTuningKeep &&
+        (request.touchpadStickConfig & kSessionTuningTouchpadStickFlag) != 0) {
+        const auto mode = (request.touchpadStickConfig >> 16) & 0xFFU;
+        const auto buttons = request.touchpadStickConfig & 0xFFU;
+        if (mode <= limits.maxTouchpadStickMode) {
+            change.touchpadStickMode = mode;
+            change.touchpadStickButtons = buttons;
+            change.touchpadStickToggle =
+                (request.touchpadStickConfig & kSessionTuningTouchpadStickToggleFlag) != 0;
+        }
+    }
     return change;
 }
 

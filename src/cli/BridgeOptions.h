@@ -47,9 +47,20 @@ struct BridgeCommandOptions {
     bool verifyVirtualInput = false;
     asb::dualsense::TouchpadGestureProfile touchpadProfile =
         asb::dualsense::TouchpadGestureProfile::None;
+    // APEX 6 only: while LM/RM, M1-M4, FN or TURBO is held, map stick
+    // movement to virtual DualSense touchpad contacts. Center = left stick
+    // touch 1, right stick touch 2, both from the centre and usable together;
+    // Split = left stick left side, right stick right.
     asb::dualsense::TouchpadStickMode touchpadStickMode =
         asb::dualsense::TouchpadStickMode::Off;
-    std::uint16_t touchpadStickButtons = asb::dualsense::kTouchpadStickButtonFn;
+    // Which expansion buttons arm the stick touchpad: one or several of
+    // M1..M4, LM, RM, FN, TURBO (canonical bits; default FN).
+    std::uint16_t touchpadStickButtons =
+        asb::dualsense::kTouchpadStickButtonFn;
+    // Hold = touchpad active only while a selected button is held;
+    // Toggle = a fresh press switches it on/off until pressed again.
+    asb::dualsense::TouchpadStickActivation touchpadStickActivation =
+        asb::dualsense::TouchpadStickActivation::Hold;
     unsigned int hapticThresholdPercent = 12;
     unsigned int triggerStrengthPercent = 100;
     unsigned int vibrationStrengthPercent = 100;

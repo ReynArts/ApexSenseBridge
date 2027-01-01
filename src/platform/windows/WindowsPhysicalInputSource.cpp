@@ -601,7 +601,7 @@ public:
             switch (flydigi::apex6::parseOperatorReport(
                 std::span<const std::uint8_t>(report_.data(), bytesRead), raw,
                 operatorTriggers)) {
-            case flydigi::apex6::OperatorParse::Motion:
+            case flydigi::apex6::OperatorParse::Motion: {
                 latest_ = flydigi::apex6::convertMotion(raw, calibration_);
                 latestTriggers_ = Apex6VendorTriggers{
                     operatorTriggers.left, operatorTriggers.right, now};
@@ -610,6 +610,7 @@ public:
                 lastAt_ = now;
                 ++states_;
                 break;
+            }
             case flydigi::apex6::OperatorParse::InvalidChecksum:
                 ++parseFailures_;
                 break;
@@ -805,17 +806,18 @@ public:
                          std::uint8_t chargeState) noexcept override {
         mappedGamepad_->setBatteryState(batteryPercent, chargeState);
     }
-    void setApex6Identity(std::uint8_t deviceType,
-                          std::uint16_t firmwareMain) noexcept override {
+    void setApex6Identity(std::uint8_t deviceType, std::uint16_t firmwareMain) noexcept override {
         if (motionStream_) {
             motionStream_->setCalibration(
                 flydigi::apex6::calibrationFor(deviceType, firmwareMain));
         }
     }
     [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {
-        return motionStream_
-            ? motionStream_->touchpadStickButtonMask(std::chrono::steady_clock::now())
-            : std::uint16_t{0};
+        return dualsense::touchpadStickButtonMaskOrNone(
+            motionStream_ != nullptr,
+            motionStream_ ? motionStream_->touchpadStickButtonMask(
+                                std::chrono::steady_clock::now())
+                          : 0);
     }
 
 private:
@@ -1173,6 +1175,34 @@ public:
         currentChargeState_.store(chargeState, std::memory_order_relaxed);
         mappedGamepad_->setBatteryState(batteryPercent, chargeState);
     }
+    [[nodiscard]] std::uint16_t touchpadStickButtonMask() const noexcept override {
+        const auto now = std::chrono::steady_clock::now();
+        if (!lastVendorStateAt_ ||
+            now - *lastVendorStateAt_ > std::chrono::milliseconds(250)) {
+            return 0;
+        }
+        auto mask = latestTouchpadStickButtons_;
+        if (now < turboLatchUntil_) {
+            // APEX 5 reports TURBO as a single-frame pulse even while the key
+            // stays held. Latch it for a short gesture window; any deflected
+            // stick keeps the latch alive until the stick returns to centre.
+            mask = static_cast<std::uint16_t>(
+                mask | dualsense::kTouchpadStickButtonTurbo);
+            if (lastMappedState_) {
+                const auto deflected = [](std::uint8_t value) {
+                    return value <= 105 || value >= 151; // 0.18 * 127 ≈ 23
+                };
+                if (deflected(lastMappedState_->lx) ||
+                    deflected(lastMappedState_->ly) ||
+                    deflected(lastMappedState_->rx) ||
+                    deflected(lastMappedState_->ry)) {
+                    turboLatchUntil_ =
+                        now + std::chrono::milliseconds(600);
+                }
+            }
+        }
+        return mask;
+    }
 
 private:
     Apex5DualHidPhysicalInputSource(
@@ -1246,6 +1276,14 @@ private:
             return false;
         }
         const auto decodedAt = std::chrono::steady_clock::now();
+        if (const auto stickButtons = flydigi::decodeApex5TouchpadStickButtons(
+                std::span<const std::uint8_t>(report_.data(), bytesRead))) {
+            latestTouchpadStickButtons_ = *stickButtons;
+            if ((*stickButtons & dualsense::kTouchpadStickButtonTurbo) != 0) {
+                turboLatchUntil_ =
+                    decodedAt + std::chrono::milliseconds(1500);
+            }
+        }
         lastVendorState_ = *decoded;
         lastVendorStateAt_ = decodedAt;
         independentTriggerFreshness_.observe(decodedAt);
@@ -1346,6 +1384,8 @@ private:
     std::optional<dualsense::DualSenseInputState> lastMappedState_;
     bool mappedInputObserved_ = false;
     bool xinputFallbackActive_ = false;
+    std::uint16_t latestTouchpadStickButtons_ = 0;
+    mutable std::chrono::steady_clock::time_point turboLatchUntil_{};
 };
 
 class XInputPhysicalInputSource final : public PhysicalInputSource {

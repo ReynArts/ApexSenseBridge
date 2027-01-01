@@ -174,6 +174,7 @@ if(BUILD_TESTING)
         src/flydigi/Apex5Input.cpp
         src/flydigi/Apex5Protocol.cpp
         src/platform/XInputMapping.cpp
+        src/dualsense/TouchpadStickMapper.cpp
     )
     target_include_directories(ApexSenseBridgeTests PRIVATE src)
     if(MSVC)

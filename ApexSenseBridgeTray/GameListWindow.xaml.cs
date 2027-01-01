@@ -52,6 +52,7 @@ namespace ApexSenseBridgeTray
         private bool windowClosed;
         private const int CoverPrefetchRows = 2;
         private bool updatingEffectSettings;
+        private bool updatingTouchpadStickButtons;
         private bool preparedLaunchPending;
         private bool viewInitialized;
         private Brush hintErrorBrush;
@@ -521,7 +522,7 @@ namespace ApexSenseBridgeTray
             // Only the capabilities of the identified controller are shown (and therefore navigable).
             var items = new FrameworkElement[]
             {
-                TileSettingSyncLightbar, RowLightbarBrightness, TileSettingZoneEmulation, TileSettingApex6Rate2kHz, TileStickTouchpadMode, TileStickTouchpadButton, RowTriggerStrength, RowVibrationStrength,
+                TileSettingSyncLightbar, RowLightbarBrightness, TileSettingZoneEmulation, TileSettingApex6Rate2kHz, TileSettingTouchpadStick, TileSettingTouchpadActivation, RowTriggerStrength, RowVibrationStrength,
                 RowGyroStrength, RowGyroYawStrength, RowVibrationThreshold, RowGripVibrations,
                 TileSpeakerAudioRouting, RowAudioGain, TileMicrophoneAudioRouting
             }.Where(item => item != null);
@@ -1099,8 +1100,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingApex6Rate2kHz) OnSettingApex6Rate2kHzToggled(null, null);
                 else if (item == TileSettingLanguage) OpenLanguagePicker();
                 else if (item == RowGripVibrations) ToggleGripVibrations();
-                else if (item == TileStickTouchpadMode) OnStickTouchpadModeClick(null, null);
-                else if (item == TileStickTouchpadButton) OnStickTouchpadButtonClick(null, null);
+                else if (item == TileSettingTouchpadStick) OnSettingTouchpadStickModeClick(null, null);
+                else if (item == TileSettingTouchpadActivation) OnSettingTouchpadActivationClick(null, null);
                 else if (item == TileSpeakerAudioRouting) ToggleSpeakerAudioRouting();
                 else if (item == TileMicrophoneAudioRouting) ToggleMicrophoneAudioRouting();
                 else if (item is Button button) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -3212,7 +3213,23 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingSyncLightbar, DotSettingSyncLightbar, displayed.SyncLightbar);
             UpdateSettingToggle(BadgeSettingZoneEmulation, DotSettingZoneEmulation, settings.ZoneEmulation);
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
-            UpdateStickTouchpadView();
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            bool touchpadSupported = touchpadModel != null;
+            if (PnlTouchpadStickSettings != null)
+            {
+                PnlTouchpadStickSettings.Visibility = touchpadSupported ? Visibility.Visible : Visibility.Collapsed;
+            }
+            if (touchpadSupported && TxtSettingTouchpadStickMode != null)
+            {
+                TxtSettingTouchpadStickMode.Text = TouchpadStickModeLabel(
+                    settings.GetTouchpadStickMode(touchpadModel));
+            }
+            if (touchpadSupported && TxtSettingTouchpadActivation != null)
+            {
+                TxtSettingTouchpadActivation.Text = TouchpadStickActivationLabel(
+                    settings.GetTouchpadStickActivation(touchpadModel));
+            }
+            UpdateTouchpadStickButtonsView();
 
             if (PnlSettingCriteria != null)
             {
@@ -3314,28 +3331,121 @@ namespace ApexSenseBridgeTray
             OnGripVibrationsChanged(ChkGripVibrations, null);
         }
 
-        private void UpdateStickTouchpadView()
+        private void OnSettingTouchpadStickModeClick(object sender, MouseButtonEventArgs e)
         {
-            bool available = lastControllerStatus == "apex6";
-            string mode = TraySettings.NormalizeChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes);
-            TileStickTouchpadMode.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
-            TileStickTouchpadButton.Visibility = available && mode != "off" ? Visibility.Visible : Visibility.Collapsed;
-            TxtStickTouchpadMode.Text = LocalizationManager.Get("Loc_StickTouchpadMode_" + mode);
-            TxtStickTouchpadButton.Text = TraySettings.NormalizeChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons);
+            if (settings == null) return;
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (touchpadModel == null) return;
+            string mode = TraySettings.NormalizeTouchpadStickMode(settings.GetTouchpadStickMode(touchpadModel));
+            settings.SetTouchpadStickMode(touchpadModel,
+                mode == "center" ? "split" : mode == "split" ? "off" : mode == "right" ? "center" : "right");
+            settings.Save();
+            UpdateSettingsView();
+            ApplyLiveTuningToSession();
         }
 
-        private void OnStickTouchpadModeClick(object sender, MouseButtonEventArgs e)
+        private void OnSettingTouchpadActivationClick(object sender, MouseButtonEventArgs e)
         {
-            settings.StickTouchpadMode = TraySettings.NextChoice(settings.StickTouchpadMode, TraySettings.StickTouchpadModes);
+            if (settings == null) return;
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (touchpadModel == null) return;
+            string activation = TraySettings.NormalizeTouchpadStickActivation(
+                settings.GetTouchpadStickActivation(touchpadModel));
+            // Two modes: "hold" (active only while a modifier button is held) and
+            // "toggle" (a fresh press switches the touchpad on/off).
+            settings.SetTouchpadStickActivation(touchpadModel,
+                activation == "toggle" ? "hold" : "toggle");
             settings.Save();
-            UpdateStickTouchpadView();
+            UpdateSettingsView();
+            ApplyLiveTuningToSession();
         }
 
-        private void OnStickTouchpadButtonClick(object sender, MouseButtonEventArgs e)
+        private void UpdateTouchpadStickButtonsView()
         {
-            settings.StickTouchpadButton = TraySettings.NextChoice(settings.StickTouchpadButton, TraySettings.StickTouchpadButtons);
+            if (PnlTouchpadStickButtons == null || TglTouchpadLM == null) return;
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (settings == null || touchpadModel == null)
+            {
+                PnlTouchpadStickButtons.IsEnabled = false;
+                PnlTouchpadStickButtons.Opacity = 0.45;
+                return;
+            }
+            string mode = settings.GetTouchpadStickMode(touchpadModel);
+            string buttons = settings.GetTouchpadStickButtons(touchpadModel);
+            bool enabled = TraySettings.NormalizeTouchpadStickMode(mode) != "off";
+            updatingTouchpadStickButtons = true;
+            try
+            {
+                TglTouchpadLM.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "LM");
+                TglTouchpadRM.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "RM");
+                TglTouchpadM1.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M1");
+                TglTouchpadM2.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M2");
+                TglTouchpadM3.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M3");
+                TglTouchpadM4.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "M4");
+                TglTouchpadFN.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "FN");
+                TglTouchpadTURBO.IsChecked = TraySettings.TouchpadStickButtonSelected(buttons, "TURBO");
+            }
+            finally
+            {
+                updatingTouchpadStickButtons = false;
+            }
+            PnlTouchpadStickButtons.IsEnabled = enabled;
+            PnlTouchpadStickButtons.Opacity = enabled ? 1.0 : 0.45;
+            if (TileSettingTouchpadActivation != null)
+            {
+                TileSettingTouchpadActivation.IsEnabled = enabled;
+                TileSettingTouchpadActivation.Opacity = enabled ? 1.0 : 0.45;
+            }
+        }
+
+        private void OnTouchpadStickButtonChanged(object sender, RoutedEventArgs e)
+        {
+            if (updatingTouchpadStickButtons || settings == null) return;
+            string touchpadModel = TraySettings.TouchpadStickModelKey(lastControllerStatus);
+            if (touchpadModel == null) return;
+            var names = new List<string>();
+            if (TglTouchpadLM.IsChecked == true) names.Add("LM");
+            if (TglTouchpadRM.IsChecked == true) names.Add("RM");
+            if (TglTouchpadM1.IsChecked == true) names.Add("M1");
+            if (TglTouchpadM2.IsChecked == true) names.Add("M2");
+            if (TglTouchpadM3.IsChecked == true) names.Add("M3");
+            if (TglTouchpadM4.IsChecked == true) names.Add("M4");
+            if (TglTouchpadFN.IsChecked == true) names.Add("FN");
+            if (TglTouchpadTURBO.IsChecked == true) names.Add("TURBO");
+            string next = names.Count == 0
+                ? "none"
+                : TraySettings.NormalizeTouchpadStickButtons(string.Join(",", names));
+            // At least one modifier must stay selected while the feature is on.
+            if (next == "none" &&
+                TraySettings.NormalizeTouchpadStickMode(settings.GetTouchpadStickMode(touchpadModel)) != "off")
+            {
+                UpdateTouchpadStickButtonsView();
+                return;
+            }
+            settings.SetTouchpadStickButtons(touchpadModel, next);
             settings.Save();
-            UpdateStickTouchpadView();
+            UpdateSettingsView();
+            ApplyLiveTuningToSession();
+        }
+
+        private static string TouchpadStickActivationLabel(string activation)
+        {
+            switch (TraySettings.NormalizeTouchpadStickActivation(activation))
+            {
+                case "toggle": return LocalizationManager.Get("Loc_TouchpadStickActivationToggle");
+                default: return LocalizationManager.Get("Loc_TouchpadStickActivationHold");
+            }
+        }
+
+        private static string TouchpadStickModeLabel(string mode)
+        {
+            switch (TraySettings.NormalizeTouchpadStickMode(mode))
+            {
+                case "off": return LocalizationManager.Get("Loc_TouchpadStickModeOff");
+                case "right": return LocalizationManager.Get("Loc_StickTouchpadMode_right");
+                case "split": return LocalizationManager.Get("Loc_TouchpadStickModeSplit");
+                default: return LocalizationManager.Get("Loc_TouchpadStickModeCenter");
+            }
         }
 
         private void UpdateAudioSettingsView()

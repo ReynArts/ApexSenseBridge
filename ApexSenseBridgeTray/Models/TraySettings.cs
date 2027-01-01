@@ -70,8 +70,29 @@ namespace ApexSenseBridgeTray.Models
         public int HapticThresholdPercent { get; set; }
         public int TriggerStrengthPercent { get; set; }
         public int VibrationStrengthPercent { get; set; }
-        public string StickTouchpadMode { get; set; }
-        public string StickTouchpadButton { get; set; }
+        // APEX 6: hold LM/RM, M1-M4, FN (quick profile switch) or TURBO and
+        // move a stick to drive the virtual DualSense touchpad.
+        // "center" = one touch from the centre, "split" = left stick left side
+        // and right stick right side, "off" = disabled.
+        public string TouchpadStickMode { get; set; }
+        // Which expansion buttons arm the stick touchpad: one or several of
+        // M1..M4, LM, RM, FN, TURBO. Canonical comma-separated list; "none"
+        // means no button arms it (the mode "off" is preferred for disabling).
+        public string TouchpadStickButtons { get; set; }
+        // How the selected modifier button(s) activate the stick touchpad:
+        // "hold" = active only while a selected button is held (default),
+        // "toggle" = a fresh press switches it on/off; the button can be
+        // released and the touchpad stays armed until pressed again.
+        public string TouchpadStickActivation { get; set; }
+        // Per-model stick-touchpad preferences, keyed by verified model
+        // ("apex5", "apex6"). The legacy scalar fields above remain for
+        // migration and as the CLI fallback; the UI and live tuning read the
+        // entry of the currently connected model.
+        public Dictionary<string, string> TouchpadStickModesByModel { get; set; }
+        public Dictionary<string, string> TouchpadStickButtonsByModel { get; set; }
+        public Dictionary<string, string> TouchpadStickActivationsByModel { get; set; }
+        public string StickTouchpadMode { get { return TouchpadStickMode; } set { TouchpadStickMode = value; } }
+        public string StickTouchpadButton { get { return TouchpadStickButtons; } set { TouchpadStickButtons = value; } }
         public bool SpeakerAudioRoutingEnabled { get; set; }
         public string SpeakerAudioOutputDeviceId { get; set; }
         public int SpeakerAudioGainPercent { get; set; }
@@ -186,13 +207,22 @@ namespace ApexSenseBridgeTray.Models
             if (!IsCalibrationModel(model)) return null;
             var calibration = GetControllerCalibration(model);
             var tuning = GetGameTuning(gameTitle);
+            string touchpadModel = TouchpadStickModelKey(model);
             int trigger = tuning != null ? tuning.TriggerStrengthPercent : calibration.TriggerStrengthPercent;
             int vibration = tuning != null ? tuning.VibrationStrengthPercent : calibration.VibrationStrengthPercent;
             vibration = Math.Min(MaxVibrationPercent(model), vibration);
             return new SessionTuningChange
             {
                 TriggerStrengthPercent = (uint)Math.Max(0, Math.Min(MaxTriggerPercent(model), trigger)),
-                VibrationStrengthPercent = (uint)Math.Max(0, vibration)
+                VibrationStrengthPercent = (uint)Math.Max(0, vibration),
+                TouchpadStickMode = touchpadModel != null
+                    ? TouchpadStickModeOrdinal(GetTouchpadStickMode(touchpadModel))
+                    : 0u,
+                TouchpadStickButtons = touchpadModel != null
+                    ? TouchpadStickButtonBits(GetTouchpadStickButtons(touchpadModel))
+                    : 0u,
+                TouchpadStickToggle = touchpadModel != null &&
+                    string.Equals(GetTouchpadStickActivation(touchpadModel), "toggle", StringComparison.Ordinal)
             };
         }
 
@@ -209,6 +239,9 @@ namespace ApexSenseBridgeTray.Models
             HapticThresholdPercent = 12;
             TriggerStrengthPercent = 100;
             VibrationStrengthPercent = 100;
+            TouchpadStickMode = "off";
+            TouchpadStickButtons = DefaultTouchpadStickButtons;
+            TouchpadStickActivation = "hold";
             StickTouchpadMode = StickTouchpadModes[0];
             StickTouchpadButton = StickTouchpadButtons[0];
             SpeakerAudioRoutingEnabled = false;
@@ -555,6 +588,10 @@ namespace ApexSenseBridgeTray.Models
                     if (settings != null)
                     {
                         settings.ResetTransientState();
+                        settings.TouchpadStickMode = NormalizeTouchpadStickMode(settings.TouchpadStickMode);
+                        settings.TouchpadStickButtons = NormalizeTouchpadStickButtons(settings.TouchpadStickButtons);
+                        settings.TouchpadStickActivation = NormalizeTouchpadStickActivation(settings.TouchpadStickActivation);
+                        settings.EnsureTouchpadStickByModelDefaults();
                         settings.TriggerStrengthPercent = Math.Max(0, Math.Min(100, settings.TriggerStrengthPercent));
                         settings.VibrationStrengthPercent = Math.Max(0, Math.Min(200, settings.VibrationStrengthPercent));
                         settings.Apex4GyroStrengthPercent = Math.Max(25, Math.Min(400, settings.Apex4GyroStrengthPercent));
@@ -598,6 +635,246 @@ namespace ApexSenseBridgeTray.Models
             catch
             {
             }
+        }
+
+        internal static string NormalizeTouchpadStickMode(string mode)
+        {
+            switch ((mode ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "off": return "off";
+                case "split":
+                case "sides": return "split";
+                case "center": return "center";
+                case "right": return "right";
+                default: return "off";
+            }
+        }
+
+        // "hold" keeps the legacy behavior (touchpad active only while a selected
+        // modifier button is held). "toggle" makes a fresh press switch the
+        // stick touchpad on/off until the next press.
+        internal static string NormalizeTouchpadStickActivation(string value)
+        {
+            switch ((value ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "toggle":
+                case "press":
+                case "tap":
+                case "click":
+                case "switch":
+                    return "toggle";
+                case "hold":
+                case "held":
+                default:
+                    return "hold";
+            }
+        }
+
+        private static readonly string[] TouchpadStickButtonNames =
+            { "M1", "M2", "M3", "M4", "LM", "RM", "FN", "TURBO" };
+
+        internal static string DefaultTouchpadStickButtons
+        {
+            get { return "FN"; }
+        }
+
+        // Accepts "all", "none" or a comma/semicolon/space/plus separated list
+        // of button names (case-insensitive). Returns canonical order, "none"
+        // when nothing is selected, or FN when the value is empty or
+        // has no recognizable names.
+        internal static string NormalizeTouchpadStickButtons(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return DefaultTouchpadStickButtons;
+            var tokens = value.Split(new[] { ',', ';', ' ', '\t', '\r', '\n', '+', '|' },
+                StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length == 1 && string.Equals(tokens[0].Trim(), "all", StringComparison.OrdinalIgnoreCase))
+                return string.Join(",", TouchpadStickButtonNames);
+            bool none = false;
+            var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string raw in tokens)
+            {
+                string token = raw.Trim();
+                if (token.Length == 0) continue;
+                if (string.Equals(token, "none", StringComparison.OrdinalIgnoreCase)) { none = true; continue; }
+                if (string.Equals(token, "all", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (string name in TouchpadStickButtonNames) selected.Add(name);
+                    continue;
+                }
+                foreach (string name in TouchpadStickButtonNames)
+                {
+                    if (string.Equals(token, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selected.Add(name);
+                        break;
+                    }
+                }
+            }
+            if (selected.Count == 0) return none ? "none" : DefaultTouchpadStickButtons;
+            var ordered = new List<string>();
+            foreach (string name in TouchpadStickButtonNames)
+            {
+                if (selected.Contains(name)) ordered.Add(name);
+            }
+            return string.Join(",", ordered);
+        }
+
+        internal static bool TouchpadStickButtonSelected(string value, string buttonName)
+        {
+            string normalized = NormalizeTouchpadStickButtons(value);
+            if (normalized == "none") return false;
+            foreach (string name in normalized.Split(','))
+            {
+                if (string.Equals(name, buttonName, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        // Wire encoding shared with SessionTuning: 0 = Off, 1 = Center, 2 = Split.
+        internal static uint TouchpadStickModeOrdinal(string mode)
+        {
+            switch (NormalizeTouchpadStickMode(mode))
+            {
+                case "off": return 0u;
+                case "right": return 3u;
+                case "split": return 2u;
+                default: return 1u;
+            }
+        }
+
+        // Wire encoding shared with SessionTuning: bits 0..7 = M1,M2,M3,M4,LM,RM,FN,TURBO.
+        internal static uint TouchpadStickButtonBits(string value)
+        {
+            uint bits = 0u;
+            string normalized = NormalizeTouchpadStickButtons(value);
+            if (normalized == "none") return 0u;
+            foreach (string name in normalized.Split(','))
+            {
+                switch (name.Trim().ToUpperInvariant())
+                {
+                    case "M1": bits |= 1u << 0; break;
+                    case "M2": bits |= 1u << 1; break;
+                    case "M3": bits |= 1u << 2; break;
+                    case "M4": bits |= 1u << 3; break;
+                    case "LM": bits |= 1u << 4; break;
+                    case "RM": bits |= 1u << 5; break;
+                    case "FN": bits |= 1u << 6; break;
+                    case "TURBO": bits |= 1u << 7; break;
+                }
+            }
+            return bits;
+        }
+
+        // Only APEX 5 and APEX 6 / 6 Pro expose the expansion buttons used by
+        // the stick touchpad. APEX 4 must not show (or apply) these settings.
+        internal static string TouchpadStickModelKey(string model)
+        {
+            switch ((model ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "apex5": return "apex5";
+                case "apex6": return "apex6";
+                default: return null;
+            }
+        }
+
+        internal void EnsureTouchpadStickByModelDefaults()
+        {
+            TouchpadStickMode = NormalizeTouchpadStickMode(TouchpadStickMode);
+            TouchpadStickButtons = NormalizeTouchpadStickButtons(TouchpadStickButtons);
+            TouchpadStickActivation = NormalizeTouchpadStickActivation(TouchpadStickActivation);
+            if (TouchpadStickModesByModel == null)
+                TouchpadStickModesByModel = new Dictionary<string, string>();
+            if (TouchpadStickButtonsByModel == null)
+                TouchpadStickButtonsByModel = new Dictionary<string, string>();
+            if (TouchpadStickActivationsByModel == null)
+                TouchpadStickActivationsByModel = new Dictionary<string, string>();
+            foreach (string model in new[] { "apex5", "apex6" })
+            {
+                string mode;
+                TouchpadStickModesByModel[model] =
+                    TouchpadStickModesByModel.TryGetValue(model, out mode) && !string.IsNullOrWhiteSpace(mode)
+                        ? NormalizeTouchpadStickMode(mode)
+                        : TouchpadStickMode;
+                string buttons;
+                TouchpadStickButtonsByModel[model] =
+                    TouchpadStickButtonsByModel.TryGetValue(model, out buttons) && !string.IsNullOrWhiteSpace(buttons)
+                        ? NormalizeTouchpadStickButtons(buttons)
+                        : TouchpadStickButtons;
+                string activation;
+                TouchpadStickActivationsByModel[model] =
+                    TouchpadStickActivationsByModel.TryGetValue(model, out activation) && !string.IsNullOrWhiteSpace(activation)
+                        ? NormalizeTouchpadStickActivation(activation)
+                        : TouchpadStickActivation;
+            }
+        }
+
+        internal string GetTouchpadStickMode(string model)
+        {
+            string key = TouchpadStickModelKey(model);
+            string value;
+            if (key != null && TouchpadStickModesByModel != null &&
+                TouchpadStickModesByModel.TryGetValue(key, out value) &&
+                !string.IsNullOrWhiteSpace(value))
+            {
+                return NormalizeTouchpadStickMode(value);
+            }
+            return NormalizeTouchpadStickMode(TouchpadStickMode);
+        }
+
+        internal string GetTouchpadStickButtons(string model)
+        {
+            string key = TouchpadStickModelKey(model);
+            string value;
+            if (key != null && TouchpadStickButtonsByModel != null &&
+                TouchpadStickButtonsByModel.TryGetValue(key, out value) &&
+                !string.IsNullOrWhiteSpace(value))
+            {
+                return NormalizeTouchpadStickButtons(value);
+            }
+            return NormalizeTouchpadStickButtons(TouchpadStickButtons);
+        }
+
+        internal void SetTouchpadStickMode(string model, string mode)
+        {
+            string key = TouchpadStickModelKey(model);
+            if (key == null) return;
+            EnsureTouchpadStickByModelDefaults();
+            string normalized = NormalizeTouchpadStickMode(mode);
+            TouchpadStickModesByModel[key] = normalized;
+            TouchpadStickMode = normalized; // legacy / CLI fallback mirrors last edit
+        }
+
+        internal void SetTouchpadStickButtons(string model, string value)
+        {
+            string key = TouchpadStickModelKey(model);
+            if (key == null) return;
+            EnsureTouchpadStickByModelDefaults();
+            string normalized = NormalizeTouchpadStickButtons(value);
+            TouchpadStickButtonsByModel[key] = normalized;
+            TouchpadStickButtons = normalized; // legacy / CLI fallback mirrors last edit
+        }
+
+        internal string GetTouchpadStickActivation(string model)
+        {
+            string key = TouchpadStickModelKey(model);
+            string value;
+            if (key != null && TouchpadStickActivationsByModel != null &&
+                TouchpadStickActivationsByModel.TryGetValue(key, out value) &&
+                !string.IsNullOrWhiteSpace(value))
+            {
+                return NormalizeTouchpadStickActivation(value);
+            }
+            return NormalizeTouchpadStickActivation(TouchpadStickActivation);
+        }
+
+        internal void SetTouchpadStickActivation(string model, string value)
+        {
+            string key = TouchpadStickModelKey(model);
+            if (key == null) return;
+            EnsureTouchpadStickByModelDefaults();
+            string normalized = NormalizeTouchpadStickActivation(value);
+            TouchpadStickActivationsByModel[key] = normalized;
+            TouchpadStickActivation = normalized; // legacy / CLI fallback mirrors last edit
         }
     }
 
