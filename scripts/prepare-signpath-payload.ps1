@@ -26,6 +26,7 @@ New-Item -ItemType Directory -Path $stagingFull -Force | Out-Null
 $payloads = @(
     @{ Source = Join-Path $releaseDirectory "ApexSenseBridge.exe"; Name = "ApexSenseBridge.exe" },
     @{ Source = Join-Path $releaseDirectory "ApexSenseBridgeControl.exe"; Name = "ApexSenseBridgeControl.exe" },
+    @{ Source = Join-Path $releaseDirectory "ApexSenseBridgeDock.exe"; Name = "ApexSenseBridgeDock.exe" },
     @{ Source = Join-Path $releaseDirectory "ApexSenseBridgeTray.exe"; Name = "ApexSenseBridgeTray.exe" },
     @{ Source = Join-Path $releaseDirectory "ApexSenseBridgeUpdater.exe"; Name = "ApexSenseBridgeUpdater.exe" },
     @{ Source = Join-Path $releaseDirectory "viiper.exe"; Name = "viiper.exe" },
@@ -47,4 +48,3 @@ if (($stagedNames -join "`n") -ne ($expectedNames -join "`n")) {
 }
 
 Write-Host "SignPath unsigned payload ready: $stagingFull" -ForegroundColor Green
-

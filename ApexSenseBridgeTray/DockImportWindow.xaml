@@ -1,0 +1,152 @@
+<Window x:Class="ApexSenseBridgeTray.DockImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Loc_DockImportTitle}" Icon="Resources/app.ico"
+        Width="914" Height="714" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        ResizeMode="NoResize" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        FontFamily="Segoe UI Variable Display, Segoe UI, sans-serif" PreviewKeyDown="OnKey"
+        Loaded="OnLoaded" Closed="OnClosed">
+    <Window.Resources>
+        <ResourceDictionary Source="/ApexSenseBridgeTray;component/Themes/DockEditor.xaml"/>
+    </Window.Resources>
+    <Viewbox Stretch="Uniform">
+        <Border x:Name="Surface" Width="914" Height="714" Background="#090F20" CornerRadius="16"
+                BorderBrush="#354B70" BorderThickness="1" Padding="18,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="74"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="72"/>
+                </Grid.RowDefinitions>
+                <DockPanel Background="Transparent" MouseLeftButtonDown="OnHeaderDrag">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Background="Transparent"
+                            ToolTip="{DynamicResource Loc_Cancel}" Click="OnCancel">
+                        <Path Data="M0,0 L12,12 M0,12 L12,0" Style="{StaticResource DockGlyph}"/>
+                    </Button>
+                    <Border Background="#162D54" BorderBrush="#2A4D7B" BorderThickness="1" Width="42" Height="42"
+                            CornerRadius="11" Margin="0,0,12,0">
+                        <Path Data="M0,4 H16 V20 M4,0 V16 H20" Stroke="#7DCCFF" StrokeThickness="2"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" StrokeLineJoin="Round"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource Loc_DockImportTitle}" FontWeight="SemiBold" Foreground="White" FontSize="19"/>
+                        <TextBlock x:Name="FileInfo" Style="{StaticResource DockLabel}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                </DockPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="318"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource PanelCard}" Padding="13,11">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="3,0,0,8">
+                                <ToggleButton x:Name="Overlay" DockPanel.Dock="Right" Style="{StaticResource DockToggleButton}"
+                                              Content="{DynamicResource Loc_DockImportOverlay}" Checked="OnOverlay" Unchecked="OnOverlay"/>
+                                <TextBlock Style="{StaticResource DockHeading}" Text="{DynamicResource Loc_DockImportResult}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock Text="{DynamicResource Loc_DockImportDrag}" DockPanel.Dock="Bottom" Margin="0,9,0,0"
+                                       Style="{StaticResource DockLabel}" TextAlignment="Center"/>
+                            <Border Background="#081124" BorderBrush="#253858" BorderThickness="1" CornerRadius="10">
+                                <Viewbox Margin="5">
+                                    <Canvas x:Name="Stage" Background="Transparent" Width="456" Height="368" ClipToBounds="True"
+                                            Cursor="SizeAll" MouseWheel="OnWheel" MouseLeftButtonDown="OnPress"
+                                            MouseMove="OnDrag" MouseLeftButtonUp="OnRelease">
+                                        <Image x:Name="Guide" Opacity=".45" IsHitTestVisible="False"
+                                               Visibility="Collapsed" Stretch="Fill"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource PanelCard}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock x:Name="Dimensions" DockPanel.Dock="Right" Style="{StaticResource DockLabel}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource Loc_DockImportOriginal}" Style="{StaticResource DockHeading}"/>
+                            </DockPanel>
+                            <Border CornerRadius="8" Height="108" Background="#080F1E" BorderBrush="#293D5D"
+                                    BorderThickness="1" Margin="0,9,0,12" Padding="5">
+                                <Image x:Name="Original" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Border>
+                            <UniformGrid Rows="1" Columns="2" Margin="-3,0,-3,13">
+                                <Button Content="{DynamicResource Loc_DockImportFit}" Style="{StaticResource DockButton}"
+                                        ToolTip="{DynamicResource Loc_DockImportFitHint}" Margin="3,0" Click="OnFit"/>
+                                <Button Content="{DynamicResource Loc_DockImportCover}" Style="{StaticResource DockButton}"
+                                        ToolTip="{DynamicResource Loc_DockImportCoverHint}" Margin="3,0" Click="OnCover"/>
+                            </UniformGrid>
+                            <DockPanel>
+                                <TextBlock x:Name="ZoomText" DockPanel.Dock="Right" Foreground="#8DC4FF" FontWeight="SemiBold"/>
+                                <TextBlock Text="{DynamicResource Loc_DockPresetZoom}" Style="{StaticResource DockFieldLabel}"/>
+                            </DockPanel>
+                            <DockPanel Margin="0,4,0,10">
+                                <Button Style="{StaticResource ToolButton}" Height="30" Width="31" Content="−" Click="OnZoom" Tag="-1"/>
+                                <Button Style="{StaticResource ToolButton}" Height="30" Width="31" DockPanel.Dock="Right" Content="+" Click="OnZoom" Tag="1"/>
+                                <Slider x:Name="ScaleSlider" Minimum="5" Maximum="500" Value="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        Style="{StaticResource DockSlider}" ValueChanged="OnChange" Margin="6,0"/>
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="20"/><ColumnDefinition Width="*"/><ColumnDefinition Width="58"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="33"/><RowDefinition Height="33"/></Grid.RowDefinitions>
+                                <TextBlock Text="X" VerticalAlignment="Center" Style="{StaticResource DockFieldLabel}"/>
+                                <TextBlock Text="Y" Grid.Row="1" VerticalAlignment="Center" Style="{StaticResource DockFieldLabel}"/>
+                                <Slider x:Name="PanX" Grid.Column="1" Style="{StaticResource DockSlider}" Minimum="-100" Maximum="100"
+                                        ValueChanged="OnChange" SmallChange="0.5"/>
+                                <Slider x:Name="PanY" Grid.Row="1" Grid.Column="1" Style="{StaticResource DockSlider}" Minimum="-100" Maximum="100"
+                                        ValueChanged="OnChange" SmallChange="0.5"/>
+                                <TextBlock x:Name="XText" Grid.Column="2" Style="{StaticResource DockLabel}" VerticalAlignment="Center" TextAlignment="Right"/>
+                                <TextBlock x:Name="YText" Grid.Row="1" Grid.Column="2" Style="{StaticResource DockLabel}" VerticalAlignment="Center" TextAlignment="Right"/>
+                            </Grid>
+                            <Button Content="{DynamicResource Loc_DockImportCenter}" Style="{StaticResource DockButton}" Margin="0,9,0,0"
+                                    Height="34" Click="OnCenter"/>
+                            <UniformGrid Rows="1" Columns="3" Margin="-3,14,-3,6">
+                                <RadioButton x:Name="MatrixMode" Content="{DynamicResource Loc_DockImportMatrix}"
+                                             ToolTip="{DynamicResource Loc_DockImportMatrixHint}" Margin="3,0"
+                                             Style="{StaticResource DockToggleButton}" IsChecked="True" Checked="OnFilter"/>
+                                <RadioButton x:Name="MonoMode" Content="{DynamicResource Loc_DockImportMono}"
+                                             ToolTip="{DynamicResource Loc_DockImportMonoHint}" Margin="3,0"
+                                             Style="{StaticResource DockToggleButton}" Checked="OnFilter"/>
+                                <RadioButton x:Name="OriginalMode" Content="{DynamicResource Loc_DockImportClassic}"
+                                             ToolTip="{DynamicResource Loc_DockImportClassicHint}" Margin="3,0"
+                                             Style="{StaticResource DockToggleButton}" Checked="OnFilter"/>
+                            </UniformGrid>
+                            <DockPanel ToolTip="{DynamicResource Loc_DockImportShadowHint}" Height="30">
+                                <TextBlock Text="{DynamicResource Loc_DockImportShadow}" Style="{StaticResource DockFieldLabel}"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ShadowText" DockPanel.Dock="Right" Width="37" TextAlignment="Right"
+                                           Foreground="#8DC4FF" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Slider x:Name="Shadow" Style="{StaticResource DockSlider}" Maximum="50" TickFrequency="1"
+                                        IsSnapToTickEnabled="True" ValueChanged="OnChange" Margin="9,0,2,0"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+                <Border Grid.Row="2" x:Name="Timeline" Style="{StaticResource PanelCard}" Margin="0,12,0,0" Padding="14,10">
+                    <DockPanel>
+                        <Button x:Name="Play" Style="{StaticResource DockButton}" Click="OnPlay" MinWidth="104" Height="34"/>
+                        <TextBlock x:Name="FrameText" Width="75" TextAlignment="Center" VerticalAlignment="Center" Foreground="#BCD8FF" FontFamily="Consolas"/>
+                        <TextBlock x:Name="DelayText" DockPanel.Dock="Right" Style="{StaticResource DockLabel}" Width="56" VerticalAlignment="Center" TextAlignment="Right"/>
+                        <Slider x:Name="DelaySlider" DockPanel.Dock="Right" Style="{StaticResource DockSlider}" Minimum="20" Maximum="1000"
+                                TickFrequency="20" IsSnapToTickEnabled="True" Value="100" Width="125" ValueChanged="OnDelay"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{DynamicResource Loc_DockPresetFrameDelay}" Style="{StaticResource DockLabel}"
+                                   VerticalAlignment="Center" Margin="24,0,12,0"/>
+                        <Slider x:Name="FrameSlider" Style="{StaticResource DockSlider}" Minimum="1" TickFrequency="1"
+                                IsSnapToTickEnabled="True" ValueChanged="OnFrame" PreviewMouseLeftButtonDown="OnScrub"/>
+                    </DockPanel>
+                </Border>
+                <DockPanel Grid.Row="3">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DockAccentButton}" Height="38" Padding="18,0" FontSize="13"
+                            Content="{DynamicResource Loc_DockImportAccept}" Click="OnAccept"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DockButton}" Height="38" Padding="18,0" Margin="0,0,9,0"
+                            Content="{DynamicResource Loc_Cancel}" Click="OnCancel"/>
+                    <TextBlock x:Name="Destination" Style="{StaticResource DockLabel}" VerticalAlignment="Center"
+                               Margin="3,0,12,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+                </DockPanel>
+            </Grid>
+        </Border>
+    </Viewbox>
+</Window>

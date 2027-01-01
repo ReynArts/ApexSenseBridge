@@ -34,10 +34,10 @@ try {
 
     # Only the identified model's capabilities are reachable with the D-pad.
     $expected = @{
-        "apex4" = "RowTriggerStrength,RowVibrationStrength,RowGyroStrength,RowGyroYawStrength,RowVibrationThreshold,RowGripVibrations"
-        "apex5" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingZoneEmulation,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGripVibrations"
-        "apex6" = "TileSettingApex6Rate2kHz,RowTriggerStrength,RowVibrationStrength,RowGripVibrations"
-        "disconnected" = ""
+        "apex4" = "RowTriggerStrength,RowVibrationStrength,RowGyroStrength,RowGyroYawStrength,RowVibrationThreshold,RowGripVibrations,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
+        "apex5" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingZoneEmulation,RowTriggerStrength,RowVibrationStrength,RowVibrationThreshold,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
+        "apex6" = "TileSettingSyncLightbar,RowLightbarBrightness,TileSettingApex6Rate2kHz,RowTriggerStrength,RowVibrationStrength,RowGripVibrations,TileSettingDockProfileSync,TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
+        "disconnected" = "TileSpeakerAudioRouting,RowAudioGain,TileMicrophoneAudioRouting"
     }
     foreach ($status in @("apex4", "apex5", "apex6", "disconnected")) {
         Call "UpdateControllerStatus" @($status)
@@ -46,9 +46,13 @@ try {
         $count++
     }
 
-    # Without a controller the focus falls back to the general column.
-    Call "SetSettingsNav" @([int]1, [int]0)
-    if ($windowType.GetField("settingsCol", $flags).GetValue($window) -ne 0) { throw "Focus stayed on an empty column" }
+    # Without a controller the controller-only rows disappear, while audio
+    # routing stays reachable.
+    $names = Get-Names (Call "GetSettingsCol1Items" @($true))
+    if ($names -match "TileSettingDockProfileSync|TileSettingSyncLightbar|RowTriggerStrength") {
+        throw "Controller-only rows stayed navigable without a controller: $names"
+    }
+    if ($names -notmatch "TileSpeakerAudioRouting") { throw "Audio routing disappeared without a controller: $names" }
     $count++
 
     # D-pad left/right adjusts the focused slider by one tick, within bounds.

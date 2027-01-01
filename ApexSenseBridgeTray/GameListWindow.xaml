@@ -1250,6 +1250,37 @@
                                     </StackPanel>
                                 </Border>
 
+                                <Border x:Name="CardDockProfileSync" Style="{StaticResource SectionCard}">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource Loc_DockProfileSection}" Style="{StaticResource SectionTitle}"/>
+                                        <Border x:Name="TileSettingDockProfileSync" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                MouseLeftButtonDown="OnDockProfileSyncRowClick" ToolTip="{DynamicResource Loc_DockProfileSyncHint}">
+                                            <DockPanel>
+                                                <CheckBox x:Name="ChkDockProfileSync" DockPanel.Dock="Right" Style="{StaticResource SwitchCheckBox}"
+                                                          VerticalAlignment="Center" Click="OnDockProfileSyncChanged"/>
+                                                <TextBlock Text="{DynamicResource Loc_DockProfileSync}" Style="{StaticResource RowLabel}" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </Border>
+                                        <TextBlock x:Name="TxtDockRestoreHint" Text="{DynamicResource Loc_DockRestoreHint}" Margin="6,4,6,6" FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                        <ComboBox x:Name="CmbDockRestore" Style="{StaticResource ExecutableCombo}" Margin="4,0,4,4" DisplayMemberPath="Label"
+                                                  FontSize="13" SelectionChanged="OnDockRestoreChanged"
+                                                  AutomationProperties.Name="{DynamicResource Loc_DockRestoreHint}"/>
+                                        <DockPanel x:Name="PnlDockRestoreProgress" Visibility="Collapsed" Margin="6,6,6,6">
+                                            <TextBlock x:Name="TxtDockRestoreProgress" DockPanel.Dock="Right" Width="46"
+                                                       TextAlignment="Right" VerticalAlignment="Center" FontSize="12"
+                                                       FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Text="0%"/>
+                                            <ProgressBar x:Name="BarDockRestoreProgress" Style="{StaticResource ConsoleProgressBar}"
+                                                         Minimum="0" Maximum="100" Height="8" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                         AutomationProperties.Name="{DynamicResource Loc_DockRestorePending}"/>
+                                        </DockPanel>
+                                        <Button x:Name="BtnDockPresets" Content="{DynamicResource Loc_DockPresetEditor}"
+                                                Style="{StaticResource BtnSecondary}" Padding="12,5" FontSize="11.5"
+                                                Margin="4,6,4,2" HorizontalAlignment="Left"
+                                                Click="OnOpenDockPresetEditorClick"/>
+                                    </StackPanel>
+                                </Border>
+
                                 <Border Style="{StaticResource SectionCard}">
                                     <StackPanel>
                                         <TextBlock Text="{DynamicResource Loc_SectionAudioRouting}" Style="{StaticResource SectionTitle}"/>

@@ -34,6 +34,7 @@ namespace ApexSenseBridgeTray
         private UpdateCheckerService updateChecker;
         private EventWaitHandle showDashboardEvent;
         private RegisteredWaitHandle showDashboardWait;
+        private DockProfileSyncService dockProfileSyncService;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -107,6 +108,7 @@ namespace ApexSenseBridgeTray
 
                 StartupDiagnostics.Mark("session-manager");
                 sessionManager = new EngineSessionManager();
+                dockProfileSyncService = new DockProfileSyncService();
                 widgetServer = new WidgetControlServer(
                     new WidgetControlService(
                         new LiveWidgetBackend(),
@@ -131,6 +133,7 @@ namespace ApexSenseBridgeTray
 
                 StartupDiagnostics.Mark("tray-icon");
                 InitializeNotifyIcon();
+                dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
                 StartupDiagnostics.Mark("events");
                 showDashboardEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\ApexSenseBridge.Tray.ShowDashboard.v1");
                 showDashboardWait = ThreadPool.RegisterWaitForSingleObject(showDashboardEvent,
@@ -848,6 +851,7 @@ namespace ApexSenseBridgeTray
 
         private void ExitApplication()
         {
+            if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
             if (monitorService != null) monitorService.Dispose();
             if (learningService != null) learningService.Dispose();
@@ -868,6 +872,7 @@ namespace ApexSenseBridgeTray
 
         protected override void OnExit(ExitEventArgs e)
         {
+            if (dockProfileSyncService != null) dockProfileSyncService.Dispose();
             if (showDashboardWait != null) showDashboardWait.Unregister(null);
             if (showDashboardEvent != null) showDashboardEvent.Dispose();
             if (widgetServer != null) widgetServer.Dispose();
@@ -879,6 +884,31 @@ namespace ApexSenseBridgeTray
             if (notifyIcon != null) notifyIcon.Dispose();
             if (singleInstanceMutex != null) singleInstanceMutex.Dispose();
             base.OnExit(e);
+        }
+
+        internal int DockRestorePercent
+        {
+            get { return dockProfileSyncService != null ? dockProfileSyncService.RestorePercent : -1; }
+        }
+
+        internal void RefreshDockProfileSync()
+        {
+            try
+            {
+                if (dockProfileSyncService != null && settings != null)
+                {
+                    dockProfileSyncService.Apply(settings.DockProfileSyncEnabled);
+                }
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    AppLog.WriteLine("tray_detection.log",
+                        "[DockProfileSync] Could not apply setting: " + ex.Message);
+                }
+                catch { }
+            }
         }
         private static void ModernizeMenuWindow(ToolStripDropDown menu)
         {
