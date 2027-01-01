@@ -284,6 +284,7 @@ void usage() {
         "  --hooves-score <n>    score above which a hoofbeat is played (0.5)\n"
         "  --effects <percent>   strength of the blades, blows, arrows, steps and engines (100)\n"
         "  --steps <percent>     strength of the footsteps alone\n"
+        "  --far-hand-level <n>  strength of the hand far from the sound, in percent (25)\n"
         "  --voice-gate <dll>    remove voices first (voice_gate 0.2 or later)\n"
         "  --voice-strength <n>  voice removal strength (1.0)\n"
         "  --dump <out.i8>       write the interleaved 1 kHz stream for the bench and haptic-play\n"
@@ -353,6 +354,10 @@ bool parse(int argc, char** argv, Options& options) {
             if (!number(argv[++index], 0.0, 200.0, value)) return false;
             options.gate.effects.strength[static_cast<std::size_t>(asb::dualsense::Apex6Effect::Step)] =
                 value / 100.0;
+        }
+        else if (argument == "--far-hand-level") {
+            if (!number(argv[++index], 0.0, 100.0, value)) return false;
+            options.gate.farHandLevel = value / 100.0;
         }
         else if (argument == "--hooves-score") {
             if (!number(argv[++index], 0.01, 1.0, options.gate.rhythmScore)) return false;

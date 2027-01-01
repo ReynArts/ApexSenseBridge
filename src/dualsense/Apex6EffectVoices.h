@@ -1,5 +1,7 @@
 #pragma once
 
+#include "dualsense/Apex6GrainNoise.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -13,7 +15,14 @@ enum class Apex6Effect : std::uint8_t { Clash, Strike, Swing, Shot, Step, Engine
 
 inline constexpr std::size_t kApex6EffectCount = 7;
 
+struct Apex6Timbre {
+    double crisp = 0.5;
+    double tail = 0.5;
+};
+
 using Apex6EffectScores = std::array<float, kApex6EffectCount>;
+
+[[nodiscard]] double apex6Grain(double lowestHz, double highestHz, std::size_t seed, double timeMs) noexcept;
 
 class Apex6BeatDetector {
 public:
@@ -41,6 +50,10 @@ struct Apex6EffectVoicesConfig {
     std::size_t engineScores = 400;
     double engineSureScore = 0.85;
     std::size_t engineSureScores = 100;
+    double engineResumeScore = 0.6;
+    std::size_t engineResumeScores = 50;
+    std::uint64_t engineResumeAfter = 200;
+    std::uint64_t engineResumeWithin = 1500;
     double engineHoldScore = 0.15;
     double engineHoldAfter = 0.33;
     double engineCertainScore = 0.95;
@@ -72,6 +85,7 @@ private:
 
     std::array<Stage, kStages> stages_{};
     std::array<std::array<std::array<double, 2>, kStages>, 2> memory_{};
+    std::array<Apex6GrainNoise, 2> grain_{Apex6GrainNoise(0x6D2B79F5U), Apex6GrainNoise(0x1B873593U)};
     double power_ = 0.0;
     double usual_ = 0.0;
 };
@@ -136,7 +150,7 @@ public:
     explicit Apex6EffectVoices(const Apex6EffectVoicesConfig& config = {});
 
     [[nodiscard]] std::optional<Apex6Effect> add(const Apex6EffectScores& scores, double opening, bool hooves);
-    void play(Apex6Effect effect, double left, double right, double force = 1.0);
+    void play(Apex6Effect effect, double left, double right, double force = 1.0, const Apex6Timbre& timbre = {});
     void shiftGear(std::size_t lateMs) noexcept;
     [[nodiscard]] std::array<double, 2> next(const std::array<double, 2>* sound = nullptr) noexcept;
     [[nodiscard]] std::uint64_t gearShifts() const noexcept { return gearShifts_; }
@@ -151,7 +165,10 @@ public:
 
 private:
     static constexpr std::size_t kShapes = static_cast<std::size_t>(Apex6Effect::Engine);
-    static constexpr std::size_t kShapeSamples = 240;
+    static constexpr std::size_t kShapeSamples = 360;
+    static constexpr std::size_t kVariants = 5;
+    static constexpr std::size_t kCutSamples = 14;
+    static constexpr std::size_t kDropShapes = 6;
     static constexpr std::uint64_t kHitGap = 7;
     static constexpr std::uint64_t kHoofGap = 150;
     static constexpr std::uint64_t kFencingGap = 1500;
@@ -193,6 +210,7 @@ private:
 
     struct Drop {
         std::size_t age = kDropSamples;
+        std::size_t shape = 0;
         double strength = 0.0;
     };
 
@@ -203,7 +221,14 @@ private:
 
     struct Voice {
         std::size_t shape = 0;
-        std::size_t age = 0;
+        std::size_t variant = 0;
+        double age = 0.0;
+        double speed = 1.0;
+        double tail = 0.0;
+        double fade = 1.0;
+        double fadeStep = 1.0;
+        std::size_t cut = 0;
+        double grain = 1.0;
         double left = 0.0;
         double right = 0.0;
     };
@@ -218,7 +243,12 @@ private:
     [[nodiscard]] std::optional<Apex6Effect> hearFaintHit(const Apex6EffectScores& scores) noexcept;
 
     Apex6EffectVoicesConfig config_;
-    std::array<std::array<double, kShapeSamples>, kShapes> shapes_{};
+    using Shape = std::array<double, kShapeSamples>;
+
+    std::array<std::array<Shape, kVariants>, kShapes> bodies_{};
+    std::array<std::array<Shape, kVariants>, kShapes> grains_{};
+    std::array<std::size_t, kShapes> lastVariant_{};
+    std::array<double, kGearSamples> gearKick_{};
     std::array<Apex6BeatDetector, kShapes> detectors_;
     std::vector<Voice> voices_;
     std::deque<double> engine_;
@@ -244,10 +274,12 @@ private:
     bool bangInQuiet_ = false;
     double engineSum_ = 0.0;
     double engineSureSum_ = 0.0;
+    double engineResumeSum_ = 0.0;
     double engineWanted_ = 0.0;
     double driven_ = 0.0;
     double drivenForCertain_ = 0.0;
     std::uint64_t engineLost_ = 0;
+    std::uint64_t engineRan_ = 0;
     bool engineHeld_ = false;
     double engineLevel_ = 0.0;
     double phase_ = 0.0;
@@ -257,8 +289,11 @@ private:
     std::uint64_t gearShifts_ = 0;
     bool driving_ = false;
     bool leftFoot_ = false;
-    std::array<double, kDropSamples> dropShape_{};
+    std::array<std::array<double, kDropSamples>, kDropShapes> dropShapes_{};
     std::array<Drop, 2> drops_{};
+    std::array<Drop, 4> debris_{};
+    double debrisLevel_ = 0.0;
+    Apex6GrainNoise tailNoise_{0x3C6EF372U, 110.0, 330.0};
     double rain_ = 0.0;
     double rainWanted_ = 0.0;
     double rainLevel_ = 0.0;

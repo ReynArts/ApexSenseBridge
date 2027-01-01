@@ -4,6 +4,14 @@
 
 ### Changed
 
+- **Resonance 1 prev 13 (experimental, APEX 6 Pro)**, with an updated sound recognition
+  model. Every sound now has some grain, engines included, and an action on one side is
+  stronger in the hand on that side. Hits ring like their sound: a sharp one is short, a
+  heavy one lingers. The rumble of an explosion lasts as long as its sound, and so does any
+  other deep shock longer than 300 ms. Hits are recognized much better in Honkai: Star Rail
+  and Genshin Impact, and car engines come back sooner after a cut. Some vibration during
+  dialogue is a little more frequent. The model file shrinks from 8 to 4 MB. **Felt on an
+  APEX 6 Pro with game videos only, not in a running game yet.**
 - **`tray_bridge.log` records trigger and vibration strength changes made during a
   session**, once the slider has stayed still for a second. It helps to check tests such as
   "triggers only" for [#116](https://github.com/ReynArts/ApexSenseBridge/issues/116).

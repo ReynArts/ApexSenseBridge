@@ -5,6 +5,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <utility>
 
 namespace asb::dualsense {
@@ -18,6 +19,7 @@ constexpr std::uint32_t kEffectVersion = 3;
 constexpr std::uint32_t kSecondActionVersion = 4;
 constexpr std::uint32_t kRainVersion = 5;
 constexpr std::uint32_t kVoteVersion = 6;
+constexpr std::uint32_t kHalfVersion = 7;
 constexpr std::size_t kFirstEffects = static_cast<std::size_t>(Apex6Effect::Rain);
 constexpr std::uint32_t kMaximumWidth = 512;
 constexpr std::uint32_t kMaximumNetworks = 8;
@@ -38,6 +40,55 @@ constexpr double kDoubtfulOpening = 0.3;
 constexpr double kStrictDecay = 0.96;
 constexpr std::uint64_t kCertainSamples = 20;
 constexpr std::size_t kColumnsAtOnce = 4;
+constexpr double kSideNearMs = 20.0;
+constexpr double kSideUsualMs = 600.0;
+constexpr double kSideAttackMs = 12.0;
+constexpr double kSideReleaseMs = 150.0;
+constexpr double kSideRise = 0.5;
+constexpr double kSideFaintest = 1e-9;
+constexpr double kSideLeast = 0.03;
+constexpr double kSideStartDb = 0.8;
+constexpr double kSideRangeDb = 5.0;
+constexpr double kLastingMs = 60.0;
+constexpr double kLastingStartDb = 2.0;
+constexpr double kLastingRangeDb = 5.0;
+constexpr double kLastingFaintest = 1e-8;
+constexpr double kLastingAttackMs = 40.0;
+constexpr int kFeltSample = 1500;
+constexpr double kSmallestLean = 0.3;
+constexpr double kStayMs = 5000.0;
+constexpr double kLongestStayMs = 5400.0;
+constexpr double kReturnSpeed = 4.0;
+constexpr std::uint64_t kQuietSideMs = 1000;
+constexpr double kRecentreMs = 6000.0;
+constexpr double kLeanAgainMs = 500.0;
+constexpr double kStepFade = 0.1;
+constexpr std::uint64_t kStepMs = 90;
+constexpr double kDullSoundDb = -14.0;
+constexpr double kCrispRangeDb = 20.0;
+constexpr double kShortTailDb = -24.0;
+constexpr double kTailRangeDb = 18.0;
+constexpr double kThumpGrain = 0.35;
+constexpr double kBlastGrain = 0.4;
+constexpr double kBlastFollowMs = 12.0;
+constexpr double kRumbleNowMs = 30.0;
+constexpr double kRumbleUsualMs = 1500.0;
+constexpr double kRumbleForgetMs = 3000.0;
+constexpr double kBangForgetMs = 12000.0;
+constexpr double kRumblePeakMs = 1500.0;
+constexpr double kRumbleRise = 2.0;
+constexpr double kRumbleStart = 0.05;
+constexpr double kRumbleEnd = 0.02;
+constexpr double kFaintRumble = 1e-6;
+constexpr double kRumbleStrength = 24.0;
+constexpr double kRumbleInMs = 20.0;
+constexpr double kRumbleOutMs = 90.0;
+constexpr double kRumbleBang = 0.4;
+constexpr double kBangDeep = 3.0;
+constexpr double kRumbleRebound = 2.0;
+constexpr std::uint64_t kShortestBangMs = 300;
+constexpr std::uint64_t kRumbleWaitMs = 320;
+constexpr std::uint64_t kLongestRumbleMs = 3000;
 
 double melScale(double frequency) { return 1127.0 * std::log(1.0 + frequency / 700.0); }
 
@@ -66,6 +117,20 @@ void addColumns(float* __restrict output, const std::array<const float*, kColumn
 void addColumn(float* __restrict output, const float* __restrict column, float scale, std::size_t first,
                std::size_t last) {
     for (std::size_t row = first; row < last; ++row) output[row] += column[row] * scale;
+}
+
+float halfToFloat(std::uint16_t bits) {
+    const int exponent = (bits >> 10) & 0x1F;
+    const int fraction = bits & 0x3FF;
+    float value = 0.0F;
+    if (exponent == 0x1F) {
+        value = fraction == 0 ? std::numeric_limits<float>::infinity() : std::numeric_limits<float>::quiet_NaN();
+    } else if (exponent == 0) {
+        value = std::ldexp(static_cast<float>(fraction), -24);
+    } else {
+        value = std::ldexp(static_cast<float>(fraction + 0x400), exponent - 25);
+    }
+    return (bits & 0x8000) != 0 ? -value : value;
 }
 
 } // namespace
@@ -198,10 +263,11 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     };
     if (bytes.size() < kSmallestHeader + sizeof(std::uint32_t) ||
         !std::equal(kMagic.begin(), kMagic.end(), bytes.begin()) ||
-        word(4) < kSingleVersion || word(4) > kVoteVersion) {
+        word(4) < kSingleVersion || word(4) > kHalfVersion) {
         error = "this is not a sound recognition model";
         return false;
     }
+    const bool half = word(4) >= kHalfVersion;
     const bool vote = word(4) >= kVoteVersion;
     const bool rain = word(4) >= kRainVersion;
     const bool secondAction = word(4) >= kSecondActionVersion;
@@ -278,7 +344,8 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     sizes.insert(sizes.end(), {outputs * hidden, outputs});
     std::size_t count = 0;
     for (const auto size : sizes) count += size;
-    if (bytes.size() != header + count * sizeof(float)) {
+    const std::size_t weightSize = half ? sizeof(std::uint16_t) : sizeof(float);
+    if (bytes.size() != header + count * weightSize) {
         error = "the sound recognition model is truncated";
         return false;
     }
@@ -287,8 +354,9 @@ bool Apex6EventRecognizer::parse(const std::vector<std::uint8_t>& bytes, std::st
     for (std::size_t index = 0; index < sizes.size(); ++index) {
         values[index].resize(sizes[index]);
         for (auto& value : values[index]) {
-            value = real(offset);
-            offset += sizeof(float);
+            value = half ? halfToFloat(static_cast<std::uint16_t>(bytes[offset] | bytes[offset + 1] << 8))
+                         : real(offset);
+            offset += weightSize;
             if (!std::isfinite(value)) {
                 error = "the sound recognition model holds invalid numbers";
                 return false;
@@ -453,17 +521,22 @@ Apex6EventGate::Apex6EventGate(const Apex6EventGateConfig& config)
     config_.highScore = (std::max)(config_.highScore, config_.lowScore + 0.001);
     config_.rhythmStrength = std::clamp(config_.rhythmStrength, 0.0, 1.0);
     config_.effectStrength = std::clamp(config_.effectStrength, 0.0, 2.0);
+    config_.farHandLevel = std::clamp(config_.farHandLevel, 0.0, 1.0);
     config_.rhythmFrequencyHz = std::clamp(config_.rhythmFrequencyHz, 20.0, 400.0);
     config_.rhythmDecayMs = std::clamp(config_.rhythmDecayMs, 2.0, 60.0);
     delayBlocks_ = static_cast<std::size_t>(std::ceil(config_.delayMs / block));
-    double highest = 0.0;
-    for (std::size_t index = 0; index < thumpShape_.size(); ++index) {
-        const double time = static_cast<double>(index);
-        thumpShape_[index] = std::sin(2.0 * kPi * config_.rhythmFrequencyHz * time / 1000.0) *
-                             std::exp(-time / config_.rhythmDecayMs);
-        highest = (std::max)(highest, std::fabs(thumpShape_[index]));
+    for (std::size_t which = 0; which < kThumpShapes; ++which) {
+        auto& thump = thumpShapes_[which];
+        double highest = 0.0;
+        for (std::size_t index = 0; index < kThumpSamples; ++index) {
+            const double time = static_cast<double>(index);
+            thump[index] = std::sin(2.0 * kPi * config_.rhythmFrequencyHz * time / 1000.0) *
+                               std::exp(-time / config_.rhythmDecayMs) +
+                           kThumpGrain * apex6Grain(150.0, 360.0, 200 + which, time) * std::exp(-time / 12.0);
+            highest = (std::max)(highest, std::fabs(thump[index]));
+        }
+        for (auto& value : thump) value /= highest;
     }
-    for (auto& value : thumpShape_) value /= highest;
     reset();
 }
 
@@ -494,6 +567,31 @@ void Apex6EventGate::reset() {
     thumps_.clear();
     rhythmHistory_.clear();
     sound_.clear();
+    textures_.clear();
+    usualTexture_ = {};
+    sideNear_ = {};
+    sideLasting_ = {};
+    side_ = 0.0;
+    sideFree_ = 1.0;
+    stepFree_ = 1.0;
+    stayed_ = 0.0;
+    stayedSide_ = 0.0;
+    lastFelt_ = 0;
+    footUntil_ = 0;
+    nextThump_ = 0;
+    for (auto& grain : blastGrain_) grain.reset();
+    blastLevel_ = {};
+    for (auto& grain : rumbleGrain_) grain.reset();
+    powerNow_ = 0.0;
+    powerUsual_ = 0.0;
+    powerBefore_ = 0.0;
+    powerPeak_ = 0.0;
+    deepPeak_ = 0.0;
+    ceiling_ = 0.0;
+    rumble_ = 0.0;
+    bang_ = 0;
+    bangMs_ = 0;
+    rumbling_ = false;
     usual_.reset();
     gearShifts_.clear();
 }
@@ -501,6 +599,96 @@ void Apex6EventGate::reset() {
 void Apex6EventGate::addSound(double left, double right) {
     sound_.push_back({left, right});
     usual_.add(left, right);
+}
+
+void Apex6EventGate::followSide() noexcept {
+    if (textures_.empty()) {
+        side_ -= side_ / kSideReleaseMs;
+        return;
+    }
+    const auto& ahead = textures_[(std::min)(kSideAhead, textures_.size() - 1)];
+    const auto& now = textures_.front();
+    std::array<double, 2> fresh{};
+    for (std::size_t hand = 0; hand < fresh.size(); ++hand) {
+        sideNear_[hand] += (ahead.power[hand] - sideNear_[hand]) / kSideNearMs;
+        usualTexture_.power[hand] += (now.power[hand] - usualTexture_.power[hand]) / kSideUsualMs;
+        fresh[hand] = (std::max)(sideNear_[hand] - usualTexture_.power[hand], 0.0);
+        sideLasting_[hand] += (ahead.crispSides[hand] - sideLasting_[hand]) / kLastingMs;
+    }
+    usualTexture_.deep += (now.deep - usualTexture_.deep) / kSideUsualMs;
+    usualTexture_.crisp += (now.crisp - usualTexture_.crisp) / kSideUsualMs;
+    textures_.pop_front();
+    const auto lean = [](const std::array<double, 2>& hands, double start, double range) {
+        const double least = kSideLeast * (hands[0] + hands[1]);
+        const double apart = 10.0 * std::log10((hands[0] + least) / (hands[1] + least));
+        return std::copysign(std::clamp((std::fabs(apart) - start) / range, 0.0, 1.0), apart);
+    };
+    const double total = fresh[0] + fresh[1];
+    const bool sudden = total > kSideFaintest &&
+                        total > kSideRise * (usualTexture_.power[0] + usualTexture_.power[1]);
+    const double lasting = sideLasting_[0] + sideLasting_[1] > kLastingFaintest
+        ? lean(sideLasting_, kLastingStartDb, kLastingRangeDb) : 0.0;
+    if (sudden) {
+        side_ += (lean(fresh, kSideStartDb, kSideRangeDb) - side_) / kSideAttackMs;
+    } else {
+        side_ += (lasting - side_) / (std::fabs(lasting) > std::fabs(side_) ? kLastingAttackMs : kSideReleaseMs);
+    }
+}
+
+void Apex6EventGate::leanToSide(std::int16_t& left, std::int16_t& right) noexcept {
+    if (config_.farHandLevel >= 1.0) return;
+    const bool felt = (std::max)(std::abs(static_cast<int>(left)), std::abs(static_cast<int>(right))) > kFeltSample;
+    if (felt) lastFelt_ = sample_;
+    if (felt && (std::fabs(side_) < kSmallestLean || side_ * stayedSide_ < 0.0)) {
+        stayed_ = (std::max)(0.0, stayed_ - kReturnSpeed);
+    } else if (sample_ - lastFelt_ < kQuietSideMs) {
+        stayed_ = (std::min)(kLongestStayMs, stayed_ + 1.0);
+    } else {
+        stayed_ = (std::max)(0.0, stayed_ - 1.0);
+    }
+    if (stayed_ <= 1.0 && std::fabs(side_) >= kSmallestLean) stayedSide_ = side_;
+    sideFree_ = std::clamp(sideFree_ + (stayed_ > kStayMs ? -1.0 / kRecentreMs : 1.0 / kLeanAgainMs), 0.0, 1.0);
+    const double eased = sideFree_ * sideFree_ * (3.0 - 2.0 * sideFree_);
+    const double stepWanted = sample_ < footUntil_ ? 0.0 : 1.0;
+    stepFree_ += std::clamp(stepWanted - stepFree_, -kStepFade, kStepFade);
+    const double lean = std::fabs(side_) * eased * stepFree_;
+    const double far = 1.0 - (1.0 - config_.farHandLevel) * lean;
+    const double near = std::sqrt(2.0 / (1.0 + far * far));
+    const auto play = [](std::int16_t value, double share) {
+        return static_cast<std::int16_t>(std::clamp(value * share, -kWaveformFullScale, kWaveformFullScale));
+    };
+    left = play(left, near * (side_ < 0.0 ? far : 1.0));
+    right = play(right, near * (side_ > 0.0 ? far : 1.0));
+}
+
+Apex6Timbre Apex6EventGate::timbre() const noexcept {
+    Apex6Timbre result;
+    const auto samples = (std::min)(kTimbreSamples, textures_.size());
+    double deep = 0.0;
+    double crisp = 0.0;
+    double loudest = 0.0;
+    double after = 0.0;
+    std::size_t lasting = 0;
+    for (std::size_t index = 0; index < samples; ++index) {
+        const double low = (std::max)(0.0, textures_[index].deep - usualTexture_.deep);
+        const double high = (std::max)(0.0, textures_[index].crisp - usualTexture_.crisp);
+        if (index < kCrispSamples) {
+            deep = (std::max)(deep, low);
+            crisp = (std::max)(crisp, high);
+        }
+        if (index < kTailFrom) loudest = (std::max)(loudest, low + high);
+        else {
+            after += low + high;
+            ++lasting;
+        }
+    }
+    if (deep + crisp <= kSideFaintest) return result;
+    const double apart = 10.0 * std::log10((crisp + kSideFaintest) / (deep + kSideFaintest));
+    result.crisp = std::clamp((apart - kDullSoundDb) / kCrispRangeDb, 0.0, 1.0);
+    if (lasting < kTailFrom / 2) return result;
+    const double fall = 10.0 * std::log10((after / static_cast<double>(lasting) + kSideFaintest) / (loudest + kSideFaintest));
+    result.tail = std::clamp((fall - kShortTailDb) / kTailRangeDb, 0.0, 1.0);
+    return result;
 }
 
 void Apex6EventGate::addGearShift(std::uint64_t atMs) { gearShifts_.push_back(atMs + kGearCutAfterMs); }
@@ -587,13 +775,59 @@ void Apex6EventGate::followCertainty(double open, double level) noexcept {
                         : certainSamples_ >= kCertainSamples && strictLevel_ < config_.activeLevel;
 }
 
+void Apex6EventGate::startRumble() noexcept {
+    if (bang_ == 0) {
+        powerBefore_ = powerUsual_;
+        powerPeak_ = powerNow_;
+        deepPeak_ = 0.0;
+        bangMs_ = 0;
+    }
+    ceiling_ = powerNow_ * kRumbleRebound;
+    if (bang_ != sample_ + 1) ++bangMs_;
+    bang_ = sample_ + 1;
+}
+
+void Apex6EventGate::followRumble() noexcept {
+    const double power = textures_.empty() ? 0.0
+        : (std::max)(0.0, textures_.front().power[0] + textures_.front().power[1] - textures_.front().deep);
+    powerNow_ += (power - powerNow_) / kRumbleNowMs;
+    const double deep = textures_.empty() ? 0.0 : textures_.front().deep;
+    double wanted = 0.0;
+    if (bang_ == 0) {
+        powerUsual_ += (powerNow_ - powerUsual_) / kRumbleUsualMs;
+    } else {
+        const auto since = sample_ + 1 - bang_;
+        powerPeak_ = (std::max)(powerNow_, powerPeak_ - powerPeak_ / kRumblePeakMs);
+        deepPeak_ = (std::max)(deep, deepPeak_ - deepPeak_ / kRumblePeakMs);
+        ceiling_ = (std::min)(ceiling_, powerNow_ * kRumbleRebound);
+        powerBefore_ += (std::max)(0.0, powerNow_ - powerBefore_) / (since > 1 ? kRumbleForgetMs : kBangForgetMs);
+        const double least = (std::max)({kRumbleRise * powerBefore_, kFaintRumble,
+                                         (rumbling_ ? kRumbleEnd : kRumbleStart) * powerPeak_});
+        const bool blast = bangMs_ >= kShortestBangMs && deepPeak_ >= kBangDeep * powerPeak_;
+        const double level = (std::min)(powerNow_, ceiling_);
+        rumbling_ = !voices_.driving() && since < kLongestRumbleMs && level >= least && blast &&
+                    (rumbling_ || since < kRumbleWaitMs);
+        if (rumbling_) {
+            const double fade = 1.0 - static_cast<double>(since) / static_cast<double>(kLongestRumbleMs);
+            wanted = std::sqrt((level - powerBefore_) / (std::max)(powerPeak_ - powerBefore_, kFaintRumble) * fade);
+        } else if (since >= kRumbleWaitMs) {
+            bang_ = 0;
+            powerUsual_ = powerBefore_;
+        }
+    }
+    wanted = (std::min)(wanted, 1.0);
+    rumble_ += (wanted - rumble_) / (wanted > rumble_ ? kRumbleInMs : kRumbleOutMs);
+}
+
 void Apex6EventGate::startThump(const Pending& pending, std::size_t index) {
     const auto [left, right] = loudness(pending, index);
     const double level = (std::max)(left, right);
     if (level < kSmallestBeatLevel) return;
     const double strength = (std::min)(kLargestThump, kSmallestThump + kThumpPerLevel * level) *
                             config_.rhythmStrength * kWaveformFullScale / kMotorFullScale;
-    thumps_.push_back({0, strength * (0.6 + 0.4 * left / level), strength * (0.6 + 0.4 * right / level)});
+    nextThump_ = (nextThump_ + 1) % kThumpShapes;
+    footUntil_ = sample_ + kStepMs;
+    thumps_.push_back({nextThump_, 0, strength * (0.6 + 0.4 * left / level), strength * (0.6 + 0.4 * right / level)});
     ++beats_;
 }
 
@@ -604,6 +838,8 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
             auto& left = feedback.leftHapticSamples[index];
             auto& right = feedback.rightHapticSamples[index];
             const double level = motorLevel(left, right);
+            if (opening() >= kRumbleBang) startRumble();
+            followRumble();
             const double open = voices_.blasting() ? 1.0 : opening();
             const double wanted = config_.floor + (1.0 - config_.floor) * open;
             if (level >= config_.activeLevel) {
@@ -635,7 +871,12 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
                 if (effect) {
                     const auto [effectLeft, effectRight] = loudness(pending, index);
                     const double force = *effect == Apex6Effect::Step ? 1.0 : usual_.force(sound_);
-                    voices_.play(*effect, effectLeft, effectRight, force);
+                    voices_.play(*effect, effectLeft, effectRight, force, timbre());
+                    if (*effect == Apex6Effect::Step) footUntil_ = sample_ + kStepMs;
+                    if (*effect == Apex6Effect::Shot || *effect == Apex6Effect::Strike ||
+                        *effect == Apex6Effect::Clash) {
+                        startRumble();
+                    }
                 }
             }
             rhythmHistory_.push_back({pending.rhythm.leftHapticSamples[index] * kMotorFullScale / kWaveformFullScale,
@@ -644,8 +885,8 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
             double beatLeft = 0.0;
             double beatRight = 0.0;
             for (auto& thump : thumps_) {
-                beatLeft += thump.left * thumpShape_[thump.age];
-                beatRight += thump.right * thumpShape_[thump.age];
+                beatLeft += thump.left * thumpShapes_[thump.shape][thump.age];
+                beatRight += thump.right * thumpShapes_[thump.shape][thump.age];
                 ++thump.age;
             }
             std::erase_if(thumps_, [](const Thump& thump) { return thump.age >= kThumpSamples; });
@@ -656,15 +897,22 @@ void Apex6EventGate::release(Pending pending, const Sink& sink) {
             const auto effect = voices_.next(sound_.empty() ? nullptr : &sound_.front());
             if (!sound_.empty()) sound_.pop_front();
             const double effectScale = config_.effectStrength * kWaveformFullScale / kMotorFullScale;
-            const auto mix = [&](std::int16_t action, std::int16_t soft, double beat, double voice) {
+            const auto mix = [&](std::size_t hand, std::int16_t action, std::int16_t soft, double beat, double voice) {
+                auto& loud = blastLevel_[hand];
+                loud = (std::max)(std::fabs(static_cast<double>(soft)), loud - loud / kBlastFollowMs);
                 const double sound = blast_ < kFaintBlast
                     ? static_cast<double>(action)
-                    : static_cast<double>(action) * (1.0 - blast_) + static_cast<double>(soft) * blast_;
-                const double value = sound * current_ + beat * (1.0 - current_) + voice * effectScale;
+                    : static_cast<double>(action) * (1.0 - blast_) +
+                          (static_cast<double>(soft) + kBlastGrain * loud * blastGrain_[hand].next()) * blast_;
+                const double rumble = rumble_ < kFaintBlast ? 0.0
+                    : rumble_ * kRumbleStrength * rumbleGrain_[hand].next() * effectScale;
+                const double value = sound * current_ + (beat + rumble) * (1.0 - current_) + voice * effectScale;
                 return static_cast<std::int16_t>(std::clamp(value, -kWaveformFullScale, kWaveformFullScale));
             };
-            left = mix(left, pending.rhythm.leftHapticSamples[index], beatLeft, effect[0]);
-            right = mix(right, pending.rhythm.rightHapticSamples[index], beatRight, effect[1]);
+            left = mix(0, left, pending.rhythm.leftHapticSamples[index], beatLeft, effect[0]);
+            right = mix(1, right, pending.rhythm.rightHapticSamples[index], beatRight, effect[1]);
+            followSide();
+            leanToSide(left, right);
             ++sample_;
         }
         const auto heard = heardScores();
