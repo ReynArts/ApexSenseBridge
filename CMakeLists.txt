@@ -15,6 +15,12 @@ if(MSVC)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
 endif()
 
+# Xbox button icons in games that keep using the virtual DualSense (src/xbox_icons/README.md).
+# The search works inside other x64 processes and has a part in MASM, so it needs MSVC for x64.
+include(CMakeDependentOption)
+cmake_dependent_option(ASB_XBOX_ICONS "Build the xbox-icons command" ON
+    "WIN32;MSVC;CMAKE_SIZEOF_VOID_P EQUAL 8" OFF)
+
 add_library(asb_core STATIC
     src/core/ApexProfileRestoreGuard.cpp
     src/diagnostics/Apex4GyroCapture.cpp
@@ -135,6 +141,50 @@ if(WIN32)
         ASB_VERSION_PATCH=${PROJECT_VERSION_PATCH}
         ASB_VERSION_STRING=\"${PROJECT_VERSION}\"
     )
+endif()
+
+if(ASB_XBOX_ICONS)
+    enable_language(ASM_MASM)
+    set(ASB_CAPSTONE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/capstone")
+    add_library(asb_xbox_icons STATIC
+        src/xbox_icons/Answers.cpp
+        src/xbox_icons/CardTexts.cpp
+        src/xbox_icons/Caves.cpp
+        src/xbox_icons/Disassembler.cpp
+        src/xbox_icons/GameCode.cpp
+        src/xbox_icons/GameProcess.cpp
+        src/xbox_icons/IconWatch.cpp
+        src/xbox_icons/Json.cpp
+        src/xbox_icons/Menu.cpp
+        src/xbox_icons/PadRouter.cpp
+        src/xbox_icons/Replug.cpp
+        src/xbox_icons/Screen.cpp
+        src/xbox_icons/Search.cpp
+        src/xbox_icons/Toast.cpp
+        src/xbox_icons/TrapHandler.asm
+        src/xbox_icons/Traps.cpp
+        src/xbox_icons/Values.cpp
+        src/xbox_icons/Words.cpp
+    )
+    target_include_directories(asb_xbox_icons PUBLIC src/xbox_icons "${ASB_CAPSTONE_DIR}/include")
+    target_compile_definitions(asb_xbox_icons PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+    target_compile_options(asb_xbox_icons PUBLIC $<$<COMPILE_LANGUAGE:CXX>:/W4 /utf-8 /permissive- /EHsc>)
+    target_link_libraries(asb_xbox_icons PUBLIC
+        user32 psapi windowsapp d2d1 dwrite dwmapi gdi32 advapi32 windowscodecs)
+    # A library of its own: the definitions above must not reach the sources of the bridge.
+    add_library(asb_xbox_icons_command STATIC src/cli/XboxIconsCommand.cpp)
+    target_include_directories(asb_xbox_icons_command PRIVATE src)
+    target_link_libraries(asb_xbox_icons_command PRIVATE asb_xbox_icons)
+    target_compile_options(asb_xbox_icons_command PRIVATE /Gy)
+    target_sources(ApexSenseBridge PRIVATE src/platform/windows/WindowsXboxIconsProcess.cpp)
+    target_link_libraries(ApexSenseBridge PRIVATE asb_xbox_icons_command)
+    target_compile_definitions(ApexSenseBridge PRIVATE ASB_XBOX_ICONS)
+    # The Tray shows its switch when the list of games lies beside it.
+    add_custom_command(TARGET ApexSenseBridge POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${ASB_CAPSTONE_DIR}/capstone.dll"
+                "${CMAKE_CURRENT_SOURCE_DIR}/data/xbox_icon_games.json"
+                "$<TARGET_FILE_DIR:ApexSenseBridge>")
 endif()
 
 if(WIN32)
@@ -698,6 +748,15 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME bridge_options COMMAND ApexSenseBridgeBridgeOptionsTests)
 
+    add_executable(ApexSenseBridgePadRouterTests tests/test_pad_router.cpp)
+    target_include_directories(ApexSenseBridgePadRouterTests PRIVATE src)
+    if(MSVC)
+        target_compile_options(ApexSenseBridgePadRouterTests PRIVATE /W4 /permissive- /EHsc)
+    else()
+        target_compile_options(ApexSenseBridgePadRouterTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    add_test(NAME pad_router COMMAND ApexSenseBridgePadRouterTests)
+
     add_executable(ApexSenseBridgeBridgeRuntimeSupportTests
         tests/test_bridge_runtime_support.cpp
         src/cli/BridgeRuntimeSupport.cpp
@@ -819,6 +878,30 @@ if(BUILD_TESTING)
         endif()
         add_test(NAME session_control_windows
                  COMMAND ApexSenseBridgeSessionControlWindowsTests)
+
+        add_executable(ApexSenseBridgeXboxIconsProcessWindowsTests
+            tests/test_xbox_icons_process.cpp
+            src/platform/windows/WindowsXboxIconsProcess.cpp
+        )
+        target_include_directories(ApexSenseBridgeXboxIconsProcessWindowsTests PRIVATE src)
+        if(MSVC)
+            target_compile_options(ApexSenseBridgeXboxIconsProcessWindowsTests PRIVATE /W4 /permissive- /EHsc)
+        else()
+            target_compile_options(ApexSenseBridgeXboxIconsProcessWindowsTests PRIVATE -Wall -Wextra -Wpedantic)
+        endif()
+        add_test(NAME xbox_icons_process_windows
+                 COMMAND ApexSenseBridgeXboxIconsProcessWindowsTests)
+
+        if(ASB_XBOX_ICONS)
+            add_executable(ApexSenseBridgeXboxIconWatchTests tests/test_xbox_icon_watch.cpp)
+            target_link_libraries(ApexSenseBridgeXboxIconWatchTests PRIVATE asb_xbox_icons)
+            add_custom_command(TARGET ApexSenseBridgeXboxIconWatchTests POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different "${ASB_CAPSTONE_DIR}/capstone.dll"
+                        "$<TARGET_FILE_DIR:ApexSenseBridgeXboxIconWatchTests>"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/xbox-icon-watch")
+            add_test(NAME xbox_icon_watch COMMAND ApexSenseBridgeXboxIconWatchTests loop
+                     "${CMAKE_CURRENT_BINARY_DIR}/xbox-icon-watch")
+        endif()
 
         add_executable(ApexSenseBridgeSessionTuningWindowsTests
             tests/test_session_tuning.cpp

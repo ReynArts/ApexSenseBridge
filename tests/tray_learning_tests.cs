@@ -135,6 +135,7 @@ internal static class TrayLearningTests
             TestRecoveryCancelledDuringStartup();
             TestRecoveryGameLifetimeTracking();
             TestStartRetryPolicy();
+            TestXboxIconFinderSettings();
             TestAutomaticStartPause();
             TestIdentityFailureQuickRetry();
             TestIdentityFailureNotifiesOncePerGame();
@@ -4643,6 +4644,58 @@ internal static class TrayLearningTests
             }
             finally { manager.Dispose(); }
         }
+    }
+
+    private static void TestXboxIconFinderSettings()
+    {
+        var settings = new TraySettings();
+        Assert(!settings.XboxIcons && settings.XboxIconsSearchKeys.ToString() == "Ctrl + Shift + F9" &&
+            settings.XboxIconsOriginalKeys.ToString() == "Ctrl + Shift + F10", "The icon finder has other defaults.");
+
+        // key, Ctrl, Shift, Alt, usable
+        foreach (var item in new[]
+        {
+            new object[] { 0x57, false, false, false, false }, new object[] { 0x57, false, true, false, false },
+            new object[] { 0x57, true, false, false, true }, new object[] { 0x78, false, false, false, true },
+            new object[] { 0x73, false, false, true, false }, new object[] { 0x5B, true, false, false, false },
+            new object[] { 0x60, false, false, true, true }, new object[] { 0, true, true, false, false }
+        })
+        {
+            var keys = new KeyCombination { Key = (int)item[0], Ctrl = (bool)item[1], Shift = (bool)item[2], Alt = (bool)item[3] };
+            Assert(keys.IsUsable == (bool)item[4], keys + " is wrongly accepted or refused.");
+        }
+
+        settings.XboxIcons = true;
+        settings.XboxIconsSearchKeys = new KeyCombination { Key = 0x4A, Ctrl = true, Alt = true };
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var restored = serializer.Deserialize<TraySettings>(serializer.Serialize(settings));
+        Assert(restored.XboxIcons && restored.XboxIconsSearchKeys.ToString() == "Ctrl + Alt + J", "The chosen keys did not survive serialization.");
+        Assert(XboxIconFinder.BuildSettings(restored, "ru") ==
+            "{\"language\":\"ru\",\"search\":{\"key\":74,\"ctrl\":true,\"shift\":false,\"alt\":true,\"name\":\"Ctrl + Alt + J\"}," +
+            "\"original\":{\"key\":121,\"ctrl\":true,\"shift\":true,\"alt\":false,\"name\":\"Ctrl + Shift + F10\"}}",
+            "The engine would not understand the settings of the icon finder.");
+
+        settings.XboxIconsSearchKeys = KeyCombination.CtrlShift(0x79);
+        settings.XboxIconsOriginalKeys = KeyCombination.CtrlShift(0x79);
+        settings.NormalizeXboxIconsKeys();
+        Assert(!settings.XboxIconsOriginalKeys.SameAs(settings.XboxIconsSearchKeys), "One combination does two things.");
+        settings.XboxIconsSearchKeys = null;
+        settings.XboxIconsOriginalKeys = new KeyCombination();
+        settings.NormalizeXboxIconsKeys();
+        Assert(settings.XboxIconsSearchKeys.Key == 0x78 && settings.XboxIconsOriginalKeys.Key == 0x79, "Damaged keys were not replaced.");
+
+        var builder = typeof(EngineSessionManager).GetMethod("BuildArguments", BindingFlags.Static | BindingFlags.NonPublic);
+        var arguments = new Func<string, string>(game => (string)builder.Invoke(null, new object[] { "standard", settings, 0, game }));
+        var list = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "xbox_icon_games.json");
+        Assert(!File.Exists(list) && !arguments("Alpha").Contains("--xbox-icons"), "An engine without the icon finder was asked for it.");
+        File.WriteAllText(list, "[]");
+        try
+        {
+            Assert(arguments("Alpha").Contains(" --xbox-icons"), "The icon finder is not started.");
+            settings.XboxIcons = false;
+            Assert(!arguments("Beta").Contains("--xbox-icons"), "The icon finder is started although it is switched off.");
+        }
+        finally { File.Delete(list); }
     }
 
     private static void TestStartRetryPolicy()

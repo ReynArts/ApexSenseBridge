@@ -40,6 +40,8 @@ struct BridgeCommandOptions {
     asb::dualsense::VirtualDualSenseBackend virtualBackend =
         asb::dualsense::VirtualDualSenseBackend::Auto;
     bool virtualXbox = false;
+    // Starts "xbox-icons" beside the bridge; it uses the pad router of the virtual DualSense.
+    bool xboxIcons = false;
     bool routeRumble = false;
     bool syncLightbar = false;
     bool controlLightbarColor = false;

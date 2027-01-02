@@ -15,6 +15,14 @@
   so you can play them with its vibrations. **Checked with a simulated controller and game
   only, not yet with a real game.**
 
+- **Xbox button icons in games that keep the DualSense (experimental, off by default).** The
+  adaptive triggers keep working. In a new game, open its settings menu and press
+  **Ctrl + Shift + F9** once; the result is used at every later launch
+  ([#65](https://github.com/ReynArts/ApexSenseBridge/issues/65)). It changes code in the memory
+  of the running game and leaves games with a known anti-cheat alone. Not every game is found.
+  **Used in games with an APEX 5 on one PC, with builds based on 1.2.2; not yet with this
+  version.**
+
 ### Changed
 
 - **Resonance 1 prev 13 (experimental, APEX 6 Pro)**, with an updated sound recognition

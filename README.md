@@ -142,7 +142,7 @@ Playnite automation for the same game.
 
 | Page | What it covers |
 |---|---|
-| [Tray settings](docs/SETTINGS.md) | Automatic starts, strengths, lightbar, two controllers, audio routing, Resonance, virtual Xbox controller, disconnections |
+| [Tray settings](docs/SETTINGS.md) | Automatic starts, strengths, lightbar, two controllers, audio routing, Resonance, virtual Xbox controller, Xbox button icons, disconnections |
 | [Touchpad and rear buttons](docs/TOUCHPAD.md) | Touchpad with a stick, gestures of each game profile, M1–M4 |
 | [APEX 6 Pro haptics](docs/APEX6_HAPTICS.md) | 2 kHz mode, trigger effects, known limits |
 | [Xbox Game Bar widget](docs/GAME_BAR_WIDGET.md) | Optional widget, to build yourself for now |
@@ -218,8 +218,8 @@ The full checklist is in [Troubleshooting](TROUBLESHOOTING.md#9-what-to-attach-t
 
 > Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-- **What is signed:** `ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, `ApexSenseBridge.Playnite.dll`, the installer's uninstaller and `ApexSenseBridge-Setup.exe`. The files inside `ApexSenseBridge-Update.zip` are the same signed files.
-- **What is not signed by this project:** the USBip (usbip-win2) and HidHide installers are bundled unmodified, with their own upstream signatures. `viiper.exe` and `libVIIPER.dll` are built from this repository's patched fork of VIIPER, whose source and patch are published with each release.
+- **What is signed:** `ApexSenseBridge.exe`, `ApexSenseBridgeTray.exe`, `ApexSenseBridgeControl.exe`, `ApexSenseBridgeUpdater.exe`, `viiper.exe`, `libVIIPER.dll`, `capstone.dll`, `ApexSenseBridge.Playnite.dll`, the installer's uninstaller and `ApexSenseBridge-Setup.exe`. The files inside `ApexSenseBridge-Update.zip` are the same signed files.
+- **What is not signed by this project:** the USBip (usbip-win2) and HidHide installers are bundled unmodified, with their own upstream signatures. `viiper.exe` and `libVIIPER.dll` are built from this repository's patched fork of VIIPER, whose source and patch are published with each release. `capstone.dll` is the unmodified library of the [Capstone 5.0.9 package](third_party/capstone/README.md); it is signed because the updater accepts only signed libraries.
 - **How builds are verified:** binaries are built from this repository by the GitHub Actions workflow [`release.yml`](.github/workflows/release.yml) and sent to SignPath from that same run, so a signature means the file is the automated build of the tagged source. Build scripts and CI configuration are part of the source and go through the same review. The signed file lists are in [`signpath/`](signpath/).
 - **Manual approval:** every signing request of a release (payload, uninstaller, installer) must be approved by hand before anything is signed or published.
 

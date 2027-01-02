@@ -940,6 +940,10 @@ public:
         return active_ && active_->microphoneStreaming();
     }
 
+    void takeBackPadRouter() noexcept override {
+        if (active_) active_->takeBackPadRouter();
+    }
+
 private:
     VirtualDualSenseOptions options_;
     std::unique_ptr<VirtualDualSense> active_;

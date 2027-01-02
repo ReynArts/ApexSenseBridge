@@ -7,6 +7,7 @@
     <pe-file path="ApexSenseBridgeUpdater.exe"><authenticode-sign /></pe-file>
     <pe-file path="viiper.exe"><authenticode-sign /></pe-file>
     <pe-file path="libVIIPER.dll"><authenticode-sign /></pe-file>
+    <pe-file path="capstone.dll"><authenticode-sign /></pe-file>
     <pe-file path="ApexSenseBridge.Playnite.dll"><authenticode-sign /></pe-file>
   </zip-file>
 </artifact-configuration>

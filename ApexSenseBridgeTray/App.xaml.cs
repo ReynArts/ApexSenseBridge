@@ -146,8 +146,10 @@ namespace ApexSenseBridgeTray
                 showDashboardWait = ThreadPool.RegisterWaitForSingleObject(showDashboardEvent,
                     (state, timedOut) => Dispatcher.BeginInvoke(new Action(ShowMainWindow)), null, Timeout.Infinite, false);
 
+                XboxIconFinder.SaveSettings(settings, LocalizationManager.CurrentLanguage);
                 LocalizationManager.LanguageChanged += () =>
                 {
+                    XboxIconFinder.SaveSettings(settings, LocalizationManager.CurrentLanguage);
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
                         try

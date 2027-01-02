@@ -108,7 +108,7 @@ if (-not $SkipBuild) {
 }
 
 foreach ($name in @("ApexSenseBridge.exe", "ApexSenseBridgeControl.exe", "ApexSenseBridgeTray.exe",
-                    "ApexSenseBridgeUpdater.exe", "libVIIPER.dll", "viiper.exe", "VIIPER-LICENSE.txt", "VIIPER-SOURCE.txt",
+                    "ApexSenseBridgeUpdater.exe", "libVIIPER.dll", "viiper.exe", "capstone.dll", "xbox_icon_games.json", "VIIPER-LICENSE.txt", "VIIPER-SOURCE.txt",
                     "VIIPER-v0.9.0-asb.patch")) {
     if (-not (Test-Path -LiteralPath (Join-Path $releaseDir $name) -PathType Leaf)) {
         Fail "$name is missing from $releaseDir. Build the pinned release payloads first."
@@ -123,7 +123,8 @@ if ($signingRequested) {
         "ApexSenseBridgeTray.exe",
         "ApexSenseBridgeUpdater.exe",
         "viiper.exe",
-        "libVIIPER.dll"
+        "libVIIPER.dll",
+        "capstone.dll"
     ) | ForEach-Object { Join-Path $releaseDir $_ }
     & (Join-Path $PSScriptRoot "sign-windows-artifacts.ps1") -Path $payloadsToSign
     if ($LASTEXITCODE -ne 0) { Fail "release payload signing failed" }

@@ -39,6 +39,7 @@
     <Compile Include="..\ApexSenseBridgeTray\Services\StartupBridgeActivator.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\StartupRegistrationService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\EngineSessionManager.cs" />
+    <Compile Include="..\ApexSenseBridgeTray\Services\XboxIconFinder.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\WidgetControlServer.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\WidgetControlService.cs" />
     <Compile Include="..\ApexSenseBridgeTray\Services\TrayWidgetTuningStore.cs" />
@@ -60,6 +61,9 @@
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Models\SupportedGame.cs">
       <Link>Production\SupportedGame.cs</Link>
+    </Compile>
+    <Compile Include="..\ApexSenseBridgeTray\Models\KeyCombination.cs">
+      <Link>Production\KeyCombination.cs</Link>
     </Compile>
     <Compile Include="..\ApexSenseBridgeTray\Models\TraySettings.cs">
       <Link>Production\TraySettings.cs</Link>

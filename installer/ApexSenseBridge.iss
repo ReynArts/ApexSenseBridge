@@ -107,6 +107,9 @@ Source: "..\data\supported_games.json"; DestDir: "{app}\Data"; Flags: ignorevers
 Source: "..\data\haptic-sound-model.asbe"; DestDir: "{app}\Data"; Flags: ignoreversion
 Source: "..\build-win\Release\viiper.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build-win\Release\libVIIPER.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build-win\Release\capstone.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build-win\Release\xbox_icon_games.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\third_party\capstone\LICENSE.TXT"; DestDir: "{app}\Licenses"; DestName: "CAPSTONE-LICENSE.txt"; Flags: ignoreversion
 Source: "..\build-win\Release\VIIPER-LICENSE.txt"; DestDir: "{app}\Licenses"; Flags: ignoreversion
 Source: "..\build-win\Release\VIIPER-SOURCE.txt"; DestDir: "{app}\Licenses"; Flags: ignoreversion
 Source: "..\build-win\Release\VIIPER-v0.9.0-asb.patch"; DestDir: "{app}\Licenses"; Flags: ignoreversion

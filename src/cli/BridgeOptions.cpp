@@ -185,6 +185,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
             }
         } else if (value == "--zone-emulation") {
             options.zoneEmulation = true;
+        } else if (value == "--xbox-icons") {
+            options.xboxIcons = true;
         } else if (value == "--no-zone-emulation") {
             options.zoneEmulation = false;
         } else if (value == "--haptic-threshold") {
@@ -539,6 +541,8 @@ bool parseBridgeOptions(int argc, char** argv, BridgeCommandOptions& options,
         error = "--virtual-pad xbox requires the integrated backend.";
         return false;
     }
+    // A virtual Xbox pad brings its own icons, and two bridges side by side cannot share one search.
+    if (options.virtualXbox || options.parallelChild) options.xboxIcons = false;
     if (options.hapticThresholdExplicit && !options.routeRumble) {
         error = "--haptic-threshold requires --rumble.";
         return false;
@@ -584,7 +588,7 @@ std::string_view bridgeCommandUsage() noexcept {
            "[--reattach-seconds 0..3600] [--viiper PATH] [--virtual-backend auto|integrated|sidecar] "
            "[--virtual-pad dualsense|xbox] "
            "[--telemetry-json PATH] [--xinput-index 0..3] [--rumble] "
-           "[--no-zone-emulation] [--sync-lightbar] [--lightbar-color RRGGBB|none] "
+           "[--xbox-icons] [--no-zone-emulation] [--sync-lightbar] [--lightbar-color RRGGBB|none] "
            "[--lightbar-brightness 0..100] "
            "[--haptic-threshold 0..95] "
            "[--trigger-strength 0..100] [--vibration-strength 0..200] "

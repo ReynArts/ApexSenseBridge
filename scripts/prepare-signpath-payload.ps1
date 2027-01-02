@@ -30,6 +30,7 @@ $payloads = @(
     @{ Source = Join-Path $releaseDirectory "ApexSenseBridgeUpdater.exe"; Name = "ApexSenseBridgeUpdater.exe" },
     @{ Source = Join-Path $releaseDirectory "viiper.exe"; Name = "viiper.exe" },
     @{ Source = Join-Path $releaseDirectory "libVIIPER.dll"; Name = "libVIIPER.dll" },
+    @{ Source = Join-Path $releaseDirectory "capstone.dll"; Name = "capstone.dll" },
     @{ Source = Join-Path $playniteDirectory "ApexSenseBridge.dll"; Name = "ApexSenseBridge.Playnite.dll" }
 )
 

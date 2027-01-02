@@ -42,6 +42,7 @@
 #include "platform/SessionTuning.h"
 #include "platform/StrengthChangeLog.h"
 #include "platform/XInputGamepad.h"
+#include "platform/XboxIconsProcess.h"
 
 #include <algorithm>
 #include <atomic>
@@ -134,6 +135,12 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << error << '\n' << bridgeCommandUsage() << '\n';
         return 1;
     }
+#ifndef ASB_XBOX_ICONS
+    if (options.xboxIcons) {
+        std::cerr << "--xbox-icons: this build comes without the icon finder (ASB_XBOX_ICONS).\n";
+        return 1;
+    }
+#endif
 
 #ifdef _WIN32
     ParentProcessWatch parentWatch(options.parallelChild ? options.parentProcessId
@@ -638,12 +645,34 @@ int commandBridgeTriggers(int argc, char** argv) {
     backendOptions.viiperExecutable = std::move(options.viiperExecutable);
     backendOptions.backend = options.virtualBackend;
     backendOptions.captureAudioHapticsWaveform = true;
+    backendOptions.padRouter = options.xboxIcons;
+    if (options.xboxIcons) {
+        backendOptions.backend = asb::dualsense::VirtualDualSenseBackend::Integrated;
+    }
     backendOptions.captureAudioHapticsWaveform2k =
         apex6Pro && options.routeRumble && options.apex6SampleRateHz == 2000;
     backendOptions.virtualIdentity = options.virtualIdentity;
     auto virtualDualSense = options.virtualXbox
         ? asb::dualsense::createVirtualXbox360(std::move(backendOptions))
         : asb::dualsense::createVirtualDualSense(std::move(backendOptions));
+#ifdef ASB_XBOX_ICONS
+    // Before the DualSense is plugged in: a game that is running already has its answer then, and
+    // does not choose PlayStation icons first.
+    std::unique_ptr<asb::platform::XboxIconsProcess> xboxIcons;
+    if (options.xboxIcons) {
+        std::string iconsError;
+        xboxIcons = asb::platform::startXboxIconsProcess(
+            [pads = virtualDualSense.get()](std::uint32_t exitCode) {
+                pads->takeBackPadRouter();
+                std::cout << "The Xbox icon finder has ended (code " +
+                                 std::to_string(exitCode) + ").\n" << std::flush;
+            },
+            iconsError);
+        if (!xboxIcons) {
+            std::cerr << "Warning: the Xbox icon finder did not start: " << iconsError << '\n';
+        }
+    }
+#endif
     std::unique_ptr<asb::platform::VirtualDualSenseAudioRouter> audioRouter;
     asb::dualsense::FeedbackRouter feedbackRouter;
     asb::core::DualRumbleMirror dualRumbleMirror;
@@ -2392,6 +2421,10 @@ int commandBridgeTriggers(int argc, char** argv) {
         std::cerr << "Warning: virtual input neutralization during cleanup failed: "
                   << neutralizationError << '\n';
     }
+#ifdef ASB_XBOX_ICONS
+    // While both pads still exist: a search that is under way undoes its tests in the game.
+    if (xboxIcons) xboxIcons->stop();
+#endif
     if (audioHaptics) audioHaptics->stop();
     std::optional<asb::platform::AudioRoutingStats> audioRoutingStats;
     if (audioRouter) {

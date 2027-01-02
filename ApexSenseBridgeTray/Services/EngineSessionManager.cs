@@ -960,6 +960,7 @@ namespace ApexSenseBridgeTray.Services
             // one. A stale UI label / hot swap can never select another model's data.
             arguments = SelectBridgeCommand(arguments, settings);
             if (settings == null) return arguments;
+            if (settings.XboxIcons && XboxIconFinder.IsAvailable) arguments += " --xbox-icons";
             var tuning = settings.GetGameTuning(gameTitle);
             return arguments + settings.BuildLightbarColorArguments(tuning) + settings.BuildControllerCalibrationArguments(tuning);
         }
