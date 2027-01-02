@@ -54,7 +54,9 @@ foreach ($name in @(
     "ApexSenseBridgeTray.exe.config",
     "ApexSenseBridgeUpdater.exe",
     "libVIIPER.dll",
-    "viiper.exe"
+    "viiper.exe",
+    "capstone.dll",
+    "xbox_icon_games.json"
 )) {
     Copy-RequiredFile (Join-Path $releaseDir $name) (Join-Path $stagingFull $name)
 }
@@ -75,6 +77,8 @@ foreach ($name in @("VIIPER-LICENSE.txt", "VIIPER-SOURCE.txt",
 }
 Copy-RequiredFile (Join-Path $projectRoot "LICENSE") `
     (Join-Path $stagingFull "Licenses\ApexSenseBridge-LICENSE.txt")
+Copy-RequiredFile (Join-Path $projectRoot "third_party\capstone\LICENSE.TXT") `
+    (Join-Path $stagingFull "Licenses\CAPSTONE-LICENSE.txt")
 Copy-RequiredFile (Join-Path $projectRoot "THIRD_PARTY_NOTICES.md") `
     (Join-Path $stagingFull "Licenses\THIRD_PARTY_NOTICES.md")
 Copy-RequiredFile (Join-Path $projectRoot "installer\driver-manifest.json") `

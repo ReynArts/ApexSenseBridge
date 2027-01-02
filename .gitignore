@@ -23,6 +23,7 @@ MinSizeRel/
 !third_party/prerequisites/*.exe
 *.exe.config
 *.dll
+!third_party/capstone/capstone.dll
 *.dll.config
 *.lib
 *.exp

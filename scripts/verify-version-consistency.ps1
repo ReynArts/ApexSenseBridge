@@ -352,6 +352,7 @@ if ($RequireSignatures) {
         "build-win\Release\ApexSenseBridgeUpdater.exe",
         "build-win\Release\viiper.exe",
         "build-win\Release\libVIIPER.dll",
+        "build-win\Release\capstone.dll",
         "playnite\ApexSenseBridge\bin\Release\ApexSenseBridge.dll",
         "dist\ApexSenseBridge-Setup.exe"
     )

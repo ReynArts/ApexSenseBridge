@@ -3,6 +3,7 @@
 #endif
 
 #include "cli/BridgeOptions.h"
+#include "cli/XboxIconsOptions.h"
 
 #include <cassert>
 #include <chrono>
@@ -38,6 +39,16 @@ ParseResult parse(std::initializer_list<std::string_view> arguments) {
     result.succeeded = asb::cli::parseBridgeOptions(
         static_cast<int>(argv.size()), argv.data(), result.options, result.error);
     return result;
+}
+
+bool parseIcons(std::initializer_list<std::string_view> arguments,
+                asb::cli::XboxIconsOptions& options, std::string& error) {
+    std::vector<std::string> storage{"ApexSenseBridge", "xbox-icons"};
+    for (const auto argument : arguments) storage.emplace_back(argument);
+    std::vector<char*> argv;
+    for (auto& argument : storage) argv.push_back(argument.data());
+    options = {};
+    return asb::cli::parseXboxIconsOptions(static_cast<int>(argv.size()), argv.data(), options, error);
 }
 
 } // namespace
@@ -464,6 +475,29 @@ int main() {
     }
     assert(!parse({"--rear-map"}).succeeded);
     assert(!parse({"--rear-map", "M1=R1", "--rear-map", "M2=L1"}).succeeded);
+
+    assert(!defaults.options.xboxIcons);
+    const auto icons = parse({"--xbox-icons", "--rumble"});
+    assert(icons.succeeded && icons.options.xboxIcons);
+    const auto xboxPad = parse({"--xbox-icons", "--virtual-pad", "xbox"});
+    assert(xboxPad.succeeded && xboxPad.options.virtualXbox && !xboxPad.options.xboxIcons);
+    const auto oneOfTwo = parse({"--xbox-icons", "--parallel-child"});
+    assert(!oneOfTwo.options.xboxIcons);
+
+    asb::cli::XboxIconsOptions iconOptions;
+    std::string iconError;
+    assert(parseIcons({}, iconOptions, iconError));
+    assert(iconOptions.folder.empty() && iconOptions.ownerProcessId == 0 && iconError.empty());
+    assert(parseIcons({"--folder", "C:\\My icons", "--owner-pid", "4294967295"}, iconOptions, iconError));
+    assert(iconOptions.folder == "C:\\My icons" && iconOptions.ownerProcessId == 4294967295U);
+    assert(!parseIcons({"--folder"}, iconOptions, iconError));
+    assert(!parseIcons({"--folder", ""}, iconOptions, iconError));
+    for (const auto invalid : {"", "0", "-1", "12x", "4294967296", "99999999999999999999999"}) {
+        assert(!parseIcons({"--owner-pid", invalid}, iconOptions, iconError));
+        assert(iconError.find("--owner-pid") != std::string::npos);
+    }
+    assert(!parseIcons({"--owner-pid"}, iconOptions, iconError));
+    assert(!parseIcons({"--quiet"}, iconOptions, iconError));
 
     return 0;
 }

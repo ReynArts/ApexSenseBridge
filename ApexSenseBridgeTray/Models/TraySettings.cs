@@ -128,6 +128,10 @@ namespace ApexSenseBridgeTray.Models
         public Dictionary<string, int> ApexProfileSlots { get; set; }
         public Dictionary<string, GameTuning> GameTunings { get; set; }
         public List<string> CustomGameTitles { get; set; }
+        // Experimental: looks for the button icons in the running game and turns them into Xbox ones.
+        public bool XboxIcons { get; set; }
+        public KeyCombination XboxIconsSearchKeys { get; set; }
+        public KeyCombination XboxIconsOriginalKeys { get; set; }
         // Legacy scalar preferences remain for migration, not as an active
         // cross-model calibration. Never persist the last connected model.
         public Dictionary<string, ControllerCalibration> ControllerCalibrations { get; set; }
@@ -413,6 +417,16 @@ namespace ApexSenseBridgeTray.Models
             ApexProfileSlots = new Dictionary<string, int>();
             GameTunings = new Dictionary<string, GameTuning>();
             CustomGameTitles = new List<string>();
+            NormalizeXboxIconsKeys();
+        }
+
+        internal void NormalizeXboxIconsKeys()
+        {
+            if (XboxIconsSearchKeys == null || !XboxIconsSearchKeys.IsUsable)
+                XboxIconsSearchKeys = KeyCombination.CtrlShift(0x78); // F9
+            if (XboxIconsOriginalKeys == null || !XboxIconsOriginalKeys.IsUsable ||
+                XboxIconsOriginalKeys.SameAs(XboxIconsSearchKeys))
+                XboxIconsOriginalKeys = KeyCombination.CtrlShift(XboxIconsSearchKeys.SameAs(KeyCombination.CtrlShift(0x79)) ? 0x78 : 0x79); // F10
         }
 
         public GameTuning GetGameTuning(string normalizedOrTitle)
@@ -861,6 +875,7 @@ namespace ApexSenseBridgeTray.Models
                         if (settings.XboxPadGames == null) settings.XboxPadGames = new List<string>();
                         settings.NormalizeAudioHaptics();
                         settings.LightbarColor = NormalizeLightbarColor(settings.LightbarColor);
+                        settings.NormalizeXboxIconsKeys();
                         return settings;
                     }
                 }

@@ -17,6 +17,7 @@ ApexSenseBridge.exe test-rumble [index] [--left 0..255] [--right 0..255] [--seco
 ApexSenseBridge.exe test-audio-haptics [index] --pid N [--delay 0..400] [--strength 0..200]
 ApexSenseBridge.exe test-gyro [index] [--stream] [--seconds N]
 ApexSenseBridge.exe test-profile-switch [index] [--target 1..4]
+ApexSenseBridge.exe xbox-icons [--folder PATH]
 ApexSenseBridge.exe restore-controller-visibility
 ```
 

@@ -26,6 +26,7 @@ struct VirtualDualSenseOptions {
     VirtualDualSenseBackend backend = VirtualDualSenseBackend::Auto;
     bool captureAudioHapticsWaveform = false;
     bool captureAudioHapticsWaveform2k = false;
+    bool padRouter = false; // lets a tool add a virtual Xbox pad and pick the active one
 };
 
 struct VirtualDualSenseStats {
@@ -67,6 +68,8 @@ public:
         return false;
     }
     [[nodiscard]] virtual bool microphoneStreaming() const noexcept { return false; }
+    // The tool behind the pad router has ended: the real controller drives the DualSense again.
+    virtual void takeBackPadRouter() noexcept {}
 };
 
 std::unique_ptr<VirtualDualSense> createVirtualDualSense(VirtualDualSenseOptions options = {});

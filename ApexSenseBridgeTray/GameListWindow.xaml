@@ -1140,6 +1140,45 @@
                                             </Border>
                                         </StackPanel>
                                     </Border>
+
+                                    <Border x:Name="CardExperimental" Style="{StaticResource SettingsSection}">
+                                        <StackPanel>
+                                            <TextBlock Text="{DynamicResource Loc_Experimental}" Style="{StaticResource SectionTitle}"/>
+
+                                            <Border x:Name="TileSettingXboxIcons" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                    MouseLeftButtonDown="OnSettingXboxIconsToggled">
+                                                <DockPanel>
+                                                    <Border x:Name="BadgeSettingXboxIcons" DockPanel.Dock="Right" CornerRadius="12" Width="44" Height="24"
+                                                            Background="{DynamicResource ControlBackground}" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="DotSettingXboxIcons" Width="16" Height="16" HorizontalAlignment="Left" Margin="4,0,0,0"
+                                                                 Fill="{DynamicResource TextMuted}"/>
+                                                    </Border>
+                                                    <Path DockPanel.Dock="Left" Data="M 12,3 A 9,9 0 1 0 12.001,3 Z M 8.5,8 L 15.5,16 M 15.5,8 L 8.5,16"
+                                                          Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,12,0"/>
+                                                    <TextBlock Text="{DynamicResource Loc_XboxIcons}" Style="{StaticResource RowLabel}"/>
+                                                </DockPanel>
+                                            </Border>
+                                            <TextBlock Text="{DynamicResource Loc_XboxIconsHint}" FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                                                       TextWrapping="Wrap" Margin="4,2,4,8"/>
+
+                                            <StackPanel x:Name="PnlXboxIconsKeys" Margin="22,0,0,0">
+                                                <Border x:Name="TileXboxIconsSearchKeys" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                        MouseLeftButtonDown="OnXboxIconsKeysClick" ToolTip="{DynamicResource Loc_XboxIconsKeysHint}">
+                                                    <DockPanel>
+                                                        <TextBlock x:Name="TxtXboxIconsSearchKeys" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                        <TextBlock Text="{DynamicResource Loc_XboxIconsSearchKeys}" Style="{StaticResource RowLabel}" FontSize="13"/>
+                                                    </DockPanel>
+                                                </Border>
+                                                <Border x:Name="TileXboxIconsOriginalKeys" Style="{StaticResource SettingRow}" Cursor="Hand"
+                                                        MouseLeftButtonDown="OnXboxIconsKeysClick" ToolTip="{DynamicResource Loc_XboxIconsKeysHint}">
+                                                    <DockPanel>
+                                                        <TextBlock x:Name="TxtXboxIconsOriginalKeys" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                                        <TextBlock Text="{DynamicResource Loc_XboxIconsOriginalKeys}" Style="{StaticResource RowLabel}" FontSize="13"/>
+                                                    </DockPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
 
                                 <StackPanel x:Name="PageSettingsController" Visibility="Collapsed">

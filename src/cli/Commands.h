@@ -25,5 +25,6 @@ int commandTestGyro(int argc, char** argv);
 int commandApex4PortTest(int argc, char** argv);
 int commandApex4GyroCapture(int argc, char** argv);
 int commandXInputViewTest(int argc, char** argv);
+int commandXboxIcons(int argc, char** argv); // only with ASB_XBOX_ICONS
 
 } // namespace asb::cli

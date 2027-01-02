@@ -87,6 +87,16 @@ usbip-win2 0.9.8.0 x64 release installer built from upstream commit
 attestation (BSD-2-Clause). The corresponding VIIPER source reference/patch and
 complete license texts are installed under `Licenses`.
 
+## Capstone disassembler
+
+The search for Xbox button icons (`src/xbox_icons`) reads the code of a running game with
+Capstone 5.0.9. `third_party/capstone` holds its unmodified headers and `capstone.dll` from the
+official Python package `capstone-5.0.9-py3-none-win_amd64.whl`:
+
+- Project: https://www.capstone-engine.org
+- License: BSD-3-Clause; the complete text is in `third_party/capstone/LICENSE.TXT` and is
+  installed under `Licenses`
+
 ## VIIPER sidecar Go modules
 
 `libVIIPER.dll` links only `golang.org/x/crypto`, `golang.org/x/exp` and

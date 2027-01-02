@@ -10,6 +10,7 @@
 - [Audio routing](#audio-routing)
 - [Resonance: sound haptics](#resonance-sound-haptics-apex-6-pro-experimental)
 - [Virtual Xbox controller](#virtual-xbox-controller-for-one-game)
+- [Xbox button icons](#xbox-button-icons-experimental)
 - [Disconnection recovery](#disconnection-recovery)
 
 ## Navigation and Languages
@@ -179,6 +180,28 @@ with **Add a game**, open its **Customize** options and change **Virtual control
 - With two APEX controllers connected, the bridge uses only the first one for that game.
 - The command-line equivalent is `--virtual-pad xbox`. The Playnite extension does not
   offer this choice yet.
+
+## Xbox Button Icons (experimental)
+
+Games that see a DualSense show PlayStation buttons. **Settings** > **General** >
+**Xbox button icons** shows Xbox ones instead and keeps the adaptive triggers. It is off by
+default and applies from the next launch of a game.
+
+1. Wake the controller, start the game and open its own settings menu, where button prompts
+   are visible.
+2. Press **Ctrl + Shift + F9** and leave the controller, mouse and keyboard alone. A card over
+   the game says how it goes; it usually takes one to two minutes.
+3. The result is kept in `%LOCALAPPDATA%\ApexSenseBridge\xbox-icons` and used at every later
+   launch, until an update changes the game.
+
+- **Ctrl + Shift + F10** brings the original icons back. Both combinations can be changed in
+  the same place.
+- It changes code in the memory of the running game, never files of the game. Games with a
+  known anti-cheat and the online games of the list are left alone; do not use it in other online games.
+- It does not find the icons in every game, and a game can close during the search. Save first.
+- It is left out with two controllers and with the virtual Xbox controller.
+- The command-line equivalent is `--xbox-icons`. The Playnite extension does not offer it yet.
+- How it works: [`src/xbox_icons/README.md`](../src/xbox_icons/README.md).
 
 ## Disconnection Recovery
 

@@ -95,10 +95,18 @@ void printUsage() {
         << "                  [--rear-map M1=R1,M2=L1,M3=R3,M4=L3]\n"
         << "                  APEX 4: sends the rear buttons as DualSense buttons. Off by default. Actions: None, Cross, Circle, Square, Triangle, L1, R1, L2, R2, L3, R3, Create, Options, PS, Touchpad, Mute, DpadUp, DpadDown, DpadLeft, DpadRight.\n"
         << "                  [--view-hold-swipe-up]\n"
+#ifdef ASB_XBOX_ICONS
+        << "                  [--xbox-icons]\n"
+        << "                  Xbox button icons in games that keep using the DualSense: runs xbox-icons beside the bridge.\n"
+#endif
         << "                  [--session-token 32HEX] [--session-owner-pid PID]\n"
         << "                               Route adaptive triggers and optional grip/audio haptics\n"
         << "  bridge-dual [bridge-triggers options] [--no-rumble-mirror]\n"
         << "                               Bridge two APEX controllers, or one when a single one answers\n"
+#ifdef ASB_XBOX_ICONS
+        << "  xbox-icons [--folder PATH]   Put Xbox button icons into running games; needs a bridge with --xbox-icons\n"
+        << "                               to search in new games. Answers and logs: %LOCALAPPDATA%\\ApexSenseBridge\\xbox-icons\n"
+#endif
         << "  test-rt [index]              Gentle RT FORCEADAPT test (~1.5 s)\n"
         << "  test-trigger [index] [--side lt|rt|both] [--mode resistance|weapon|vibration|bow|normal]\n"
         << "                       [--level 1..4] [--seconds N] [--sweep]\n"
@@ -262,6 +270,11 @@ int run(int argc, char** argv) {
     if (command == "bridge-dual") {
         return commandDualBridge(argc, argv);
     }
+#ifdef ASB_XBOX_ICONS
+    if (command == "xbox-icons") {
+        return commandXboxIcons(argc, argv);
+    }
+#endif
     if (command == "test-rt") {
         return commandTestRt(argc, argv);
     }

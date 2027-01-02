@@ -96,6 +96,8 @@ namespace ApexSenseBridgeTray
             gamepadNav.ConnectionChanged += OnGamepadConnectionChanged;
             gamepadNav.DirectionNavigated += dir => { };
             PreviewKeyDown += OnWindowPreviewKeyDown;
+            PreviewMouseDown += (sender, args) => StopChoosingKeys();
+            Deactivated += (sender, args) => StopChoosingKeys();
             Loaded += (sender, args) => ScheduleSupportHint();
             Loaded += async (sender, args) => await RefreshAudioDevicesAsync();
             Loaded += (sender, args) => RefreshInstalledGames();
@@ -534,6 +536,7 @@ namespace ApexSenseBridgeTray
                 TileSettingAutoDetect, TileSettingAdaptive, TileSettingHaptic,
                 TileSettingNotifications, TileSettingRecentGames, TileSettingAutostart, TileSettingStartBridge,
                 TileSettingWaitController, TileSettingPreReleases, TileSettingVersionStats, TileSettingLanguage,
+                TileSettingXboxIcons, TileXboxIconsSearchKeys, TileXboxIconsOriginalKeys,
                 RowGripVibrations, RowTriggerStrength, RowVibrationStrength, RowVibrationThreshold,
                 TileSettingZoneEmulation, TileSettingApex6Rate2kHz,
                 TileSettingSyncLightbar, TileSettingLightbarColor, RowLightbarBrightness,
@@ -953,6 +956,7 @@ namespace ApexSenseBridgeTray
 
         private void OnGamepadAction(GamepadButtonAction action)
         {
+                if (StopChoosingKeys()) return;
                 var openCombo = OpenStickTouchpadCombo();
                 if (openCombo != null)
                 {
@@ -1044,6 +1048,12 @@ namespace ApexSenseBridgeTray
             bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
             bool inTextBox = Keyboard.FocusedElement is TextBox;
 
+            if (choosingKeysFor != null)
+            {
+                if (!e.IsRepeat) ChooseKeys(key);
+                e.Handled = true;
+                return;
+            }
             if (OpenStickTouchpadCombo() != null)
             {
                 if (key == Key.Up) OnGamepadUp();
@@ -1211,6 +1221,8 @@ namespace ApexSenseBridgeTray
                 else if (item == TileSettingDualBridge) OnSettingDualBridgeToggled(null, null);
                 else if (item == TileSettingDualRumbleMirror) OnSettingDualRumbleMirrorToggled(null, null);
                 else if (item == TileSettingLanguage) OpenLanguagePicker();
+                else if (item == TileSettingXboxIcons) OnSettingXboxIconsToggled(null, null);
+                else if (item == TileXboxIconsSearchKeys || item == TileXboxIconsOriginalKeys) OnXboxIconsKeysClick(item, null);
                 else if (item == RowGripVibrations) ToggleGripVibrations();
                 else if (item == TileStickTouchpadMode) CmbStickTouchpadMode.IsDropDownOpen = true;
                 else if (item == TileStickTouchpadButton) CmbStickTouchpadButton.IsDropDownOpen = true;
@@ -3714,6 +3726,7 @@ namespace ApexSenseBridgeTray
             UpdateSettingToggle(BadgeSettingApex6Rate2kHz, DotSettingApex6Rate2kHz, settings.Apex6Rate2kHz);
             UpdateStickTouchpadView();
             UpdateAudioHapticsView();
+            UpdateXboxIconsView();
 
             if (PnlSettingCriteria != null)
             {
@@ -4514,6 +4527,98 @@ namespace ApexSenseBridgeTray
             settings.Save();
             UpdateSettingsView();
         }
+
+        #region Xbox button icons (experimental)
+
+        // The row whose keys are chosen at the moment: the next combination on the keyboard is taken.
+        private FrameworkElement choosingKeysFor;
+
+        private void UpdateXboxIconsView()
+        {
+            CardExperimental.Visibility = XboxIconFinder.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+            PnlXboxIconsKeys.Visibility = settings.XboxIcons ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSettingToggle(BadgeSettingXboxIcons, DotSettingXboxIcons, settings.XboxIcons);
+            ShowKeys(TxtXboxIconsSearchKeys, settings.XboxIconsSearchKeys.ToString(), choosingKeysFor == TileXboxIconsSearchKeys);
+            ShowKeys(TxtXboxIconsOriginalKeys, settings.XboxIconsOriginalKeys.ToString(), choosingKeysFor == TileXboxIconsOriginalKeys);
+        }
+
+        private void ShowKeys(TextBlock label, string keys, bool choosing)
+        {
+            label.Text = choosing ? LocalizationManager.Get("Loc_XboxIconsKeysPress") : keys;
+            label.Opacity = choosing ? 0.65 : 1.0;
+        }
+
+        private void OnSettingXboxIconsToggled(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            lock (settings)
+            {
+                settings.XboxIcons = !settings.XboxIcons;
+            }
+            settings.Save();
+            XboxIconFinder.SaveSettings(settings, LocalizationManager.CurrentLanguage);
+            UpdateXboxIconsView();
+        }
+
+        private void OnXboxIconsKeysClick(object sender, MouseButtonEventArgs e)
+        {
+            if (settings == null) return;
+            choosingKeysFor = sender as FrameworkElement;
+            UpdateXboxIconsView();
+        }
+
+        private bool StopChoosingKeys()
+        {
+            if (choosingKeysFor == null) return false;
+            choosingKeysFor = null;
+            UpdateXboxIconsView();
+            return true;
+        }
+
+        private void ChooseKeys(Key key)
+        {
+            if (key == Key.Escape)
+            {
+                StopChoosingKeys();
+                return;
+            }
+            bool forSearch = choosingKeysFor == TileXboxIconsSearchKeys;
+            var label = forSearch ? TxtXboxIconsSearchKeys : TxtXboxIconsOriginalKeys;
+            var modifiers = Keyboard.Modifiers;
+            var chosen = new KeyCombination
+            {
+                Key = KeyInterop.VirtualKeyFromKey(key),
+                Ctrl = (modifiers & ModifierKeys.Control) != 0,
+                Shift = (modifiers & ModifierKeys.Shift) != 0,
+                Alt = (modifiers & ModifierKeys.Alt) != 0
+            };
+            if (key == Key.LeftCtrl || key == Key.RightCtrl || key == Key.LeftShift || key == Key.RightShift ||
+                key == Key.LeftAlt || key == Key.RightAlt)
+            {
+                label.Text = chosen.ToString();
+                return;
+            }
+            if (!chosen.IsUsable)
+            {
+                label.Text = LocalizationManager.Get("Loc_XboxIconsKeysNeed");
+                return;
+            }
+            if (chosen.SameAs(forSearch ? settings.XboxIconsOriginalKeys : settings.XboxIconsSearchKeys))
+            {
+                label.Text = LocalizationManager.Get("Loc_XboxIconsKeysTaken");
+                return;
+            }
+            lock (settings)
+            {
+                if (forSearch) settings.XboxIconsSearchKeys = chosen;
+                else settings.XboxIconsOriginalKeys = chosen;
+            }
+            settings.Save();
+            XboxIconFinder.SaveSettings(settings, LocalizationManager.CurrentLanguage);
+            StopChoosingKeys();
+        }
+
+        #endregion
 
         private void OnSettingApex6Rate2kHzToggled(object sender, MouseButtonEventArgs e)
         {

@@ -142,6 +142,7 @@
       <DependentUpon>ControllerTestWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Models\KeyCombination.cs" />
     <Compile Include="Models\LearnedExecutableBinding.cs" />
     <Compile Include="Models\AudioDeviceOption.cs" />
     <Compile Include="Models\SettingChoice.cs" />
@@ -178,6 +179,7 @@
     <Compile Include="Services\WidgetControlServer.cs" />
     <Compile Include="Services\WidgetControlService.cs" />
     <Compile Include="Services\TrayWidgetTuningStore.cs" />
+    <Compile Include="Services\XboxIconFinder.cs" />
     <Compile Include="Services\WidgetPackageLocator.cs" />
     <Compile Include="Services\SessionRecoveryState.cs" />
     <Compile Include="Services\StartRetryPolicy.cs" />

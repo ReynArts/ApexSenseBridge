@@ -1,6 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include "dualsense/PadRouterControl.h"
+#include "platform/XInputMapping.h"
 #include "platform/windows/WindowsVirtualDualSenseBackends.h"
 
 #include <algorithm>
@@ -10,6 +12,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <mutex>
@@ -73,6 +76,25 @@ using SetDualSenseASBMicrophoneAudioFn = ViiperBool(__cdecl*)(
     std::uint32_t);
 using GetDualSenseASBMicrophoneActiveFn = ViiperBool(__cdecl*)(ViiperHandle);
 using RemoveDualSenseDeviceFn = ViiperBool(__cdecl*)(ViiperHandle);
+// libVIIPER: Xbox360DeviceState (lib/viiper/xbox360.go, v0.9.0).
+struct Xbox360State {
+    std::uint32_t buttons;
+    std::uint8_t lt;
+    std::uint8_t rt;
+    std::int16_t lx;
+    std::int16_t ly;
+    std::int16_t rx;
+    std::int16_t ry;
+    std::uint8_t reserved[6];
+
+    bool operator==(const Xbox360State&) const = default;
+};
+static_assert(sizeof(Xbox360State) == 20);
+using CreateXbox360DeviceFn = ViiperBool(__cdecl*)(ViiperHandle, ViiperHandle*, std::uint32_t,
+                                                   ViiperBool, std::uint16_t, std::uint16_t,
+                                                   std::uint8_t);
+using SetXbox360DeviceStateFn = ViiperBool(__cdecl*)(ViiperHandle, Xbox360State);
+using RemoveXbox360DeviceFn = ViiperBool(__cdecl*)(ViiperHandle);
 using GetASBPatchVersionFn = std::uint32_t(__cdecl*)();
 
 std::filesystem::path executableDirectory() {
@@ -90,6 +112,37 @@ bool regularFileExists(const std::filesystem::path& path) {
     const DWORD attributes = GetFileAttributesW(path.c_str());
     return attributes != INVALID_FILE_ATTRIBUTES &&
            (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+
+Xbox360State toXbox360(const DualSenseInputState& state) {
+    namespace x = asb::platform::xinputButton;
+    Xbox360State out{};
+    const auto map = [&](std::uint16_t from, std::uint16_t to) {
+        if (state.buttons & from) out.buttons |= to;
+    };
+    out.buttons = state.dpad & 0x0F; // same bit order in both
+    map(button::kCross, x::kA);
+    map(button::kCircle, x::kB);
+    map(button::kSquare, x::kX);
+    map(button::kTriangle, x::kY);
+    map(button::kL1, x::kLeftShoulder);
+    map(button::kR1, x::kRightShoulder);
+    map(button::kL3, x::kLeftThumb);
+    map(button::kR3, x::kRightThumb);
+    map(button::kOptions, x::kStart);
+    map(button::kTouchpadClick, x::kBack);
+    map(button::kCreate, x::kBack);
+    out.lt = state.l2;
+    out.rt = state.r2;
+    const auto axis = [](std::uint8_t value, bool invert) {
+        const int centered = invert ? 0x80 - value : value - 0x80; // -128..128
+        return static_cast<std::int16_t>((std::clamp)(centered * 257, -32768, 32767));
+    };
+    out.lx = axis(state.lx, false);
+    out.ly = axis(state.ly, true);
+    out.rx = axis(state.rx, false);
+    out.ry = axis(state.ry, true);
+    return out;
 }
 
 std::string win32ErrorMessage(DWORD code) {
@@ -205,22 +258,8 @@ public:
         }
         initializationBusUs_ = elapsedMicroseconds(busStartedAt);
 
-        const std::string virtualSerial =
-            makeVirtualDualSenseSerial(options_.virtualIdentity);
-        const std::string virtualMac =
-            makeVirtualDualSenseMac(options_.virtualIdentity);
-        DSMetaState meta{};
-        meta.serialNumber = virtualSerial.c_str();
-        meta.macAddress = virtualMac.c_str();
         const auto deviceStartedAt = std::chrono::steady_clock::now();
-        if (!createDualSenseDevice_(serverHandle_,
-                                    &deviceHandle_,
-                                    busId_,
-                                    1,
-                                    0,
-                                    0,
-                                    options_.virtualIdentity.empty() ? nullptr : &meta) ||
-            deviceHandle_ == 0) {
+        if (!createDualSense(deviceHandle_)) {
             error = "Integrated libVIIPER could not create or attach the virtual "
                     "DualSense. Verify the usbip-win2 UDE driver.";
             close();
@@ -264,11 +303,16 @@ public:
             ? "libVIIPER v0.9.0-asb" + std::to_string(patchVersion()) + " (integrated)"
             : "libVIIPER v0.9.0 (integrated, ASB patch version unavailable)";
         connected_.store(true, std::memory_order_release);
+        if (options_.padRouter && !startRouter(error)) {
+            close();
+            return false;
+        }
         error.clear();
         return true;
     }
 
     void close() noexcept override {
+        stopRouter();
         connected_.store(false, std::memory_order_release);
         callbacksEnabled_.store(false, std::memory_order_release);
 
@@ -324,6 +368,22 @@ public:
     }
 
     bool updateInput(const DualSenseInputState& state, std::string& error) override {
+        if (router_) {
+            {
+                std::lock_guard routedLock(routedMutex_);
+                routedState_ = state;
+            }
+            SetEvent(routerWake_);
+            if (!connected_.load(std::memory_order_acquire)) {
+                error = "Integrated virtual DualSense input is not connected.";
+                return false;
+            }
+            return true;
+        }
+        return sendDualSense(state, error);
+    }
+
+    bool sendDualSense(const DualSenseInputState& state, std::string& error) {
         if (!connected_.load(std::memory_order_acquire) || deviceHandle_ == 0 ||
             !setInputState_) {
             error = "Integrated virtual DualSense input is not connected.";
@@ -379,6 +439,11 @@ public:
         return connected_.load(std::memory_order_acquire) && deviceHandle_ != 0 &&
                getMicrophoneActive_ &&
                getMicrophoneActive_(deviceHandle_) != 0;
+    }
+
+    void takeBackPadRouter() noexcept override {
+        const std::lock_guard viewLock(routerViewMutex_);
+        if (router_) dualsense::takeBackPadRouter(*router_);
     }
 
     VirtualDualSenseStats stats() const override {
@@ -451,6 +516,7 @@ private:
             outputReports_.fetch_add(1, std::memory_order_relaxed);
             if (feedback.hasTriggerEffect()) {
                 triggerReports_.fetch_add(1, std::memory_order_relaxed);
+                if (router_) publishEffects(feedback);
             }
             if (feedback.requestsRumbleUpdate()) {
                 rumbleReports_.fetch_add(1, std::memory_order_relaxed);
@@ -489,6 +555,188 @@ private:
             deliverAudio(*expired);
         }
         audioCondition_.notify_one();
+    }
+
+    // Starts the thread that feeds both pads. The Xbox pad comes onto the DualSense's bus when the
+    // tool asks for it.
+    bool startRouter(std::string& error) {
+        if (!(resolve(library_, "CreateXbox360Device", createXbox_, error) &&
+              resolve(library_, "SetXbox360DeviceState", setXboxState_, error) &&
+              resolve(library_, "RemoveXbox360Device", removeXbox_, error))) {
+            return false;
+        }
+        routerMapping_ = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                            4096, kPadRouterMappingName);
+        auto* view = routerMapping_
+            ? static_cast<PadRouterControl*>(
+                  MapViewOfFile(routerMapping_, FILE_MAP_ALL_ACCESS, 0, 0, 0))
+            : nullptr;
+        if (!view) {
+            error = "Could not create the pad router memory (" +
+                    win32ErrorMessage(GetLastError()) + ").";
+            return false;
+        }
+        if (!routerWake_) routerWake_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!routerWake_) {
+            error = "Could not create the pad router event (" +
+                    win32ErrorMessage(GetLastError()) + ").";
+            return false;
+        }
+        *view = padRouterStart();
+        view->magic = kPadRouterMagic;
+        {
+            const std::lock_guard viewLock(routerViewMutex_);
+            router_ = view;
+        }
+        routerRunning_.store(true);
+        routerThread_ = std::thread(&LibViiperVirtualDualSense::routerLoop, this);
+        return true;
+    }
+
+    void stopRouter() noexcept {
+        routerRunning_.store(false);
+        if (routerThread_.joinable()) routerThread_.join();
+        if (xboxHandle_ != 0 && removeXbox_) (void)removeXbox_(xboxHandle_);
+        xboxHandle_ = 0;
+        // The view stays mapped until the process ends: a late output callback may still use it.
+        if (router_) router_->magic = 0;
+    }
+
+    // Also for the DualSense that comes back after the tool had taken it off the bus: the same one.
+    bool createDualSense(ViiperHandle& handle) {
+        const std::string serial = makeVirtualDualSenseSerial(options_.virtualIdentity);
+        const std::string mac = makeVirtualDualSenseMac(options_.virtualIdentity);
+        DSMetaState meta{};
+        meta.serialNumber = serial.c_str();
+        meta.macAddress = mac.c_str();
+        return createDualSenseDevice_(serverHandle_, &handle, busId_, 1, 0, 0,
+                                      options_.virtualIdentity.empty() ? nullptr : &meta) &&
+               handle != 0;
+    }
+
+    bool plugXbox() noexcept {
+        if (createXbox_(serverHandle_, &xboxHandle_, busId_, 1, 0, 0, 0) && xboxHandle_ != 0) return true;
+        xboxHandle_ = 0;
+        return false;
+    }
+
+    // Takes a pad off the bus or puts it back, as the tool asks; games that look only at what
+    // is plugged in see a change this way. True = something changed.
+    bool plug(std::uint8_t unplug) noexcept {
+        bool changed = false;
+        const bool wantDualSense = (unplug & kUnplugDualSense) == 0;
+        const bool wantXbox = (unplug & kUnplugXbox) == 0;
+        if (!wantDualSense && deviceHandle_ != 0) {
+            (void)setRawOutputCallback_(deviceHandle_, nullptr, 0);
+            { std::lock_guard callbackLock(callbackMutex_); }
+            std::lock_guard inputLock(inputMutex_);
+            (void)removeDualSenseDevice_(deviceHandle_);
+            deviceHandle_ = 0;
+            changed = true;
+        } else if (wantDualSense && deviceHandle_ == 0) {
+            ViiperHandle handle = 0;
+            if (createDualSense(handle)) {
+                (void)setRawOutputCallback_(handle, &LibViiperVirtualDualSense::rawOutputThunk,
+                                            reinterpret_cast<std::uintptr_t>(this));
+                deviceHandle_ = handle;
+                changed = true;
+            }
+        }
+        if (!wantXbox && xboxHandle_ != 0) {
+            (void)removeXbox_(xboxHandle_);
+            xboxHandle_ = 0;
+            changed = true;
+        } else if (wantXbox && xboxHandle_ == 0) {
+            changed = plugXbox() || changed;
+        }
+        router_->dualSenseReady = deviceHandle_ != 0;
+        router_->xboxReady = xboxHandle_ != 0;
+        return changed;
+    }
+
+    void routerLoop() noexcept {
+        Xbox360State lastXbox{};
+        DualSenseInputState lastDualSense{};
+        bool first = true;
+        const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr,
+                                                    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        while (routerRunning_.load()) {
+            PadRouterControl control{};
+            std::memcpy(&control, router_, 32);
+            if (plug(control.unplug)) first = true;
+            DualSenseInputState state{};
+            {
+                std::lock_guard routedLock(routedMutex_);
+                if (control.passthrough) state = routedState_;
+                const auto away = [](std::uint8_t value) { return value < 0x80 - 24 || value > 0x80 + 24; };
+                const auto& real = routedState_;
+                if (real.buttons || real.dpad || real.l2 > 30 || real.r2 > 30 || away(real.lx) ||
+                    away(real.ly) || away(real.rx) || away(real.ry)) {
+                    router_->userTick = GetTickCount64();
+                }
+                state.batteryPercent = routedState_.batteryPercent;
+                state.chargeState = routedState_.chargeState;
+            }
+            DualSenseInputState extra{};
+            asb::platform::mapXInputButtons(static_cast<std::uint16_t>(control.buttons),
+                                            control.lt, control.rt, extra);
+            state.buttons |= extra.buttons;
+            state.dpad |= extra.dpad;
+            if (control.lt) state.l2 = control.lt;
+            if (control.rt) state.r2 = control.rt;
+            const auto stick = [](std::int16_t value, bool invert) {
+                const int step = value / 257;
+                return static_cast<std::uint8_t>(
+                    (std::clamp)(0x80 + (invert ? -step : step), 0, 255));
+            };
+            if (control.lx) state.lx = stick(control.lx, false);
+            if (control.ly) state.ly = stick(control.ly, true);
+            if (control.rx) state.rx = stick(control.rx, false);
+            if (control.ry) state.ry = stick(control.ry, true);
+
+            DualSenseInputState neutral{};
+            neutral.batteryPercent = state.batteryPercent;
+            neutral.chargeState = state.chargeState;
+            const bool dualSenseSide = control.side != 0;
+            const auto xbox = toXbox360(dualSenseSide ? neutral : state);
+            const auto& dualSense = dualSenseSide ? state : neutral;
+            if (first || !(dualSense == lastDualSense)) {
+                std::string ignored;
+                (void)sendDualSense(dualSense, ignored);
+                lastDualSense = dualSense;
+            }
+            if (first || !(xbox == lastXbox)) {
+                if (xboxHandle_ != 0) (void)setXboxState_(xboxHandle_, xbox);
+                lastXbox = xbox;
+            }
+            first = false;
+            router_->pulled[0] = state.l2;
+            router_->pulled[1] = state.r2;
+            router_->heartbeat += 1;
+            waitForRouterWork(timer, control.passthrough != 0 && control.buttons == 0);
+        }
+        if (timer) CloseHandle(timer);
+    }
+
+    // Until the real controller has something new, or until the tool's block is looked at again:
+    // after 2 ms while the tool moves the pads, else after 10. A plain sleep takes 15 ms here, and
+    // the controller would feel it.
+    void waitForRouterWork(HANDLE timer, bool idle) noexcept {
+        LARGE_INTEGER due{};
+        due.QuadPart = idle ? -100'000 : -20'000;
+        const HANDLE work[] = {routerWake_, timer};
+        const bool precise = timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+        (void)WaitForMultipleObjects(precise ? 2 : 1, work, FALSE, precise ? 50 : 2);
+    }
+
+    void publishEffects(const DualSenseFeedback& feedback) noexcept {
+        const auto active = [](std::uint8_t mode) { return mode != 0x00 && mode != 0x05; };
+        std::memcpy(router_->effects, feedback.rightTriggerEffect.data(), 11);
+        std::memcpy(router_->effects + 11, feedback.leftTriggerEffect.data(), 11);
+        router_->triggerReports += 1;
+        if (active(feedback.rightTriggerEffect[0]) || active(feedback.leftTriggerEffect[0])) {
+            router_->activeReports += 1;
+        }
     }
 
     static void mergeAudio(DualSenseFeedback& target,
@@ -634,6 +882,19 @@ private:
     bool audioWorkerRunning_ = false;
     std::optional<DualSenseFeedback> pendingAudio_;
     std::chrono::steady_clock::time_point audioWindowStarted_{};
+
+    PadRouterControl* router_ = nullptr;
+    std::mutex routerViewMutex_; // takeBackPadRouter() comes from another thread
+    HANDLE routerMapping_ = nullptr;
+    HANDLE routerWake_ = nullptr; // a new state of the real controller
+    ViiperHandle xboxHandle_ = 0;
+    SetXbox360DeviceStateFn setXboxState_ = nullptr;
+    CreateXbox360DeviceFn createXbox_ = nullptr;
+    RemoveXbox360DeviceFn removeXbox_ = nullptr;
+    std::mutex routedMutex_;
+    DualSenseInputState routedState_{};
+    std::thread routerThread_;
+    std::atomic_bool routerRunning_{false};
 
     std::atomic_bool callbacksEnabled_{false};
     std::atomic_bool connected_{false};
