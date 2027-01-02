@@ -96,6 +96,15 @@ internal static class TrayLearningTests
             TestRecoveryCancelledDuringStartup();
             TestRecoveryGameLifetimeTracking();
             TestStartRetryPolicy();
+            TestManualBridgeWaitForeverIsPersisted();
+            TestManualBridgeSupervisionBackoff();
+            TestManualBridgeSupervisionGiveUp();
+            TestManualBridgeSupervisionWaitsForAStart();
+            TestManualBridgeSupervisionNotifiesOnce();
+            TestManualBridgeSupervisionCountsFailuresByKind();
+            TestManualBridgeSupervisionBacksOffAfterSessionDeath();
+            TestManualBridgeSupervisionStateDoesNotWaitForSessionStarts();
+            TestManualBridgeSupervisionEndsWithItsBridge();
             TestAutomaticStartPause();
             TestIdentityFailureQuickRetry();
             TestIdentityFailureNotifiesOncePerGame();
@@ -1023,6 +1032,331 @@ internal static class TrayLearningTests
             "A legacy persisted manual bridge mode still disables detection after restart.");
     }
 
+    private static void TestManualBridgeWaitForeverIsPersisted()
+    {
+        var serializer = new System.Web.Script.Serialization.JavaScriptSerializer();
+        var settings = new TraySettings { ManualBridgeWaitForever = true };
+        var json = serializer.Serialize(settings);
+        Assert(json.Contains("ManualBridgeWaitForever"),
+            "The durable wait-forever preference was not persisted.");
+
+        var migrated = serializer.Deserialize<TraySettings>(
+            "{\"ManualBridgeWaitForever\":true,\"AutoDetectGames\":true}");
+        Assert(migrated != null && migrated.ManualBridgeWaitForever,
+            "A persisted wait-forever preference was lost on deserialization.");
+
+        var settings2 = new TraySettings { ForcedProfile = "standard" };
+        var json2 = serializer.Serialize(settings2);
+        Assert(!json2.Contains("ForcedProfile"),
+            "The transient manual bridge mode was persisted as a durable setting.");
+    }
+
+    private static void TestManualBridgeSupervisionBackoff()
+    {
+        int[] expected = { 2, 4, 8, 15, 15, 15 };
+        for (int i = 0; i < expected.Length; i++)
+        {
+            int failures = i + 1;
+            int delay = StartRetryPolicy.ManualBridgeRetryDelaySeconds(true, failures);
+            Assert(delay == expected[i],
+                string.Format("Supervision backoff for attempt {0} was {1} s, expected {2} s.",
+                    failures, delay, expected[i]));
+        }
+        Assert(StartRetryPolicy.ManualBridgeRetryDelaySeconds(false, 1) == 2 &&
+               StartRetryPolicy.ManualBridgeRetryDelaySeconds(false, 2) == 10,
+            "Other failures were not retried after 2 s, then 10 s.");
+    }
+
+    private static void TestManualBridgeSupervisionGiveUp()
+    {
+        Assert(!StartRetryPolicy.ManualBridgeGiveUp(StartRetryPolicy.IdentityCheckFailedExitCode, 5),
+            "Identity-check failures retry forever.");
+        Assert(!StartRetryPolicy.ManualBridgeGiveUp(9, 2),
+            "Non-identity failures retry before the limit.");
+        Assert(StartRetryPolicy.ManualBridgeGiveUp(9, 3),
+            "Non-identity failures give up after three consecutive attempts.");
+    }
+
+    private sealed class ManualBridgeSupervisionHarness : IDisposable
+    {
+        public readonly TraySettings Settings = new TraySettings { ManualBridgeWaitForever = true, ForcedProfile = "standard" };
+        public readonly EngineSessionManager Manager;
+        public readonly ProcessMonitorService Monitor;
+        public DateTime Now = DateTime.UtcNow;
+        public int Launches, Notifications;
+        private readonly MethodInfo supervise =
+            typeof(ProcessMonitorService).GetMethod("TrySuperviseManualBridge", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        public ManualBridgeSupervisionHarness(string name)
+        {
+            var executable = Assembly.GetExecutingAssembly().Location;
+            var catalog = CreateGameList("{\"games\":[" +
+                "{\"title\":\"Alpha Game\",\"normalized\":\"alphagame\",\"profile\":\"standard\",\"adaptiveTriggers\":true}]}");
+            Manager = new EngineSessionManager(() => { Launches++; return executable; },
+                "Local\\ASB." + name + "." + Guid.NewGuid().ToString("N"), () => false);
+            Manager.SessionErrorNotification += message => Notifications++;
+            Monitor = new ProcessMonitorService(catalog, Manager, null, Settings, false);
+            Monitor.retryClock = () => Now;
+        }
+
+        public ProcessMonitorService.ManualBridgeWait State { get { return Monitor.ManualBridgeWaitState; } }
+
+        public void Tick() { supervise.Invoke(Monitor, null); }
+
+        // 16 s is longer than every retry delay.
+        public void Attempt()
+        {
+            Now = Now.AddSeconds(16);
+            Tick();
+        }
+
+        public void WaitForSessionExit()
+        {
+            WaitUntil(() => !Manager.IsSessionActive, TimeSpan.FromSeconds(5), "The engine exit was not observed.");
+        }
+
+        public void Dispose()
+        {
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_RUNTIME_FAILURE", null);
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_RUNTIME_INTERRUPTION", null);
+            Manager.StopSession("Supervision test cleanup");
+            Monitor.Dispose();
+            Manager.Dispose();
+        }
+    }
+
+    private static void TestManualBridgeSupervisionWaitsForAStart()
+    {
+        var none = ProcessMonitorService.ManualBridgeWait.None;
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", "3|APEX identity check failed: receiver asleep (test).");
+        using (var h = new ManualBridgeSupervisionHarness("SupervisionGateTest"))
+        {
+            // --force-always-on turns the mode on before any start has armed the bridge.
+            h.Tick();
+            Assert(h.Launches == 0, "Supervision started a session before any start armed the manual bridge.");
+
+            h.Monitor.HoldManualBridgeSupervision();
+            h.Monitor.HoldManualBridgeSupervision();
+            h.Monitor.ArmManualBridge("Prepared Game", "standard", 2);
+            h.Monitor.ReleaseManualBridgeSupervision();
+            h.Tick();
+            Assert(h.Launches == 0 && !h.Monitor.IsManualBridgeSupervised,
+                "Supervision ran while one of two starts still held it off.");
+
+            h.Monitor.ReleaseManualBridgeSupervision();
+            Assert(h.Monitor.IsManualBridgeSupervised && h.State == none,
+                "An armed bridge that was not tried yet reported the wrong state.");
+            h.Tick();
+            Assert(h.Launches == 1 && h.State == ProcessMonitorService.ManualBridgeWait.WaitingForController,
+                "Supervision did not start the armed session and wait for the controller.");
+            h.Tick();
+            Assert(h.Launches == 1, "Supervision retried before the first delay.");
+
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            h.Attempt();
+            Assert(h.Manager.IsSessionActive && h.Manager.ActiveGameTitle == "Prepared Game" &&
+                   h.Manager.ActiveProfile == "standard / APEX 2" && h.State == none,
+                "Supervision did not start the armed title, profile and slot.");
+
+            h.Settings.ManualBridgeWaitForever = false;
+            Assert(!h.Monitor.IsManualBridgeSupervised, "A bridge with the option off counted as supervised.");
+        }
+    }
+
+    private static void TestManualBridgeSupervisionNotifiesOnce()
+    {
+        const string asleep = "3|APEX identity check failed: receiver asleep (test).";
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+        using (var h = new ManualBridgeSupervisionHarness("SupervisionNotifyTest"))
+        {
+            h.Monitor.ArmManualBridge("Manual bridge (test)", "standard", 0);
+            for (int i = 0; i < 3; i++) h.Attempt();
+            Assert(h.Launches == 3 && h.Notifications == 1,
+                "Supervised identity failures did not keep retrying with a single notification: " + h.Launches + "/" + h.Notifications);
+
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", "3|APEX identity check failed: several controllers (test).");
+            h.Attempt();
+            Assert(h.Launches == 4 && h.Notifications == 2, "Supervision hid a different identity failure.");
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+            h.Attempt();
+            Assert(h.Launches == 5 && h.Notifications == 2, "Alternating identity failures repeated a supervision notification.");
+
+            h.Monitor.ResetManualBridgeSupervision();
+            h.Attempt();
+            Assert(h.Launches == 6 && h.Notifications == 3, "A supervision reset did not re-arm the identity notification.");
+
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            h.Attempt();
+            Assert(h.Manager.IsSessionActive, "The supervised fake session did not start.");
+            h.Manager.StopSession("Supervision notification test stopped");
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", asleep);
+            h.Attempt();
+            Assert(h.Launches == 8 && h.Notifications == 4, "A started session did not re-arm the identity notification.");
+        }
+    }
+
+    private static void TestManualBridgeSupervisionCountsFailuresByKind()
+    {
+        const string notFound = "3|APEX identity check failed: receiver asleep (test).";
+        const string other = "9|Bridge readiness failed (test).";
+        var givenUp = ProcessMonitorService.ManualBridgeWait.GivenUp;
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", notFound);
+        using (var h = new ManualBridgeSupervisionHarness("SupervisionCountTest"))
+        {
+            h.Monitor.ArmManualBridge("Manual bridge (test)", "standard", 0);
+            h.Attempt();
+            h.Attempt();
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", other);
+            h.Attempt();
+            Assert(h.Launches == 3 && h.State != givenUp,
+                "One other failure after two missing-controller retries ended the wait.");
+            h.Attempt();
+            Assert(h.State != givenUp, "Two other failures in a row ended the wait.");
+            h.Attempt();
+            Assert(h.Launches == 5 && h.State == givenUp && !h.Monitor.IsManualBridgeSupervised,
+                "Three other failures in a row did not stop the retries.");
+            h.Attempt();
+            Assert(h.Launches == 5, "Supervision retried after it had stopped.");
+
+            h.Monitor.ResetManualBridgeSupervision();
+            h.Attempt();
+            h.Attempt();
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", notFound);
+            h.Attempt();
+            Assert(h.Launches == 8 && h.State == ProcessMonitorService.ManualBridgeWait.WaitingForController,
+                "A missing controller after two other failures did not go back to waiting.");
+            h.Now = h.Now.AddSeconds(1);
+            h.Tick();
+            Assert(h.Launches == 8, "The missing-controller delay did not restart at 2 s.");
+            h.Now = h.Now.AddSeconds(1.5);
+            h.Tick();
+            Assert(h.Launches == 9, "The retry after the 2 s delay did not run.");
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", other);
+            h.Attempt();
+            Assert(h.Launches == 10 && h.State != givenUp,
+                "The count of other failures did not restart after a missing controller.");
+
+            h.Monitor.ResetManualBridgeSupervision();
+            h.Attempt();
+            h.Attempt();
+            h.Now = h.Now.Add(StartRetryPolicy.IdenticalFailureWindow);
+            h.Attempt();
+            Assert(h.Launches == 13 && h.State != givenUp,
+                "Other failures older than the window still counted toward the limit.");
+        }
+    }
+
+    private static void TestManualBridgeSupervisionBacksOffAfterSessionDeath()
+    {
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_RUNTIME_FAILURE", "11|Controller input stopped (test).");
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_RUNTIME_INTERRUPTION", "1");
+        using (var h = new ManualBridgeSupervisionHarness("SupervisionDeathTest"))
+        {
+            h.Monitor.ArmManualBridge("Manual bridge (test)", "standard", 0);
+            h.Tick();
+            h.WaitForSessionExit();
+            Assert(h.Launches == 1 && h.Manager.AutomaticActivationBlocked, "The interrupted fake session offered no recovery.");
+            h.Tick();
+            Assert(h.Launches == 1 && !h.Manager.AutomaticActivationBlocked,
+                "A session that died after Ready was restarted at once, or its recovery panel stayed.");
+            h.Now = h.Now.AddSeconds(1);
+            h.Tick();
+            Assert(h.Launches == 1, "The first restart did not wait 2 s.");
+            h.Now = h.Now.AddSeconds(1.5);
+            h.Tick();
+            Assert(h.Launches == 2, "The first restart did not run after 2 s.");
+            h.WaitForSessionExit();
+            h.Tick();
+            h.Now = h.Now.AddSeconds(9);
+            h.Tick();
+            Assert(h.Launches == 2, "The second restart did not wait 10 s.");
+            h.Now = h.Now.AddSeconds(2);
+            h.Tick();
+            Assert(h.Launches == 3, "The second restart did not run after 10 s.");
+            h.WaitForSessionExit();
+            h.Tick();
+            Assert(h.State == ProcessMonitorService.ManualBridgeWait.GivenUp,
+                "Three sessions that died in a row did not stop the retries.");
+            h.Attempt();
+            Assert(h.Launches == 3, "Supervision restarted a session after it had stopped retrying.");
+        }
+    }
+
+    private static void TestManualBridgeSupervisionStateDoesNotWaitForSessionStarts()
+    {
+        using (var h = new ManualBridgeSupervisionHarness("SupervisionLockTest"))
+        using (var held = new ManualResetEventSlim(false))
+        using (var release = new ManualResetEventSlim(false))
+        {
+            // HandleGameDetected holds this lock for as long as a session start takes.
+            var sessionStateLock = typeof(ProcessMonitorService)
+                .GetField("sessionStateLock", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(h.Monitor);
+            var holder = new Thread(() => { lock (sessionStateLock) { held.Set(); release.Wait(); } }) { IsBackground = true };
+            holder.Start();
+            held.Wait();
+            try
+            {
+                var dashboard = System.Threading.Tasks.Task.Run(() =>
+                {
+                    h.Monitor.HoldManualBridgeSupervision();
+                    h.Monitor.ResetManualBridgeSupervision();
+                    h.Monitor.ArmManualBridge("Manual bridge (test)", "standard", 0);
+                    h.Monitor.ReleaseManualBridgeSupervision();
+                    return h.State.ToString() + h.Monitor.IsManualBridgeSupervised + h.Monitor.IsManualBridgeStartPending;
+                });
+                Assert(dashboard.Wait(TimeSpan.FromSeconds(5)),
+                    "Manual-bridge supervision state waited for the lock that an automatic session start holds.");
+            }
+            finally
+            {
+                release.Set();
+                holder.Join();
+            }
+        }
+    }
+
+    private static void TestManualBridgeSupervisionEndsWithItsBridge()
+    {
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", "9|Bridge readiness failed (test).");
+        using (var h = new ManualBridgeSupervisionHarness("SupervisionEndTest"))
+        {
+            h.Monitor.processIdSource = () => new uint[] { 4 };
+            h.Monitor.processPathSource = pid => null;
+            h.Monitor.ArmManualBridge("Silent Game", "standard", 0);
+            for (int i = 0; i < 3; i++) h.Attempt();
+            Assert(h.State == ProcessMonitorService.ManualBridgeWait.GivenUp, "Three failed starts did not stop the retries.");
+
+            h.Monitor.TrackPreparedLaunch(@"C:\Fake\Silent Game\Silent.exe", "Silent Game", 0);
+            Assert(h.Monitor.TryEndPreparedLaunch(DateTime.UtcNow.AddMinutes(5)) && h.Settings.ForcedProfile == "none",
+                "The exit of the prepared game did not end forced activation.");
+            h.Settings.ForcedProfile = "standard";
+            Assert(h.State == ProcessMonitorService.ManualBridgeWait.None && !h.Monitor.IsManualBridgeSupervised,
+                "The bridge of a game that has exited still offered Retry.");
+
+            h.Monitor.ArmManualBridge("Manual bridge (test)", "standard", 0);
+            var pending = typeof(ProcessMonitorService).GetField("manualBridgeSupervisionPending", flags);
+            pending.SetValue(h.Monitor, true);
+            h.Monitor.ResetManualBridgeSupervision();
+            Assert(h.Monitor.IsManualBridgeStartPending, "A reset dropped the mark of an attempt in flight.");
+            pending.SetValue(h.Monitor, false);
+
+            // An engine exit from before a start is not a failure of the bridge that the start arms.
+            typeof(EngineSessionManager).GetField("unexpectedExit", flags).SetValue(h.Manager, true);
+            h.Monitor.ArmManualBridge("Manual bridge (test)", "standard", 0);
+            int beforeArm = h.Launches;
+            h.Tick();
+            Assert(h.Launches == beforeArm + 1, "A stale engine exit delayed the first start of a newly armed bridge.");
+
+            Environment.SetEnvironmentVariable("ASB_TEST_FAKE_FAILURE", null);
+            int launches = h.Launches;
+            h.Monitor.Dispose();
+            h.Tick();
+            Assert(h.Launches == launches && !h.Manager.IsSessionActive, "A disposed monitor started a session.");
+        }
+    }
+
     private static void TestTrayStartupOptions()
     {
         var empty = TrayStartupOptions.Parse(new string[0]);
@@ -1930,6 +2264,8 @@ internal static class TrayLearningTests
                 var parts = runtimeFailure.Split(new[] { '|' }, 2);
                 int runtimeCode = int.Parse(parts[0], CultureInfo.InvariantCulture);
                 var runtimeMessage = Encoding.UTF8.GetBytes(parts[1]);
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASB_TEST_FAKE_RUNTIME_INTERRUPTION")))
+                    progress.Write(12, 1u);
                 view.Write(6, (ushort)5);
                 view.Write(8, runtimeCode);
                 view.Write(12, (uint)runtimeMessage.Length);

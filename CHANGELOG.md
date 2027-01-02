@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Force continuous activation: wait for the controller indefinitely.** A new
+  **Wait for controller indefinitely** toggle sits inside the **Force
+  continuous activation** tile of the home page and shows while the tile is
+  on. With the toggle on, the Tray starts the bridge in the background and
+  starts it again when it stops. While the controller is not found, the Tray
+  retries after 2 s, 4 s and 8 s, then every 15 s, without end. The dashboard
+  shows "Waiting for controller" during that time, and the Tray notifies about
+  the missing controller once, not at every retry. The Tray also retries after
+  any other failure, and when the bridge stops after it had started: after
+  2 s, then after 10 s. The third such failure in a row stops the retries, and
+  the dashboard then offers **Retry**. A game started with **Launch a game
+  (.exe)** is restarted with its own profile. Turning the toggle off while the
+  bridge is not running also turns **Force continuous activation** off. The
+  toggle is saved with the settings. **Force continuous activation** itself is
+  not: after you close the Tray, turn it on again or start the Tray with
+  `--force-always-on`. The **Restart** entry of the Tray menu keeps a bridge
+  that is running or being retried.
+
 ## 1.2.2
 
 ### Highlights
